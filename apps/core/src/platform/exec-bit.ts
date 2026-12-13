@@ -16,7 +16,9 @@ import { currentOs, reasonOf, type OsKind } from './os-kind.ts';
 export const EXEC_MODE = 0o755;
 
 export type ExecBitOutcome =
-  { ok: true; mode: number } | { ok: true; notApplicable: string } | { ok: false; reason: string };
+  | { ok: true; mode: number }
+  | { ok: true; notApplicable: string }
+  | { ok: false; reason: string };
 
 /** Поставить 0755 на существующий файл и проверить чтением назад. */
 export function ensureExecBit(file: string, os: OsKind = currentOs()): ExecBitOutcome {
@@ -61,7 +63,7 @@ export function writeShellWrapper(
 /**
  * `<имя>.cmd` для Windows: `cmd` (и всё, что запускает через оболочку) ищет по PATHEXT и берёт его
  * раньше настоящего `<имя>.exe` — каталог обёрток первый в PATH. Запуск мимо оболочки
- * (CreateProcess дописывает только `.exe`) обёртку не видит — граница 03 §Capture.
+ * (CreateProcess дописывает только `.exe`) обёртку не видит — граница 03b §Process capture.
  * `note` — строка `rem` для человека, открывшего файл: зачем эта обёртка стоит перед инструментом.
  */
 export function cmdWrapperScript(argv: readonly string[], note?: string): string {

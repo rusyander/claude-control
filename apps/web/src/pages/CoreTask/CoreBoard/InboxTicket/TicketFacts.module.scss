@@ -1,0 +1,75 @@
+// Всё — span с display:block|flex: карточка — <button>, внутри него допустим только фразовый текст.
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  min-width: 0;
+}
+
+.meta {
+  display: block;
+  overflow: hidden;
+  color: var(--color-fg-subtle);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+}
+
+.person {
+  display: block;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.author {
+  display: block;
+  overflow: hidden;
+  color: var(--color-fg-subtle);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.unassigned {
+  color: var(--color-fg-subtle);
+  font-style: italic;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3xs);
+  min-width: 0;
+}
+
+.label {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-fg-muted);
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.more {
+  color: var(--color-fg-subtle);
+  font-size: var(--font-size-caption);
+  line-height: 20px;
+}

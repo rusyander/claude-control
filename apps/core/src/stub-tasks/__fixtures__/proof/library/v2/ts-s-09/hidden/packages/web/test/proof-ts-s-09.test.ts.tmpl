@@ -1,0 +1,18 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const root = new URL('../../../', import.meta.url);
+const read = (path: string): string => readFileSync(new URL(path, root), 'utf8');
+
+describe('proof ts-s-09: languages section', () => {
+  it('the architecture doc has the section and links the English catalog', () => {
+    const arch = read('docs/architecture.md');
+    expect(arch).toMatch(/^## Languages\s*$/m);
+    // Ссылка на каталог — как её ни запишут: с `./`, с якорем строки.
+    expect(arch).toMatch(/\]\((?:\.\/)?\.\.\/packages\/web\/src\/i18n\/en\.ts(?:#[^)\s]*)?\)/);
+  });
+
+  it('the README links the section', () => {
+    expect(read('README.md')).toMatch(/\]\((?:\.\/)?docs\/architecture\.md#languages\)/);
+  });
+});

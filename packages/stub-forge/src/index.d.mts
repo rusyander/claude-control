@@ -12,6 +12,8 @@ export interface StubProject {
   /** `group/name` GitLab и `owner/repo` GitHub — одна запись на оба вида. */
   path: string;
   defaultBranch?: string;
+  /** Метки проекта сверх меток его задач и MR (`GET /projects/:id/labels`). */
+  labels?: string[];
 }
 
 export type StubScenario =
@@ -61,6 +63,9 @@ export type StubAct = ProjectRef &
         labels?: string[];
         /** Учётки-ревьюеры (имена). */
         reviewers?: string[];
+        /** Учётки-исполнители (имена). */
+        assignees?: string[];
+        milestone?: StubMilestone;
       }
     | { type: 'mr-update'; mrIid: number; title?: string; body?: string; labels?: string[] }
     | { type: 'mr-reviewers'; mrIid: number; reviewers: string[] }
@@ -74,7 +79,12 @@ export type StubAct = ProjectRef &
         assignees?: string[];
         createdAt?: number;
         epic?: StubEpic;
+        milestone?: StubMilestone;
+        weight?: number;
+        /** `YYYY-MM-DD`. */
+        dueDate?: string;
       }
+    | { type: 'issue-note'; iid: number; body: string; system?: boolean }
     | {
         type: 'issue-update';
         iid: number;
@@ -159,7 +169,9 @@ export interface StubNote {
 export interface StubDiscussion {
   id: string;
   projectId: number;
-  mrIid: number;
+  /** Нить MR; у нити задачи — `null` и `issueIid`. */
+  mrIid: number | null;
+  issueIid?: number;
   resolvable: boolean;
   resolved: boolean;
   notes: StubNote[];
@@ -187,7 +199,13 @@ export interface StubPipeline {
 }
 
 export type StubEventType =
-  'push' | 'branch-delete' | 'mr-open' | 'mr-update' | 'note' | 'approval' | 'merge';
+  | 'push'
+  | 'branch-delete'
+  | 'mr-open'
+  | 'mr-update'
+  | 'note'
+  | 'approval'
+  | 'merge';
 
 export interface StubEvent {
   id: number;
@@ -241,6 +259,8 @@ export interface StubForgeOptions {
   /** Голый репозиторий: голова MR и `syncPushes` читают его ветки. */
   repo?: string;
   faults?: StubFault[];
+  /** Загрузки markdown (`/projects/:id/uploads/:hex/:filename`); нет — `DEFAULT_UPLOADS`. */
+  uploads?: readonly StubUploadSeed[];
 }
 
 export interface StubForge {
@@ -260,6 +280,27 @@ export interface StubForge {
   stop(): Promise<void>;
 }
 
+export interface StubUploadSeed {
+  /** Проект (id или путь); нет — первый. */
+  project?: string | number;
+  /** 32 hex сегмента пути загрузки. */
+  hex: string;
+  filename: string;
+  mime?: string;
+  base64?: string;
+  body?: string;
+}
+
+export interface StubMilestone {
+  id?: number;
+  iid?: number;
+  title: string;
+  dueDate?: string;
+}
+
+export const UPLOAD_HEX: string;
+export const DEFAULT_UPLOADS: readonly Readonly<StubUploadSeed>[];
+export const RICH_GITLAB_MARKDOWN: string;
 export const RESERVED_PORTS: Readonly<{ from: number; to: number }>;
 export const FORBIDDEN_SEGMENT: RegExp;
 export const GRAPHQL_FORBIDDEN: RegExp;

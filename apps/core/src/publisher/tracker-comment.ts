@@ -19,13 +19,16 @@ import type { OutboxPort } from './push/push.types.ts';
  * `conductor/human/tracker-write-ask.ts` (части дирижёра публикатор не импортирует).
  */
 export type TrackerWriteApproval =
-  { state: 'none' | 'open' | 'approved' | 'declined' } | { state: 'untrusted'; channel: string };
+  | { state: 'none' | 'open' | 'approved' | 'declined' }
+  | { state: 'untrusted'; channel: string };
 
 export type MrRecord = JournalDataV1['publish.mr'];
 
 /** Исход записи трекера: сделано / отказ по существу / «неизвестно» (решит сверка). */
 export type TrackerPostResult =
-  { value: true } | { refused: string; status: number } | { unknown: string };
+  | { value: true }
+  | { refused: string; status: number }
+  | { unknown: string };
 
 /** Тикет задачи и чем в него писать; без значения доступа — его держит порт трекера. */
 export interface TrackerCommentTarget {

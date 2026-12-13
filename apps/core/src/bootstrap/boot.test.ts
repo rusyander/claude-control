@@ -82,9 +82,10 @@ describe('core boot', () => {
       expect(log.find((e) => e.event === 'port')).toMatchObject({ port: core.port });
       // Дирижёр запущен загрузкой один раз: шесть зон этапа 4, две этапа 6 (страж, публикатор),
       // слой пользователя этапа 7, наблюдатель этапа 8, ревью по ссылке этапа 10 (F8), ведущий
-      // этапа 11 (зона F) и ворота интеграции этапа 11 (W3-18b).
+      // этапа 11 (зона F), ворота интеграции этапа 11 (W3-18b), черновик делегата этапа 18 и его
+      // ступень L3 (WP4), суд «план-кандидат слияния только читает» (P229a).
       expect(log.filter((e) => e.event === 'conductor.started')).toEqual([
-        expect.objectContaining({ zones: 13 }),
+        expect.objectContaining({ zones: 16 }),
       ]);
       expect(readFileSync(join(layout.root, 'machine-id'), 'utf8')).toMatch(/^[0-9a-f-]{36}\n$/);
 

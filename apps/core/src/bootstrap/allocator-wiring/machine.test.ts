@@ -30,7 +30,7 @@ const NOW = 5_000_000;
 const fact = (over: Partial<LimitFact> = {}): LimitFact => ({
   routeId: 'cli-login:claude',
   limitKind: 'window',
-  usedPct: 92,
+  usedPct: 99.2,
   resetAt: NOW + 60_000,
   refusal: false,
   source: 'cli-event',

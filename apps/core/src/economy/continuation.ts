@@ -1,6 +1,7 @@
 import type { ContinuationNumbers, ForcedFresh } from '@agentdeck/contracts/core/economy';
 import { CONTEXT_FRESH_SHARE } from '../lib/context-share.ts';
 import { RELATIVE_RATES, writeRate } from './cost.ts';
+import { routeLabel } from './route-label.ts';
 import type {
   ContinuationDecision,
   ContinuationFacts,
@@ -136,7 +137,7 @@ export function decideContinuation(input: ContinuationInput): ContinuationDecisi
       mode: 'fresh',
       reason: 'route-changed',
       reasons: [
-        `session ${live.sessionId} goes over ${live.route.kind}:${live.route.id}, the step now asks ${next.route.kind}:${next.route.id}; its cache counts cold`,
+        `session ${live.sessionId} goes over ${routeLabel(live.route)}, the step now asks ${routeLabel(next.route)}; its cache counts cold`,
         ...measured,
       ],
       numbers: continuationNumbers(facts, true),

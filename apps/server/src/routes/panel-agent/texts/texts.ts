@@ -285,6 +285,8 @@ export const PANEL_TEXTS_RU: PanelTextsRu = {
   'journal-core-task': 'Задача ядра',
   'journal-core-report': 'Отчёт задачи ядра',
   'journal-core-lead-settings': 'Настройки ведущего ядра',
+  'journal-core-board': 'Доска ядра',
+  'journal-core-board-prepare': 'Подготовка выбора на доске ядра',
   'journal-core-agents': 'Агенты ядра',
   'journal-env-passport': 'Паспорт среды',
   'journal-list-plugins': 'Список плагинов',

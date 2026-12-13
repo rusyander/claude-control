@@ -1,0 +1,83 @@
+import type { coreBoardInboxRu } from './ru.ts';
+
+/** Board inbox through a human's eyes (A4–A6); typed against the Russian module. */
+export const coreBoardInboxEn: typeof coreBoardInboxRu = {
+  filter: {
+    label: 'Inbox filter',
+    search: 'Search the inbox',
+    searchPlaceholder: 'Key, title, label, person…',
+    sources: 'Source',
+    projects: 'Project',
+    types: 'Type',
+    labels: 'Labels',
+    areas: 'Area',
+    assignee: 'Assignee',
+    author: 'Author',
+    unassigned: 'Unassigned',
+    defect: 'Defect (type or label)',
+    mr: 'Review MR',
+    system: {
+      jira: 'Jira',
+      gitlab: 'GitLab',
+      tests: 'Tests',
+      telegram: 'Telegram',
+      manual: 'Manual',
+      chat: 'Chat',
+    },
+    option: '{{name}} · {{count}}',
+    service: '{{name}} · {{count}} · service',
+    reset: 'Reset',
+    shown: 'Showing {{shown}} of {{total}}',
+    pick: {
+      choose: 'Choose',
+      search: 'Find in the list',
+      empty: 'Nothing found',
+      loading: 'Loading…',
+      retry: 'Retry',
+      none: 'any',
+      remove: 'Remove “{{label}}”',
+    },
+  },
+  column: {
+    count: '{{shown}} of {{total}}',
+    aria: 'Column “{{name}}”, showing {{shown}} of {{total}}',
+    empty: 'Nothing matches the filter',
+    reset: 'Reset filter',
+  },
+  card: {
+    unassigned: 'unassigned',
+    by: 'by {{name}}',
+    moreAssignees: '+{{count}}',
+    more: '+{{count}}',
+    moreAria: 'more labels: {{count}}',
+  },
+  areas: {
+    frontend: 'Frontend',
+    backend: 'Backend',
+    devops: 'DevOps',
+    qa: 'Testing',
+    docs: 'Docs',
+    mobile: 'Mobile',
+  },
+  labelClass: {
+    selector: 'source selection label — every card of the source has it',
+    bug: 'bug label — the scenario already took it into account',
+    area: 'shown as an area',
+    common: 'on half of the inbox cards or more — tells nothing apart',
+  },
+  modal: {
+    assignee: 'Assignee',
+    author: 'Author',
+    status: 'Tracker status',
+    areas: 'Area',
+    labels: 'Labels',
+    hidden: 'not on the card: {{reason}}',
+  },
+  reason: {
+    noRepo: 'No local repository for project {{project}} — link it in the sources',
+    changed: 'Ticket changed in the tracker — snapshot refreshed',
+    changedQueued:
+      'Ticket changed in the tracker after it was queued — the queue keeps the earlier snapshot',
+    openSources: 'Open sources',
+  },
+};

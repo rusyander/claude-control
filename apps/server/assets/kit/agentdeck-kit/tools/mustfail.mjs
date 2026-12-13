@@ -63,10 +63,10 @@ import {
   rmSync,
   unlinkSync,
   readdirSync,
-  renameSync,
   realpathSync,
   copyFileSync,
 } from 'node:fs';
+import { renameRetry } from './lib/fs-atomic.mjs';
 import { join, dirname, posix, resolve, basename, isAbsolute, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -131,12 +131,14 @@ const ALL = has('all');
 const GRAPH_CAP = Number(flag('graph-cap', '8'));
 const QUICK = has('quick');
 // Graph mode knobs: the gate just went green → no baseline run; a wall budget past which the per-file
-// tie-break runs stop and the rest are printed as not checked instead of blocking (owner 19.10.2026:
-// ~90 % of the verdicts in ~20 min beats 100 % in 5 h that nobody waits for).
+// tie-break runs stop and the rest are printed as not checked instead of blocking
+// (~90 % of the verdicts in ~20 min beats 100 % in 5 h that nobody waits for).
 const TRUST_GREEN = has('trust-green');
 // 8, not 20: whole-diff runs cost split groups hours a day. 10 per PACKAGE since the budget replaced the
 // 6-file cap as the limit of the default scope.
 const BUDGET_MS = Number(flag('budget', '10')) * 60_000;
+/** Least time a revert run gets before it counts as hanging: start-up alone reached 13–30 s on real packages. */
+const HANG_FLOOR_MS = Number(process.env.MUSTFAIL_HANG_FLOOR_MS) || 30_000;
 
 // ---- crash journal (finding 54, live split run 24.09.2026) -------------------------------------------
 // A split group's CLI ended its turn under a background mustfail; the kill ran no handler and the tree
@@ -177,10 +179,24 @@ const journal = {
   files: {},
 };
 
+// Windows refuses the rename while anyone holds the journal open — even a share-delete handle: a test
+// suite's mutation guard reading journals, a second run's settle(), AV. A run once crashed here with EPERM
+// mid-run. So the rename is retried; a final failure names the journal and the backups. A persist that
+// throws always precedes its write (track/intend), so the journal on disk covers every write made.
+const JOURNAL_TMP = `${JOURNAL}.tmp`;
 function persist() {
   mkdirSync(STATE, { recursive: true });
-  writeFileSync(`${JOURNAL}.tmp`, JSON.stringify(journal));
-  renameSync(`${JOURNAL}.tmp`, JOURNAL);
+  writeFileSync(JOURNAL_TMP, JSON.stringify(journal));
+  try {
+    renameRetry(JOURNAL_TMP, JOURNAL);
+  } catch (e) {
+    rmSync(JOURNAL_TMP, { force: true });
+    throw new Error(
+      `mustfail: could not update the crash journal ${JOURNAL} (${e.code ?? e.message}, still held after retries) — ` +
+        `the pending write was not made; originals of every file touched so far are in ${BACKUPS}`,
+      { cause: e },
+    );
+  }
 }
 /** Back up the original of `full` once, before the first write to it. @returns the backup path */
 function track(full, before) {
@@ -241,12 +257,22 @@ const busy = (j) =>
  * overwritten by this run's journal of the same name — the backups folder is the same one too.
  */
 function settle() {
-  let names;
+  let all;
   try {
-    names = readdirSync(STATE).filter((n) => /^journal-\d+\.json$/.test(n));
+    all = readdirSync(STATE);
   } catch {
     return [];
   }
+  // A dead run's `journal-<pid>.json.tmp` holds no authority: persist() writes it BEFORE the write it
+  // journals and that write never happens unless the rename went through, so the journal proper already
+  // covers every write made. Left behind by a crash in persist, it is removed; a live run's tmp is
+  // mid-write, kept.
+  for (const n of all) {
+    const m = /^journal-(\d+)\.json\.tmp$/.exec(n);
+    if (m && Number(m[1]) !== process.pid && !alive(Number(m[1])))
+      rmSync(join(STATE, n), { force: true });
+  }
+  const names = all.filter((n) => /^journal-\d+\.json$/.test(n));
   const live = [];
   for (const n of names) {
     const file = join(STATE, n);
@@ -347,7 +373,7 @@ const SHELL = checkShell();
 // runs. That red proves the symbol existed, not that its behaviour is checked — a test that computes
 // its expectation the way the code does earns it exactly like a real one. Named apart in the table.
 const SYMBOL_RED =
-  /does not provide an export named|Cannot find module|is not a function|is not defined|is not a constructor|cannot import name|ModuleNotFoundError|ImportError|has no attribute|Failed to resolve import|unresolved import|error TS2(?:304|305|307|339|551)|\bundefined: \w+|has no field or method|SyntaxError/;
+  /does not provide an export named|Cannot find module|is not a function|is not defined|is not a constructor|cannot import name|ModuleNotFoundError|ImportError|has no attribute|Failed to resolve import|unresolved import|error TS2(?:304|305|307|339|551)|\bundefined: \w+|has no field or method|SyntaxError|\[build failed\]|cannot use .+ as .+ value|(?:not enough|too many) arguments in call|declared and not used|missing return/;
 
 // ---- targeted mutants: a new test over code the change did not touch --------------------------------
 // Reverting to base proves nothing there — old code has no base to fail against. The proof is a mutant:
@@ -356,40 +382,100 @@ const SYMBOL_RED =
 // condition made unconditional, suite still green); this makes that a command.
 // Async, because a timeout must kill the whole tree: spawnSync's timeout kills only the shell, and the
 // test runner under it kept spinning (fixture run 23.09.2026) — a mutant loop would burn a core for good.
-function killTree(pid) {
-  if (process.platform === 'win32')
-    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-  else
+// Windows: `taskkill /T` walks only LIVE parents — once the shell is gone, its npx → vitest → worker chain is
+// unreachable and keeps the stdout pipe open (a reverted file hung its test, the timer killed the shell, the
+// chain lived on, 'close' never fired, the run sat 80 min). So the tree is walked by ParentProcessId, dead
+// links included, limited to processes born after the run started (a reused pid is not ours).
+function descendantsWin(root, since) {
+  const r = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $([long]($_.CreationDate.ToUniversalTime() - [datetime]\'1970-01-01\').TotalMilliseconds)" }',
+    ],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  const rows = (r.stdout || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim().split(' ').map(Number))
+    .filter((a) => a.length === 3 && a[0] > 0);
+  const found = [];
+  const queue = [root];
+  while (queue.length) {
+    const p = queue.shift();
+    for (const [pid, ppid, born] of rows)
+      if (ppid === p && born >= since - 2000 && !found.includes(pid)) {
+        found.push(pid);
+        queue.push(pid);
+      }
+  }
+  return found;
+}
+function killTree(pid, since = 0) {
+  if (process.platform === 'win32') {
+    const all = [pid, ...descendantsWin(pid, since)];
+    spawnSync('taskkill', [...all.flatMap((p) => ['/pid', String(p)]), '/T', '/F'], {
+      windowsHide: true,
+    });
+  } else
     try {
       process.kill(-pid, 'SIGKILL');
     } catch {
       /* already gone */
     }
 }
+// Windows + Git Bash: `bash -c "<cmd>"` past ~9k chars arrives cut, so a quoted test list ends mid-quote and
+// bash dies with "unexpected EOF while looking for matching" — a baseline red with no failing test to name
+// (134 picked test files ≈ 13k chars stopped a real run there). A long command goes through a script file
+// instead; the file has no length cap. Lowered by MUSTFAIL_SCRIPT_AT for a test.
+const SCRIPT_AT = Number(process.env.MUSTFAIL_SCRIPT_AT) || 4000;
+let scriptSeq = 0;
+/** How to launch `cmd` in SHELL: `[file, args, opts, script]`; `script` is the temp file to remove, or null. */
+function shellLaunch(cmd, opts) {
+  if (typeof SHELL !== 'string' || cmd.length <= SCRIPT_AT)
+    return [cmd, [], { ...opts, shell: SHELL }, null];
+  const script = join(tmpdir(), `mustfail-cmd-${process.pid}-${++scriptSeq}.sh`);
+  writeFileSync(script, `${cmd}\n`);
+  return [SHELL, [script], opts, script];
+}
 function execTree(cmd, timeout, env) {
   return new Promise((done) => {
     const t0 = Date.now();
-    const child = spawn(cmd, {
+    const [file, args, opts, script] = shellLaunch(cmd, {
       cwd: CWD,
-      shell: SHELL,
       windowsHide: true,
       detached: process.platform !== 'win32',
       env: env ? { ...process.env, ...env } : process.env,
     });
+    const child = spawn(file, args, opts);
     let out = '';
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
     let timedOut = false;
+    let settled = false;
+    let grace = null;
+    const finish = (status) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      if (script) rmSync(script, { force: true });
+      done({ status: status ?? 1, timedOut, out, ms: Date.now() - t0 });
+    };
     const timer = timeout
       ? setTimeout(() => {
           timedOut = true;
-          killTree(child.pid);
+          killTree(child.pid, t0);
+          // An orphan still holding the pipe would keep 'close' away for good — the run ends here anyway.
+          // No early resolve on the shell's 'exit': under Git Bash the shell can die while the runner still
+          // runs, and its status would pass for the suite's.
+          grace = setTimeout(() => finish(1), 10_000);
         }, timeout)
       : null;
-    child.on('close', (status) => {
-      clearTimeout(timer);
-      done({ status: status ?? 1, timedOut, out, ms: Date.now() - t0 });
-    });
+    child.on('close', (status) => finish(status));
   });
 }
 
@@ -994,6 +1080,52 @@ function packageOf(path) {
   return found;
 }
 
+const COMMENT_AWARE = /^(?:[cm]?[jt]sx?|go|py|rb|java|kt|cs|rs|php|swift|scala)$/;
+/**
+ * The source with comments gone and strings kept verbatim, so an edit inside a string (SQL, a URL with //) never
+ * reads as a comment edit. Whitespace outside strings goes too, except in Python, where indentation is behaviour.
+ * A Python triple-quoted string counts as a comment only when nothing precedes it on its line: a docstring.
+ */
+function codeOf(src, ext) {
+  const py = ext === 'py';
+  const hash = py || ext === 'rb';
+  let out = '';
+  for (let i = 0; i < src.length;) {
+    const c = src[i];
+    const three = src.slice(i, i + 3);
+    if (py && (three === '"""' || three === "'''")) {
+      const end = src.indexOf(three, i + 3);
+      const stop = end < 0 ? src.length : end + 3;
+      if (src.slice(src.lastIndexOf('\n', i - 1) + 1, i).trim()) out += src.slice(i, stop);
+      i = stop;
+    } else if (c === '"' || c === "'" || (c === '`' && !py)) {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c && (c === '`' || src[j] !== '\n'))
+        j += src[j] === '\\' ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (hash ? c === '#' : src.startsWith('//', i)) {
+      const nl = src.indexOf('\n', i);
+      i = nl < 0 ? src.length : nl;
+    } else if (!hash && src.startsWith('/*', i)) {
+      const end = src.indexOf('*/', i + 2);
+      i = end < 0 ? src.length : end + 2;
+    } else {
+      if (py || !/\s/.test(c)) out += c;
+      i++;
+    }
+  }
+  return py
+    ? out
+        .split('\n')
+        .map((l) => l.trimEnd())
+        .filter(Boolean)
+        .join('\n')
+    : out;
+}
+const sameCode = (before, after, ext) =>
+  COMMENT_AWARE.test(ext) && codeOf(before, ext) === codeOf(after, ext);
+
 /** { out: why } = not sampled; else { tier, label, why, score }. */
 function classify(f, changed) {
   if (!existsSync(join(root, f)))
@@ -1009,6 +1141,8 @@ function classify(f, changed) {
   }
   if (TESTS_ALLOW.test(src)) return { out: 'tests-allow waiver — no behaviour' };
   const ext = extOf(f);
+  if (sameCode(atBase(f).toString('utf8'), src, ext))
+    return { out: 'comments or whitespace only — the revert changes no behaviour' };
   const code = stripComments(src, ext);
   if (isBarrel(code, f)) return { out: 'barrel (re-exports only)' };
   if (/^[cm]?tsx?$/.test(ext) && !RUNTIME_DECL.test(code) && /\b(?:interface|type)\s+\w/.test(code))
@@ -1171,8 +1305,13 @@ const RUNNER_ARGS = {
   },
 };
 function testRunner() {
+  // Only vitest and jest carry an include/exclude config able to drop a named path; node --test names tests, not files.
   if (CMD.includes('{tests}'))
-    return { label: CMD, build: (list) => CMD.replaceAll('{tests}', list) };
+    return {
+      label: CMD,
+      build: (list) => CMD.replaceAll('{tests}', list),
+      runsEveryPath: !/\b(?:vitest|jest)\b/i.test(CMD),
+    };
   let inv = CMD.trim();
   let viaScript = false;
   for (let hop = 0; hop < 3; hop++) {
@@ -1306,8 +1445,10 @@ const memoFile = (f) =>
 const redFile = (f) =>
   join(MEMO, `${sha(Buffer.from(JSON.stringify([TREE, base, f, 'red-any-cmd'])))}.json`);
 const MEMOABLE = new Set(['RED', 'RED·symbol', 'GREEN', 'NO-BASE']);
+// Measured under a red baseline: it may be the environment that is broken, and repairing it changes no tree key.
+const UNDER_RED_BASE = /beyond those failing before it|failing before the revert/;
 function remember(f, verdict, note) {
-  if (!TREE || !MEMOABLE.has(verdict)) return;
+  if (!TREE || !MEMOABLE.has(verdict) || UNDER_RED_BASE.test(note)) return;
   try {
     mkdirSync(MEMO, { recursive: true });
     // Local wall-clock time: the stamp is printed to a human, and UTC read as local was hours off.
@@ -1420,12 +1561,12 @@ function siblingTest(path) {
 
 const run = (path = null, command = null) => {
   const started = Date.now();
-  const r = spawnSync(command ?? (path && TEMPLATED ? cmdFor(path) : CMD), {
-    cwd: CWD,
-    shell: SHELL,
-    encoding: 'utf8',
-    maxBuffer: 64 << 20,
-  });
+  const [file, args, opts, script] = shellLaunch(
+    command ?? (path && TEMPLATED ? cmdFor(path) : CMD),
+    { cwd: CWD, encoding: 'utf8', maxBuffer: 64 << 20 },
+  );
+  const r = spawnSync(file, args, opts);
+  if (script) rmSync(script, { force: true });
   spent += Date.now() - started;
   return r;
 };
@@ -1648,7 +1789,7 @@ async function graphMode() {
   const redKind = (texts) => (texts.every((t) => SYMBOL_RED.test(t)) ? 'RED·symbol' : 'RED');
   const RED_NOTE = {
     RED: 'the revert breaks the check — covered',
-    'RED·symbol': 'the import of a vanished symbol failed, not a behaviour check',
+    RED·symbol: 'the import or the build failed on the reverted symbol, not a behaviour check',
   };
 
   const putBack = (f) => putFileBack(f);
@@ -1898,7 +2039,13 @@ function pySibling(f) {
     `${dir}../tests/test_${name}.py`,
   ])
     if (files.has(posix.normalize(c))) return posix.normalize(c);
-  return null;
+  // src layout: the tests sit at the manifest's root, flat or mirroring the tree; the nearest namesake wins.
+  const namesakes = testsOf(packageOf(f)).filter((t) =>
+    [`test_${name}.py`, `${name}_test.py`].includes(posix.basename(t)),
+  );
+  return (
+    namesakes.sort((a, b) => pathDistance(f, a) - pathDistance(f, b) || cmpStr(a, b))[0] ?? null
+  );
 }
 const ownDirs = (f) => {
   const d = posix.dirname(f);
@@ -2009,6 +2156,41 @@ function resolveSpec(from, spec, aliases) {
 // Static imports, re-exports, dynamic import() and require(); `import type` is erased before a run, vi.mock is not an edge.
 const IMPORT_RE =
   /\b(?:import|export)\s+(type\s+)?(?:[\w$*{}\s,]*?\s*from\s*)?['"]([^'"\n]+)['"]|\bimport\s*\(\s*['"]([^'"\n]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"\n]+)['"]\s*\)/g;
+const PY_IMPORT =
+  /^[ \t]*(?:from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+(\([^)]*\)|[^\n]*)|import[ \t]+([^\n]+))/gm;
+/** The repository files one Python import statement names, src-layout and package-root modules alike. */
+function pyTargets(file, pkg, m) {
+  const pre = pkg ? `${pkg}/` : '';
+  const files = repoFiles();
+  const hits = new Set();
+  const moduleFiles = (roots, path) => {
+    for (const r of roots)
+      for (const c of [`${r}${path}.py`, `${r}${path}/__init__.py`])
+        if (files.has(posix.normalize(c))) hits.add(posix.normalize(c));
+  };
+  const clean = (s) =>
+    s
+      .replace(/#.*$/gm, '')
+      .replace(/[()]/g, ' ')
+      .split(',')
+      .map((n) => n.trim().split(/\s+/)[0])
+      .filter(Boolean);
+  if (m[3] !== undefined) {
+    for (const n of clean(m[3])) moduleFiles([pre, `${pre}src/`], n.replace(/\./g, '/'));
+    return hits;
+  }
+  const dots = /^\.*/.exec(m[1])[0].length;
+  const path = m[1].slice(dots).replace(/\./g, '/');
+  let roots = [pre, `${pre}src/`];
+  if (dots) {
+    let dir = posix.dirname(file);
+    for (let i = 1; i < dots; i++) dir = posix.dirname(dir);
+    roots = [`${dir}/`];
+  }
+  if (path) moduleFiles(roots, path);
+  for (const n of clean(m[2])) moduleFiles(roots, path ? `${path}/${n}` : n);
+  return hits;
+}
 const revByPkg = new Map();
 /** file → the files that import it, inside one package. */
 function importers(pkg) {
@@ -2037,6 +2219,26 @@ function importers(pkg) {
       if (!rev.has(to)) rev.set(to, new Set());
       rev.get(to).add(file);
     }
+  }
+  for (const file of repoFiles()) {
+    if (!file.startsWith(pre) || !file.endsWith('.py') || packageOf(file) !== pkg) continue;
+    let src;
+    try {
+      src = readFileSync(join(root, file), 'utf8');
+    } catch {
+      continue;
+    }
+    const edge = (to, from) => {
+      if (to === from) return;
+      if (!rev.has(to)) rev.set(to, new Set());
+      rev.get(to).add(from);
+    };
+    for (const m of src.matchAll(PY_IMPORT))
+      for (const to of pyTargets(file, pkg, m)) edge(to, file);
+    // pytest loads every conftest.py above a test: a fixture's imports are the test's imports.
+    if (SPEC.test(file))
+      for (let d = posix.dirname(file); d.length >= pre.length && d !== '.'; d = posix.dirname(d))
+        if (repoFiles().has(`${d}/conftest.py`)) edge(`${d}/conftest.py`, file);
   }
   revByPkg.set(pkg, rev);
   return rev;
@@ -2166,8 +2368,8 @@ async function selectMode() {
     const s = selectTests(f);
     process.stdout.write(`  ${f} ← ${s.how}${s.tests.length ? `: ${shortList(s.tests)}` : ''}\n`);
     if (s.tests.length) plan.push({ f, pkg: packageOf(f), ...s });
-    // The import graph is built for JS/TS only: elsewhere «no test found» is a gap of the search, not a verdict.
-    else if (/\.(?:[cm]?[jt]sx?|vue|svelte)$/i.test(f))
+    // The import graph is built for JS/TS and Python only: elsewhere «no test found» is a gap of the search, not a verdict.
+    else if (/\.(?:[cm]?[jt]sx?|vue|svelte|py)$/i.test(f))
       rows.push([
         f,
         'GREEN',
@@ -2215,6 +2417,8 @@ async function judgePackage(pkg, todo, named) {
 
   /** Tests failing before any revert, named by the runner; null = green baseline or names unknown. */
   let known = null;
+  /** The baseline ran every picked test, so a revert running past it by half is hanging. */
+  let baseMs = 0;
 
   // Baseline: ONE run of the union of the picked tests, never the whole suite. Memoised per (tree, base, runner):
   // a budget-cut run is resumed, and a resume that re-ran a 342 s baseline spent the budget on it again and cut
@@ -2235,14 +2439,17 @@ async function judgePackage(pkg, todo, named) {
       : await execTree(RUNNER.build(listOf(union)), Math.max(left(), 60_000), env);
     if (reuse)
       process.stdout.write(
-        `· baseline from the memo: same tree, its tests cover these ${union.length} (${secs(reuse.ms)} s not spent)\n`,
+        `· baseline from the memo${reuse.status ? ' RED (if the environment was repaired since, rerun with --fresh)' : ''}: same tree, its tests cover these ${union.length} (${secs(reuse.ms)} s not spent)\n`,
       );
     else spent += b.ms;
     if (b.timedOut)
       return todo.forEach((p) =>
         budgetCut(p, `the baseline over ${union.length} test files did not fit`),
       );
-    if (!reuse && baseMemo) {
+    baseMs = b.ms;
+    // A red baseline is kept only when re-measuring it would eat the budget a resume needs: a cheap one is measured
+    // again, since a repaired environment changes no tree key.
+    if (!reuse && baseMemo && (b.status === 0 || b.ms > BUDGET_MS / 3)) {
       // Only what the verdicts read: failing-test lines and the lines naming a picked test file.
       const keep = b.out
         .split('\n')
@@ -2276,6 +2483,23 @@ async function judgePackage(pkg, todo, named) {
     const silent =
       !RUNNER.runsEveryPath && union.some(mentioned) ? union.filter((t) => !mentioned(t)) : [];
     const lines = b.out.split('\n');
+    // Red and not one picked file named: the runner never ran them (`pnpm exec vitest` where vitest is absent
+    // prints «× Command "vitest" not found» — a × line the known-red parser took for a test, and every revert
+    // then «failed nothing new» → GREEN for 32 files with no test run, 22.11.2026). A runner that never prints
+    // paths (`runsEveryPath`: TAP, go test, cargo) names no file by design — there only the «not found» shape stops.
+    const NOT_RUN =
+      /Command "[^"]+" not found|ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL|: command not found|is not recognized as an internal or external command/;
+    if (
+      b.status !== 0 &&
+      !union.some(mentioned) &&
+      (!RUNNER.runsEveryPath || NOT_RUN.test(b.out))
+    ) {
+      console.error(
+        `\nmustfail: the picked tests are red before any revert and the output names none of the ${union.length} file(s) — the command never ran them ` +
+          `(missing binary? --cmd runs at --cwd). Fix it first.\n${lines.filter(Boolean).slice(-8).join('\n')}`,
+      );
+      process.exit(2);
+    }
     // Named failing tests → they are the baseline and every picked file stays in (the red one is often the very
     // file that covers the change); unnamed → the old file-level exclusion.
     known = b.status === 0 ? null : failedTests(b.out);
@@ -2389,9 +2613,13 @@ async function judgePackage(pkg, todo, named) {
     let back;
     try {
       // Bail stops at the FIRST failure — with a known-red baseline that may be a known one, hiding the new.
+      const room = Math.max(left(), 2 * (e ?? 0), 60_000);
+      const hang = baseMs
+        ? Math.min(room, Math.max(baseMs * 1.5, (e ?? 0) * 3, HANG_FLOOR_MS))
+        : room;
       r = await execTree(
         RUNNER.build(listOf(p.tests), !known),
-        Number(flag('timeout')) || Math.max(left(), 2 * (e ?? 0), 60_000),
+        Number(flag('timeout')) || hang,
         env,
       );
     } finally {
@@ -2401,7 +2629,12 @@ async function judgePackage(pkg, todo, named) {
     spent += r.ms;
     if (!r.timedOut) model.add(p.tests.length, r.ms);
     const by = `${p.how}${p.capped ? ', the other graph tests were not run' : ''}`;
-    if (r.timedOut) rows.push([p.f, 'UNCHECKED', `run cut by time (${by})`]);
+    if (r.timedOut)
+      rows.push([
+        p.f,
+        'UNCHECKED',
+        `the run was cut by time: the revert hangs or runs far longer than the baseline (${by})`,
+      ]);
     else if (redVs(r, known)) {
       const kind = SYMBOL_RED.test(r.out) ? 'RED·symbol' : 'RED';
       rows.push([
@@ -2409,7 +2642,7 @@ async function judgePackage(pkg, todo, named) {
         kind,
         kind === 'RED'
           ? `the revert breaks its own tests (${by}) — covered`
-          : `the import of a vanished symbol failed, not a behaviour check (${by})`,
+          : `the import or the build failed on the reverted symbol, not a behaviour check (${by})`,
       ]);
     } else
       rows.push([
@@ -2552,7 +2785,7 @@ try {
           rows.push([
             path,
             'RED·symbol',
-            'the import of a vanished symbol failed, not a behaviour check',
+            'the import or the build failed on the reverted symbol, not a behaviour check',
           ]);
         else rows.push([path, 'RED', 'the revert breaks the check — covered']);
       } else {

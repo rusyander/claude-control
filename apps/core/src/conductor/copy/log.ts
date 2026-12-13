@@ -5,6 +5,8 @@
  * осталась под ними. Полный лог лежит файлом; в решение и шаг идёт то, что отличает провал от шума.
  */
 
+import { clip } from '../../lib/clip.ts';
+
 /** Предупреждения и объявления установщиков, в том числе с меткой каталога `[web] `. */
 const NOISE_LINE =
   /^\s*(?:\[[^\]\r\n]*\]\s+)?(?:npm\s+(?:warn|WARN|notice)\b|WARN\s{1,2}\S|warning\b[^\r\n]*|yarn\s+warn\b|pnpm\s+warn\b|WARNING:\s)/;
@@ -42,7 +44,7 @@ export function firstErrorLine(text: string): string | undefined {
     .filter((line) => line && !CORE_LINE.test(line));
   const hit = lines.find((line) => ERROR_LINE.test(line)) ?? lines.at(-1);
   if (!hit) return undefined;
-  return hit.length > FIRST_ERROR_MAX ? `${hit.slice(0, FIRST_ERROR_MAX)}…` : hit;
+  return clip(hit, FIRST_ERROR_MAX);
 }
 
 /** Хвост тихого лога, режется с начала целой строки: оборванная первая строка путает модель. */

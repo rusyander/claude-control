@@ -1,6 +1,9 @@
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createAdapterRegistry } from '../../adapters/index.ts';
+import { CLI_VERSION_UNREAD } from '../../economy/tier-lowering.ts';
+import { OWN_ROUTE_ID } from '../../routes/local/own/route/context.ts';
+import type { Prepared } from '../session-road/road.types.ts';
 import type { ContourPolicy } from '../../policy/resolve/resolve.types.ts';
 import { createSessionTokens } from '../../policy/session-tokens/session-tokens.ts';
 import type {
@@ -41,11 +44,21 @@ import { createConfigPort, type CoreConfigWiring } from '../core-config/port.ts'
 import { createSessionStatePort, launchSnapshot, libraryScenarioOf } from '../session-state.ts';
 import { createUserLayerTap } from '../user-layer-wiring/tap.ts';
 import { liveCopiesOf } from '../session-road/protected-step.ts';
-import { baseAtStart, createCliVersionReader } from '../economy-wiring/base-start.ts';
+import {
+  baseAtStart,
+  createCliVersionReader,
+  reapOrphanProbes,
+  type CliVersionReader,
+} from '../economy-wiring/base-start.ts';
 import { bootEconomy } from '../economy-wiring/boot-economy.ts';
 import { createContextWiring } from '../economy-wiring/context.ts';
 import { createEconomyWiring } from '../economy-wiring/index.ts';
+import { laddersOf } from '../economy-wiring/ladders.ts';
+import { capabilitiesOf } from '../economy-wiring/capabilities.ts';
 import { learnedPortOf } from '../economy-wiring/learned-port.ts';
+import { routeCapabilitiesOf } from '../economy-wiring/route-capabilities.ts';
+import { throttledRead } from '../economy-wiring/table-read.ts';
+import { readCoreConfig } from '../../platform/core-config/read.ts';
 import { createPollWiring } from '../forge-wiring/poll-wiring.ts';
 import { createBoardWiring } from '../board-wiring.ts';
 import { createTakeoverWiring } from '../takeover-wiring.ts';
@@ -54,7 +67,14 @@ import { createAgentsWiring } from '../agents-wiring/index.ts';
 import { createAllocatorWiring } from '../allocator-wiring/index.ts';
 import { createObserverWiring } from '../observer-wiring/index.ts';
 import { processPin } from '../conductor-wiring/session-start.ts';
-import { createRouteWindows } from '../route-windows.ts';
+import { defaultAdapterOf } from '../conductor-wiring/launch-routes.ts';
+import {
+  createRouteWindows,
+  settledWithin,
+  STOP_READS_MS,
+  WARM_MODELS_MS,
+  warmServedModels,
+} from '../route-windows.ts';
 import { createSessionRuntime, type SessionRuntime } from '../session-runtime.ts';
 import type { LearnedTable } from '../../economy/learned/index.ts';
 import { createSessionKeyBook } from '../session-keys.ts';
@@ -76,11 +96,23 @@ import { readPanelListenerSettings } from '../panel-profiles.ts';
 import { forgeHostsOfPanel, forgeOfPanel } from '../panel-forge.ts';
 import { commentBackOf } from '../panel-trackers.ts';
 import { createCommentRelease } from '../publish-wiring/comment-release.ts';
+import { workVolumeFor } from '../work-volume/state.ts';
 import {
   panelGatewayPort,
   startUserGatewayWiring,
   type UserGatewayWiring,
 } from '../user-gateway-wiring.ts';
+
+/**
+ * Читатель версии CLI по умолчанию: настоящий. В прогоне vitest (`VITEST` в окружении) — пустой:
+ * загрузка читает версии всех переходников в фоне, и тест с реестром по умолчанию запускал бы
+ * настоящий `claude --version` машины (медленно, результат зависит от машины, на CI CLI нет). Тест, что
+ * проверяет само чтение, подаёт читателя явно (`BootOptions.cliVersion`).
+ */
+function defaultVersionReader(): CliVersionReader {
+  if (process.env.VITEST) return () => Promise.resolve(null);
+  return createCliVersionReader();
+}
 
 /**
  * Загрузка ядра (00 §Processes, 07 фаза 2): дом → токен → своя личность (pid + старт от ОС) →
@@ -177,6 +209,42 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
   let tickingClock: CoreClock | undefined;
   const activeMono = (): number => (options.observer?.clock ?? tickingClock ?? stamps).activeMono();
   // Окно маршрута × модели — одна книга на ядро: рост контекста наблюдателя и правило 60 %.
+  // Версия CLI по переходнику, какой дорога прочитала последней (F-59): вход суда `tier` шага.
+  const roadVersions = new Map<string, string>();
+  // Версия CLI — один читатель на ядро: дорога пишет её в журнал, замер базы кладёт в ключ.
+  const readVersion = options.cliVersion ?? defaultVersionReader();
+  // Прочитанная версия запоминается по переходнику: суд `tier` сверяет с ней ключ понижения (F-59).
+  const cliVersion: typeof readVersion = async (p) => {
+    const version = await readVersion(p);
+    if (version) roadVersions.set(p.adapter.id, version);
+    return version;
+  };
+  // Версии CLI читаются при загрузке (F-131, F-132): суд `tier` первого шага после перезапуска не
+  // идёт без версии, а ключ понижения, заработанный на прежней, не понижает шаг без испытания. Чтение
+  // идёт в фоне — загрузка его не ждёт, первый суд задачи ждёт его (`settled`). Пока чтение идёт,
+  // версия «ещё не известна» (`CLI_VERSION_UNREAD` → испытание ключа); закончилось пустым ответом или у переходника
+  // нет команды версии — сверять не с чем (поля нет).
+  const versionsPending = new Set<string>();
+  const versionsRead: Promise<void> = (() => {
+    const probeSpec = {
+      cwd: process.cwd(),
+      dir: join(layout.root, 'version-probe'),
+      env: { pin: (options.loop ? options.loop.pin : undefined)?.() ?? processPin() },
+    } as unknown as Pick<Prepared, 'spec'>['spec'];
+    const readable = adapters.all().filter((adapter) => Boolean(adapter.versionCommand));
+    for (const adapter of readable) versionsPending.add(adapter.id);
+    return Promise.all(
+      readable.map(async (adapter) => {
+        try {
+          await cliVersion({ adapter, spec: probeSpec });
+        } catch (error) {
+          note('road.version.failed', { adapter: adapter.id, reason: reasonOf(error) });
+        } finally {
+          versionsPending.delete(adapter.id);
+        }
+      }),
+    ).then(() => undefined);
+  })();
   const routeWindows = createRouteWindows({
     routeOf: (id) => routes.get(id),
     now: activeMono,
@@ -196,11 +264,12 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
     },
     toolP95: () => learnedCell?.()?.toolMsP95 ?? null,
     permitPending: (sessionId) => cells.sessions?.permitPending(sessionId) ?? false,
+    echoesBrief: (adapterId) => adapters.get(adapterId)?.echoesBrief === true,
   });
   const sessions = createSessionRuntime({
     settleMs: options.permitSettleMs,
     note,
-    economy: createEconomyWiring({ note, windows, context }),
+    economy: createEconomyWiring({ note, windows, context, ladders: laddersOf(adapters) }),
     userLayer: createUserLayerTap({
       inventoryOf: (_task, binding) => roadCell?.layerInventory(binding.sessionId) ?? null,
     }),
@@ -288,10 +357,14 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
   // Браузер шага `walk` (этап 12): Chromium стартует первым действием модели, уходит с ядром.
   let walk: WalkPort | undefined;
   try {
-    note('routes', { ids: routes.list().map((route) => route.id) });
+    const bootRoutes = routes.list();
+    note('routes', { ids: bootRoutes.map((route) => route.id) });
     const token = ensureTokenFile(layout.token);
     const opened = await registry.openUnfinished();
     note('tasks.opened', { opened: opened.opened.length, refused: opened.refused });
+    // Проба базы, пережившая крах прежнего ядра, держит копию задачи (любой, и законченной, и не
+    // открывшейся): снимается до подхвата шагов.
+    await reapOrphanProbes(layout.tasks, note);
     // Задача ответов, недоделанная крахом, держала бы MR вечно: кончается до сверки и опроса.
     const halfMade = failHalfMadeAnswers(registry, opened.opened);
     if (halfMade.length > 0) note('tasks.half-made-answers', { failed: halfMade });
@@ -341,6 +414,10 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
           const route = routes.get(id);
           return route ? { kind: route.kind } : undefined;
         },
+        // Пробы суда `tier` (`set-model`, `set-cli`, переходник вопроса) — тот же реестр, что у шага.
+        registry: routes,
+        // И те же лестницы, что у суда шага (`bootEconomy.ladders`): модель пробы — модель шага.
+        ladders: economy.ladders,
         ...(contour ? { contour } : {}),
       };
     };
@@ -355,8 +432,26 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
       keys: sessionKeys,
       windowOf: (routeId, model) => routeWindows.windowOf(routeId, model),
       servedModels: (routeId) => routeWindows.modelsOf(routeId),
+      // Чтения окон и версии CLI дочитаны: версия ограничена сроком, дальше шаг судится «версия не
+      // известна» (испытание ключа), а не ждёт.
+      settled: async () => {
+        await Promise.all([routeWindows.settled(), settledWithin(versionsRead, WARM_MODELS_MS)]);
+      },
+      roadVersion: (adapterId) =>
+        roadVersions.get(adapterId) ??
+        (versionsPending.has(adapterId) ? CLI_VERSION_UNREAD : undefined),
+      // Этап 18 (S5): одно место карты у своей модели — его держит другая сессия, делегат не ждёт.
+      slotHeld: (routeId) => {
+        const route = routes.get(routeId) as { slotHeld?: () => boolean } | undefined;
+        return typeof route?.slotHeld === 'function' && route.slotHeld();
+      },
+      // Тот же живой реестр, что у дороги сессии: маршрут, снятый с конфига, суд `tier` не выбирает.
+      routes: () => routes,
+      note,
     });
     learnedCell = economy.learned;
+    // Экран маршрутов, пока таблицы в памяти нет, читает её не на каждый GET (F-184).
+    const routesTable = throttledRead(() => economy.history());
     // Дописать оборванную запись настройки и подписаться на дрейф — до API и до первого читателя.
     configWiring = createConfigPort({ layout, note });
     const configPort = configWiring.port;
@@ -372,6 +467,7 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
       windows,
       allocator,
       now: Date.now,
+      contour: contourNow,
       // Z7: «ответить ревьюерам» из входящих — форж каталога панели, решённого здесь (не по умолчанию).
       answerForgeFor: (url) => {
         const port = forgeOfPanel(panel.appData)(url).port;
@@ -492,6 +588,21 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
           note,
           refresh: () => void economy.history().catch(() => undefined),
         }),
+      // Этап 18 (§5): классы моделей маршрутов и кольца обучения — те же факты, что у суда `tier`.
+      routeClasses: () => ({
+        facts: () => capabilitiesOf(adapters),
+        routeCapabilities: () => {
+          const read = readCoreConfig(layout);
+          return routeCapabilitiesOf('value' in read ? read.value.doc.routes : undefined);
+        },
+        table: async () => {
+          const table = economy.learned() ?? (await routesTable());
+          // `null` здесь — только сбой чтения (нет каталога задач — пустая таблица, не `null`):
+          // порт бросает, и ответ идёт без колец, а не с пустым списком «проб нет» (F-19).
+          if (table === null) throw new Error('the learned table could not be read');
+          return table;
+        },
+      }),
       localActivity: () => ({
         control: async (request) => hopControl(await panel.hops.handle(), request),
       }),
@@ -526,7 +637,7 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
         create: (body) => {
           const env = splitEnv;
           return env
-            ? createAskTask(body, registry, env, askBridges, routePortsNow)
+            ? createAskTask(body, registry, env, askBridges, routePortsNow, economy.tierCapture)
             : Promise.resolve({ status: 501 as const });
         },
         refused: (cmdId, code, reason) => note('ask.refused', { cmdId, code, reason }),
@@ -541,12 +652,18 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
       sessionState: createSessionStatePort(stateDeps),
       // Ранг модели правки человека — те же лестницы, что судит `tier` шага (один источник).
       ladders: economy.ladders,
+      // Реестр проверок суда `delegate`: им же `hand_off` сверяет `check` при вызове.
+      checkRegistry: economy.checkRegistry,
+      // Пробы суда `set-model` / `set-cli` снимаются тем же приёмником, что шаги (этап 13, P205).
+      ...(economy.tierCapture ? { tierCapture: economy.tierCapture } : {}),
       // Цена хода в виде задачи панели — чтение того же реестра маршрутов этой загрузки.
       routePrice: async (id, model) => {
         const route = routes.get(id);
         return route ? route.read.price(model) : { absent: true };
       },
       routeList: () => routes.list(),
+      // D панели — тот же выбор, что у набора новой задачи, на каждом чтении (реестр живой).
+      defaultAdapter: () => defaultAdapterOf(adapters, routes),
       trustedHops: supervisor.hops,
       // Вид сеанса чата читает поток нормализатором того переходника, что запускал сеанс.
       adapters,
@@ -557,8 +674,9 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
     });
     const url = `http://${LOOPBACK}:${decision.port}`;
     note('port', { port: decision.port, rejected: decision.rejected });
-    // Версия CLI — один читатель на ядро: дорога пишет её в журнал, замер базы кладёт в ключ.
-    const cliVersion = createCliVersionReader();
+    // Рабочий том (S5): первый замер в фоне, заметки — в журнал ядра; синхронные читатели (очередь
+    // проверок) получают вердикт, не дожидаясь первой сессии. Том выключен — замера нет.
+    void workVolumeFor(layout.config, note).refresh();
     const road = createSessionRoad({
       url,
       windowOf: (routeId, model) => routeWindows.windowOf(routeId, model),
@@ -587,6 +705,19 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
     roadCell = road;
     // Замер базы на старте сеанса (G9): пробы в фоне снимаются и дожидаются вместе с дирижёром.
     const measureBase = baseAtStart({ context, note, version: cliVersion });
+    // Списки моделей маршрутов дочитываются до первого прохода суда (F-123).
+    // Греются маршруты без сети: вход CLI, свой и заглушка. Список маршрута с ключом или шлюза —
+    // опрос через звено ключа, и на каждом старте он поднимал бы хост звеньев ради всех
+    // настроенных ключей; сервер человека (`local:user:*`) опрашивает `/health` и `/v1/models` по
+    // сети, адрес, роняющий пакеты, держал бы каждый старт до предела (F-197, F-198). Такие
+    // маршруты читает первый суд задачи.
+    const WARM_KINDS: readonly string[] = ['cli-login', 'local', 'stub'];
+    const warmed = (route: { id: string; kind: string }): boolean =>
+      WARM_KINDS.includes(route.kind) && (route.kind !== 'local' || route.id === OWN_ROUTE_ID);
+    await warmServedModels(
+      routeWindows,
+      bootRoutes.filter(warmed).map((route) => route.id),
+    );
     const conductor = startConductor({
       registry,
       layout,
@@ -699,7 +830,26 @@ export async function bootCore(options: BootOptions = {}): Promise<BootedCore> {
         // и журнал ядра закрываются всегда; сбой называется после всех шагов.
         const failures = await releaseAll(
           [
+            // Идущие проверки снимаются первыми, пока ядро ещё держит их аренды и журнал задач: шаг
+            // дирижёра, ждущий прогон, тогда не держит остановку, а процессы проверок (и сироты их
+            // деревьев по метке аренды) не переживают ядро.
+            () => verifier.queue.stop(),
             () => stopConductor?.(),
+            // Чтения окон, списков моделей и версий CLI дочитываются до закрытия дома: недочитанные
+            // держали бы его каталог. Ожидание ограничено, как на старте: чтение платного маршрута
+            // без своего срока не держит остановку, недочитанное называется в журнале ядра (F-144, F-161).
+            async () => {
+              const done = await settledWithin(
+                Promise.all([routeWindows.settled(), versionsRead]),
+                STOP_READS_MS,
+              );
+              if (!done) {
+                note('stop.reads-abandoned', {
+                  boundMs: STOP_READS_MS,
+                  versions: [...versionsPending],
+                });
+              }
+            },
             () => stopReconcile?.(),
             () => api.close(),
             () => localFront?.stop(),

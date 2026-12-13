@@ -1,0 +1,40 @@
+"""Monthly totals per account."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable
+
+from report.loader import Entry
+
+
+@dataclass
+class AccountTotals:
+    account_id: str
+    currency: str
+    inflow: int = 0
+    outflow: int = 0
+
+    @property
+    def net(self) -> int:
+        return self.inflow - self.outflow
+
+
+def monthly_totals(entries: Iterable[Entry], month: str | None = None) -> list[AccountTotals]:
+    """Inflow and outflow per account, sorted by account id.
+
+    ``month`` (``YYYY-MM``) narrows to one month; ``None`` sums everything.
+    """
+    # TODO(proof:report-date-range): accept a from/to date range instead of a single month.
+    totals: dict[str, AccountTotals] = {}
+    for entry in entries:
+        if month is not None and entry.month != month:
+            continue
+        row = totals.setdefault(entry.account_id, AccountTotals(entry.account_id, entry.currency))
+        if row.currency != entry.currency:
+            raise ValueError(f"account {entry.account_id} mixes {row.currency} and {entry.currency}")
+        if entry.amount_minor >= 0:
+            row.inflow += entry.amount_minor
+        else:
+            row.outflow -= entry.amount_minor
+    return [totals[key] for key in sorted(totals)]

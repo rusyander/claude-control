@@ -70,36 +70,62 @@ export function normaliseSpelling(value: string, os: OsKind = currentOs()): stri
  * написан. Ни один предок не читается (нет прав, диска нет) — написание без диска.
  */
 export function longForm(value: string, os: OsKind = currentOs()): string {
+  return longFormBy(value, os, freshReads(os));
+}
+
+/** Чтения диска, из которых складывается ключ пути; без памяти — каждое заново. */
+interface DiskReads {
+  /** Длинная форма существующего пути; `undefined` — не прочитался (нет, нет прав, нет диска). */
+  real(head: string): string | undefined;
+  exists(value: string): boolean;
+  folds(existing: string | undefined): boolean;
+}
+
+function freshReads(os: OsKind): DiskReads {
+  return {
+    real: (head) => {
+      try {
+        return normaliseSpelling(stripLongPrefix(realpathSync.native(head)), os);
+      } catch {
+        return undefined;
+      }
+    },
+    exists: (value) => {
+      try {
+        lstatSync(value);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    folds: (existing) => foldsCaseAt(existing, os),
+  };
+}
+
+function longFormBy(value: string, os: OsKind, reads: DiskReads): string {
   const p = api(os);
   const spelled = normaliseSpelling(value, os);
   const tail: string[] = [];
   let head = spelled;
   for (;;) {
-    try {
-      const real = normaliseSpelling(stripLongPrefix(realpathSync.native(head)), os);
-      return tail.length > 0 ? p.join(real, ...tail.reverse()) : real;
-    } catch {
-      const parent = p.dirname(head);
-      if (parent === head) return spelled;
-      tail.push(p.basename(head));
-      head = parent;
-    }
+    const real = reads.real(head);
+    if (real !== undefined) return tail.length > 0 ? p.join(real, ...tail.reverse()) : real;
+    const parent = p.dirname(head);
+    if (parent === head) return spelled;
+    tail.push(p.basename(head));
+    head = parent;
   }
 }
 
 /** Самый глубокий существующий предок пути (или сам путь). */
-function deepestExisting(value: string, os: OsKind): string | undefined {
+function deepestExisting(value: string, os: OsKind, reads: DiskReads): string | undefined {
   const p = api(os);
   let head = value;
   for (;;) {
-    try {
-      lstatSync(head);
-      return head;
-    } catch {
-      const parent = p.dirname(head);
-      if (parent === head) return undefined;
-      head = parent;
-    }
+    if (reads.exists(head)) return head;
+    const parent = p.dirname(head);
+    if (parent === head) return undefined;
+    head = parent;
   }
 }
 
@@ -137,9 +163,46 @@ export function foldsCaseAt(existing: string | undefined, os: OsKind = currentOs
 
 /** Ключ сравнения путей: длинная форма, регистр свёрнут там, где его не различает том. */
 export function pathKey(value: string, os: OsKind = currentOs()): string {
-  const long = longForm(value, os);
-  const fold = foldsCaseAt(deepestExisting(long, os), os);
+  return pathKeyBy(value, os, freshReads(os));
+}
+
+function pathKeyBy(value: string, os: OsKind, reads: DiskReads): string {
+  const long = longFormBy(value, os, reads);
+  const fold = reads.folds(deepestExisting(long, os, reads));
   return fold ? long.toLowerCase() : long;
+}
+
+/**
+ * `pathKey` на время ОДНОГО синхронного решения: каждое чтение диска (длинная форма, наличие,
+ * регистр тома) делается раз на путь. Проверка слов команды считала ключ каждого слова × каждой
+ * базы заново — у слов `<копия>/<слово>` общий предок, и его realpath, lstat и проба регистра
+ * повторялись на каждое слово (~6 обращений к диску на слово; ts-s-01f: 5 с из 90 цикла событий
+ * ядра, команда с длинным текстом коммита — секунды). Ключник не переживает решение: между
+ * решениями диск меняется, разрешение судит по нему сейчас.
+ */
+export function createPathKeyer(os: OsKind = currentOs()): (value: string) => string {
+  const fresh = freshReads(os);
+  const real = new Map<string, string | undefined>();
+  const exists = new Map<string, boolean>();
+  const folds = new Map<string, boolean>();
+  const reads: DiskReads = {
+    real: (head) => {
+      if (!real.has(head)) real.set(head, fresh.real(head));
+      return real.get(head);
+    },
+    exists: (value) => {
+      let known = exists.get(value);
+      if (known === undefined) exists.set(value, (known = fresh.exists(value)));
+      return known;
+    },
+    folds: (existing) => {
+      if (existing === undefined) return fresh.folds(existing);
+      let known = folds.get(existing);
+      if (known === undefined) folds.set(existing, (known = fresh.folds(existing)));
+      return known;
+    },
+  };
+  return (value) => pathKeyBy(value, os, reads);
 }
 
 /** Один и тот же путь для этой машины (P52). */
@@ -149,16 +212,54 @@ export function samePath(a: string, b: string, os: OsKind = currentOs()): boolea
 
 /** `child` лежит внутри `parent` (или совпадает с ним) — по ключам, не по строкам. */
 export function isInside(parent: string, child: string, os: OsKind = currentOs()): boolean {
+  return isInsideKey(pathKey(parent, os), pathKey(child, os), os);
+}
+
+/**
+ * `isInside` по готовым ключам `pathKey`: когда один путь сверяется со многими, ключ каждого
+ * считается один раз на вызов (ts-s-01e: проверка слов команды пересчитывала ключи путей
+ * платформы на каждое слово — 8 с из 90 цикла событий ядра). Между вызовами ключи не хранятся:
+ * диск меняется, разрешение судит по нему сейчас.
+ */
+export function isInsideKey(
+  parentKey: string,
+  childKey: string,
+  os: OsKind = currentOs(),
+): boolean {
   const p = api(os);
-  const rel = p.relative(pathKey(parent, os), pathKey(child, os));
+  const rel = p.relative(parentKey, childKey);
   // Выход наружу — первый СЕГМЕНТ `..`, а не префикс строки: `..foo` — имя внутри (F-44).
   const first = rel.split(p.sep)[0];
   return rel === '' || (first !== '..' && !p.isAbsolute(rel));
 }
 
+/**
+ * Первый сегмент `childKey` под `parentKey` (оба — ключи `pathKey`): папка проекта под хранилищем
+ * разговоров CLI. Тот же путь или путь не внутри — пустая строка.
+ */
+export function firstSegmentUnder(
+  parentKey: string,
+  childKey: string,
+  os: OsKind = currentOs(),
+): string {
+  if (!isInsideKey(parentKey, childKey, os)) return '';
+  const p = api(os);
+  return p.relative(parentKey, childKey).split(p.sep)[0] ?? '';
+}
+
 /** Путь абсолютный по правилам ОС `os` (P51: вкус пути знает только платформа). */
 export function isAbsolutePath(value: string, os: OsKind = currentOs()): boolean {
   return api(os).isAbsolute(value);
+}
+
+/**
+ * Слово из строки, которую исполнит PowerShell, — таким, каким его путь увидит сам PowerShell на ОС
+ * `os`. Вне Windows его файловый провайдер считает `\` разделителем (замер PowerShell 7.4 в Linux:
+ * `\` — это `/`, `Remove-Item -Recurse -Force \tmp\x` стирает `/tmp/x`), а пути ядро судит API этой ОС,
+ * где `\` — обычная буква имени. На Windows слово не меняется.
+ */
+export function powershellPathWord(word: string, os: OsKind = currentOs()): string {
+  return os === 'win32' ? word : word.replaceAll('\\', '/');
 }
 
 /** Разделитель списка путей в PATH (`;` на Windows, `:` иначе) — ядро не берёт `path.delimiter` само (P51). */

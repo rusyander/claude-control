@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Разработка: типы проверяет TypeScript 7, линт — oxlint",
+    "en": "Development: types are checked by TypeScript 7, lint is oxlint"
+  },
+  "summary": {
+    "ru": "Проверка типов и линт были самыми долгими шагами гейта перед коммитом и в CI. Типы теперь проверяет нативный компилятор TypeScript 7, все пакеты параллельно: `pnpm type-check` идёт около 11–13 с вместо 58–62 с. Линт перешёл с ESLint на oxlint с тем же набором правил, правило в правило; команды `pnpm type-check` и `pnpm lint` прежние, CI и pre-commit зовут их же. Prettier остаётся форматтером.",
+    "en": "Type checking and lint were the slowest steps of the gate before a commit and in CI. Types are now checked by the native TypeScript 7 compiler, all packages in parallel: `pnpm type-check` takes about 11–13 s instead of 58–62 s. Lint moved from ESLint to oxlint with the same rule set, rule for rule; the `pnpm type-check` and `pnpm lint` commands are unchanged, and CI and pre-commit call the same ones. Prettier stays the formatter."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Разработка", "en": "Development" },
+      "text": {
+        "ru": "`pnpm type-check` проверяет все пакеты нативным TypeScript 7 параллельно — около 11–13 с вместо 58–62 с.",
+        "en": "`pnpm type-check` checks every package with native TypeScript 7 in parallel — about 11–13 s instead of 58–62 s."
+      },
+      "how": {
+        "ru": "У TypeScript 7 нет прежнего JS API, поэтому TypeScript 5.9 остаётся библиотекой для typescript-eslint, dependency-cruiser, Storybook и языкового сервиса редактора; окончательное слово за `pnpm type-check`.",
+        "en": "TypeScript 7 has no classic JS API, so TypeScript 5.9 stays as the library for typescript-eslint, dependency-cruiser, Storybook and the editor's language service; `pnpm type-check` has the final word."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Разработка", "en": "Development" },
+      "text": {
+        "ru": "`pnpm lint` — oxlint с конфигурацией `.oxlintrc.json`: тот же набор правил, что был у ESLint, дерево проверяется четырьмя процессами сразу.",
+        "en": "`pnpm lint` is oxlint configured by `.oxlintrc.json`: the same rule set ESLint had, the tree checked by four processes at once."
+      },
+      "how": {
+        "ru": "Где правило oxlint ловит не то же, что ESLint, работает настоящая реализация ESLint или typescript-eslint через JS-плагин; у таких правил префикс `eslint-js/`, и директива отключения называет правило так: `// eslint-disable-next-line eslint-js/no-unused-vars`. Каждый файл проверяется ровно одним процессом, замечание или падение любого из них роняет `pnpm lint`.",
+        "en": "Where an oxlint rule catches something different from ESLint, the real ESLint or typescript-eslint implementation runs through a JS plugin; those rules carry the `eslint-js/` prefix, and a disable directive names them that way: `// eslint-disable-next-line eslint-js/no-unused-vars`. Every file is checked by exactly one process, and a finding or a crash in any of them fails `pnpm lint`."
+      }
+    },
+    {
+      "kind": "removed",
+      "area": { "ru": "Разработка", "en": "Development" },
+      "text": {
+        "ru": "Конфигурация ESLint и зависимости, нужные только ей, удалены; замечания линта в редакторе показывает расширение Oxc.",
+        "en": "The ESLint configuration and the dependencies only it needed are removed; lint findings in the editor come from the Oxc extension."
+      }
+    }
+  ]
+}

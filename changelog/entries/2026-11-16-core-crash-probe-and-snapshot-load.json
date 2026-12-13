@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро задач: проба базы, пережившая аварийную остановку ядра, больше не держит копию задачи",
+    "en": "Task core: a base probe that outlived a core crash no longer holds the task copy"
+  },
+  "summary": {
+    "ru": "Если ядро убивали посреди шага, проба базы того сеанса оставалась жить: её CLI минутами повторял запрос к заглушке модели, которая ушла вместе с ядром, и держал копию задачи открытой. Удалить копию в это время было нельзя. Теперь перезапущенное ядро снимает такие пробы на загрузке. Заодно проверка живости процессов на перегруженной машине больше не запускает новое чтение таблицы процессов, пока прежнее ещё идёт.",
+    "en": "When the core was killed mid-step, that session's base probe stayed alive: its CLI kept retrying the model stub that had gone with the core for minutes and held the task copy open. The copy could not be removed meanwhile. Now the restarted core stops such probes at boot. Also, the process liveness check on an overloaded machine no longer starts a new process table read while the previous one is still running."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Перезапущенное ядро снимает пробы базы, оставшиеся от аварийно остановленного: их CLI больше не держит копию задачи и не мешает её удалить.",
+        "en": "A restarted core stops base probes left by a crashed one: their CLI no longer holds the task copy or blocks its removal."
+      },
+      "how": {
+        "ru": "Хост пробы запускается отдельно от ядра и переживает его. На загрузке ядро просматривает все задачи, включая законченные и те, что не удалось открыть, и ищет пробы, у которых есть запись хоста и нет исхода. Запись, чей процесс уже завершился, устарела и пропускается без лишних проверок. Живой хост снимается деревом, только если совпали номер процесса, время его запуска и ключ сеанса: с одним каталогом данных одновременно работает только одно ядро, поэтому такая проба осталась от прежнего запуска. Итог пишется в журнал ядра строкой context.base.orphans.",
+        "en": "The probe host is launched apart from the core and outlives it. At boot the core looks through all tasks, including finished ones and ones that failed to open, for probes that have a host record and no exit record. A record whose process has already ended is stale and is skipped without further checks. A live host is stopped as a tree only when the process number, its start time and the session key all match: only one core works with a given data directory at a time, so such a probe was left by the previous run. The outcome goes to the core log as a context.base.orphans line."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Проверки живости процессов ждут идущее чтение таблицы процессов, а не запускают новое каждую секунду, когда машина перегружена и чтение идёт дольше секунды.",
+        "en": "Process liveness checks wait for the process table read in progress instead of starting a new one every second when the machine is overloaded and a read takes longer than a second."
+      },
+      "how": {
+        "ru": "Раньше чтения копились, и каждое шло всё дольше: нагрузку, от которой они замедлялись, они же и умножали. Снимок по-прежнему считается свежим секунду от начала чтения, а ответ «процесс мёртв» по-прежнему перепроверяется чтением, начатым после вопроса.",
+        "en": "Previously reads piled up and each took longer: they multiplied the very load that slowed them. A snapshot still counts as fresh for one second from the start of its read, and a «process dead» answer is still re-checked by a read started after the question."
+      }
+    }
+  ]
+}

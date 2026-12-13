@@ -115,12 +115,12 @@ describe('settingsPatchSchema — своя часовая ставка кэша'
 
   it('часовая ставка доезжает до настроек, а не срезается схемой', () => {
     const parsed = settingsPatchSchema.safeParse({
-      modelPricing: { 'claude-opus-4-8': { ...price, cacheWrite1h: 7 } },
+      modelPricing: { 'claude-opus-5-5': { ...price, cacheWrite1h: 7 } },
     });
 
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
-    expect(parsed.data.modelPricing?.['claude-opus-4-8']).toEqual({ ...price, cacheWrite1h: 7 });
+    expect(parsed.data.modelPricing?.['claude-opus-5-5']).toEqual({ ...price, cacheWrite1h: 7 });
   });
 
   it('часовая ставка необязательна — прежние свои цены остаются валидными', () => {

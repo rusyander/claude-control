@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { serverFieldList } from '@shared/config/i18n';
 import type { Plugin } from '@agentdeck/contracts';
 import { useEntityUrl } from '@shared/hooks/use-entity-url';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { SkeletonList } from '@shared/ui/skeleton';
 import { Typography } from '@shared/ui/typography';
@@ -186,7 +187,7 @@ export function PluginsPage() {
               <summary>{t('plugins.installTitle')}</summary>
 
               <Stack gap="var(--spacing-sm)" className={styles.manualInstallBody}>
-                <Stack direction="row" gap="var(--spacing-xs)" align="end" wrap>
+                <Stack direction="row" gap="var(--spacing-xs)" align="start" wrap>
                   <div className={styles.installField}>
                     <TextField
                       label={t('plugins.installLabel')}
@@ -197,14 +198,16 @@ export function PluginsPage() {
                       isMono
                     />
                   </div>
-                  <Button
-                    variant="primary"
-                    onClick={() => install.mutate(installId.trim())}
-                    disabled={!installId.trim() || isBusy}
-                    isLoading={install.isPending}
-                  >
-                    {t('plugins.install')}
-                  </Button>
+                  <FieldAction>
+                    <Button
+                      variant="primary"
+                      onClick={() => install.mutate(installId.trim())}
+                      disabled={!installId.trim() || isBusy}
+                      isLoading={install.isPending}
+                    >
+                      {t('plugins.install')}
+                    </Button>
+                  </FieldAction>
                 </Stack>
 
                 <CommandOutcome result={install.data} />
@@ -215,7 +218,7 @@ export function PluginsPage() {
 
         {activeTab === 'marketplaces' && (
           <Stack gap="var(--spacing-sm)">
-            <Stack direction="row" align="center" gap="var(--spacing-xs)" wrap>
+            <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap>
               {/* Тот же приём, что у поля установки: без пола поле делит строку с
                   кнопкой и ужимается до 185px, а от подсказки остаётся «owner/repo,
                   https://… или». Кнопка при нехватке места переносится вниз. */}
@@ -227,19 +230,21 @@ export function PluginsPage() {
                   placeholder={t('plugins.marketplaceSourceHint')}
                 />
               </div>
-              <Button
-                variant="secondary"
-                leftIcon={<Icon name="plus" size={20} />}
-                isLoading={addMarketplace.isPending}
-                disabled={!marketplaceSource.trim()}
-                onClick={() =>
-                  addMarketplace.mutate(marketplaceSource.trim(), {
-                    onSuccess: () => setMarketplaceSource(''),
-                  })
-                }
-              >
-                {t('plugins.marketplaceAdd')}
-              </Button>
+              <FieldAction>
+                <Button
+                  variant="secondary"
+                  leftIcon={<Icon name="plus" size={20} />}
+                  isLoading={addMarketplace.isPending}
+                  disabled={!marketplaceSource.trim()}
+                  onClick={() =>
+                    addMarketplace.mutate(marketplaceSource.trim(), {
+                      onSuccess: () => setMarketplaceSource(''),
+                    })
+                  }
+                >
+                  {t('plugins.marketplaceAdd')}
+                </Button>
+              </FieldAction>
             </Stack>
 
             {isLoading && <SkeletonList rows={2} />}

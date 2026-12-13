@@ -60,7 +60,7 @@ describe('searchChats', () => {
     type: 'assistant',
     uuid: `${session}-a`,
     timestamp: '2026-07-18T10:00:01.000Z',
-    message: { role: 'assistant', model: 'claude-opus-4-8', content: [{ type: 'text', text }] },
+    message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text }] },
   });
 
   it('находит совпадение в реплике человека', async () => {

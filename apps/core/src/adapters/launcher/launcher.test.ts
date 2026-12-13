@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -339,6 +340,39 @@ describe('launcher — P25 every spawn through the session host', () => {
     expect(fetched.code).not.toBe(0);
     expect(fetched.stderr).toContain('FAKE-SSH-RAN');
     expect(fetched.stderr).toContain('git-upload-pack');
+  });
+
+  it('P7 a read-only git of the session takes no optional index lock: `git status` on a stat-dirty tree leaves `.git/index` byte-identical, even when pin and session ask for locks (real git)', async () => {
+    const composed = composeEnv(
+      {
+        pin: { ...pin(), ...gitPathPin(), GIT_OPTIONAL_LOCKS: '1' },
+        session: { GIT_OPTIONAL_LOCKS: '1' },
+      },
+      {},
+    );
+    const repo = mkdtempSync(join(root, 'p7-lock-'));
+    await runOnce('git', ['init', '-q'], composed, repo);
+    writeFileSync(join(repo, 'a.txt'), 'a\n');
+    await runOnce('git', ['add', 'a.txt'], composed, repo);
+    const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'];
+    expect((await runOnce('git', commit, composed, repo)).code).toBe(0);
+    // Сдвинута только метка времени: содержимое то же, stat-кэш индекса устарел. `git status`
+    // с необязательными замками взял бы index.lock на всё время сбора и переписал индекс; git,
+    // убитый в это окно (срок хука под нагрузкой), оставляет замок навсегда.
+    const past = new Date(Date.now() - 86_400_000);
+    utimesSync(join(repo, 'a.txt'), past, past);
+    const index = join(repo, '.git', 'index');
+    const before = readFileSync(index);
+    const status = await runOnce('git', ['status', '--porcelain'], composed, repo);
+    expect(status).toMatchObject({ code: 0, stdout: '' });
+    expect(readFileSync(index).equals(before)).toBe(true);
+    // Контроль, что проверка умеет краснеть: то же дерево без переменной — индекс переписан.
+    const plain = Object.fromEntries(
+      Object.entries(composed).filter(([key]) => key.toUpperCase() !== 'GIT_OPTIONAL_LOCKS'),
+    );
+    await runOnce('git', ['status', '--porcelain'], plain, repo);
+    expect(readFileSync(index).equals(before)).toBe(false);
+    expect(composed.GIT_OPTIONAL_LOCKS).toBe('0');
   });
 
   it.runIf(isWin)(

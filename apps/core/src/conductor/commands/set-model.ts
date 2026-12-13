@@ -1,10 +1,12 @@
 import type { COMMAND_FIELDS } from '@agentdeck/contracts/core/commands';
+import { modelWordsProblem } from '@agentdeck/contracts/model-words';
 import type { z } from 'zod';
 import { reviewAuthorOf } from '../../economy/review-author.ts';
+import { routeLabel } from '../../economy/route-label.ts';
 import { decideTier } from '../../economy/tier.ts';
+import type { TierCapture } from '../../economy/tier-capture.types.ts';
 import { modelRank } from '../../economy/tier-ladder.ts';
 import type { OverrideRow, TierLadder } from '../../economy/tier.types.ts';
-import { allowedRoutesOf } from '../../journal/reduce/fold-view.ts';
 import type { TaskFoldState } from '../../journal/reduce/reduce.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import {
@@ -13,7 +15,9 @@ import {
   type ReviewPair,
   type StepModel,
 } from '../../policy/resolve/risky.ts';
-import type { ApplyCommand, CommandResult } from './commands.types.ts';
+import { contourVerdict, judgedSetOf, type JudgedSetPorts } from '../scenario/index.ts';
+import type { ApplyCommand, CommandEnv, CommandResult } from './commands.types.ts';
+import { heldTurnText } from './held-turn.ts';
 import { applied, reject } from './outcome.ts';
 
 /**
@@ -26,6 +30,25 @@ import { applied, reject } from './outcome.ts';
 
 type Scope = OverrideRow['scope'];
 type Ids = { unitId: string | null; stepId: string | null };
+
+/**
+ * Вход проб суда правки сверх строк: снятие для корпуса, активный контур и живой реестр маршрутов
+ * загрузки — набор проба судит той же общей частью, что суд шага (`judgedSetOf`).
+ */
+export interface OverrideJudge extends JudgedSetPorts {
+  capture?: TierCapture;
+}
+
+/** Вход проб из среды команды: контур, реестр и лестницы — из портов маршрутов, те же, что у суда шага. */
+export function overrideJudgeOf(env: CommandEnv): OverrideJudge {
+  const ports = env.routes?.();
+  return {
+    ...(env.tierCapture ? { capture: env.tierCapture } : {}),
+    ...(ports?.contour ? { contour: ports.contour } : {}),
+    ...(ports?.registry ? { registry: ports.registry } : {}),
+    ...(ports?.ladders ? { ladders: ports.ladders } : {}),
+  };
+}
 const ENDED_STEP: ReadonlySet<TaskFoldState['steps'][string]['state']> = new Set([
   'done',
   'failed',
@@ -82,21 +105,32 @@ function reviewPairs(
   state: TaskFoldState,
   before: readonly OverrideRow[],
   after: readonly OverrideRow[],
+  judge: OverrideJudge,
 ): ReviewPair[] {
   const modelOf = (
     stepId: string,
     unitId: string,
     overrides: readonly OverrideRow[],
   ): StepModel => {
-    const d = decideTier({
-      taskId: state.taskId,
-      unitId,
-      stepId,
-      stepModel: { tier: 'ceiling' },
-      allowed: allowedRoutesOf(state),
-      ceiling: state.created?.modelCeiling ?? null,
-      overrides,
+    // Набор свёртывается по D этого шага при этих правках: «до» и «после» могут различаться D.
+    const { base, contoured } = judgedSetOf(state, judge, {
+      overrides: [...overrides],
+      ids: { taskId: state.taskId, unitId, stepId },
     });
+    const d = decideTier(
+      {
+        taskId: state.taskId,
+        unitId,
+        stepId,
+        stepModel: { tier: 'ceiling' },
+        ceiling: state.created?.modelCeiling ?? null,
+        overrides,
+        ...base,
+      },
+      'set-model-pair',
+      judge.capture,
+    );
+    contourVerdict(d, contoured);
     return d.ok
       ? { stepId, adapter: d.adapter, model: d.model }
       : { stepId, adapter: null, model: null };
@@ -118,6 +152,8 @@ export async function applyOverride(
   lines: readonly OverrideLine[],
   /** Только `set-model`: суд «ревьюер ниже автора» (06:8) с рангами переходника. */
   risk?: { rank: ModelRank | undefined },
+  /** Снятие входа, контур, реестр и лестницы проб суда (`overrideJudgeOf`); нет — набор как есть. */
+  judge: OverrideJudge = {},
 ): Promise<CommandResult> {
   const { state } = task;
   // Поля вида шире головы правки (`model`, `effort`) — в строку журнала идут только свои.
@@ -136,20 +172,31 @@ export async function applyOverride(
     ...state.overrides,
     ...lines.map((l, i) => ({ seq: state.seq + 1 + i, ...head, field: l.field, value: l.value })),
   ];
-  const decision = decideTier({
-    taskId: state.taskId,
-    ...ids,
-    stepModel: { tier: 'ceiling' },
-    allowed: allowedRoutesOf(state),
-    ceiling: state.created.modelCeiling,
+  // Набор — та же общая часть, что у суда шага: контур (шлюз `down` — отказ, P118), роли троек
+  // (этап 18), реестр загрузки. Иначе правка прошла бы, а шаг кончился бы `no-route`.
+  const { base, contoured } = judgedSetOf(state, judge, {
     overrides: trial,
+    ids: { taskId: state.taskId, ...ids },
   });
+  const decision = decideTier(
+    {
+      taskId: state.taskId,
+      ...ids,
+      stepModel: { tier: 'ceiling' },
+      ceiling: state.created.modelCeiling,
+      overrides: trial,
+      ...base,
+    },
+    'override-trial',
+    judge.capture,
+  );
+  contourVerdict(decision, contoured);
   if (!decision.ok) return reject(task, cmdId, 'outside-allowed-set', decision.reasons.join('; '));
   // Риск судится до строк правки: пары «до» — по журналу без них, «после» — с пробными строками.
   const warnings = risk
     ? riskyOf({
         kind: 'set-model',
-        pairs: reviewPairs(state, state.overrides, trial),
+        pairs: reviewPairs(state, state.overrides, trial, judge),
         rank: risk.rank,
       })
     : [];
@@ -163,7 +210,7 @@ export async function applyOverride(
   return applied(task, cmdId, {
     scope: `${head.scope}:${head.scopeId}`,
     adapter: decision.adapter,
-    route: `${decision.route.kind}:${decision.route.id}`,
+    route: routeLabel(decision.route),
     model: decision.model ?? 'cli-default',
     timing: head.timing,
     // Без риска — исход без поля: строка журнала та же, что до этапа 7.
@@ -171,8 +218,23 @@ export async function applyOverride(
   });
 }
 
+function wordsProblem(
+  task: LiveTask,
+  model: string,
+  words: { phrase: string; text: string; turn?: string },
+): string | null {
+  const held = heldTurnText(task, words.turn);
+  if (held === null) return `words: the task holds no human turn text to find "${words.phrase}" in`;
+  return modelWordsProblem(model, words, held);
+}
+
 export const applySetModel: ApplyCommand = async (task, command, env) => {
   const f = command.fields as z.infer<(typeof COMMAND_FIELDS)['set-model']>;
+  // Модель словами человека (N5): ядро ищет ту же фразу в тексте хода, который держит само (запрос
+  // задачи или последнее сообщение шагу), без цитат, блоков кода и вставок `>`; не нашло или нашло
+  // другую модель — отказ: подделанное слово не выбирает модель.
+  const problem = f.words ? wordsProblem(task, f.model, f.words) : null;
+  if (problem) return reject(task, command.cmdId, 'words-mismatch', problem);
   return applyOverride(
     task,
     command.cmdId,
@@ -182,5 +244,6 @@ export const applySetModel: ApplyCommand = async (task, command, env) => {
       { field: 'effort', value: f.effort },
     ],
     { rank: env.modelRank },
+    overrideJudgeOf(env),
   );
 };

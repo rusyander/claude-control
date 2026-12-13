@@ -39,7 +39,16 @@ const END_STATES = new Set(['ready-to-publish', 'done']);
 
 /** Образцы одного журнала: единица, дошедшая от старта до готовности; закрытая без готовности — нет. */
 export function samplesOf(lines: readonly JournalLine[]): UnitSample[] {
-  if (lines.some((l) => l.kind === 'override.set')) return [];
+  // `defaultAdapter` называет провайдера по умолчанию и ничего не закрепляет (его пишет каждый запуск
+  // из чата панели): время такой задачи меряет выбор ядра, она учит (F-58).
+  if (
+    lines.some(
+      (l) =>
+        l.kind === 'override.set' &&
+        (l.data as JournalLine<'override.set'>['data']).field !== 'defaultAdapter',
+    )
+  )
+    return [];
   const units = new Map<string, { repoKey: string; area: string; start?: number; end?: number }>();
   for (const l of lines) {
     if (l.kind === 'unit.created') {

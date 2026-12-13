@@ -6,7 +6,12 @@ import type { ForgePort } from '@agentdeck/contracts/core/forge';
 import type { StepDef } from '@agentdeck/contracts/core/scenario';
 import { seedSession } from '../../../conductor/model-tools/__fixtures__/seed.ts';
 import type { ConductorHooks, StepCtx } from '../../../conductor/run/run.types.ts';
-import { MINI_SCENARIO, openFresh } from '../../../journal/__fixtures__/journal-harness.ts';
+import {
+  deps as journalDeps,
+  MINI_SCENARIO,
+  openFresh,
+  tempDir,
+} from '../../../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../../../journal/read-lines.ts';
 import type { LiveTask } from '../../../journal/resume.ts';
 import { newId } from '../../../lib/ids/uuidv7.ts';
@@ -71,7 +76,15 @@ export async function guardStep(
   forge: ForgePort | null = null,
   now?: () => number,
 ): Promise<GuardStep> {
-  const { task } = await openFresh();
+  // Часы теста ведут и время строк журнала: строка действия датирована тем же временем, что события форжа.
+  const { task } = await openFresh(
+    tempDir(),
+    now
+      ? journalDeps({
+          clock: { bootId: newId(), stamp: () => ({ at: now(), mono: now() }) },
+        })
+      : undefined,
+  );
   const unitId = newId();
   const st = guardStand(`agentdeck/${unitId.slice(0, 8)}`);
   const seeded = seedSession(task, { stepKind: 'work', unitId });

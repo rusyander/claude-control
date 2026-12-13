@@ -1,0 +1,31 @@
+import unittest
+
+from report.aggregate import AccountTotals
+from report.render import format_minor, render_text
+
+
+class RenderTest(unittest.TestCase):
+    def test_format_minor_matches_core_lib(self):
+        self.assertEqual(format_minor(12345, "EUR"), "€123.45")
+        self.assertEqual(format_minor(-5, "USD"), "-$0.05")
+        self.assertEqual(format_minor(0, "RUB"), "₽0.00")
+        self.assertEqual(format_minor(100, "CHF"), "CHF 1.00")
+
+    def test_render_text_aligns_columns(self):
+        rows = [AccountTotals("card", "EUR", 2500, 1525), AccountTotals("savings", "EUR", 0, 0)]
+        self.assertEqual(
+            render_text(rows, "Statement 2026-02"),
+            "\n".join(
+                [
+                    "Statement 2026-02",
+                    "",
+                    "Account      In     Out    Net",
+                    "card     €25.00  €15.25  €9.75",
+                    "savings   €0.00   €0.00  €0.00",
+                ]
+            ),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

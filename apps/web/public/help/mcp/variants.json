@@ -93,22 +93,22 @@
       "light-ru": {
         "file": "05-connected.png",
         "width": 1116,
-        "height": 144
+        "height": 143
       },
       "light-en": {
         "file": "05-connected.en.png",
         "width": 1116,
-        "height": 144
+        "height": 143
       },
       "dark-ru": {
         "file": "05-connected.dark.png",
         "width": 1116,
-        "height": 144
+        "height": 143
       },
       "dark-en": {
         "file": "05-connected.dark.en.png",
         "width": 1116,
-        "height": 144
+        "height": 143
       }
     },
     "connect/06-tools": {
@@ -137,110 +137,110 @@
       "light-ru": {
         "file": "01-failed.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       },
       "light-en": {
         "file": "01-failed.en.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       },
       "dark-ru": {
         "file": "01-failed.dark.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       },
       "dark-en": {
         "file": "01-failed.dark.en.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       }
     },
     "trouble/02-missing-var": {
       "light-ru": {
         "file": "02-missing-var.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       },
       "light-en": {
         "file": "02-missing-var.en.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       },
       "dark-ru": {
         "file": "02-missing-var.dark.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       },
       "dark-en": {
         "file": "02-missing-var.dark.en.png",
         "width": 1116,
-        "height": 184
+        "height": 183
       }
     },
     "trouble/03-token-rejected": {
       "light-ru": {
         "file": "03-token-rejected.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       },
       "light-en": {
         "file": "03-token-rejected.en.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       },
       "dark-ru": {
         "file": "03-token-rejected.dark.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       },
       "dark-en": {
         "file": "03-token-rejected.dark.en.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       }
     },
     "trouble/04-oauth": {
       "light-ru": {
         "file": "04-oauth.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       },
       "light-en": {
         "file": "04-oauth.en.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       },
       "dark-ru": {
         "file": "04-oauth.dark.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       },
       "dark-en": {
         "file": "04-oauth.dark.en.png",
         "width": 1116,
-        "height": 166
+        "height": 165
       }
     },
     "trouble/05-disabled": {
       "light-ru": {
         "file": "05-disabled.png",
         "width": 1116,
-        "height": 122
+        "height": 121
       },
       "light-en": {
         "file": "05-disabled.en.png",
         "width": 1116,
-        "height": 122
+        "height": 121
       },
       "dark-ru": {
         "file": "05-disabled.dark.png",
         "width": 1116,
-        "height": 122
+        "height": 121
       },
       "dark-en": {
         "file": "05-disabled.dark.en.png",
         "width": 1116,
-        "height": 122
+        "height": 121
       }
     },
     "trouble/06-headers": {

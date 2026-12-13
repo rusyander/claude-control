@@ -1,0 +1,15 @@
+export const en = {
+  'app.title': 'Ledgerly',
+  'accounts.heading': 'Accounts',
+  'accounts.archived': 'archived',
+  'transfer.heading': 'New transfer',
+  'transfer.from': 'From',
+  'transfer.to': 'To',
+  'transfer.amount': 'Amount',
+  'transfer.memo': 'Memo',
+  'transfer.submit': 'Transfer',
+  'balance.positive': 'in credit',
+  'balance.negative': 'overdrawn',
+} as const;
+
+export type MessageKey = keyof typeof en;

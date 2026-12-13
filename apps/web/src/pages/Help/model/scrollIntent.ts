@@ -17,7 +17,9 @@ import { isHistoryMove } from './topicScroll';
  *  3. всё остальное (новая ссылка, первый заход) — в начало документа.
  */
 export type ScrollIntent =
-  { kind: 'anchor'; id: string } | { kind: 'restore'; top: number } | { kind: 'top' };
+  | { kind: 'anchor'; id: string }
+  | { kind: 'restore'; top: number }
+  | { kind: 'top' };
 
 export function scrollIntent(input: {
   hash: string;

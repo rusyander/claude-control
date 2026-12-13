@@ -1,11 +1,16 @@
+import { spawn } from 'node:child_process';
 import { describe, it, expect, vi } from 'vitest';
 import {
   filetimeFromMs,
   killChildProcessTree,
+  killChildProcessTreeAsync,
+  terminateByHandleAsync,
   killProcessTree,
+  killProcessTreeAsync,
   parsePosixProcessTable,
   parseKillOutcomes,
   parseProcessTable,
+  PATIENT_SNAPSHOT_TIMEOUT_MS,
   planLeftoverKill,
   planTreeKill,
   readPosixProcessTable,
@@ -158,6 +163,114 @@ describe('killProcessTree — сигналы', () => {
     expect(killProcessTree(900, { selfPid: -1 }, impl)).toEqual([900]);
     expect(killProcessTree(900, { selfPid: -1, spawnedAt: T0 }, impl)).toEqual([]);
     expect(kill).toHaveBeenCalledTimes(1);
+  });
+
+  // 2026-12-12, холодная загрузка: снимок не уложился в 15 с, дерево вырождалось в корень,
+  // внуки (vite, dev-сторож API) переживали перезапуск и держали порт.
+  describe('Windows: медленный снимок и patientSnapshot', () => {
+    it('первый снимок пуст, второй пришёл: снимается всё дерево, второй — с долгим пределом', () => {
+      const kill = vi.fn();
+      const calls: Array<number | undefined> = [];
+      const readTable = vi.fn((timeoutMs?: number) => {
+        calls.push(timeoutMs);
+        return calls.length === 1 ? undefined : SCENE;
+      });
+      const killed = killProcessTree(
+        900,
+        { selfPid: -1, patientSnapshot: true },
+        { platform: 'win32', readTable, kill },
+      );
+      expect([...killed].sort()).toEqual([900, 901, 902, 903, 904]);
+      expect(killed.at(-1)).toBe(900);
+      expect(calls).toEqual([undefined, PATIENT_SNAPSHOT_TIMEOUT_MS]);
+    });
+
+    it('оба снимка пусты: корень по-прежнему снимается, а проверка времени — нет', () => {
+      const kill = vi.fn();
+      const readTable = vi.fn(() => undefined);
+      const impl = { platform: 'win32', readTable, kill };
+      expect(killProcessTree(900, { selfPid: -1, patientSnapshot: true }, impl)).toEqual([900]);
+      expect(readTable).toHaveBeenCalledTimes(2);
+      expect(
+        killProcessTree(900, { selfPid: -1, spawnedAt: T0, patientSnapshot: true }, impl),
+      ).toEqual([]);
+    });
+
+    it('без patientSnapshot снимок один — как в обработчике exit', () => {
+      const readTable = vi.fn(() => undefined);
+      const impl = { platform: 'win32', readTable, kill: vi.fn() };
+      expect(killProcessTree(900, { selfPid: -1 }, impl)).toEqual([900]);
+      expect(readTable).toHaveBeenCalledTimes(1);
+    });
+
+    // F-160/F-367: сторож терял цикл событий до 75 с на одно снятие (синхронные снимки). Асинхронное
+    // снятие делает те же вызовы снимка, но таймер сторожа в это время тикает.
+    describe('killProcessTreeAsync', () => {
+      const slow = (ms: number, value: ProcessRow[] | undefined) =>
+        new Promise<ProcessRow[] | undefined>((done) => setTimeout(() => done(value), ms));
+
+      it('медленный снимок не блокирует цикл событий: таймер тикает, дерево снято целиком', async () => {
+        const kill = vi.fn();
+        const calls: Array<number | undefined> = [];
+        const readTableAsync = vi.fn((timeoutMs?: number) => {
+          calls.push(timeoutMs);
+          return calls.length === 1 ? slow(300, undefined) : slow(300, SCENE);
+        });
+        let ticks = 0;
+        const timer = setInterval(() => (ticks += 1), 50);
+        const killed = await killProcessTreeAsync(
+          900,
+          { selfPid: -1, patientSnapshot: true },
+          { platform: 'win32', readTableAsync, kill },
+        );
+        clearInterval(timer);
+        expect([...killed].sort()).toEqual([900, 901, 902, 903, 904]);
+        expect(calls).toEqual([undefined, PATIENT_SNAPSHOT_TIMEOUT_MS]);
+        // Синхронное чтение держало бы цикл ~600 мс без единого тика; под нагрузкой машины
+        // таймер отстаёт, поэтому порог — «несколько», а не «почти все 12».
+        expect(ticks).toBeGreaterThanOrEqual(4);
+      });
+
+      it('те же правила, что у синхронного: оба снимка пусты — корень; со spawnedAt — ничего; без patientSnapshot снимок один', async () => {
+        const readTableAsync = vi.fn(async () => undefined);
+        const impl = { platform: 'win32', readTableAsync, kill: vi.fn() };
+        expect(
+          await killProcessTreeAsync(900, { selfPid: -1, patientSnapshot: true }, impl),
+        ).toEqual([900]);
+        expect(readTableAsync).toHaveBeenCalledTimes(2);
+        expect(
+          await killProcessTreeAsync(
+            900,
+            { selfPid: -1, spawnedAt: T0, patientSnapshot: true },
+            impl,
+          ),
+        ).toEqual([]);
+        readTableAsync.mockClear();
+        await killProcessTreeAsync(900, { selfPid: -1 }, impl);
+        expect(readTableAsync).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('снимок получился с первого раза: второго не заказывается', () => {
+      const readTable = vi.fn(() => SCENE);
+      killProcessTree(
+        900,
+        { selfPid: -1, patientSnapshot: true },
+        { platform: 'win32', readTable, kill: vi.fn() },
+      );
+      expect(readTable).toHaveBeenCalledTimes(1);
+    });
+
+    it('readProcessTable передаёт предел PowerShell, по умолчанию 15 с', () => {
+      const seen: number[] = [];
+      const run = (_c: string, _a: readonly string[], options: object) => {
+        seen.push((options as { timeout: number }).timeout);
+        return { stdout: '900 7 1\n', status: 0 };
+      };
+      readProcessTable(run);
+      readProcessTable(run, PATIENT_SNAPSHOT_TIMEOUT_MS);
+      expect(seen).toEqual([15_000, PATIENT_SNAPSHOT_TIMEOUT_MS]);
+    });
   });
 
   it('отказ сигнала (процесса уже нет) не выходит наружу', () => {
@@ -316,6 +429,21 @@ describe('killChildProcessTree — корень-дочерний', () => {
     ...codes,
   });
 
+  it('patientSnapshot доходит до снятия дерева: первый пустой снимок повторяется с долгим пределом (F-368)', () => {
+    const calls: Array<number | undefined> = [];
+    const readTable = vi.fn((timeoutMs?: number) => {
+      calls.push(timeoutMs);
+      return calls.length === 1 ? undefined : SCENE;
+    });
+    const killed = killChildProcessTree(
+      fake({ exitCode: null, signalCode: null }) as never,
+      { selfPid: -1, patientSnapshot: true },
+      { platform: 'win32', readTable, kill: vi.fn() },
+    );
+    expect(calls).toEqual([undefined, PATIENT_SNAPSHOT_TIMEOUT_MS]);
+    expect([...killed].sort()).toEqual([900, 901, 902, 903, 904]);
+  });
+
   it('вышедший дочерний по номеру не снимается: номер мог достаться другому', () => {
     const readTable = vi.fn(() => SCENE);
     const kill = vi.fn();
@@ -415,6 +543,191 @@ describe('killChildProcessTree — корень-дочерний', () => {
       expect(kill).not.toHaveBeenCalled();
     });
   });
+});
+
+// F-372: у асинхронного близнеца тестов не было, проход параметров проверялся лишь у синхронного.
+describe('killChildProcessTreeAsync — корень-дочерний без блокировки цикла', () => {
+  const live = () => ({
+    pid: 900,
+    kill: vi.fn(() => true),
+    exitCode: null as number | null,
+    signalCode: null as NodeJS.Signals | null,
+  });
+  const later = <T>(ms: number, value: T) =>
+    new Promise<T>((done) => setTimeout(() => done(value), ms));
+
+  it('patientSnapshot доходит до асинхронного снятия: первый пустой снимок повторяется с долгим пределом (F-368)', async () => {
+    const calls: Array<number | undefined> = [];
+    const readTableAsync = vi.fn(async (timeoutMs?: number) => {
+      calls.push(timeoutMs);
+      return calls.length === 1 ? undefined : SCENE;
+    });
+    const child = live();
+    const killed = await killChildProcessTreeAsync(
+      child as never,
+      { selfPid: -1, patientSnapshot: true },
+      { platform: 'win32', readTableAsync, kill: vi.fn() },
+    );
+    expect(calls).toEqual([undefined, PATIENT_SNAPSHOT_TIMEOUT_MS]);
+    expect([...killed].sort()).toEqual([900, 901, 902, 903, 904]);
+    expect(child.kill).toHaveBeenCalled();
+  });
+
+  // F-98: за время снимка процесс вышел, а его номер достался чужому (в снимке 900 уже новый
+  // процесс с потомком): синхронный близнец не снял бы ничего, асинхронный снимал чужое дерево.
+  it('вышел за время снимка: ничего не снимается ни по дескриптору, ни по номеру (F-98)', async () => {
+    for (const path of ['signal', 'handle'] as const) {
+      const child = live();
+      const kill = vi.fn();
+      const terminate = vi.fn();
+      const terminateAsync = vi.fn(async () => undefined);
+      const readTableAsync = async () => {
+        await later(30, undefined);
+        child.exitCode = 0;
+        return SCENE;
+      };
+      const impl =
+        path === 'signal'
+          ? { platform: 'win32', readTableAsync, kill, terminate }
+          : { platform: 'win32', readTableAsync, kill, terminateAsync };
+      const killed = await killChildProcessTreeAsync(
+        child as never,
+        { selfPid: -1, group: false, patientSnapshot: true },
+        impl,
+      );
+      expect(killed, path).toEqual([]);
+      expect(kill, path).not.toHaveBeenCalled();
+      expect(terminate, path).not.toHaveBeenCalled();
+      expect(terminateAsync, path).not.toHaveBeenCalled();
+      expect(child.kill, path).toHaveBeenCalled();
+    }
+  });
+
+  it('вышел, пока помощник снимал по дескриптору и не ответил: по номеру не снимается', async () => {
+    const child = live();
+    const kill = vi.fn();
+    const terminateAsync = async () => {
+      child.exitCode = 0;
+      return undefined;
+    };
+    const killed = await killChildProcessTreeAsync(
+      child as never,
+      { selfPid: -1 },
+      { platform: 'win32', readTableAsync: async () => SCENE, kill, terminateAsync },
+    );
+    expect(killed).toEqual([]);
+    expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('живой за время снимка — дерево снимается по дескриптору, итог берётся из исходов', async () => {
+    const child = live();
+    const terminateAsync = vi.fn(async (targets: readonly { pid: number }[]) => {
+      return new Map(
+        targets.map((target) => [target.pid, target.pid === 902 ? 'reused' : 'killed'] as const),
+      );
+    });
+    const killed = await killChildProcessTreeAsync(
+      child as never,
+      { selfPid: -1 },
+      { platform: 'win32', readTableAsync: () => later(20, SCENE), kill: vi.fn(), terminateAsync },
+    );
+    expect([...killed].sort()).toEqual([900, 901, 903, 904]);
+    expect(terminateAsync).toHaveBeenCalledTimes(1);
+    expect(terminateAsync.mock.calls[0]![0].map((target) => target.pid).sort()).toEqual([
+      900, 901, 902, 903, 904,
+    ]);
+  });
+
+  it('вышедший до вызова — по номеру не снимается, `kill()` самому', async () => {
+    const readTableAsync = vi.fn(async () => SCENE);
+    const child = { ...live(), exitCode: 0 };
+    expect(
+      await killChildProcessTreeAsync(
+        child as never,
+        { selfPid: -1 },
+        { platform: 'win32', readTableAsync, kill: vi.fn() },
+      ),
+    ).toEqual([]);
+    expect(readTableAsync).not.toHaveBeenCalled();
+    expect(child.kill).toHaveBeenCalled();
+  });
+});
+
+// F-371: снятие по дескриптору тоже не должно держать цикл событий сторожа (раньше `spawnSync`).
+describe('terminateByHandleAsync — снятие по дескриптору без блокировки', () => {
+  it('исходы разбираются из ответа помощника; запуск асинхронный', async () => {
+    let call: { args: readonly string[]; options: { env: Record<string, string> } } | undefined;
+    const run = (
+      _command: string,
+      args: readonly string[],
+      options: object,
+      done: (error: Error | null, stdout: string) => void,
+    ) => {
+      call = { args, options: options as never };
+      setTimeout(() => done(null, '904 killed\r\n902 reused\r\n'), 20);
+    };
+    let ticked = false;
+    setTimeout(() => (ticked = true), 5);
+    const outcomes = await terminateByHandleAsync(
+      [
+        { pid: 904, created: 5n },
+        { pid: 902, created: 7n },
+        { pid: 1, created: 0n },
+      ],
+      run,
+    );
+    expect(ticked).toBe(true);
+    expect(outcomes).toEqual(
+      new Map([
+        [904, 'killed'],
+        [902, 'reused'],
+      ]),
+    );
+    expect(call!.options.env.AGENTDECK_KILL_PLAN).toBe('904 5;902 7');
+  });
+
+  it('ошибка запуска или пустая цель — `undefined` (вызывающий снимет по номеру)', async () => {
+    const failing = (
+      _c: string,
+      _a: readonly string[],
+      _o: object,
+      done: (error: Error | null, stdout: string) => void,
+    ) => done(new Error('exit 3'), '');
+    expect(await terminateByHandleAsync([{ pid: 1, created: 5n }], failing)).toBeUndefined();
+    expect(await terminateByHandleAsync([{ pid: 1, created: 0n }], failing)).toBeUndefined();
+    const throwing = () => {
+      throw new Error('EPERM');
+    };
+    expect(await terminateByHandleAsync([{ pid: 1, created: 5n }], throwing)).toBeUndefined();
+  });
+});
+
+// Настоящий путь без подмен: свой дочерний узел-заглушка снимается снимком ОС и дескриптором (Windows)
+// или `ps` и сигналом (POSIX); остальных процессов тест не касается.
+describe('killChildProcessTreeAsync — настоящее снятие своего дочернего', () => {
+  it('дочерний узел-заглушка выходит после асинхронного снятия', async () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      detached: process.platform !== 'win32',
+    });
+    const gone = new Promise<void>((done) => child.once('exit', () => done()));
+    try {
+      await new Promise((done) => setTimeout(done, 300));
+      const killed = await killChildProcessTreeAsync(child, {
+        group: process.platform !== 'win32',
+      });
+      expect(killed).toContain(child.pid);
+      await Promise.race([
+        gone,
+        new Promise((_, fail) => setTimeout(() => fail(new Error('заглушка не вышла')), 20_000)),
+      ]);
+      expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+    } finally {
+      // Подстраховка по собственному дескриптору, не по имени.
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }
+  }, 40_000);
 });
 
 // F-66 (POSIX): корень, глухой к SIGTERM (`trap '' TERM`), держал `tests-cli run`

@@ -85,12 +85,14 @@ export function ToastItem({ toast, onDismiss, onShowDetails }: ToastItemProps) {
     </>
   );
 
+  const role = TONE_ROLE[toast.tone];
+
+  // li остаётся простым пунктом списка, роль и живая область — на обёртке внутри: li с ролью
+  // выпадает из списка, и стопка уведомлений (в окне особенно) проваливала axe `list`.
   return (
     <motion.li
       layout
       className={[styles.toast, styles[toast.tone]].join(' ')}
-      role={TONE_ROLE[toast.tone]}
-      aria-live={TONE_ROLE[toast.tone] === 'alert' ? 'assertive' : 'polite'}
       variants={TOAST_VARIANTS}
       initial="hidden"
       animate="visible"
@@ -106,40 +108,46 @@ export function ToastItem({ toast, onDismiss, onShowDetails }: ToastItemProps) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsPaused(false);
       }}
     >
-      <span className={styles.icon} aria-hidden="true">
-        <Icon name={TONE_ICON[toast.tone]} size={20} />
-      </span>
+      <div
+        className={styles.content}
+        role={role}
+        aria-live={role === 'alert' ? 'assertive' : 'polite'}
+      >
+        <span className={styles.icon} aria-hidden="true">
+          <Icon name={TONE_ICON[toast.tone]} size={20} />
+        </span>
 
-      {toast.onClick || isClamped ? (
+        {toast.onClick || isClamped ? (
+          <button
+            type="button"
+            className={`${styles.body} ${styles.clickable}`}
+            onClick={() => {
+              // Своё действие тоста важнее: у него длинного текста и не бывает.
+              if (toast.onClick) {
+                toast.onClick();
+                dismiss();
+                return;
+              }
+              showDetails();
+            }}
+          >
+            {body}
+          </button>
+        ) : (
+          <Stack gap="var(--spacing-3xs)" className={styles.body}>
+            {body}
+          </Stack>
+        )}
+
         <button
           type="button"
-          className={`${styles.body} ${styles.clickable}`}
-          onClick={() => {
-            // Своё действие тоста важнее: у него длинного текста и не бывает.
-            if (toast.onClick) {
-              toast.onClick();
-              dismiss();
-              return;
-            }
-            showDetails();
-          }}
+          className={styles.close}
+          onClick={dismiss}
+          aria-label={t('common.close')}
         >
-          {body}
+          <Icon name="close" size={16} />
         </button>
-      ) : (
-        <Stack gap="var(--spacing-3xs)" className={styles.body}>
-          {body}
-        </Stack>
-      )}
-
-      <button
-        type="button"
-        className={styles.close}
-        onClick={dismiss}
-        aria-label={t('common.close')}
-      >
-        <Icon name="close" size={16} />
-      </button>
+      </div>
     </motion.li>
   );
 }

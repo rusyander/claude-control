@@ -32,6 +32,21 @@ export interface AtlassianSiteSettings {
   email: string;
   /** Пусто = определить живой проверкой и запомнить, что ответил сервер. */
   deployment: AtlassianDeployment | '';
+  /** Подпись основного подключения; пусто — показывается хост (P207). */
+  label?: string;
+  /** Дополнительные подключения той же системы (≤10), токен каждого — `int:<вид>:<id>`. */
+  extra?: AtlassianConnectionSettings[];
+}
+
+/** Дополнительное подключение Jira / Confluence: свой адрес, своя почта, свой ключ. */
+export interface AtlassianConnectionSettings {
+  /** `^[a-z0-9][a-z0-9-]{0,62}$`, уникален, не равен виду; не меняется после сохранения. */
+  id: string;
+  label: string;
+  enabled: boolean;
+  baseUrl: string;
+  email: string;
+  deployment: AtlassianDeployment | '';
 }
 
 export type JiraSettings = AtlassianSiteSettings;
@@ -43,6 +58,19 @@ export interface ForgeSiteSettings {
   /** Своя инсталляция: её адрес. Пусто = github.com / gitlab.com. */
   baseUrl: string;
   /** `owner/repo` или числовой id проекта GitLab; пусто = вывести из origin. */
+  repo: string;
+  /** Подпись основного подключения; пусто — показывается хост (P207). */
+  label?: string;
+  /** Дополнительные подключения того же форжа (≤10). */
+  extra?: ForgeConnectionSettings[];
+}
+
+/** Дополнительное подключение форжа: своя инсталляция и свой ключ. */
+export interface ForgeConnectionSettings {
+  id: string;
+  label: string;
+  enabled: boolean;
+  baseUrl: string;
   repo: string;
 }
 
@@ -363,6 +391,54 @@ export interface IntegrationLink {
   forgeRepo?: string;
   /** Пояснение человека: что именно тут лежит. */
   note?: string;
+  /** Закреплённое подключение Jira (id); нет — по хосту ссылки, иначе первое подключённое. */
+  jiraConnection?: string;
+  confluenceConnection?: string;
+  forgeConnection?: string;
+}
+
+/** Одно подключение системы глазами экрана (`GET /api/integrations/connections`): без токена. */
+export interface IntegrationConnection {
+  kind: 'jira' | 'confluence' | 'gitlab' | 'github';
+  id: string;
+  label: string;
+  /** `URL.host` адреса подключения (порт сохранён); облако форжа — его хост. */
+  host: string;
+  primary: boolean;
+  enabled: boolean;
+  hasToken: boolean;
+  maskedToken: string;
+  state: IntegrationState;
+  account?: string;
+  checkedAt?: string;
+  /** Источников входящих ядра на этом подключении; ядро молчит — поля нет. */
+  sources?: number;
+}
+
+/** Почему каталог системы не прочитан — код, текст выбирает экран. */
+export const CATALOG_PROBLEM_CODES = [
+  'unauthorized',
+  'forbidden',
+  'not-found',
+  'unsupported',
+  'unreachable',
+  'rate-limited',
+] as const;
+export type CatalogProblemCode = (typeof CATALOG_PROBLEM_CODES)[number];
+
+export interface CatalogItem {
+  /** Ключ проекта Jira, id доски, путь проекта GitLab, имя метки. */
+  id: string;
+  name: string;
+  /** Зарегистрированный проект панели, подходящий к этому пункту (путь папки). */
+  local?: string;
+}
+
+/** Ответ каталога подключения: пункты, обрезан ли по потолку, причина вместо выдумки. */
+export interface CatalogReply {
+  items: CatalogItem[];
+  truncated: boolean;
+  problem?: { code: CatalogProblemCode; retryAfterMs?: number };
 }
 
 /** Привязки одного проверяемого проекта: сам проект и его группы тестов. */

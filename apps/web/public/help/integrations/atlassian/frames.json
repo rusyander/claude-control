@@ -208,14 +208,14 @@
       "file": "05-forge.png",
       "masked": 4,
       "width": 1116,
-      "height": 431,
+      "height": 410,
       "shotAt": "2026-11-03T15:43:36.500Z",
       "text": "GitLab связь есть Включена Задачи и merge request-ы напрямую по токену, без установленного glab. Адрес установки Свой GitLab — адрес инсталляции. Пусто = ••••••••••••. Репозиторий group/project или числовой id. Пусто — выведется из origin проверяемого проекта. Токен Ключ сохранён: glp…60f4. Новое значение заменит его, пустое поле — оставит как есть. Токен проекта или личный, scope api. Сохранить Проверить связь Забыть ключ Вошли как qa-release-bot. вошли как qa-release-bot проверено 03.11.2026, 20:43:31",
       "en": {
         "file": "05-forge.en.png",
         "masked": 4,
         "width": 1116,
-        "height": 431,
+        "height": 428,
         "shotAt": "2026-11-03T15:57:31.488Z",
         "text": "GitLab connected Enabled Issues and merge requests directly by token, without glab installed. Installation URL Own GitLab — the installation URL. Empty = ••••••••••••. Repository group/project or a numeric id. Empty — derived from the checked project origin. Token Key saved: glp…60f4. A new value replaces it, an empty field leaves it alone. A project or personal token with the api scope. Save Check connection Forget key Logged in as qa-release-bot. signed in as qa-release-bot checked 11/3/2026, 8:57:26 PM",
         "seal": {
@@ -227,7 +227,7 @@
         "file": "05-forge.dark.png",
         "masked": 4,
         "width": 1116,
-        "height": 431,
+        "height": 410,
         "shotAt": "2026-11-03T16:07:05.619Z",
         "text": "GitLab связь есть Включена Задачи и merge request-ы напрямую по токену, без установленного glab. Адрес установки Свой GitLab — адрес инсталляции. Пусто = ••••••••••••. Репозиторий group/project или числовой id. Пусто — выведется из origin проверяемого проекта. Токен Ключ сохранён: glp…60f4. Новое значение заменит его, пустое поле — оставит как есть. Токен проекта или личный, scope api. Сохранить Проверить связь Забыть ключ Вошли как qa-release-bot. вошли как qa-release-bot проверено 03.11.2026, 21:07:00",
         "seal": {
@@ -239,7 +239,7 @@
         "file": "05-forge.dark.en.png",
         "masked": 4,
         "width": 1116,
-        "height": 431,
+        "height": 428,
         "shotAt": "2026-11-03T16:12:40.040Z",
         "text": "GitLab connected Enabled Issues and merge requests directly by token, without glab installed. Installation URL Own GitLab — the installation URL. Empty = ••••••••••••. Repository group/project or a numeric id. Empty — derived from the checked project origin. Token Key saved: glp…60f4. A new value replaces it, an empty field leaves it alone. A project or personal token with the api scope. Save Check connection Forget key Logged in as qa-release-bot. signed in as qa-release-bot checked 11/3/2026, 9:12:35 PM",
         "seal": {
@@ -258,14 +258,14 @@
       "file": "06-forgotten.png",
       "masked": 1,
       "width": 1116,
-      "height": 341,
+      "height": 340,
       "shotAt": "2026-11-03T15:43:40.267Z",
       "text": "GitLab не проверялось Включена Задачи и merge request-ы напрямую по токену, без установленного glab. Адрес установки Свой GitLab — адрес инсталляции. Пусто = ••••••••••••. Репозиторий group/project или числовой id. Пусто — выведется из origin проверяемого проекта. Токен Ключа ещё нет. Он уйдёт в зашифрованное хранилище и на экран больше не вернётся. Токен проекта или личный, scope api. Сохранить Проверить связь",
       "en": {
         "file": "06-forgotten.en.png",
         "masked": 1,
         "width": 1116,
-        "height": 341,
+        "height": 340,
         "shotAt": "2026-11-03T15:57:34.957Z",
         "text": "GitLab not checked Enabled Issues and merge requests directly by token, without glab installed. Installation URL Own GitLab — the installation URL. Empty = ••••••••••••. Repository group/project or a numeric id. Empty — derived from the checked project origin. Token No key yet. It goes into the encrypted store and never returns to this screen. A project or personal token with the api scope. Save Check connection",
         "seal": {
@@ -277,7 +277,7 @@
         "file": "06-forgotten.dark.png",
         "masked": 1,
         "width": 1116,
-        "height": 341,
+        "height": 340,
         "shotAt": "2026-11-03T16:07:09.101Z",
         "text": "GitLab не проверялось Включена Задачи и merge request-ы напрямую по токену, без установленного glab. Адрес установки Свой GitLab — адрес инсталляции. Пусто = ••••••••••••. Репозиторий group/project или числовой id. Пусто — выведется из origin проверяемого проекта. Токен Ключа ещё нет. Он уйдёт в зашифрованное хранилище и на экран больше не вернётся. Токен проекта или личный, scope api. Сохранить Проверить связь",
         "seal": {
@@ -289,7 +289,7 @@
         "file": "06-forgotten.dark.en.png",
         "masked": 1,
         "width": 1116,
-        "height": 341,
+        "height": 340,
         "shotAt": "2026-11-03T16:12:43.489Z",
         "text": "GitLab not checked Enabled Issues and merge requests directly by token, without glab installed. Installation URL Own GitLab — the installation URL. Empty = ••••••••••••. Repository group/project or a numeric id. Empty — derived from the checked project origin. Token No key yet. It goes into the encrypted store and never returns to this screen. A project or personal token with the api scope. Save Check connection",
         "seal": {

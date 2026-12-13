@@ -3,6 +3,11 @@ import { isUuidv7 } from '@agentdeck/contracts/core/ids';
 import { SIGNATURE_NONCE_TTL_MS } from '@agentdeck/contracts/phone-signing';
 import type { CommandEnvelope } from '@agentdeck/contracts/core/commands';
 import {
+  FORWARDED_PEER_HEADER,
+  PEER_ROAD_HEADER,
+  ROAD_REMOTE,
+} from '@agentdeck/contracts/core/procs';
+import {
   HUMAN_CHANNEL_HEADER,
   TELEGRAM_CHANNEL,
   TELEGRAM_OWNER_HEADER,
@@ -70,7 +75,13 @@ export interface PeerDeps {
   telegramOwner?: () => string | null;
 }
 
-export const FORWARDED_PEER_HEADER = 'x-agentdeck-peer-pid';
+/**
+ * Имена заголовков пересылки — в контрактах, одни для панели и ядра. Отметка дороги (P-1, спека 06
+ * §Authority «Remote road → device signature only»): панель ставит её вместо pid, когда пир её
+ * прокладки — прокси удалённого доступа; значение одно — `remote`. Верим только записанному звену;
+ * от чужого отправителя или с иным значением — это `untrusted-forward` (тоже одна подпись).
+ */
+export { FORWARDED_PEER_HEADER, PEER_ROAD_HEADER };
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
@@ -78,7 +89,9 @@ export async function classifyPeer(request: IncomingMessage, deps: PeerDeps): Pr
   const socket = request.socket;
   if (!socket.remoteAddress || !LOOPBACK.has(socket.remoteAddress)) return 'remote';
   if (!socket.localPort || !socket.remotePort) {
-    return telegramClaimOf(request) ? 'untrusted-forward' : 'unknown';
+    return telegramClaimOf(request) || request.headers[PEER_ROAD_HEADER] !== undefined
+      ? 'untrusted-forward'
+      : 'unknown';
   }
   // Строка таблицы сверяется по обоим концам соединения и по владельцу серверной половины —
   // API работает в процессе ядра, его pid и есть сервер (ревью F-16).
@@ -90,15 +103,24 @@ export async function classifyPeer(request: IncomingMessage, deps: PeerDeps): Pr
     serverPid: process.pid,
   });
   const forwarded = request.headers[FORWARDED_PEER_HEADER];
+  const road = request.headers[PEER_ROAD_HEADER];
   const claim = telegramClaimOf(request);
   // Заявка канала Telegram (этап 12, D29, P187) судится раньше пересылки pid: пир `telegram` —
   // только звено панели с обоими заголовками, без pid пира и с отпечатком действующего владельца.
   // Любая другая смесь — `untrusted-forward` (только подпись): заявка человека без доказательства.
   if (claim) {
     const hop = 'value' in direct && deps.trustedHopPids.has(direct.value);
-    return hop && forwarded === undefined && ownerMatches(claim, deps)
+    return hop && forwarded === undefined && road === undefined && ownerMatches(claim, deps)
       ? 'telegram'
       : 'untrusted-forward';
+  }
+  // Отметка удалённой дороги судится до пересылки pid: pid прокси удалённого доступа не из сессии
+  // и дал бы `clear` (человека). Отметка от звена — `remote` (одна подпись устройства); от чужого
+  // отправителя, с иным значением или при неизвестном отправителе — `untrusted-forward`.
+  if (road !== undefined) {
+    const hop = 'value' in direct && deps.trustedHopPids.has(direct.value);
+    const value = Array.isArray(road) ? road[0] : road;
+    return hop && value === ROAD_REMOTE ? 'remote' : 'untrusted-forward';
   }
   if (!('value' in direct)) return 'unknown';
   let pid = direct.value;
@@ -111,6 +133,9 @@ export async function classifyPeer(request: IncomingMessage, deps: PeerDeps): Pr
     if (!deps.trustedHopPids.has(direct.value)) return 'untrusted-forward';
     const claimed = Number(Array.isArray(forwarded) ? forwarded[0] : forwarded);
     if (!Number.isInteger(claimed) || claimed <= 0) return 'untrusted-forward';
+    // Звено, назвавшее источником себя или другое звено, источника не назвало (слушатель удалённого
+    // доступа внутри панели стучится с её же pid): это не человек, строгой команде нужна подпись.
+    if (deps.trustedHopPids.has(claimed)) return 'unknown';
     pid = claimed;
   }
   const inSession = await deps.isSessionDescendant(pid);

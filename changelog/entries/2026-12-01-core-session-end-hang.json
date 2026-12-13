@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Задача ядра больше не встаёт после ответа человека, когда ядро замирает под нагрузкой",
+    "en": "A core task no longer stalls after a human answer when the core freezes under load"
+  },
+  "summary": {
+    "ru": "После подтверждения карточки ядро снимало сеанс приёма, а машина в это время была загружена, и цикл событий ядра замирал на 7–10 секунд. Срок ожидания приветствия хоста сессии истекал раньше, чем ядро читало уже пришедшее приветствие. Подключение отвечало «не знаю», остановка сообщала «потеряна», ничего не сняв, а снятие сеанса ждало конца его потока без срока. Задача стояла в оценке 12 часов. Теперь срок приветствия проверяется после того, как ядро прочло канал. Если канал хоста недоступен, ядро повторяет подключение и снимает хост и CLI по их личности из файла сессии, а когда оба ушли, само пишет файл исхода. У конца сеанса на дороге ядра появились потолки: 2 минуты на исход остановки и 30 секунд на конец потока после него.",
+    "en": "After a card was confirmed, the core ended the intake session while the machine was loaded and the core's event loop froze for 7–10 seconds. The session host's welcome deadline expired before the core read the welcome that had already arrived. The connection answered \"unknown\", the stop reported \"lost\" without stopping anything, and ending the session waited for its stream to end with no deadline. The task sat in estimating for 12 hours. Now the welcome deadline is checked after the core has read the channel. When the host channel is unusable, the core retries the connection and stops the host and the CLI by their identity from the session file, and once both are gone it writes the exit record itself. Ending a session on the core's road now has ceilings: 2 minutes for the stop outcome and 30 seconds for the stream to end after it."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Приветствие хоста сессии, пришедшее во время замирания ядра, принимается: подключение живое, а не «не знаю».",
+        "en": "A session host welcome that arrived while the core was frozen is accepted: the connection is live, not \"unknown\"."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Остановка сессии при недоступном канале хоста снимает хост и CLI по личности и пишет файл исхода, когда оба ушли, вместо ответа «потеряна» с живым CLI.",
+        "en": "Stopping a session with an unusable host channel stops the host and the CLI by identity and writes the exit record once both are gone, instead of answering \"lost\" with the CLI still running."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Конец сеанса ограничен сроками: молчащая остановка или незакончившийся поток больше не держат ход задачи, а пишут запись в журнал ядра.",
+        "en": "Ending a session is bounded: a silent stop or an unfinished stream no longer holds the task, it writes a note to the core journal instead."
+      }
+    }
+  ]
+}

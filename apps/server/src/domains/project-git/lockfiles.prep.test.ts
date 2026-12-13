@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +35,15 @@ function dropTemp(target: string): void {
     rmSync(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   } catch {
     // Каталог остаётся в temp — на результат теста это не влияет.
+  }
+}
+
+/** Имена в каталоге для сообщения об отказе: каталога нет — так и сказано. */
+function lsDir(target: string): string {
+  try {
+    return readdirSync(target).join(', ');
+  } catch (error) {
+    return `не читается (${(error as NodeJS.ErrnoException).code ?? error})`;
   }
 }
 
@@ -151,7 +168,7 @@ const HAS_GO = spawnSync('go', ['version'], { encoding: 'utf8' }).status === 0;
 
 /**
  * g9 26.10 (F8): копия, подготовленная до отката манифестов, несла `cp-ca/go.mod` и
- * `inst-telemetry/go.mod`, переписанные `go mod download` (MVS поднял версии косвенных
+ * `svc-telemetry/go.mod`, переписанные `go mod download` (MVS поднял версии косвенных
  * зависимостей), — две смены ветки отказали, доставка краснела «не закоммичено». Здесь
  * настоящий `go` и настоящий план подготовки: без обвязки панели go.mod грязный (значит,
  * фикстура и правда воспроизводит правку go), с обвязкой — дерево чистое.
@@ -193,12 +210,18 @@ describe.runIf(HAS_GO)('настоящий go mod download при подгото
 
   it('go mod download правит go.mod модуля; обвязка панели откатывает его до работы группы', async () => {
     const plan = bootstrapPlanFor(dir);
-    expect(plan?.summary).toContain('[cp-ca] go mod download');
+    // Красное без причины в этом тесте уже было дважды: сообщение несёт то, что видел план и шаг.
+    expect(plan?.summary, `план: ${JSON.stringify(plan)}; в ${dir}: ${lsDir(dir)}`).toContain(
+      '[cp-ca] go mod download',
+    );
 
     // Без обвязки (подготовка до 24.10): go.mod переписан, доставка видит его работой группы.
     const bare = await new WorktreeBootstraps(logs).run(dir, plan!);
     expect(bare.status).toBe('ok');
-    expect(run('status', '--porcelain', '--', 'cp-ca/go.mod')).toContain('cp-ca/go.mod');
+    expect(
+      run('status', '--porcelain', '--', 'cp-ca/go.mod'),
+      `go.mod не тронут; журнал подготовки:\n${bare.logTail}`,
+    ).toContain('cp-ca/go.mod');
     expect(readFileSync(join(dir, 'cp-ca', 'go.mod'), 'utf8')).toContain('example.com/dep v1.2.0');
     run('checkout', '--', '.');
 

@@ -1,0 +1,23 @@
+package items
+
+import (
+	"context"
+	"errors"
+)
+
+// Store errors shared by every implementation.
+var (
+	ErrNotFound     = errors.New("item not found")
+	ErrDuplicateSKU = errors.New("an item with this sku already exists")
+)
+
+// Store keeps items. The memory store serves tests and local runs; the SQL store serves
+// deployments over the schema in migrations/.
+type Store interface {
+	List(ctx context.Context) ([]Item, error)
+	Get(ctx context.Context, id int64) (Item, error)
+	Create(ctx context.Context, d Draft) (Item, error)
+	Update(ctx context.Context, id int64, d Draft) (Item, error)
+	// TODO(proof:backend-soft-delete): mark an item deleted (deleted_at) instead of removing the row.
+	Delete(ctx context.Context, id int64) error
+}

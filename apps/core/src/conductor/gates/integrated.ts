@@ -30,6 +30,11 @@ export function isIntegrationUnit(unit: Pick<UnitRecord, 'role'> | undefined): b
   return unit?.role === INTEGRATION_ROLE;
 }
 
+/** Единица интеграции уже зелёная (её шаги сданы: «готово к публикации» и дальше). */
+export function isIntegrationGreen(unit: Pick<UnitRecord, 'role' | 'state'> | undefined): boolean {
+  return isIntegrationUnit(unit) && GREEN.has(unit!.state);
+}
+
 /** Единица интеграции, ждущая эту единицу (`after` её называет); нет — `undefined`. */
 export function integrationOf(
   state: TaskFoldState,
@@ -41,7 +46,9 @@ export function integrationOf(
 }
 
 export type IntegratedGate =
-  { kind: 'green' } | { kind: 'wait'; reason: string } | { kind: 'red'; reason: string };
+  | { kind: 'green' }
+  | { kind: 'wait'; reason: string }
+  | { kind: 'red'; reason: string };
 
 /**
  * Ворота `integrated` для публикации единицы: интеграции нет — `null` (единица публикуется как
@@ -129,16 +136,22 @@ const SETTLED: ReadonlySet<string> = new Set(['done', 'closed', 'conditional']);
  * интеграция не кончается, пока хоть одна её единица ещё может сдвинуть голову: `done` конечно
  * (01 §State machines, `UNIT_MACHINE.terminal`), и вернуть её к воротам было бы нельзя — поэтому
  * новый круг — новая попытка шага в той же незаконченной единице, а не переоткрытие `done`.
+ * Второй повод — требование, возвращённое интеграции после её зелёного (P216, `held`): отпуск
+ * куска или её собственный, после которого его судит только она, а её ревью уже прошло — круг
+ * ворот заново, ревью общего диффа за ним снова судит и это требование.
  */
 export function integrationRoundOf(
   state: TaskFoldState,
   unitId: string,
+  held?: { labels: readonly string[]; sinceSeq: number },
 ): { kind: 'start-step'; unitId: string; stepDefId: string; round: number; why: 'stale' } | null {
   const unit = state.units[unitId];
   if (!isIntegrationUnit(unit) || !GREEN.has(unit!.state)) return null;
   const gate = latestOf(state, unitId, INTEGRATION_STEP_IDS[0]!);
-  if (!gate || gate.state !== 'done' || !reintegrateAfter(state, unit!, gate.startedSeq))
-    return null;
+  if (!gate || gate.state !== 'done') return null;
+  const handedBack =
+    held !== undefined && held.labels.length > 0 && held.sinceSeq > gate.startedSeq;
+  if (!handedBack && !reintegrateAfter(state, unit!, gate.startedSeq)) return null;
   return {
     kind: 'start-step',
     unitId,

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Временный каталог из mktemp, удаляемый в конце проверки, больше не останавливает задачу",
+    "en": "A temp directory from mktemp removed at the end of a check no longer stops the task"
+  },
+  "summary": {
+    "ru": "Команда вида T=$(mktemp -d); …; rm -rf \"$T\" отказывалась как правка настроек Claude Code копии: вывод команды в начале цели удаления считался маской файлов текущего каталога, как у rm -rf *. Сообщение об отказе при этом печатало служебные байты вместо слова. Теперь вывод команды и раскрытие параметра — значение, как обычная переменная, а отказ называет слово читаемо и подсказывает, что делать.",
+    "en": "A command like T=$(mktemp -d); …; rm -rf \"$T\" was refused as an edit of the copy's Claude Code settings: a command output at the start of a removal target was judged as a glob in the current directory, like rm -rf *. The refusal message also printed raw control bytes instead of the word. A command output and a parameter expansion are now a value, like a plain variable, and the refusal names the word readably and says what to do."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Вывод команды ($(…), обратные кавычки) и раскрытие параметра (${TMPDIR:-tmp}) в начале цели удаления судятся как значение, а не как маска текущего каталога. Видимые из строки pwd (без cd в строке) и echo X сводятся к пути. Маска (rm -rf *, ./*), закрытое имя после значения (.claude, settings*.json, hooks) и домашний каталог ядра по-прежнему отказываются. Что удалено вне копии, ловит проверка защищённых корней в конце шага. Имя в ${…} в PowerShell с косой чертой (${TMPDIR:-/tmp}) больше не отказывается как путь платформы; путь на диске внутри ${…}, который PowerShell читает как файл, по-прежнему судится как этот путь.",
+        "en": "A command output ($(…), backticks) and a parameter expansion (${TMPDIR:-tmp}) at the start of a removal target are judged as a value, not as a glob in the current directory. pwd (with no cd in the line) and echo X, visible from the line, resolve to a path. A glob (rm -rf *, ./*), a closed name after a value (.claude, settings*.json, hooks) and the core home are still refused. What is removed outside the copy is caught by the protected-roots check at the end of the step. A name in ${…} in PowerShell with a slash (${TMPDIR:-/tmp}) is no longer refused as a platform path; a disk path inside ${…}, which PowerShell reads as a file, is still judged as that path."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Отказ команды называет слово читаемо ($X, $(…), ${X…}, *) вместо служебных байтов и объясняет, как переписать команду: назвать путь буквально, вне .claude.",
+        "en": "A command refusal names the word readably ($X, $(…), ${X…}, *) instead of raw control bytes and explains how to rewrite the command: name the path literally, outside .claude."
+      }
+    }
+  ]
+}

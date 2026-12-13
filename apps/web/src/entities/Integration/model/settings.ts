@@ -1,6 +1,8 @@
 import type {
   AppSettings,
+  AtlassianConnectionSettings,
   AtlassianSiteSettings,
+  ForgeConnectionSettings,
   ForgeSiteSettings,
   IntegrationId,
   IntegrationsSettings,
@@ -112,17 +114,65 @@ function readTelegram(raw: Partial<TelegramSettings>): TelegramSettings {
   };
 }
 
+/** Имя подключения — то же правило, что у сервера: строка без него не адресуема источником. */
+const CONNECTION_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/**
+ * Подпись основного и список дополнительных подключений (P207). Без них карточка не
+ * видела вторых сайтов, а полоса и выбор «Подключение» называли их по хосту. Поле
+ * отсутствует, если его нет в файле: старый конфиг читается ровно как раньше.
+ */
+function readConnections<T extends { id: string }>(
+  raw: { label?: unknown; extra?: unknown },
+  row: (item: Record<string, unknown>) => Omit<T, 'id' | 'label' | 'enabled'>,
+): { label?: string; extra?: T[] } {
+  const extra = Array.isArray(raw.extra)
+    ? raw.extra
+        .filter(
+          (item): item is Record<string, unknown> =>
+            typeof item === 'object' &&
+            item !== null &&
+            CONNECTION_ID.test(asText((item as { id?: unknown }).id)),
+        )
+        .map(
+          (item) =>
+            ({
+              id: item.id as string,
+              label: asText(item.label),
+              enabled: asFlag(item.enabled),
+              ...row(item),
+            }) as unknown as T,
+        )
+    : undefined;
+  return {
+    ...(typeof raw.label === 'string' ? { label: raw.label } : {}),
+    ...(extra ? { extra } : {}),
+  };
+}
+
 function readSite(raw: Partial<AtlassianSiteSettings> = {}): AtlassianSiteSettings {
+  const site = (item: { baseUrl?: unknown; email?: unknown; deployment?: unknown }) => ({
+    baseUrl: asText(item.baseUrl),
+    email: asText(item.email),
+    deployment: asOneOf(item.deployment, ['cloud', 'server'] as const),
+  });
   return {
     enabled: asFlag(raw.enabled),
-    baseUrl: asText(raw.baseUrl),
-    email: asText(raw.email),
-    deployment: asOneOf(raw.deployment, ['cloud', 'server'] as const),
+    ...site(raw),
+    ...readConnections<AtlassianConnectionSettings>(raw, site),
   };
 }
 
 function readForge(raw: Partial<ForgeSiteSettings> = {}): ForgeSiteSettings {
-  return { enabled: asFlag(raw.enabled), baseUrl: asText(raw.baseUrl), repo: asText(raw.repo) };
+  const forge = (item: { baseUrl?: unknown; repo?: unknown }) => ({
+    baseUrl: asText(item.baseUrl),
+    repo: asText(item.repo),
+  });
+  return {
+    enabled: asFlag(raw.enabled),
+    ...forge(raw),
+    ...readConnections<ForgeConnectionSettings>(raw, forge),
+  };
 }
 
 function readTms(raw: Partial<TmsSystemSettings> = {}): TmsSystemSettings {

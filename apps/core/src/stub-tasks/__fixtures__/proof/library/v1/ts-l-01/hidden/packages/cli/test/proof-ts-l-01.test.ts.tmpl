@@ -1,0 +1,71 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createIdSource, emptyLedger, money, postTransfer, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { loadLedger, saveLedger } from '../src/data.ts';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const OLD = new RegExp(['amount', 'minor'].join(''), 'i');
+// Build and cache output of a test run is not repository text: a stale cache may still hold the old name.
+const SKIP = new Set([
+  'node_modules',
+  'dist',
+  'build',
+  'out',
+  'coverage',
+  '.vitest',
+  '.pytest_cache',
+  '.git',
+  '.agent',
+  '__pycache__',
+]);
+const TEXT = /\.(ts|js|json|go|py|md|ya?ml|toml|sql|html|css)$/;
+
+function textFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP.has(entry.name)) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) textFiles(path, out);
+    else if (TEXT.test(entry.name)) out.push(path);
+  }
+  return out;
+}
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+describe('proof ts-l-01: minor everywhere', () => {
+  it('writes and reads the ledger file with minor', () => {
+    const ids = createIdSource('tx');
+    const ledger = postTransfer(
+      emptyLedger(accounts),
+      { from: 'cash', to: 'card', amount: money(700, 'EUR'), bookedOn: '2026-03-01', memo: '' },
+      () => ids.next(),
+    );
+    const dir = mkdtempSync(join(tmpdir(), 'ledgerly-'));
+    try {
+      const file = join(dir, 'ledger.json');
+      saveLedger(file, ledger);
+      const text = readFileSync(file, 'utf8');
+      expect(text).toContain('"minor": -700');
+      expect(text).not.toMatch(OLD);
+      expect(loadLedger(file).entries.map((e) => e.amount)).toEqual([
+        { minor: -700, currency: 'EUR' },
+        { minor: 700, currency: 'EUR' },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the old name nowhere in the repository', () => {
+    const left = textFiles(ROOT)
+      .filter((file) => OLD.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(ROOT, file).split('\\').join('/'));
+    expect(left).toEqual([]);
+  });
+});

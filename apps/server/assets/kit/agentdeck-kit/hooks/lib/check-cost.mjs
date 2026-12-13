@@ -73,12 +73,17 @@ function quickEnough(kind, cwd, command) {
 
 function touched(cwd) {
   try {
-    const out = execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
-      cwd,
-      encoding: 'utf8',
-      timeout: 3000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    // --no-optional-locks: a timeout kill must not leave a stale index.lock.
+    const out = execFileSync(
+      'git',
+      ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal'],
+      {
+        cwd,
+        encoding: 'utf8',
+        timeout: 3000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
     return out
       .split('\n')
       .map((l) => l.slice(3).trim().replace(/^"|"$/g, ''))

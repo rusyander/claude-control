@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { ensureTokenFile, readToken, tokenEquals } from './token-file.ts';
 import { currentOs } from './os-kind.ts';
 
@@ -80,14 +80,23 @@ describe('09 core token file', () => {
           .map((line) => line.trim())
           .filter(Boolean);
       const BROAD = ['S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', 'S-1-5-7', 'S-1-5-4'];
-      const path = join(root, 'acl', 'token');
+      // Правило Windows — права профиля: дом ядра живёт в `~\.agentdeck\core` и наследует закрытый
+      // ACL профиля. Temp прогона бывает вне профиля (Dev Drive: корень тома открыт Users), поэтому
+      // файл — в temp профиля, там же, где наследование то же, что у дома ядра.
+      const profileTemp = join(
+        process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
+        'Temp',
+      );
+      const aclRoot = mkdtempSync(join(profileTemp, 'core token acl '));
+      onTestFinished(() => rmSync(aclRoot, { recursive: true, force: true }));
+      const path = join(aclRoot, 'acl', 'token');
       expect(ensureTokenFile(path).modeChecked).toBe('windows-profile-acl');
       const sids = allowSids(path);
       // Хоть одна разрешающая запись есть (иначе пустой список доказал бы только сбой чтения).
       expect(sids.length).toBeGreaterThan(0);
       expect(sids.filter((sid) => BROAD.includes(sid))).toEqual([]);
       // Контроль, что проверка умеет краснеть: тот же файл, открытый всем, она видит.
-      const widened = join(root, 'acl', 'widened');
+      const widened = join(aclRoot, 'acl', 'widened');
       writeFileSync(widened, `${VALID}\n`);
       execFileSync('icacls', [widened, '/grant', '*S-1-1-0:R'], { windowsHide: true });
       expect(allowSids(widened)).toContain('S-1-1-0');

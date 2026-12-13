@@ -274,6 +274,12 @@ describe('qwen adapter — launch plan', () => {
 });
 
 describe('qwen adapter — permissions', () => {
+  it('P141 the subagent class in the step deny excludes the agent tool (probe L Q7)', () => {
+    const got = qwenDenyRules({ paths: [], commands: [], mcpTools: [], tools: ['subagent'] }, CWD);
+    expect(got.excluded).toEqual(['agent']);
+    expect(got.rules).toContain('agent');
+  });
+
   it('maps every tool family to a typed ask', () => {
     expect(mapQwenPermission({ tool: 'mcp__s__t', input: {} })).toMatchObject({
       action: 'mcp',

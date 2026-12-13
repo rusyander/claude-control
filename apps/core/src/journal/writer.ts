@@ -3,8 +3,10 @@ import { z } from 'zod';
 import {
   actorSchema,
   isTelemetryKind,
+  JOURNAL_KEY_FIELDS,
   JOURNAL_LINE_MAX_BYTES,
   JOURNAL_VERSION,
+  type JournalKeyFields,
   type JournalKind,
   type JournalLine,
 } from '@agentdeck/contracts/core/journal';
@@ -49,6 +51,11 @@ export interface WriterOptions {
   taskId: string;
   clock: JournalClock;
   mask: MaskFn;
+  /**
+   * Поля-ключи свёртки по виду строки, проходящие маску как есть (`JOURNAL_KEY_FIELDS` по умолчанию).
+   * Тесты передают `{}`, чтобы воспроизвести журнал до исправления настоящей маской.
+   */
+  keyFields?: JournalKeyFields;
   nextSeq: number;
   lastHash: string;
   /** Аренда ещё наша? Проверяется перед каждой записью: писатель один (P74). */
@@ -114,11 +121,28 @@ export function openWriter(dir: string, options: WriterOptions): JournalWriter {
     }
   };
 
+  const keyFields = options.keyFields ?? JOURNAL_KEY_FIELDS;
+  const keepOf = (kind: unknown): Readonly<Record<string, RegExp>> | undefined =>
+    typeof kind === 'string' ? keyFields[kind as JournalKind] : undefined;
+  /** Отвергнутый вход целиком: поля-ключи вида в его `data` те же, что у принятой строки. */
+  const maskInput = (input: unknown): unknown => {
+    const env = input as { kind?: unknown; data?: unknown } | null;
+    const keep = keepOf(env?.kind);
+    if (!keep || !env || typeof env !== 'object' || !('data' in env)) {
+      return maskData(input, options.mask).data;
+    }
+    const { data, ...rest } = env;
+    return {
+      ...(maskData(rest, options.mask).data as object),
+      data: maskData(data, options.mask, keep).data,
+    };
+  };
+
   const reject = (input: unknown, issues: string[]): never => {
     rejectedLog ??= openAppendLog(join(dir, TASK_FILES.rejected));
     const stamp = options.clock.stamp();
     // Отвергнутое тоже проходит маску: секрет не должен лечь на диск и через этот файл.
-    const safe = maskData(input, options.mask).data;
+    const safe = maskInput(input);
     const entry = { rejectedAt: stamp.at, bootId: options.clock.bootId, issues, input: safe };
     rejectedLog.append(Buffer.from(`${JSON.stringify(entry)}\n`));
     rejectedLog.sync();
@@ -155,7 +179,7 @@ export function openWriter(dir: string, options: WriterOptions): JournalWriter {
       }
       if (!options.holdsLease()) throw new LeaseLostError(options.taskId);
       if (failed !== undefined) throw new JournalDurabilityError(options.taskId, undefined, failed);
-      const masked = maskData(input.data, options.mask);
+      const masked = maskData(input.data, options.mask, keepOf(input.kind));
       const issues = validateData(input.kind, masked.data);
       if (issues.length) return reject({ ...input, data: masked.data }, issues);
 

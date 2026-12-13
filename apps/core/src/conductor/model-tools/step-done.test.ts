@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { StepDoneCall } from '@agentdeck/contracts/core/model-tools';
+import {
+  MODEL_TOOL_DESCRIPTIONS,
+  parseStepDone,
+  STEP_DONE_MAX_CHARS,
+  STEP_DONE_PLAN_MAX_CHARS,
+  type StepDoneCall,
+} from '@agentdeck/contracts/core/model-tools';
 import { openFresh } from '../../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
@@ -146,7 +152,7 @@ describe('step_done evidence binding', () => {
       [
         'nothing changed',
         { changed: async () => ({ value: [] }) },
-        /irrelevant-evidence: .*covers none of the files/,
+        /irrelevant-evidence: .*changed no files.*state "n\/a"/,
       ],
       [
         'diff unknown',
@@ -295,6 +301,74 @@ describe('step_done extraction', () => {
     task.close();
   });
 
+  it('02:63 P134 requirements are extracted once: a later plan step sending extracted is refused, a resend without it is accepted', async () => {
+    // Настоящий прогон ts-l-02: план единицы извлёк R8–R12 заново, ничто не отказало — и ревью потребовало
+    // файлы, которых не держала ни одна единица.
+    const { task, b } = await stepOf('intake', []);
+    const intake = await handleModelTool(
+      task,
+      b,
+      'step_done',
+      {
+        stepId: b.stepId,
+        outcome: 'done',
+        requirements: [],
+        summary: 'read the ticket',
+        extracted: [
+          { text: 'the button shows the error', source: 'ticket' },
+          { text: 'the form keeps its input', source: 'ticket' },
+        ],
+      },
+      toolDeps(),
+    );
+    expect(intake).toMatchObject({ ok: true });
+    const plan = seedSession(task, { stepKind: 'plan', unitId: b.unitId });
+    const pb = bindingOf(task, plan.sessionId);
+    if (!('binding' in pb)) throw new Error(pb.reason);
+    const call = { stepId: plan.stepId, outcome: 'done', requirements: [], summary: 'planned' };
+    const again = await handleModelTool(
+      task,
+      pb.binding,
+      'step_done',
+      { ...call, extracted: [{ text: 'every text of the web', source: 'request' }] },
+      toolDeps(),
+    );
+    expect(again).toMatchObject({ ok: false, code: 'invalid', issues: [{ path: 'extracted' }] });
+    expect(kinds(task).filter((k) => k === 'requirement.extracted')).toHaveLength(2);
+    expect(
+      readJournalLines(task.dir, task.taskId).lines.some(
+        (l) => l.kind === 'step.claimed' && l.stepId === plan.stepId,
+      ),
+    ).toBe(false);
+    const resent = await handleModelTool(task, pb.binding, 'step_done', call, toolDeps());
+    expect(resent).toMatchObject({ ok: true });
+    task.close();
+  });
+
+  it('02:63 a core-seeded ticket row leaves only the intake to extract: the intake is accepted, the plan is refused', async () => {
+    const intake = await stepOf('intake', [R1]);
+    const extracted = [{ text: 'a point of the ticket', source: 'ticket' }];
+    const accepted = await handleModelTool(
+      intake.task,
+      intake.b,
+      'step_done',
+      { stepId: intake.b.stepId, outcome: 'done', requirements: [], summary: 'read', extracted },
+      toolDeps(),
+    );
+    expect(accepted).toMatchObject({ ok: true });
+    intake.task.close();
+    const plan = await stepOf('plan', [R1]);
+    const refused = await handleModelTool(
+      plan.task,
+      plan.b,
+      'step_done',
+      { stepId: plan.b.stepId, outcome: 'done', requirements: [], summary: 'planned', extracted },
+      toolDeps(),
+    );
+    expect(refused).toMatchObject({ ok: false, code: 'invalid', issues: [{ path: 'extracted' }] });
+    plan.task.close();
+  });
+
   it('G4 a plan step cannot review its own extraction in the same call', async () => {
     const { task, b } = await stepOf('plan', []);
     const reply = await handleModelTool(
@@ -317,6 +391,98 @@ describe('step_done extraction', () => {
       issues: [{ path: 'requirementsReview' }],
     });
     expect(kinds(task)).not.toContain('requirement.extracted');
+    task.close();
+  });
+});
+
+/**
+ * Этап 13, прогон ts-s-01: план из 7 кусков по договору (D7) — 22 814 знаков при потолке 15 000;
+ * совет «вынести в файл» шагу только чтения невыполним, второй отказ не называл, что не так, и
+ * план урезался до 10 834 знаков. Потолок плана и деления — 48 000, текст отказа — по виду шага.
+ */
+describe('step_done size cap per step kind', () => {
+  const piece = (n: number) => ({
+    name: `U${n}`,
+    ownedPaths: [`src/u${n}/`],
+    spec: { interface: 'x'.repeat(3_000) },
+  });
+  const fork = {
+    question: 'q'.repeat(2_000),
+    options: ['a', 'b'],
+    chosen: 'a',
+    reason: 'r'.repeat(900),
+  };
+
+  it('a 7-piece plan of ~22k chars is accepted on plan and split; 49k is refused without file advice', async () => {
+    const base = {
+      stepId: '0192f000-0000-7000-8000-000000000001',
+      outcome: 'done',
+      requirements: [],
+      summary: 's',
+    };
+    const plan = { ...base, units: Array.from({ length: 7 }, (_, i) => piece(i)) };
+    expect(JSON.stringify(plan).length).toBeGreaterThan(21_000);
+    expect(parseStepDone(plan, 'plan')).toMatchObject({ ok: true });
+    expect(parseStepDone(plan, 'split')).toMatchObject({ ok: true });
+    const huge = { ...base, units: Array.from({ length: 17 }, (_, i) => piece(i)) };
+    const refused = parseStepDone(huge, 'plan');
+    expect(refused).toMatchObject({ ok: false, issues: [{ path: '', code: 'invalid-field' }] });
+    const msg = (refused as { issues: { message: string }[] }).issues[0]!.message;
+    expect(msg).toMatch(/max 48000: shorten .*cannot write files/);
+    expect(msg).not.toMatch(/into a file/);
+  });
+
+  it('a work step keeps 15000 and the file advice; a review step gets the shorten advice', async () => {
+    const call = {
+      stepId: '0192f000-0000-7000-8000-000000000001',
+      outcome: 'done',
+      requirements: [],
+      summary: 's',
+      forks: Array.from({ length: 6 }, () => fork),
+    };
+    const work = parseStepDone(call, 'work') as { ok: false; issues: { message: string }[] };
+    expect(work.issues[0]!.message).toMatch(
+      /max 15000: move detail into a file and name it in handoff/,
+    );
+    const review = parseStepDone(call, 'review') as { ok: false; issues: { message: string }[] };
+    expect(review.issues[0]!.message).toMatch(/max 15000: shorten .*cannot write files/);
+  });
+
+  it('the step_done description tells the model a refused split is fixed in the same session', () => {
+    expect(MODEL_TOOL_DESCRIPTIONS.step_done).toMatch(
+      /split-refused.*call step_done again in this session \(3 such refusals per step; the 4th proposal is not checked here but claimed as the end of the step, and a refusal by the end-of-step judge ends the step red\).*split-identical.*at most 3 times per step, after which it is claimed the same way/,
+    );
+  });
+
+  it('the step_done description names both caps, so the model plans for them before the first call', async () => {
+    expect(MODEL_TOOL_DESCRIPTIONS.step_done).toContain(
+      `at most ${STEP_DONE_MAX_CHARS} characters (${STEP_DONE_PLAN_MAX_CHARS} for plan and split)`,
+    );
+  });
+
+  it('the repeated refusal still lists no issues but names what is still wrong', async () => {
+    const { task, b } = await stepOf('work');
+    const big = claim(b, { forks: Array.from({ length: 6 }, () => fork) });
+    const first = await handleModelTool(
+      task,
+      b,
+      'step_done',
+      big,
+      toolDeps({ 'rec-green': 'pass' }),
+    );
+    expect(first).toMatchObject({ ok: false, code: 'invalid' });
+    const second = await handleModelTool(
+      task,
+      b,
+      'step_done',
+      big,
+      toolDeps({ 'rec-green': 'pass' }),
+    );
+    expect(second).toMatchObject({ ok: false, code: 'invalid-repeat' });
+    expect(second).not.toHaveProperty('issues');
+    expect((second as { message: string }).message).toMatch(
+      /refusal 2\), still wrong: call is \d+ chars, max 15000: move detail into a file/,
+    );
     task.close();
   });
 });

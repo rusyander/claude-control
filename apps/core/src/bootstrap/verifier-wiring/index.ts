@@ -59,7 +59,7 @@ export function buildVerifierWiring(_deps: VerifierWiringDeps): VerifierWiring {
   return {
     // Свежесть и охват доказательства `step_done` — теми же чтениями, что вход проверок (G22, P92).
     verify: { ...verifyWiring(_deps), evidence: evidenceWiring(queue) },
-    outcomes: outcomesWiring(),
+    outcomes: outcomesWiring(_deps.layout.config),
     queue,
     capture: captureWiring({ ..._deps, queue, images: cliImages }),
     profile: profileWiring(_deps),

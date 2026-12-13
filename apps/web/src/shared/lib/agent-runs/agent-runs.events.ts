@@ -1,13 +1,29 @@
 import type { MessageUsage } from '@agentdeck/contracts';
 import { callbacks, pendingUsage } from './agent-runs.state';
 import { rebuildStatuses } from './agent-runs.statuses';
-import type { AgentRun, ChatEvent, HandoffEvent } from './agent-runs.types';
+import type { AgentRun, CarriedAnswer, ChatEvent, HandoffEvent } from './agent-runs.types';
 import { addUsage } from './agent-runs.usage';
 import { isOpenAsk } from '@shared/lib/chat-stream';
 import { serverMessageText } from '@shared/config/i18n/server-message';
 import { persistQueue } from './persistQueue';
 import { emit } from './emit';
 import { runs } from './agent-runs.state.constants';
+
+/**
+ * Ответ хода, который закрывает граница `nextTurn`: его текст и закрытые вызовы. История с ним
+ * приходит перечиткой позже границы — до неё ответ держит прогон, иначе он на это время пропадал
+ * с экрана (core-chat-097, H2), и карточки вызовов тоже. Открытый вопрос остаётся в прогоне.
+ */
+function carryOver(run: AgentRun, at: number): CarriedAnswer | undefined {
+  const from = run.turnAt ?? run.startedAt;
+  const tools = run.tools
+    .filter((tool) => !isOpenAsk(tool))
+    .map(({ name, input, autoPicks }) =>
+      autoPicks ? { name, input, autoPicks } : { name, input },
+    );
+  if (from === undefined || (!run.text.trim() && tools.length === 0)) return undefined;
+  return { text: run.text, ...(tools.length > 0 ? { tools } : {}), from, at };
+}
 
 /**
  * Применить одно событие потока к прогону. Обновления иммутабельны (новый объект
@@ -56,6 +72,7 @@ export function applyEvent(id: string, event: ChatEvent): void {
           tailOnly: undefined,
           steered: undefined,
           turnAt: undefined,
+          carried: undefined,
         } satisfies Partial<AgentRun>);
       }
       break;
@@ -77,6 +94,7 @@ export function applyEvent(id: string, event: ChatEvent): void {
         tools: run.tools.filter(isOpenAsk),
         textUsage: undefined,
         turnAt: event.at,
+        carried: carryOver(run, event.at),
       } satisfies Partial<AgentRun>);
       break;
     }

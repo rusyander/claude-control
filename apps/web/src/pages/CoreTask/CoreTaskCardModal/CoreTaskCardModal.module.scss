@@ -24,6 +24,56 @@
   font-style: italic;
 }
 
+// Ссылки окна (источник, MR): длинный адрес переносится, подчёркивание не липнет к буквам.
+.link {
+  overflow-wrap: anywhere;
+  text-underline-offset: 2px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3xs);
+}
+
+.label,
+.labelHidden {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: var(--font-size-caption);
+  line-height: 18px;
+}
+
+.label {
+  color: var(--color-fg);
+}
+
+// Метка, скрытая с карточки: видна, но приглушена; причина написана рядом текстом.
+.labelHidden {
+  border-style: dashed;
+  color: var(--color-fg-subtle);
+}
+
+.labelRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+}
+
+.hiddenRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3xs) var(--spacing-xs);
+}
+
+.hiddenWhy {
+  font-size: var(--font-size-caption);
+  color: var(--color-fg-subtle);
+}
+
 .section {
   border-top: 1px solid var(--color-border);
   padding-top: var(--spacing-sm);

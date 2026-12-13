@@ -1,0 +1,69 @@
+import { createIdSource, emptyLedger, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { parseArgs } from '../src/args.ts';
+import { balanceCommand } from '../src/commands/balance.ts';
+import { reportCommand } from '../src/commands/report.ts';
+import { transferCommand } from '../src/commands/transfer.ts';
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function seeded() {
+  const ids = createIdSource('tx');
+  const first = transferCommand(
+    emptyLedger(accounts),
+    parseArgs(['transfer', '--from', 'cash', '--to', 'card', '--amount', '40', '--date', '2026-02-10']),
+    '2026-02-28',
+    () => ids.next(),
+  );
+  return transferCommand(
+    first.ledger,
+    parseArgs(['transfer', '--from', 'card', '--to', 'cash', '--amount', '15.25']),
+    '2026-03-02',
+    () => ids.next(),
+  );
+}
+
+describe('commands', () => {
+  it('transfers and reports the result in the chosen language', () => {
+    const ids = createIdSource('tx');
+    const result = transferCommand(
+      emptyLedger(accounts),
+      parseArgs(['transfer', '--from', 'cash', '--to', 'card', '--amount', '3', '--lang', 'ru']),
+      '2026-02-01',
+      () => ids.next(),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.output).toBe('Переведено €3.00 со счёта cash на card.');
+    expect(result.ledger.entries).toHaveLength(2);
+  });
+
+  it('rejects an unknown source without touching the ledger', () => {
+    const ledger = emptyLedger(accounts);
+    const result = transferCommand(ledger, parseArgs(['transfer', '--from', 'x', '--amount', '1']), '2026-02-01', () => 'id');
+    expect(result).toEqual({ ledger, ok: false, output: 'Transfer rejected: unknown account x' });
+  });
+
+  it('prints balances as a table', () => {
+    expect(balanceCommand(seeded().ledger, parseArgs(['balance']))).toBe(
+      [
+        'Balances',
+        '',
+        'Account           Balance',
+        '----------------  -------',
+        'Cash (Cash, EUR)  -€24.75',
+        'Card (Card, EUR)   €24.75',
+      ].join('\n'),
+    );
+  });
+
+  it('reports monthly inflow per account', () => {
+    const out = reportCommand(seeded().ledger, parseArgs(['report', '--json']));
+    expect(JSON.parse(out)).toEqual({
+      '2026-02 card': { amountMinor: 4000, currency: 'EUR' },
+      '2026-03 cash': { amountMinor: 1525, currency: 'EUR' },
+    });
+  });
+});

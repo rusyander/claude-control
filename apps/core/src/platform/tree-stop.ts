@@ -154,6 +154,19 @@ function uniq(ids: readonly ProcessIdentity[]): ProcessIdentity[] {
   });
 }
 
+/**
+ * Чтение таблицы для вердикта остановки: не прочитанная раз (помощник PowerShell не уложился под
+ * нагрузкой, запуск не удался) — ещё раз. Один сбой чтения — не доказательство, что кто-то жив, а
+ * вердикт «остаток» держит слот и запись аренды до следующего освобождения; не прочитана и
+ * дважды — сомнение, как было (F-64: недоказанное не «снято»).
+ */
+async function readForVerdict(source: ProcessTableSource): Promise<Fact<ProcessRow[]>> {
+  const first = await source.read();
+  if (hasValue(first)) return first;
+  const second = await source.read();
+  return hasValue(second) ? second : first;
+}
+
 export async function stopTree(
   root: ProcessIdentity,
   options: TreeStopOptions = {},
@@ -165,7 +178,7 @@ export async function stopTree(
   const doubts: string[] = [];
   const selfPid = options.selfPid ?? process.pid;
 
-  const first = await source.read();
+  const first = await readForVerdict(source);
   if (!hasValue(first))
     return { targeted: [], sweepFound: [], residual: [root], unknown: factReason(first) };
   // Метку несёт и строка запуска того, кто её ищет (`grep AGENTDECK_TREE=…` в `ps -E`
@@ -208,7 +221,8 @@ export async function stopTree(
     ? await sweep(options.marker.name, options.marker.value)
     : { value: [] };
   if (!hasValue(late)) doubts.push(`late marker sweep: ${factReason(late)}`);
-  const lateTable = hasValue(late) && late.value.length > 0 ? await source.read() : undefined;
+  const lateTable =
+    hasValue(late) && late.value.length > 0 ? await readForVerdict(source) : undefined;
   const isTarget = (id: ProcessIdentity) =>
     targets.some((t) => t.pid === id.pid && t.start === id.start);
   // Поиск нашёл, а таблицу не прочитать: найденных не сверить и не снять — они остаток.
@@ -227,7 +241,7 @@ export async function stopTree(
   const fresh = lateIds.filter((id) => !isTarget(id));
   if (fresh.length > 0) await stopIdentities(fresh, os, options, deps, source, root);
 
-  const after = await source.read();
+  const after = await readForVerdict(source);
   const all = uniq([...targets, ...fresh]);
   if (!hasValue(after)) doubts.push(`read-back: ${factReason(after)}`);
   const residual = uniq([...(hasValue(after) ? aliveIn(after.value, all) : all), ...unverified]);
@@ -248,7 +262,7 @@ export async function stopProcesses(
   const os = deps.os ?? currentOs();
   const source = deps.source ?? osProcessTable(os);
   await stopIdentities(ids, os, options, deps, source, undefined);
-  const after = await source.read();
+  const after = await readForVerdict(source);
   if (!hasValue(after)) return { residual: [...ids], unknown: factReason(after) };
   return { residual: aliveIn(after.value, ids) };
 }

@@ -139,7 +139,7 @@ function decodeRefs(value: string): string {
     const lowered = body.toLowerCase();
     if (lowered.startsWith('#x')) return codePoint(Number.parseInt(body.slice(2), 16));
     if (lowered.startsWith('#')) return codePoint(Number.parseInt(body.slice(1), 10));
-    return NAMED[lowered] ?? whole;
+    return (Object.hasOwn(NAMED, lowered) ? NAMED[lowered] : undefined) ?? whole;
   });
 }
 

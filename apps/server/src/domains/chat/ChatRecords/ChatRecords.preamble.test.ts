@@ -17,7 +17,7 @@ import { chatTitleText, type Record } from './ChatRecords.ts';
  */
 
 const LEGACY_REVIEW = [
-  'This is a new session: the work was done by the model claude-opus-4-8 on the branch fix/login; you do not have its context — read the code and the diff.',
+  'This is a new session: the work was done by the model claude-opus-5-5 on the branch fix/login; you do not have its context — read the code and the diff.',
   'Task of the work:',
   'Поправь валидацию формы входа',
 ].join('\n');

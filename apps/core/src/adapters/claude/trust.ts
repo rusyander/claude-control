@@ -3,7 +3,7 @@ import { homeDir } from '../../platform/os-kind.ts';
 import { isAbsolutePath, samePath } from '../../platform/paths.ts';
 import { readTextFact } from '../../platform/safe-io/files.ts';
 import type { CliTrustRead } from '../sdk-stream/layer-run.ts';
-import { claudeConfigDir } from './user-layer.ts';
+import { claudeConfigDir, parseSettingsText } from './user-layer.ts';
 
 /**
  * Запись доверия Claude Code к папке (F-86): глобальный конфиг CLI, `projects[<путь>]
@@ -52,7 +52,7 @@ export async function claudeTrustMark(
   if (!('value' in read)) return { trusted: false, detail: `${file} is absent` };
   let parsed: unknown;
   try {
-    parsed = JSON.parse(read.value);
+    parsed = parseSettingsText(read.value);
   } catch {
     return { unknown: `${file}: not JSON` };
   }

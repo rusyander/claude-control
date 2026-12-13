@@ -116,6 +116,47 @@ describe('mustfail набора: известная красная база', ()
   });
 });
 
+describe('mustfail набора: раннер, не запустивший тесты', () => {
+  it('красная база, не называющая ни одного подобранного файла, — exit 2 и причина, а не GREEN по откатам', () => {
+    const r = repo();
+    r.write('a.test.mjs', "import test from 'node:test';\ntest('a', () => {});\n");
+    r.git('add', 'a.test.mjs');
+    r.git('commit', '-q', '-m', 'tests');
+    // `pnpm exec vitest` там, где vitest нет, печатает «× Command "vitest" not found»: строку с × разбор
+    // красной базы принимал за имя теста, и каждый откат «не ронял ничего нового».
+    r.write(
+      'nobin.cjs',
+      'console.error(\'Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL\\n\\n  \\u00d7 Command "vitest" not found\');\nprocess.exit(1);\n',
+    );
+    work(r);
+    const v = run(r, '--cmd', 'node nobin.cjs {tests}', '--files', 'a.js', '--fresh');
+    expect(v.status, v.out).toBe(2);
+    expect(row(v.out, 'a.js')).not.toMatch(/GREEN/);
+    expect(v.out).toMatch(/never ran them/);
+    expect(intact(r)).toBe(true);
+  });
+
+  it('{tests}-раннер, называющий упавшие тесты, но не пути файлов (TAP, go, cargo), — известная красная база, не exit 2', () => {
+    const r = repo();
+    r.write('a.test.mjs', "import test from 'node:test';\ntest('a', () => {});\n");
+    r.write('b.test.mjs', "import test from 'node:test';\ntest('b', () => {});\n");
+    r.write(
+      'tapfail.cjs',
+      "let bad = 0;\nconsole.log('not ok 1 - needs a remote'); bad++;\n" +
+        "if (require('./a.js')() !== 2) { console.log('not ok 2 - a returns 2'); bad++; }\nprocess.exit(bad ? 1 : 0);\n",
+    );
+    r.git('add', '-A');
+    r.git('commit', '-q', '-m', 'tap');
+    work(r);
+    const v = run(r, '--cmd', 'node tapfail.cjs {tests}', '--files', 'a.js,b.js', '--fresh');
+    expect(v.status, v.out).not.toBe(2);
+    expect(v.out).toMatch(/the baseline is red before any revert — 1 test\(s\): needs a remote/);
+    expect(row(v.out, 'a.js')).toMatch(/\bRED\b/);
+    expect(row(v.out, 'b.js')).toMatch(/GREEN/);
+    expect(intact(r)).toBe(true);
+  });
+});
+
 describe('mustfail набора: RED по дереву при любой команде', () => {
   it('другая строка --cmd на том же дереве берёт доказанный RED из памяти без прогона; правка — прогон заново', () => {
     const r = repo();
@@ -129,7 +170,9 @@ describe('mustfail набора: RED по дереву при любой ком�
     const w = run(r, '--cmd', 'node  check.cjs', '--files', 'a.js');
     expect(row(w.out, 'a.js')).not.toMatch(/same tree/);
     expect(row(w.out, 'a.js')).toMatch(/\bRED\b/);
-  });
+    // Три настоящих прогона mustfail: один 2.9–5 с, четыре файла mustfail параллельно 9.4 с; общий предел 20 с
+    // даёт запас лишь вдвое, как и у соседнего теста с тремя прогонами.
+  }, 60_000);
 });
 
 describe('mustfail набора: node --test как подбор тестов', () => {
@@ -137,7 +180,7 @@ describe('mustfail набора: node --test как подбор тестов', 
     "import test from 'node:test';\nimport assert from 'node:assert';\nimport { createRequire } from 'node:module';\n" +
     `const require = createRequire(import.meta.url);\ntest('${name}', () => { ${body} });\n`;
 
-  it('каждый файл гоняет только свой тест, красный по окружению тест — известная база, повтор берёт базу из памяти', () => {
+  it('каждый файл гоняет только свой тест, красный по окружению тест — известная база, дешёвая красная база в память не идёт', () => {
     const r = repo();
     // Красный по окружению тест сидит ВНУТРИ покрывающего файла.
     r.write(
@@ -165,11 +208,14 @@ describe('mustfail набора: node --test как подбор тестов', 
     expect(row(v.out, 'b.js')).toMatch(/GREEN/);
     expect(intact(r)).toBe(true);
 
+    // Красная база дешевле трети бюджета меряется заново: окружение могли починить, а ключ дерева тот же.
     const again = run(r, '--cmd', 'node --test b.test.mjs', '--files', 'b.js');
-    expect(again.out).toMatch(/baseline from the memo/);
+    expect(again.out).not.toMatch(/baseline from the memo/);
+    expect(again.out).toMatch(/· baseline: 1 test file\(s\) — green/);
     expect(row(again.out, 'b.js')).toMatch(/GREEN/);
     r.write('b.js', 'module.exports = () => 2; // touched\n');
     const moved = run(r, '--cmd', 'node --test b.test.mjs', '--files', 'b.js');
     expect(moved.out).not.toMatch(/baseline from the memo/);
-  });
+    // Три прогона mustfail с node --test подряд: под нагрузкой полного набора идут дольше 20 с по умолчанию.
+  }, 60_000);
 });

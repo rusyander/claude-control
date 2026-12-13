@@ -3,10 +3,12 @@ import { attachSession, readLines, type AttachOutcome } from '../../session-host
 import {
   sessionFile,
   type ExitRecord,
+  type HostRecord,
   type Identity,
   type StreamName,
 } from '../../session-host/protocol.ts';
 import { pidAlive } from '../../platform/kept-launch.ts';
+import { writeFileAtomic } from '../../platform/safe-io/atomic-write.ts';
 import { createLivenessProbe, identityOfPid } from '../../platform/process-identity.ts';
 import { spawnResolved } from '../../platform/spawn.ts';
 import { stopTree } from '../../platform/tree-stop.ts';
@@ -172,7 +174,9 @@ export async function stopSession(
   graceMs = 5_000,
   hostWaitMs = HOST_EXIT_WAIT_MS,
 ): Promise<StopOutcome> {
-  const attached = await attachSession(dir);
+  // Канал не ответил — ещё одна попытка до снятия по личности: занятый хост отвечает со второго раза.
+  let attached = await attachSession(dir);
+  if (attached.state === 'unknown') attached = await attachSession(dir);
   const outcome = await stopAttached(dir, attached, mode, graceMs);
   // Потерянный хост мёртв по проверке, а `unknown` записи хоста не даёт — ждать некого.
   const host = attached.state === 'live' || attached.state === 'exited' ? attached.record : null;
@@ -196,6 +200,74 @@ function alreadyExited(exit: ExitRecord): StopOutcome {
   };
 }
 
+function readHost(dir: string): HostRecord | null {
+  try {
+    return JSON.parse(readFileSync(sessionFile(dir, 'host'), 'utf8')) as HostRecord;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Канал хоста не служит (`unknown`: нет приветствия, отказ ключа, живость не прочитана) или хост
+ * умер без исхода (`lost`), а CLI может жить: снятие по личности из host.json — дерево хоста (CLI —
+ * его потомок) и сам CLI на случай мёртвого хоста. Раньше ответ был `lost` без снятия: CLI жил,
+ * насос сессии ждал exit.json вечно, и снятие сессии на дороге не возвращалось (dry11 rr-l-01,
+ * 01.12.2026 — задача стояла 12 ч). Хост и CLI ушли, а исхода нет — исход пишет ядро за хост:
+ * насос и повторное подключение знают конец сессии только по нему.
+ *
+ * Ни хоста, ни CLI по личности уже нет (номер занят чужим процессом, хост умер без исхода) — снимать
+ * некого: ответ `lost`, а не `tree`, и исход пишется с `stopped: false` — ядро его не останавливало.
+ */
+async function stopByIdentity(
+  dir: string,
+  attached: Extract<AttachOutcome, { state: 'lost' | 'unknown' }>,
+  graceMs: number,
+): Promise<StopOutcome> {
+  const record = attached.state === 'lost' ? attached.record : readHost(dir);
+  if (!record) return { how: 'lost', residual: [], reason: attached.reason };
+  const probe = createLivenessProbe(undefined, 0);
+  const gone = async (): Promise<boolean> =>
+    (!record.child || (await probe.isAlive(record.child)) === 'dead') &&
+    (await probe.isAlive(record.host)) === 'dead';
+  if (await gone()) {
+    writeExitFor(dir, false, []);
+    return {
+      how: 'lost',
+      residual: [],
+      reason: `host channel unusable (${attached.reason}): host and CLI already gone`,
+    };
+  }
+  const report = await stopTree(record.host, {
+    graceMs,
+    known: record.child ? [record.child] : [],
+  });
+  const reason = `host channel unusable (${attached.reason}): stopped by identity`;
+  const unknown = report.unknown === undefined ? {} : { unknown: report.unknown };
+  if (await gone()) writeExitFor(dir, true, report.residual, report.unknown);
+  return { how: 'tree', residual: report.residual, ...unknown, reason };
+}
+
+/** Исход за хост, которого нет: без него насос сессии ждал бы exit.json вечно. Готовый не трогается. */
+function writeExitFor(
+  dir: string,
+  stopped: boolean,
+  residual: ExitRecord['residual'],
+  unknown?: string,
+): void {
+  if (readExit(dir)) return;
+  const exit: ExitRecord = {
+    v: 1,
+    code: null,
+    signal: null,
+    stopped,
+    residual: residual ?? [],
+    ...(unknown === undefined ? {} : { unknown }),
+    at: Date.now(),
+  };
+  writeFileAtomic(sessionFile(dir, 'exit'), `${JSON.stringify(exit)}\n`, { mode: 0o600 });
+}
+
 async function stopAttached(
   dir: string,
   attached: AttachOutcome,
@@ -207,7 +279,7 @@ async function stopAttached(
     // Хост дописал исход и сбросил канал, пока шло подключение: это выход, а не потеря.
     const late = readExit(dir);
     if (late) return alreadyExited(late);
-    return { how: 'lost', residual: [], reason: attached.reason };
+    return stopByIdentity(dir, attached, graceMs);
   }
   const session = attached.session;
   try {

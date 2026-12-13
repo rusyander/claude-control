@@ -1,0 +1,17 @@
+# Architecture
+
+```
+core-lib  ←  api   (HTTP, in-memory store)
+          ←  cli   (JSON file store)
+          ←  web   (browser, Vite)
+
+ledger.json ── export ──→ services/ledger (Go, balances over HTTP)
+            └─────────→ tools/report    (Python, monthly statement)
+```
+
+- **core-lib** owns the rules: a transfer posts two entries that sum to zero, accounts hold one
+  currency, archived accounts take no transfers. Everything else calls it.
+- **api** and **cli** differ only in storage; their handlers and commands are thin.
+- **web** renders HTML strings from pure functions (`components/*`) and wires events in `app.ts`.
+- The Go service and the Python tool read the CLI's `ledger.json` format; its shape is the
+  contract between the TypeScript side and them (`Entry` in `core-lib/src/ledger.ts`).

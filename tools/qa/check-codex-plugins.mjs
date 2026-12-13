@@ -69,7 +69,7 @@ const codexHome = join(root, 'codex-home');
 const configPath = join(codexHome, 'config.toml');
 mkdirSync(codexHome, { recursive: true });
 // Строка человека, которую выключение обязано не тронуть.
-writeFileSync(configPath, '# мой конфиг\nmodel = "gpt-5"\n');
+writeFileSync(configPath, '# мой конфиг\nmodel = "gpt-6.1-sol"\n');
 process.env.CODEX_HOME = codexHome;
 
 // Рынок: локальная папка в формате Claude — Codex читает и его.
@@ -257,7 +257,7 @@ try {
     'config.toml: ровно enabled = false, строка человека цела',
     afterOff === before.replace(/(\[plugins\."hello@qa-mkt"\]\r?\nenabled = )true/, '$1false') &&
       afterOff !== before &&
-      afterOff.startsWith('# мой конфиг\nmodel = "gpt-5"\n'),
+      afterOff.startsWith('# мой конфиг\nmodel = "gpt-6.1-sol"\n'),
     afterOff,
   );
   const listOff = await cliList();

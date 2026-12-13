@@ -98,7 +98,8 @@ export function buildProjectLists(
       attach(own, chatsOf(project), project.lastActivity);
       continue;
     }
-    const owner = copyOwner(project.path);
+    // Сервер знает рабочий том и называет копию сам; старый сервер поля не шлёт — разбор строки.
+    const owner = project.copyOf ?? copyOwner(project.path);
     const holder = owner ? entries.get(pathKey(owner.main)) : undefined;
     if (owner && holder) {
       attach(holder, chatsOf(project, owner.copy), project.lastActivity);

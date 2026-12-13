@@ -13,11 +13,15 @@ const JUNIT_RUN = resolve(__dirname, '../../../../../../tools/qa/junit-run.mjs')
 
 /**
  * Код 0 только с `--ok`: по коду выхода видно, дошли ли аргументы кейса до скрипта. И только без
- * `AGENTDECK_TEST_CASES`: выбор кейсов — самому junit-run, его дети списка не наследуют.
+ * `AGENTDECK_TEST_CASES`, `AGENTDECK_TEST_FILES` и `AGENTDECK_JUNIT_REPORT`: выбор кейсов, список
+ * файлов и путь отчёта — самому junit-run, его дети их не наследуют.
  */
 const SCRIPT =
   `const ok = process.argv.slice(2).join(' ') === '--ok --topic core';\n` +
-  `process.exit(ok && !process.env.AGENTDECK_TEST_CASES ? 0 : 1);\n`;
+  `const leaked = ['AGENTDECK_TEST_CASES', 'AGENTDECK_TEST_FILES', 'AGENTDECK_JUNIT_REPORT']\n` +
+  `  .filter((name) => process.env[name]);\n` +
+  `if (leaked.length) console.log('унаследовано: ' + leaked.join(', '));\n` +
+  `process.exit(ok && !leaked.length ? 0 : 1);\n`;
 
 const scripted = (id: string, testName?: string) => ({
   id,
@@ -50,6 +54,8 @@ beforeAll(() => {
   // Без выбора: внешний прогон мог оставить свой список, и временная библиотека его не знает.
   const inherited: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '' };
   delete inherited.AGENTDECK_TEST_CASES;
+  delete inherited.AGENTDECK_TEST_FILES;
+  delete inherited.AGENTDECK_JUNIT_REPORT;
   run = spawnSync(process.execPath, [JUNIT_RUN, '--project', root, '--out', out, 'check.mjs'], {
     cwd: root,
     encoding: 'utf8',
@@ -104,6 +110,32 @@ describe('junit-run: аргументы скрипта из automation.testName'
     expect(xml).not.toMatch(/<failure/);
     expect(String(picked.stdout)).not.toMatch(/▶ node check\.mjs\r?\n/);
     expect(picked.status).toBe(0);
+  }, 90_000);
+
+  // 19.11: длинный выбор `tests-cli run` приходит списком файлов в AGENTDECK_TEST_FILES, и junit-run
+  // из теста над своей временной библиотекой прогонял 194 чужих файла вместо двух (прогон dab35793).
+  it('список файлов и путь отчёта из окружения — этому запуску; скрипт их не наследует', () => {
+    const list = join(root, 'out', 'files.txt');
+    writeFileSync(list, 'check.mjs\n');
+    const out = join(root, 'out', 'listed.xml');
+    const listed = spawnSync(process.execPath, [JUNIT_RUN, '--project', root], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: '',
+        AGENTDECK_TEST_CASES: 'g:g-1',
+        AGENTDECK_TEST_FILES: list,
+        AGENTDECK_JUNIT_REPORT: out,
+      },
+    });
+    const xml = readFileSync(out, 'utf8');
+    expect(String(listed.stdout)).toMatch(/▶ node check\.mjs --ok --topic core/);
+    expect(String(listed.stdout)).not.toMatch(/унаследовано/);
+    expect(xml).toMatch(/name="\[g-1\]/);
+    expect(xml).not.toMatch(/<failure/);
+    expect(listed.status).toBe(0);
   }, 90_000);
 });
 

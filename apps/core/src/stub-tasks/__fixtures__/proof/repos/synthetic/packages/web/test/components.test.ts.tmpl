@@ -1,0 +1,54 @@
+import { createIdSource, emptyLedger, money, postTransfer, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { accountList } from '../src/components/accountList.ts';
+import { balanceBadge } from '../src/components/balanceBadge.ts';
+import { readAmount, transferForm } from '../src/components/transferForm.ts';
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'old', name: 'Old <card>', kind: 'card', currency: 'EUR', archived: true },
+];
+
+describe('components', () => {
+  it('marks a badge by the sign of the balance', () => {
+    expect(balanceBadge(money(500, 'EUR'), 'en')).toBe(
+      '<span class="badge badge--positive" title="in credit">€5.00</span>',
+    );
+    expect(balanceBadge(money(-1, 'EUR'), 'ru')).toBe(
+      '<span class="badge badge--negative" title="в минусе">-€0.01</span>',
+    );
+    expect(balanceBadge(money(0, 'EUR'), 'en')).toBe('<span class="badge badge--zero">€0.00</span>');
+  });
+
+  it('lists accounts with escaped names and an archived mark', () => {
+    const ids = createIdSource('tx');
+    const ledger = postTransfer(
+      emptyLedger([...accounts, { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false }]),
+      { from: 'cash', to: 'card', amount: money(250, 'EUR'), bookedOn: '2026-06-01', memo: '' },
+      () => ids.next(),
+    );
+    const html = accountList(ledger, 'en');
+    expect(html).toContain('<h2>Accounts</h2>');
+    expect(html).toContain('Old &lt;card&gt; <em>archived</em>');
+    expect(html).toContain('<li data-account="cash">Wallet <span class="badge badge--negative" title="overdrawn">-€2.50</span></li>');
+  });
+
+  it('renders the empty list line', () => {
+    expect(accountList(emptyLedger([]), 'en')).toBe('<p class="accounts accounts--empty">No accounts</p>');
+  });
+
+  it('offers only active accounts in the transfer form and shows the error', () => {
+    const html = transferForm(accounts, 'ru', 'amount must be positive');
+    expect(html).toContain('<option value="cash">Wallet</option>');
+    expect(html).not.toContain('value="old"');
+    expect(html).toContain('<button type="submit">Перевести</button>');
+    expect(html).toContain('<p class="form-error" role="alert">amount must be positive</p>');
+  });
+
+  it('reads decimal amounts into minor units', () => {
+    expect(readAmount(' 12.3 ')).toBe(1230);
+    expect(readAmount('7')).toBe(700);
+    expect(readAmount('1.999')).toBeNull();
+    expect(readAmount('abc')).toBeNull();
+  });
+});

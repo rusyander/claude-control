@@ -96,7 +96,7 @@ describe('ChatRunRegistry — запись в журнал', () => {
   it('старт пишет ключ, pid, каталог, модель, понижение и снимок тумблеров', () => {
     registry.start('c1', OPTIONS, {
       projectPath: '/proj',
-      lowered: { model: 'claude-sonnet-5', effort: 'low', kind: 'tests' },
+      lowered: { model: 'claude-sonnet-5-5', effort: 'low', kind: 'tests' },
     });
 
     expect(ledger.entries.get('c1')).toEqual({
@@ -107,7 +107,7 @@ describe('ChatRunRegistry — запись в журнал', () => {
       startedAt: expect.any(Number),
       model: 'sonnet',
       effort: 'high',
-      lowered: { model: 'claude-sonnet-5', effort: 'low', kind: 'tests' },
+      lowered: { model: 'claude-sonnet-5-5', effort: 'low', kind: 'tests' },
       autoApprove: { enabled: true, allowEdits: false },
     });
   });
@@ -197,9 +197,9 @@ describe('ChatRunRegistry — усыновление после перезапу
     cwd: '/proj/sub',
     pid: 4242,
     startedAt: 1_000,
-    model: 'claude-opus-5',
+    model: 'claude-opus-5-5',
     effort: 'high',
-    lowered: { model: 'claude-sonnet-5', effort: 'low', kind: 'tests' },
+    lowered: { model: 'claude-sonnet-5-5', effort: 'low', kind: 'tests' },
   };
 
   const adopt = (entry: RunLedgerEntry = ENTRY): boolean =>
@@ -230,7 +230,7 @@ describe('ChatRunRegistry — усыновление после перезапу
         startedAt: 1_000,
         status: 'running',
         finishedAt: undefined,
-        model: 'claude-opus-5',
+        model: 'claude-opus-5-5',
         effort: 'high',
         detached: true,
       },

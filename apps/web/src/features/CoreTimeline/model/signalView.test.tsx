@@ -44,6 +44,14 @@ const JSON_DETAIL: Record<string, string> = {
     spread: [20000, 50000],
     basis: 'history',
   }),
+  'estimate-plan-floor': JSON.stringify({
+    choice: 'standard',
+    source: 'project',
+    floors: [
+      { adapter: 'claude', model: 'claude-opus-5-5', effort: 'xhigh' },
+      { adapter: 'qwen', model: null, effort: null },
+    ],
+  }),
   'keep-warm': JSON.stringify({ reasons: ['idle 4 min of 5'], numbers: { idleMs: 240000 } }),
   'route-lease': JSON.stringify({
     routeId: 'stub:stand',
@@ -69,9 +77,21 @@ const JSON_DETAIL: Record<string, string> = {
     samples: 3,
   }),
   'xl-children': JSON.stringify({ taskIds: ['t-1', 't-2'], problems: [] }),
+  'model-switch': JSON.stringify({
+    overrideSeq: 12,
+    requested: 'opus',
+    model: 'claude-opus-5-5',
+    ok: true,
+    reason: null,
+  }),
   'integration-conflict': JSON.stringify({
     files: ['iface.ts'],
     between: ['agentdeck/api', 'agentdeck/web'],
+  }),
+  'successor-relaid': JSON.stringify({
+    from: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    to: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    moved: 'unit-cli',
   }),
 };
 
@@ -133,6 +153,14 @@ describe('сигнал на экране', () => {
         { key: 'branches', items: ['agentdeck/api', 'agentdeck/web'] },
       ],
     });
+    expect(signalView(sig('successor-relaid', JSON_DETAIL['successor-relaid']!)).detail).toEqual({
+      form: 'facts',
+      facts: [
+        { key: 'fromHead', value: 'aaaaaaaaaaaa' },
+        { key: 'toHead', value: 'bbbbbbbbbbbb' },
+        { key: 'movedUnit', value: 'unit-cli' },
+      ],
+    });
   });
 
   it('слой пользователя: режим просил → вышло, счёт предупреждений и грантов, подмены списком', () => {
@@ -169,6 +197,24 @@ describe('сигнал на экране', () => {
         { key: 'spread', value: '20000–50000' },
       ],
     });
+  });
+
+  it('пол плана: выбор, его источник и строка на CLI; CLI без пола — прочерк вместо модели', () => {
+    expect(
+      signalView(sig('estimate-plan-floor', JSON_DETAIL['estimate-plan-floor']!)).detail,
+    ).toEqual({
+      form: 'facts',
+      facts: [
+        { key: 'planFloor', value: 'standard' },
+        { key: 'planFloorSource', value: 'project' },
+        { label: 'claude', value: 'claude-opus-5-5 · xhigh' },
+        { label: 'qwen', value: '—' },
+      ],
+    });
+    // Чужая форма (нет списка полов) — ключами, а не выдуманными фактами.
+    expect(
+      signalView(sig('estimate-plan-floor', JSON.stringify({ choice: 'x' }))).detail.form,
+    ).toBe('keys');
   });
 
   it('ожидание места сеанса: минуты, места, медиана и образцы; «не оценено» — без минут, с причиной ядра', () => {

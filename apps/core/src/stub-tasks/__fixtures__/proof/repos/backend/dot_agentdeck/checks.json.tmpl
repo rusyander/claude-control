@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "checks": [
+    {
+      "id": "db:migrate",
+      "class": "migration",
+      "argv": ["migrate"],
+      "cwd": "migrations",
+      "needs": [{ "service": "db" }],
+      "requiredAt": ["publish"]
+    },
+    {
+      "id": "api:contract",
+      "class": "contract",
+      "argv": ["schema/openapi.yaml"],
+      "requiredAt": ["publish"]
+    }
+  ]
+}

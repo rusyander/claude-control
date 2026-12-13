@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { ChildConfig } from './__fixtures__/e2e/e2e.types.ts';
-import { jsonLines, runCore } from './__fixtures__/e2e/stand.ts';
+import { cliPins, hasCli, jsonLines, runCore } from './__fixtures__/e2e/stand.ts';
 
 /**
  * Обвязка сквозного прогона сама (F-124): итог и записи — только своего запуска, оборванный
@@ -70,5 +70,33 @@ describe('e2e stand harness (F-124)', () => {
       runCore(s, s.cfg('no-result'), 30_000, { node: join(root, 'no-such-node.exe') }),
     ).rejects.toThrow(/did not start/);
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe('pinned CLI probe (P13a)', () => {
+  // `node` — CLI, который есть везде, где идёт набор; его `--version` = «v22.x.y».
+  const node = process.versions.node;
+
+  it('reads command=version pairs and ignores broken ones', () => {
+    expect([...cliPins('claude=2.1.310, qwen=0.24.3,,broken,=1')]).toEqual([
+      ['claude', '2.1.310'],
+      ['qwen', '0.24.3'],
+    ]);
+  });
+
+  it('an unpinned CLI keeps the old meaning: present → true, absent → false (skip)', () => {
+    expect(hasCli('node', new Map())).toBe(true);
+    expect(hasCli('agentdeck-no-such-cli', new Map())).toBe(false);
+  });
+
+  it('a pinned CLI at its version passes; another version or an absent CLI throws, never skips', () => {
+    expect(hasCli('node', new Map([['node', node]]))).toBe(true);
+    // Префикс версии — не та версия: «22.13» не сходит за «22.13.0».
+    const prefix = node.split('.').slice(0, 2).join('.');
+    expect(() => hasCli('node', new Map([['node', prefix]]))).toThrow(/reports/);
+    expect(() => hasCli('node', new Map([['node', '0.0.1']]))).toThrow(/reports/);
+    expect(() =>
+      hasCli('agentdeck-no-such-cli', new Map([['agentdeck-no-such-cli', '1.0.0']])),
+    ).toThrow(/not runnable/);
   });
 });

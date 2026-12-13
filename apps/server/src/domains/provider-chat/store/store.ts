@@ -4,11 +4,11 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { writeTextFile } from '../../../lib/safe-io/safe-io.ts';
 import type {
   ProviderChatDetail,
   ProviderChatMessage,
@@ -364,9 +364,8 @@ function writeMeta(file: string, meta: MetaRecord, messages: ProviderChatMessage
     JSON.stringify(meta),
     ...messages.map((message) => JSON.stringify({ kind: 'message', ...message })),
   ];
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, `${lines.join('\n')}\n`, 'utf8');
-  renameSync(temp, file);
+  // История разговора — единственная копия: файл из нулей после сбоя питания стёр бы её целиком.
+  writeTextFile(file, `${lines.join('\n')}\n`, { preserveForm: false });
 }
 
 /** Переименовать разговор, сменить его рабочий каталог или «Разрешить правки». */

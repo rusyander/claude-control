@@ -45,7 +45,7 @@ describe('verifier wiring (stage 3, wave 0)', () => {
     expect(await runMutateCommand(['no-such-plan.json'], io)).toBe(2);
     expect(await runCaptureCommand(['status'], io)).toBe(2);
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatch(/^mutate: план .*no-such-plan\.json не читается: нет файла$/);
+    expect(lines[0]).toMatch(/^mutate: plan .*no-such-plan\.json is unreadable: no such file$/);
     // Команда захвата не угадывает файл настроек CLI: без `--settings` не пишет и не читает ничего.
     expect(lines[1]).toMatch(
       /^capture: --settings is required \(the command never guesses a CLI config\)\n/,

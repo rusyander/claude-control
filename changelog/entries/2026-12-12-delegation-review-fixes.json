@@ -1,0 +1,140 @@
+{
+  "title": {
+    "ru": "Делегирование: точнее выбор делегата, ступени проверки не зависают и не теряют правки",
+    "en": "Delegation: a more exact delegate choice, check rungs that neither hang nor lose edits"
+  },
+  "summary": {
+    "ru": "Сквозная проверка делегирования нашла места, где делегат выбирался не по правилу, ступень мутантов могла держать ждущие шаги десятки минут, а откат черновика мог тронуть лишнее. Все они исправлены.",
+    "en": "An end-to-end review of delegation found places where a delegate was chosen against the rule, the mutant rung could hold waiting steps for tens of minutes, and a draft rollback could touch too much. All of them are fixed."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Закрепление CLI в задаче больше не отдаёт шаги ведущего чужим тройкам с ограниченными ролями: роли ведущего остаются на закреплённом CLI, делегат берётся только по вердикту делегирования. Делегат на адресном маршруте с шаблоном «*» без названной модели пропускается, а пропуски делегатов называются в причинах решения. Отказ закреплённого CLI, маршрутам которого не дана роль шага, первой причиной называет это ограничение ролей, а не «нет в разрешённом наборе». Делегированный шаг больше не несёт ступени вниз, пола плана и рангов верхнего выбора: ранги считаются по лестнице делегата.",
+        "en": "Pinning a CLI in a task no longer hands lead steps to other triples with limited roles: the lead roles stay on the pinned CLI and a delegate is taken only by the delegation verdict. A delegate on an addressed route with a «*» template and no named model is skipped, and the skipped delegates are named in the decision reasons. A refusal of a pinned CLI whose routes lack the step's role names that role limit first, not «not in the allowed set». A delegated step no longer carries the top pick's step down, plan floor and ranks: the ranks are counted on the delegate's ladder."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Младшие семейства Codex и Gemini больше не считаются сильными по умолчанию: класс берётся из семейства модели, неизвестное имя получает класс «не определён».",
+        "en": "Junior Codex and Gemini families are no longer strong by default: the class comes from the model family, and an unknown name gets the class «not determined»."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ревью, которому на выбранном маршруте не хватает класса автора, пробует следующий маршрут набора вместо отказа. Ступень вниз по долгому окну не опускает ревьюера ниже автора, а ждущее ревью не предлагает клик на маршрут, который встанет ждать так же. Следующий маршрут пробуется и тогда, когда на выбранном нет модели автора; если он ждёт окна или предлагает клики, ответ берётся с него. Начатая задача после такого отказа маршрут сама не меняет, а ждёт с предложениями. Рабочий шаг, который ждёт без ступени ниже, продолжает предлагать другой CLI.",
+        "en": "A review whose chosen route lacks the author's class tries the next route of the set instead of refusing. A step down for a long window does not lower the reviewer below the author, and a waiting review does not offer a click on a route that would wait the same way. The next route is also tried when the chosen one lacks the author's model; if it waits for a window or offers clicks, the answer comes from it. A started task does not change route by itself after such a refusal, it waits with offers. A work step waiting with no rung below keeps offering the other CLI."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Учёт расхода делегирования берёт последнюю строку использования сообщения, не считает шаги офлайн-маршрутов в среднее расхода и показывает вердикт «делегировать» без маршрута отдельно от «оставить». Экономия на маршруте «без окна» считается по реестру маршрутов, а кусок без названного маршрута подписан «отдаётся делегату, маршрут выберет ядро». Признак «без окна» читается по каждому сеансу шага из решения судьи, поэтому смена маршрута внутри шага больше не искажает экономию; часть подписи без названной модели читается «cli default».",
+        "en": "Delegation spend accounting takes the last usage line of a message, leaves steps of offline routes out of the average spend and shows the «delegate» verdict with no route apart from «keep». The saving on a «no window» route is computed from the route registry, and a piece with no named route is captioned «goes to a delegate, the core picks the route». The «no window» flag is read per session of the step from the judge's decision, so a route change inside a step no longer skews the saving; a label part with no named model reads «cli default»."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Накопленное обучение не засчитывает понижённые пробы в разжалование делегата, не принимает заглушки версии CLI за версию и не считает правку закрепления провайдера по умолчанию ручной правкой пробы. Пробы выученного без записанного класса получают класс своей модели, а в проекте со своей строкой класса — класс этой строки. Пропущенный шаг не считается попыткой, переделка засчитывается только шагу с исходом, а сброшенное закрепление больше не считается ручной правкой.",
+        "en": "Accumulated learning does not count lowered probes toward a delegate demotion, does not take CLI version stubs for a version and does not treat a change of the default provider pin as a manual probe edit. Learned probes with no recorded class get the class of their model, and in a project with its own class row the class of that row. A skipped step is not counted as an attempt, rework counts only for a step with an outcome, and a cleared pin no longer counts as a manual edit."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ступень мутантов ограничена по времени: вся ступень на ходу — не дольше 10 минут, ряды за сроком называются «не прогнаны — время» и отказа не дают, а ждущие своего хода получают частичный итог раньше предела ожидания. Ожидание в очереди срок не тратит. Прогон, оборванный остатком срока, тоже называется «не прогнан — время», а не упавшим тестом, поэтому ложных отказов «тест красный ещё до мутантов» и «мутант выжил» больше нет. Срок узнаётся по признаку прогона, а не по тексту: упавший тест, в имени которого есть те же слова, даёт отказ. Хотя бы один ряд за сроком делает итог ступени частичным, а не зелёным. Мутанты из диффа точнее: операторы в строках и комментариях не мутируют, имена с пробелом и кириллицей читаются, тест с именем на «--» запускается как файл. Регулярные выражения и комментарии «#» в Python тоже не мутируют, путь в кавычках в заголовке диффа читается, а мутанта убивает только тест названного файла, а не соседний. Новый файл больше 1 МиБ называется в итоге как непрочитанный, а не пропадает молча.",
+        "en": "The mutant rung is limited in time: the whole rung of a turn takes at most 10 minutes, rows past the limit are named «not run — time» and give no refusal, and steps waiting for their turn get a partial result before the wait limit. Waiting in the queue does not spend the limit. A run cut by the rest of the limit is also named «not run — time» rather than a failed test, so the false «test red before any mutant» and «mutant survived» refusals are gone. The limit is recognised by a flag of the run, not by text: a failed test whose name contains the same words gives a refusal. A single row past the limit makes the rung result partial, not green. Diff mutants are more exact: operators in strings and comments are not mutated, names with a space or Cyrillic are read, and a test whose name starts with «--» is run as a file. Regular expressions and Python «#» comments are not mutated either, a quoted path in a diff header is read, and only a test of the named file kills a mutant, not a neighbouring one. A new file over 1 MiB is named in the result as not read instead of vanishing silently."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Статические проверки не идут по шагу, которому уже отказали суд путей или мутанты; все проверки ступени делят один срок, а при завершении задачи ступень кончается без ошибки. Выборка пустым списком означает весь репозиторий. Выдержка вывода в отказе маскирует секреты до обрезки, а причина не длиннее 2000 знаков: длинный список единиц кончается счётчиком «(+N more)».",
+        "en": "Static checks do not run on a step already refused by the path court or by mutants; all checks of the rung share one limit, and when the task ends the rung finishes without an error. An empty selection list means the whole repository. The output excerpt in a refusal masks secrets before clipping, and the reason is at most 2000 characters: a long list of units ends in a «(+N more)» count."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Откат черновика делегата не пишет и не удаляет файлы вне копии: ссылку или соединение каталогов на месте файла или каталога, в том числе вне передачи куска, он снимает саму, не заходя в цель, и возвращает вход из базы. Вход, который вернуть не удалось, отклоняет шаг. Стоп человеком и отказ до сеанса больше не считаются провалом делегата: черновик не выбрасывается, кусок не помечается возвращённым. Начатая задача держит свой плановый маршрут при любом порядке сессий делегата и второго ревью. Откат находит и переименование обычным переносом, без git mv, не переполняет командную строку Windows на длинных путях, а правку родителя внутри маски единицы, написанной в другом регистре, на Windows и macOS оставляет. Путь, к которому откат не пошёл по ссылке, лента показывает решением «Откат не пошёл по ссылке делегата наружу копии», а не «Вне своих путей», и пишет даже при сбое отката.",
+        "en": "A delegate draft rollback never writes or deletes files outside the copy: a link or a directory junction in place of a file or a directory, also outside a hand-off, is removed itself without following it, and the entry is restored from the base. An entry that could not be restored refuses the step. A stop by a human and a refusal before the session no longer count as a delegate failure: the draft is kept and the piece is not marked returned. A started task keeps its planned route in any order of delegate and second-review sessions. The rollback also finds a rename by a plain move, without git mv, no longer overflows the Windows command line on long paths, and keeps a parent edit inside a unit mask written in another case on Windows and macOS. A path the rollback did not follow through a link shows in the timeline as «Rollback did not follow a delegate's link out of the copy» instead of «Outside its paths», and is recorded even when the rollback fails."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Делегированный шаг не ждёт занятую карту своей модели и уходит на провайдера по умолчанию. Отказ «место занято» не входит в предел трёх отказов сеанса: шаг кончается без маршрута лишь после четырёх таких отказов за шаг; сбрасывает счёт только открывшийся сеанс.",
+        "en": "A delegated step does not wait for the busy map of its model and goes to the default provider. A «slot busy» refusal does not count toward the limit of three session refusals: the step ends with no route only after four such refusals within the step; only a session that opens resets the count."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Статическая ступень делегата запускает проверку и тогда, когда её выборка называет единицу вне реестра: такая единица считается задетой, как в шлюзе сборки, и проверка больше не пропускается молча.",
+        "en": "The delegate's static rung runs a check also when its selection names a unit outside the registry: such a unit counts as touched, as in the build gate, and the check is no longer skipped silently."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты моделей", "en": "Model routes" },
+      "text": {
+        "ru": "Окно подъёма на экране маршрутов совпадает с окном, которым судит единица: раздел делегирования проекта без своего окна подъёма берёт окно по умолчанию и на экране, а не окно машины.",
+        "en": "The promotion window on the routes screen matches the window the unit is judged by: a project delegation section without its own promotion window shows the default window, not the machine one."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ответ «Стоп» на вопрос о сроке, токенах, исчерпанном маршруте или окне и о потерянном входе CLI записывается в шаге явным признаком остановки человеком и больше не считается провалом делегата: черновик сохраняется, кусок не отмечается возвращённым. Те же слова внутри другого текста, например в имени единицы или ошибке инструмента, остановкой человеком не считаются. Родительский шаг, проваленный после закрытой передачи, теперь проваливает единицу и задачу, а не оставляет единицу непроваленной.",
+        "en": "A «Stop» answer to a time, token, exhausted-route, window or lost-CLI-login question is recorded on the step with an explicit human-stop mark and no longer counts as a delegate failure: the draft is kept and the piece is not marked returned. The same words inside other text, such as a unit name or a tool error, do not count as a human stop. A parent step that fails after a closed hand-off now fails the unit and the task instead of leaving the unit unfailed."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Смена провайдера по умолчанию у единицы или шага под обязательным контуром больше не кончает шаг без маршрута: набор маршрутов судится по провайдеру этого шага, и проба команды совпадает с судом шага.",
+        "en": "A change of the default provider on a unit or a step under a required contour no longer ends the step with no route: the route set is judged by that step's provider, and the command's probe agrees with the step judge."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Реализацию делегат получает только при классе модели не ниже сильного. Раньше провайдер по умолчанию слабее сильного опускал этот пол до своего класса, и реализация могла уйти делегату стандартного класса.",
+        "en": "A delegate gets implementation only with a model class of strong or above. Before, a default provider below strong lowered this floor to its own class, and implementation could go to a standard-class delegate."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты моделей", "en": "Model routes" },
+      "text": {
+        "ru": "Выученное понижение не сбрасывается шагом, у которого не названы модель или версия CLI: сравниваются только названные значения, модель и версия отдельно. Модели Codex и Gemini на маршруте с ключом API получают класс по семейству в имени, как их судит делегирование. Если таблица выученного не прочиталась, блок колец первого прохода в настройке ведущего не показывается, а не говорит «проб нет». Понижение обучением на экране маршрутов судится по классу модели в проекте пары, как его судит шаг, и на пару «проект · роль» приходится одна строка. Блок ведущего перечитывает журналы для таблицы выученного только тогда, когда показывает строку слияния планов.",
+        "en": "A learned lowering is no longer reset by a step whose model or CLI version is not named: only named values are compared, the model and the version separately. Codex and Gemini models on an API-key route get a class by the family in their name, the same way delegation judges them. When the learned table cannot be read, the first-pass rings block in the lead settings is hidden instead of saying «no probes». A learning demotion on the routes screen is judged by the model's class in the pair's project, the way the step judges it, with one row per project and role pair. The lead block re-reads the journals for the learned table only when it shows the plan-fusion line."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Справка «Ядро задач» описывает срок ступени мутантов, общий срок статических проверок, отказ «место занято» вне предела отказов и исход «Правки родителя откачены вместе с черновиком делегата» в ленте.",
+        "en": "The «Core tasks» help describes the mutant rung limit, the shared limit of the static checks, a «slot busy» refusal outside the refusal limit and the «Parent edits rolled back with the delegate's draft» outcome in the feed."
+      }
+    }
+  ]
+}

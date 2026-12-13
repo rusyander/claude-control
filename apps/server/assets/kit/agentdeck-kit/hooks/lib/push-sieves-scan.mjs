@@ -24,8 +24,25 @@ export const LARGE_FILE_BYTES = 5 * 1024 * 1024;
 const UI_EXT = /\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html)$/i;
 const BACKEND_EXT = /\.(go|py|java|kt|kts|rb|php|rs|cs|ex|exs|scala|sql)$/i;
 const CODE_EXT = /\.(m?[jt]sx?|c[jt]s)$/i;
-const TEST_PATH =
-  /(^|\/)(__tests__|tests?|e2e|qa|spec|cypress|playwright)\/|\.(test|spec|stories)\.[^/]+$/i;
+// Test = by file NAME (a `tests/` or `qa/` folder inside sources is product code, e.g. a "tests" feature
+// folder or a `tools/qa` script dir), plus a test root OUTSIDE sources: `test/`, `tests/`, `e2e/`, `spec/`,
+// `cypress/`, `playwright/` dirs and a `test.*` file count while no `src/` sits above them.
+const TEST_NAME =
+  /(^|\/)__tests__\/|\.(test|spec|stories|cy|e2e)\.[^/]+$|_(test|spec)\.(go|py|rb|exs?|rs|php|[cm]?[jt]sx?)$|(^|\/)test_[^/]+\.py$|(^|\/)[^/]+Tests?\.(java|kt|kts|cs|scala|php)$/;
+const TEST_ROOT_DIR = /^(tests?|spec|e2e|cypress|playwright)$/i;
+const TEST_ROOT_FILE = /^tests?\.[^.]+$/i;
+const TEST_PATH = {
+  test(path) {
+    if (TEST_NAME.test(path)) return true;
+    const parts = path.split('/');
+    const name = parts.pop() ?? '';
+    for (const part of parts) {
+      if (part === 'src') return false;
+      if (TEST_ROOT_DIR.test(part)) return true;
+    }
+    return TEST_ROOT_FILE.test(name);
+  },
+};
 const DOT_DIR = /(^|\/)\.[^/]+\//;
 const DATA_PATH =
   /(^|\/)(migrations?|migrate|alembic|flyway|liquibase)\/|(^|\/)db\/(changelog\/|(schema|structure)\.)|\.sql$|(^|\/)schema\.prisma$|(^|\/)[^/]*migration[^/]*\.(sql|py|rb|go|java|kt|m?[jt]s|c[jt]s|php|cs|exs?|ya?ml|xml|json)$/i;
@@ -158,7 +175,9 @@ export const secretsIn = (additions) =>
 
 // --- debug leftovers ----------------------------------------------------------------------------------
 const CONFLICT_MARKER = /^(<{7}|>{7})( |$)|^={7}$/;
-const FOCUSED_TEST = /\b(?:describe|it|test|context|suite)\.only\s*\(|\b(?:fdescribe|fit)\s*\(/;
+// fit(/fdescribe( count only as a call at statement start: the word «fit (» in a test title is prose.
+const FOCUSED_TEST =
+  /\b(?:describe|it|test|context|suite)\.only\s*\(|(?:^|[;{])\s*(?:fdescribe|fit)\s*\(/;
 const DEBUG_STATEMENT =
   /^\s*debugger\s*;?\s*$|^\s*(?:breakpoint\(\)|import\s+i?pdb\b|i?pdb\.set_trace\(\))|\bbinding\.pry\b/;
 

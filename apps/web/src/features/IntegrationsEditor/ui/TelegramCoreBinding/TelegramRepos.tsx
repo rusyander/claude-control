@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ConfigView } from '@agentdeck/contracts/core/config';
 import { boardMoveRefusalOf } from '@entities/CoreTask';
 import { Button } from '@shared/ui/button';
+import { ConfigWarnings } from '@shared/ui/config-warnings';
 import { TextField } from '@shared/ui/text-field';
 import { Typography } from '@shared/ui/typography';
 import { useSetTelegramRepos, useTelegramCoreConfig } from '../../api/telegramCoreBindingApi';
@@ -84,6 +85,7 @@ export function TelegramRepos({ enabled }: { enabled: boolean }): ReactNode {
           </Button>
         ) : null}
       </div>
+      <ConfigWarnings warnings={save.data?.warnings} />
       {refusal ? (
         <Typography
           variant="caption"

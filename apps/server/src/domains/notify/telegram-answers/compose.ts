@@ -10,6 +10,7 @@ import type {
   SentMessage,
 } from './telegram-answers.types.ts';
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
+import { cutHead } from './cut.ts';
 import { bold, code, escapeHtml, expandable, htmlToPlain } from './html.ts';
 
 /**
@@ -39,6 +40,17 @@ import { bold, code, escapeHtml, expandable, htmlToPlain } from './html.ts';
 /** Предел сообщения Telegram — 4096; считаем вместе с тегами, с запасом. */
 export const MESSAGE_LIMIT = 3900;
 const QUESTION_LIMIT = 300;
+/**
+ * Вопрос ядра длиннее обычного: после «Шаг исчерпал круги» ядро дописывает до пяти открытых
+ * требований зоны по `OPEN_TEXT_MAX` (120) знаков каждое (`conductor/next/answers.ts`). На 300
+ * знаках в бот влезала одна-две строки, а справка обещает пять. Ядро режет текст по кодовым точкам,
+ * Telegram — по единицам UTF-16: пять требований из знаков вне BMP (эмодзи) — до 5 × (2 × 120 + 7)
+ * единиц плюс заголовок и счёт остальных, поэтому потолок 1500, а не 1000; от предела сообщения он
+ * по-прежнему далеко.
+ */
+export const CORE_QUESTION_LIMIT = 1500;
+/** Соседний вопрос того же вызова и ответ на него — строкой под текущим. */
+const OTHER_QUESTION_LIMIT = 120;
 /** Вопрос ядра, часть вариантов которого Telegram не выбирает (D29): где выбрать остальные. */
 const PANEL_ONLY_LINE = '🔒 Остальные варианты — в панели или с телефона';
 /** Имя сессии в первой строке — чтобы строка помещалась в уведомление телефона. */
@@ -69,7 +81,7 @@ const STAGE_TITLES: Record<string, string> = {
 };
 
 export function clip(text: string, limit: number): string {
-  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+  return text.length > limit ? `${cutHead(text, limit - 1)}…` : text;
 }
 
 /** «19:52» — местное время машины панели. */
@@ -107,7 +119,7 @@ export function headLine(type: string, placeHtml: string): string {
 /** Вторая строка жирным — суть; длиннее предела — обрезана с хвостом. */
 export function essenceLine(text: string, limit: number, tail = '…'): string {
   const whole = flat(text);
-  return bold(escapeHtml(whole.length > limit ? `${whole.slice(0, limit)}${tail}` : whole));
+  return bold(escapeHtml(whole.length > limit ? `${cutHead(whole, limit)}${tail}` : whole));
 }
 
 /** Адрес чата в панели. */
@@ -214,6 +226,7 @@ export function cardOf(item: PendingAskItem): ItemCard {
   const base = {
     project: source.project,
     session: source.chatTitle ? clip(flat(source.chatTitle), 200) : '',
+    ...(source.subagent ? { subagent: true } : {}),
     ...(via ? { via } : {}),
     ...(group ? { group } : {}),
   };
@@ -253,7 +266,9 @@ const prefixOf = (options: RenderOptions): string =>
 /** Место первой строки; у записей старше этого формата — прежняя строка «где». */
 function placeOfCard(card: ItemCard, limit = SESSION_LIMIT): string {
   if (card.session === undefined && card.where) return escapeHtml(clip(card.where, limit));
-  return placeOf(card.session ?? '', card.project, card.via, limit);
+  const place = placeOf(card.session ?? '', card.project, card.via, limit);
+  // Пометка личного моста владельца: вопрос задал субагент, а не сама сессия.
+  return card.subagent ? `${place} · субагент` : place;
 }
 
 function questionBlock(item: SentItem, card: ItemCard, options: RenderOptions): string[] {
@@ -263,7 +278,11 @@ function questionBlock(item: SentItem, card: ItemCard, options: RenderOptions): 
   const counter = questions.length > 1 ? ` ${step + 1}/${questions.length}` : '';
   const lines = [
     headLine(`${prefixOf(options)}❓ ВОПРОС${counter}`, placeOfCard(card)),
-    essenceLine(question?.question || 'Агент задал вопрос', QUESTION_LIMIT, '…полностью в панели'),
+    essenceLine(
+      question?.question || 'Агент задал вопрос',
+      item.target.kind === 'coreAsk' ? CORE_QUESTION_LIMIT : QUESTION_LIMIT,
+      '…полностью в панели',
+    ),
   ];
   // Варианты списком — только когда есть что добавить к кнопкам: описание.
   // В сводном сообщении вопрос — одной кнопкой «Ответить», варианты — в отдельном.
@@ -281,8 +300,31 @@ function questionBlock(item: SentItem, card: ItemCard, options: RenderOptions): 
   else if (question?.multiSelect && options.index === undefined) {
     lines.push('Можно выбрать несколько, затем «Готово».');
   }
+  if (options.index === undefined && options.details) lines.push(...otherQuestions(item, step));
   if (options.details && card.group) lines.push(expandable(safe(card.group)));
   return lines;
+}
+
+/**
+ * Остальные вопросы того же вызова — отвеченные с ответом, следующие текстом. Кнопки у
+ * сообщения одни, на текущий вопрос, а без этого списка человек видел первый вопрос и не
+ * знал, что ответ уйдёт только после второго (живой случай 18.11: «пришёл один вопрос из
+ * двух»). Подробность: снимается первой, когда сообщение не влезает в предел.
+ */
+function otherQuestions(item: SentItem, step: number): string[] {
+  const questions = item.questions ?? [];
+  if (questions.length < 2) return [];
+  const total = questions.length;
+  const lines = questions.flatMap((question, at) => {
+    if (at === step) return [];
+    const title = safe(question.question || question.header || 'Вопрос', OTHER_QUESTION_LIMIT);
+    if (at > step) return [`⏭ ${at + 1}/${total} ${title}`];
+    const picked = (item.picks?.[at] ?? []).join(', ');
+    return [`✅ ${at + 1}/${total} ${title} — ${bold(safe(picked || '—', OTHER_QUESTION_LIMIT))}`];
+  });
+  const left = total - step - 1;
+  const tail = left > 0 ? 'Ответ уйдёт агенту после последнего вопроса.' : '';
+  return ['', ...lines, ...(tail ? [tail] : [])];
 }
 
 function decisionBlock(card: ItemCard, options: RenderOptions): string[] {
@@ -373,7 +415,8 @@ export function itemText(item: PendingAskItem): string {
 function clipHtmlSafe(html: string): string {
   if (html.length <= MESSAGE_LIMIT) return html;
   let plain = htmlToPlain(html);
-  while (escapeHtml(plain).length > MESSAGE_LIMIT) plain = plain.slice(0, -100);
+  while (escapeHtml(plain).length > MESSAGE_LIMIT)
+    plain = cutHead(plain, Math.max(0, plain.length - 100));
   return escapeHtml(plain);
 }
 
@@ -451,6 +494,11 @@ export function keyboardOf(message: SentMessage, sign: (n: number) => string): I
         button(index, '✅ Разрешить', { act: 'allow' }),
         button(index, '⛔ Запретить', { act: 'deny' }),
       ]);
+      // Право, которое держит хук: вместо голого «нет» владелец пишет, что
+      // делать, — агент получит текст отказом и продолжит с ним (личный мост).
+      if (kind === 'relayPermission') {
+        rows.push([button(index, '✍️ Свой ответ', { act: 'custom', step: 0 })]);
+      }
       return;
     }
     // Вопрос в сводном сообщении — одной кнопкой: варианты всех вопросов разом
@@ -489,6 +537,10 @@ export const OUTCOME = {
   allowed: (at?: number) => `✅ Разрешено · ${clock(at)}`,
   denied: (at?: number) => `⛔ Запрещено · ${clock(at)}`,
   answer: (text: string, at?: number) => `✅ Ответ: ${clip(text, 300)} · ${clock(at)}`,
+  /** Свой ответ вместо разрешения — ушёл агенту отказом с этим текстом. */
+  deniedWith: (text: string, at?: number) => `⛔ Ответ: ${clip(text, 300)} · ${clock(at)}`,
+  /** Хук видел ответ в окне на компьютере — словами личного моста владельца. */
+  onComputer: (at?: number) => `✅ Отвечено на компьютере · ${clock(at)}`,
   inPanel: (at?: number) => `💻 Отвечено в панели · ${clock(at)}`,
   stale: (at?: number) => `⌛ Уже не актуально · ${clock(at)}`,
   coreOnly: (at?: number) => `🔒 Ответ ядру — в панели или с телефона · ${clock(at)}`,

@@ -105,12 +105,12 @@ describe('core API reads', () => {
       window: { routes: [] },
       journalLagMs: 0,
     });
-    // Факт предела в книге ядра — health судит его тем же `economy/window`: ≥90 % держит.
+    // Факт предела в книге ядра — health судит его тем же `economy/window`: ≥99 % держит.
     const resetAt = Date.now() + 60_000;
     stand.windows.observe({
       routeId: 'r1',
       limitKind: 'window',
-      usedPct: 95,
+      usedPct: 99.5,
       resetAt,
       refusal: false,
       source: 'cli-event',
@@ -123,7 +123,7 @@ describe('core API reads', () => {
           limitKind: 'window',
           verdict: 'held',
           resumeAt: resetAt,
-          usedPct: 95,
+          usedPct: 99.5,
           observedAt: expect.any(Number),
         },
       ],

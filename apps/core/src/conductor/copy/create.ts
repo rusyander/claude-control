@@ -25,12 +25,15 @@ import type {
 } from './copy.types.ts';
 import { decideCopySetup } from './decide.ts';
 import { integrationBaseOf } from './integration-base.ts';
+import { predecessorsBaseOf } from './predecessors-base.ts';
 import type { ConfiguredInstall } from './install-plan.ts';
 import {
   copyResourceOf,
+  installDue,
   journaledSetup,
   ownCopyAttempt,
   pinnedBaseOf,
+  pinnedTargetOf,
   unitRepoOf,
   type UnitRepo,
 } from './journal-view.ts';
@@ -45,8 +48,14 @@ import { setupCopy, type SetupDeps } from './setup.ts';
  */
 
 export interface CopyCreateOptions {
-  /** Свой корень копий вместо соседнего `<репозиторий>-worktrees`. */
+  /** Свой корень копий вместо соседнего `<репозиторий>-worktrees` (плоский: `<root>/<каталог>`). */
   root?: string;
+  /**
+   * Каталог копий репозитория по его пути (рабочий том: зеркало пути под корнем тома); `undefined`
+   * — `root` или соседняя раскладка. Спрашивается только у первой попытки единицы: дальше каталог
+   * закреплён журналом (`pinnedTargetOf`).
+   */
+  rootFor?: (mainPath: string) => string | undefined;
   git?: CopyGitOptions;
 }
 
@@ -156,9 +165,13 @@ export async function createUnitCopy(
   // База закрепляется первой попыткой (sha в журнале): повтор после краха не переезжает на
   // сдвинувшуюся с тех пор ревизию-имя. Первая попытка берёт основу у зоны D (G19).
   const pinned = pinnedBaseOf(task, unitId);
-  // Единица интеграции (W3-18b) растёт от слияния голов своих единиц, а не от одной из них.
+  // Единица интеграции (W3-18b) растёт от слияния голов своих единиц, а не от одной из них;
+  // обычная единица после нескольких параллельных предшественников — от слияния их голов.
   const baseRef =
-    pinned ?? (await integrationBaseOf(task, unitId, repo.path, git)) ?? branchBaseOf(task, unitId);
+    pinned ??
+    (await integrationBaseOf(task, unitId, repo.path, git)) ??
+    (await predecessorsBaseOf(task, unitId, repo.path, git)) ??
+    branchBaseOf(task, unitId);
   if (typeof baseRef !== 'string') return { ok: false, failed: `base: ${baseRef.unknown}` };
   const base = await commitOf(repo.path, baseRef, git);
   if (!('value' in base)) {
@@ -181,7 +194,11 @@ export async function createUnitCopy(
           `${base.value.slice(0, 12)} — move or remove the local branch`,
       };
   }
-  const dir = copyDirFor(repo.path, repo.branch, options.root);
+  // Каталог закрепляется первой попыткой (`target` в журнале), как и база: смена корня копий
+  // посреди задачи (рабочий том включён, выключен, стал негоден) не уводит единицу от своей копии.
+  const dir =
+    pinnedTargetOf(task, unitId) ??
+    copyDirFor(repo.path, repo.branch, options.rootFor?.(repo.path) ?? options.root);
   // Причина отказа эффекта (строка git `fatal: …`, путь чужого каталога) идёт хвостом шагу (04:99).
   let detail = '';
   const done = await runAction(
@@ -308,10 +325,12 @@ export async function prepareUnitCopy(
   }
   const { placed, repo } = created;
   const journaled = journaledSetup(task, unitId);
-  // Записанное решение — окончательное, кроме отложенной установки копии оценки: её доставляет
-  // заход без `deferInstall` (первый шаг работы), с повторным зеркалом только свежего — правку
-  // человека в основной копии за время ожидания запуска копия получает, свою не теряет.
-  const completing = journaled?.installDeferred === true && options.deferInstall !== true;
+  // Записанное решение — окончательное, кроме недоставленной установки (отложенной у копии оценки
+  // или упавшей): её доставляет заход без `deferInstall` (первый шаг работы), с повторным зеркалом
+  // только свежего — правку человека в основной копии за время ожидания копия получает, свою не теряет.
+  // Упавшую — только пока в копии нет правок (`installDue`): дальше повтор откатил бы lock-файлы
+  // агента. Проверка здесь, а не у зовущих, — её слушают все: preStep, возобновление, интеграция.
+  const completing = options.deferInstall !== true && installDue(task, unitId, journaled);
   if (journaled && !completing) return { decision: journaled, placed, journaled: false };
   const result = await setupCopy(
     {

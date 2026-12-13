@@ -129,15 +129,18 @@ export function writePolicyStore(store) {
  * mode 'off'    — the user said hands off: every doc-hygiene hook stays silent here.
  * mode 'strict' — default: budgets, English, canonical layout all enforced.
  * extraRoots    — repo-relative dirs the user explicitly approved as agent-doc homes.
+ * frozenRoots   — repo-relative dirs the user declared hands-off: the validator scans them for
+ *                 secrets only, so a strict pass can finish without touching what it must not.
  */
 export function policyFor(somePath) {
   const root = projectRoot(somePath);
-  if (!root) return { root: null, mode: 'strict', extraRoots: [] };
+  if (!root) return { root: null, mode: 'strict', extraRoots: [], frozenRoots: [] };
   const rec = readPolicyStore().projects[root.toLowerCase()];
   return {
     root,
     mode: rec?.mode === 'off' ? 'off' : 'strict',
     extraRoots: Array.isArray(rec?.extraRoots) ? rec.extraRoots : [],
+    frozenRoots: Array.isArray(rec?.frozenRoots) ? rec.frozenRoots : [],
     asked: Boolean(rec),
   };
 }

@@ -18,6 +18,7 @@ import { WorktreeBootstraps, detectBootstrapPlan } from './bootstrap.ts';
 import { removeWorktree } from './project-git.ts';
 import {
   missingPackages,
+  sameVolume,
   seedNodeModules,
   seedSourceFor,
   selfContained,
@@ -107,6 +108,32 @@ describe('seedNodeModules', () => {
     const to = join(root, 'copy', 'node_modules');
     await expect(seedNodeModules(join(root, 'нет-такого'), to)).rejects.toThrow();
     expect(existsSync(to)).toBe(false);
+  });
+
+  /**
+   * Копия на рабочем томе (S6), оригинал на системном: жёсткая ссылка между томами невозможна —
+   * отказ EXDEV сразу, до обхода, и ничего не создано. Второй том здесь — том пакета сервера
+   * (рабочие копии этой машины лежат на V:, temp — на C:); где том один (CI), тот же вызов обязан
+   * посеять ссылками, как раньше.
+   */
+  it('копия на другом томе — отказ EXDEV до обхода, ничего не создано; том один — посев как раньше', async () => {
+    const from = join(root, 'orig', 'node_modules');
+    put(join(from, 'pkg', 'index.js'), 'module.exports = 1;');
+    const other = mkdtempSync(join(process.cwd(), 'node_modules', '.cc-seed-volume-'));
+    try {
+      const to = join(other, 'copy', 'node_modules');
+      const split = statSync(root).dev !== statSync(other).dev;
+      expect(await sameVolume(from, join(other, 'copy'))).toBe(!split);
+      expect(await sameVolume(join(root, 'нет', 'ещё'), from)).toBe(true);
+      if (split) {
+        await expect(seedNodeModules(from, to)).rejects.toMatchObject({ code: 'EXDEV' });
+        expect(existsSync(join(other, 'copy'))).toBe(false);
+      } else {
+        await expect(seedNodeModules(from, to)).resolves.toMatchObject({ linked: 1 });
+      }
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 });
 

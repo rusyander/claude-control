@@ -5,6 +5,7 @@
  * Значения доступа выдуманные и в след не попадают — только имя учётки.
  */
 import { createHash } from 'node:crypto';
+import { normaliseAttachment } from './rich.mjs';
 
 export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
@@ -77,6 +78,17 @@ export function createState(options = {}) {
     displayName: u.displayName ?? u.name,
   }));
   const projects = (options.projects ?? DEFAULT_PROJECTS).map((p) => ({ ...p }));
+  // Доски agile и сохранённые фильтры (P212): доска → фильтр → JQL. По умолчанию пусто — доски
+  // засевает тест, которому они нужны.
+  const filters = new Map(
+    (options.filters ?? []).map((f) => [String(f.id), { id: String(f.id), jql: String(f.jql) }]),
+  );
+  const boards = (options.boards ?? []).map((b) => ({
+    id: String(b.id),
+    name: b.name ?? `Board ${b.id}`,
+    filterId: b.filterId === undefined ? null : String(b.filterId),
+    projectKey: b.projectKey ?? null,
+  }));
   const issues = new Map();
   let nextIssueId = 20000;
   let nextCommentId = 1;
@@ -102,16 +114,32 @@ export function createState(options = {}) {
       statusCategory: seed.statusCategory ?? flow?.category ?? before?.statusCategory ?? 'new',
       type: seed.type ?? before?.type ?? 'Task',
       assignee: seed.assignee === undefined ? (before?.assignee ?? null) : seed.assignee,
+      reporter: seed.reporter === undefined ? (before?.reporter ?? null) : seed.reporter,
+      components: [...(seed.components ?? before?.components ?? [])],
       labels: [...(seed.labels ?? before?.labels ?? [])],
       priority: seed.priority ?? before?.priority ?? 'Medium',
       parent: seed.parent === undefined ? (before?.parent ?? null) : seed.parent,
       links: (seed.links ?? before?.links ?? []).map((l) => ({ ...l })),
       acceptance: [...(seed.acceptance ?? before?.acceptance ?? [])],
+      // Богатая задача карточки (`rich.mjs`): HTML описания, вложения, спринт, подзадачи.
+      descriptionHtml:
+        seed.descriptionHtml === undefined
+          ? (before?.descriptionHtml ?? null)
+          : seed.descriptionHtml,
+      attachments: seed.attachments
+        ? seed.attachments.map((a) => normaliseAttachment(a, seed.reporter ?? null))
+        : (before?.attachments ?? []),
+      sprint: seed.sprint === undefined ? (before?.sprint ?? null) : seed.sprint,
+      subtasks: [...(seed.subtasks ?? before?.subtasks ?? [])],
       comments: before?.comments ?? [],
       created: before?.created ?? now(),
       updated: now(),
     };
     issues.set(issue.key, issue);
+    // Засев комментариев — только у новой задачи: правка не размножает их.
+    if (!before)
+      for (const c of seed.comments ?? [])
+        addComment(issue, { name: c.author }, c.text, String(c.text), c.html);
     return issue;
   }
 
@@ -124,12 +152,13 @@ export function createState(options = {}) {
     return `${projectKey}-${max + 1}`;
   }
 
-  function addComment(issue, author, body, text) {
+  function addComment(issue, author, body, text, html = null) {
     const comment = {
       id: String(nextCommentId++),
       author: author.name,
       body,
       text,
+      html,
       created: now(),
     };
     issue.comments.push(comment);
@@ -152,8 +181,11 @@ export function createState(options = {}) {
       issues: [...issues.values()].map((i) => ({
         ...i,
         labels: [...i.labels],
+        components: [...i.components],
         links: i.links.map((l) => ({ ...l })),
         acceptance: [...i.acceptance],
+        subtasks: [...i.subtasks],
+        attachments: i.attachments.map(({ bytes: _bytes, ...a }) => ({ ...a })),
         comments: i.comments.map((c) => ({ ...c })),
       })),
     };
@@ -163,6 +195,8 @@ export function createState(options = {}) {
     now,
     users,
     projects,
+    filters,
+    boards,
     issues,
     upsertIssue,
     nextKey,

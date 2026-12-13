@@ -17,6 +17,7 @@ import { shownAutoMode } from '../../../entities/chat/shownAutoMode';
 import { useChatAutoMode } from '../../../entities/chat/useChatAutoMode';
 import { usePlatformRunPlan } from '../../../entities/platform/usePlatformRunPlan';
 import { EFFORTS } from './Composer.constants';
+import { composerModels } from './composerModels';
 import type { ComposerValue } from './Composer.types';
 import { styles } from './Composer.styles';
 import { Toggle } from './Toggle/Toggle';
@@ -58,7 +59,7 @@ export function Composer({
     enabled: open,
   });
 
-  const models = (catalog.data?.models ?? []).slice(0, 8);
+  const models = composerModels(catalog.data?.models ?? [], value.model);
 
   // Чем прогон пойдёт НА САМОМ ДЕЛЕ (Т6/Т8) — как шапка чата панели: через
   // контур выбор модели — просьба, а не решение, усилие может не отправляться, а

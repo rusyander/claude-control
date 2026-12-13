@@ -1,6 +1,8 @@
+import type { DelegationDecision } from '@agentdeck/contracts/core/capability';
 import type { JournalDataV1 } from '@agentdeck/contracts/core/journal';
 import { numbersRecord } from './continuation.ts';
 import type { ContinuationDecision } from './continuation.types.ts';
+import { routeLabel } from './route-label.ts';
 import type { TierDecision } from './tier.types.ts';
 
 /**
@@ -10,8 +12,6 @@ import type { TierDecision } from './tier.types.ts';
  */
 
 export type DecisionBody = Omit<JournalDataV1['decision'], 'decisionId'>;
-
-const routeLabel = (r: { kind: string; id: string }): string => `${r.kind}:${r.id}`;
 
 export function tierDecisionBody(tier: TierDecision): DecisionBody {
   const output: DecisionBody['output'] = tier.ok
@@ -40,6 +40,24 @@ export function tierDecisionBody(tier: TierDecision): DecisionBody {
         learnedKey: tier.learnedKey ? { ...tier.learnedKey } : null,
         // Этап 12 (P169): решение для начатой задачи — окно маршрут не двигало.
         started: tier.started === true,
+        // P213/P214: пол плана и ступень ниже из-за длинного окна — только когда они есть.
+        ...(tier.planFloor
+          ? { planFloor: { ...tier.planFloor, from: { ...tier.planFloor.from } } }
+          : {}),
+        ...(tier.stepDown ? { stepDown: { ...tier.stepDown } } : {}),
+        // Этап 18 (§3.12): делегирование — только у шага с вердиктом суда `delegate`.
+        ...(tier.delegation
+          ? {
+              delegated: tier.delegation.delegated,
+              capability: tier.delegation.capability,
+              floor: tier.delegation.floor,
+              top: { ...tier.delegation.top },
+            }
+          : {}),
+        // Этап 18 (P225, ref B3): риск куска — ключ понижения выученного (`derive.ts` читает
+        // `risk: {tier, workKind}`), и что понижение сделало — только у входа с риском.
+        ...(tier.risk ? { risk: { ...tier.risk } } : {}),
+        ...(tier.lowering ? { lowering: { ...tier.lowering } } : {}),
       }
     : {
         refused: true,
@@ -60,6 +78,31 @@ export function tierDecisionBody(tier: TierDecision): DecisionBody {
     numbers: tier.numbers,
     reasons: tier.reasons,
     output,
+  };
+}
+
+/**
+ * Строка решения класса `delegate` (этап 18, §3.3, P200; журнал: `kind:'decision'`,
+ * `class:'delegate'`) — до строки `tier`
+ * шага и до его сессии: вердикт, трудность, пол, признаки и каждая причина.
+ */
+export function delegationDecisionBody(d: DelegationDecision): DecisionBody {
+  const numbers: Record<string, number> = {};
+  for (const [k, v] of Object.entries(d.signals))
+    if (typeof v === 'number') numbers[k] = v;
+    else if (typeof v === 'boolean') numbers[k] = v ? 1 : 0;
+  return {
+    class: 'delegate',
+    inputs: [],
+    facts: [],
+    numbers,
+    reasons: d.reasons,
+    output: {
+      verdict: d.verdict,
+      difficulty: d.difficulty,
+      floor: d.floor,
+      signals: { ...d.signals },
+    },
   };
 }
 

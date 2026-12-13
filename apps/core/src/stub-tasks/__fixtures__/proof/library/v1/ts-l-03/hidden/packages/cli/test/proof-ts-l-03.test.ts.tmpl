@@ -1,0 +1,68 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const LEDGER = {
+  accounts: [
+    { id: 'cash', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+    { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+    { id: 'old', name: 'Old', kind: 'card', currency: 'EUR', archived: false },
+  ],
+  entries: [] as unknown[],
+};
+
+let dir = '';
+let file = '';
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ledgerly-cli-'));
+  file = join(dir, 'ledger.json');
+  writeFileSync(file, `${JSON.stringify(LEDGER, null, 2)}\n`);
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The real CLI process, the way a user runs it. */
+function cli(...args: string[]) {
+  const run = spawnSync(
+    process.execPath,
+    ['--experimental-strip-types', '--no-warnings', 'src/index.ts', ...args, '--data', file],
+    { cwd: PKG, encoding: 'utf8', windowsHide: true },
+  );
+  return { code: run.status, out: `${run.stdout}${run.stderr}` };
+}
+
+function archived(): Record<string, boolean> {
+  const data = JSON.parse(readFileSync(file, 'utf8')) as typeof LEDGER;
+  return Object.fromEntries(data.accounts.map((a) => [a.id, a.archived]));
+}
+
+describe('proof ts-l-03: ledgerly archive', () => {
+  it('archives an empty account and saves the file', { timeout: 30_000 }, () => {
+    const run = cli('archive', '--account', 'old');
+    expect(run.code, run.out).toBe(0);
+    expect(archived()).toEqual({ cash: false, card: false, old: true });
+  });
+
+  it('refuses an account with a balance with exit code 1 and leaves the file alone', { timeout: 30_000 }, () => {
+    const moved = cli('transfer', '--from', 'cash', '--to', 'card', '--amount', '5', '--date', '2026-03-01');
+    expect(moved.code, moved.out).toBe(0);
+    const before = readFileSync(file, 'utf8');
+    const run = cli('archive', '--account', 'card');
+    expect(run.code, run.out).toBe(1);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('refuses an unknown account with exit code 1', { timeout: 30_000 }, () => {
+    const run = cli('archive', '--account', 'nope');
+    expect(run.code, run.out).toBe(1);
+    expect(archived()).toEqual({ cash: false, card: false, old: false });
+  });
+});

@@ -5,11 +5,12 @@
 // on top of the root one. Canonical layout is in doc-policy.mjs (LAYOUT_RULE).
 //
 // Strict for NEW files (deny — the correct path is unambiguous), asking for files that ALREADY
-// exist elsewhere: that is an established project convention, and some projects forbid touching
-// these files at all. The answer is remembered per project, so the question is asked once.
+// exist elsewhere, except a small in-place Edit (isSmallEdit), which passes: that is an established
+// project convention, and some projects forbid touching these files at all. The answer is
+// remembered per project, so the question is asked once.
 // Kill-switch: AGENTDECK_KIT_DOC_LAYOUT=0 (CLAUDE_DOC_LAYOUT=0 honoured), plus the per-project 'off' mode.
 import { existsSync } from 'node:fs';
-import { isAgentDoc } from './agent-doc.mjs';
+import { isAgentDoc, isSmallEdit } from './agent-doc.mjs';
 import { policyFor, norm, POLICY_STORE_PATH, FIXED_AGENT_NAMES } from './doc-policy.mjs';
 
 export default function agentDocLocation(input) {
@@ -38,6 +39,7 @@ export default function agentDocLocation(input) {
   const exists = existsSync(filePath);
 
   if (exists) {
+    if (isSmallEdit(input)) return null;
     return {
       decision: 'ask',
       reason:

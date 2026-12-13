@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync до загрузки остального кода (platform/fs-repair.ts).
+import '../platform/fs-repair.ts';
 import { runBridge } from './main.ts';
 
 // Процесс моста: код выхода 2 — мост не стартовал (нет окружения сессии или имени моста).

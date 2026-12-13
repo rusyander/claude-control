@@ -1,0 +1,103 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/inventory/internal/items"
+)
+
+// Own server and request helpers: the base test helpers may be renamed or removed by a valid solution.
+func proofBeM02Call(t *testing.T, srv *httptest.Server, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	return res.StatusCode, out
+}
+
+func proofBeM02Server(t *testing.T) *httptest.Server {
+	t.Helper()
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := items.NewMemory(func() time.Time { return at })
+	srv := httptest.NewServer(New(store, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	t.Cleanup(srv.Close)
+	for _, body := range []string{
+		`{"sku":"AB-100","name":"Bolt M6","quantity":1}`,
+		`{"sku":"CD-200","name":"Nut m6","quantity":2}`,
+		`{"sku":"XY-300","name":"Washer","quantity":3}`,
+	} {
+		if status, out := proofBeM02Call(t, srv, "POST", "/items", body); status != http.StatusCreated {
+			t.Fatalf("POST /items = %d %v", status, out)
+		}
+	}
+	return srv
+}
+
+func proofBeM02Skus(t *testing.T, srv *httptest.Server, q string) (int, []string, map[string]any) {
+	t.Helper()
+	status, body := proofBeM02Call(t, srv, "GET", "/items?q="+url.QueryEscape(q), "")
+	raw, isList := body["items"].([]any)
+	if status == http.StatusOK && !isList {
+		t.Fatalf("q=%q: items must be a JSON array, got %v", q, body)
+	}
+	skus := make([]string, 0, len(raw))
+	for _, it := range raw {
+		skus = append(skus, it.(map[string]any)["sku"].(string))
+	}
+	return status, skus, body
+}
+
+func TestProofBeM02SearchesSkuAndNameCaseInsensitively(t *testing.T) {
+	srv := proofBeM02Server(t)
+	cases := map[string]string{
+		"M6":    "AB-100,CD-200",
+		"ab-":   "AB-100",
+		"wash":  "XY-300",
+		" nut ": "CD-200",
+		"zzz":   "",
+		"%":     "",
+		"_":     "",
+	}
+	for q, want := range cases {
+		status, skus, body := proofBeM02Skus(t, srv, q)
+		if status != http.StatusOK || strings.Join(skus, ",") != want {
+			t.Fatalf("q=%q: status %d skus %v (want %q) body %v", q, status, skus, want, body)
+		}
+	}
+}
+
+func TestProofBeM02WithoutQListsEverything(t *testing.T) {
+	srv := proofBeM02Server(t)
+	for _, path := range []string{"/items", "/items?q=", "/items?q=%20%20"} {
+		status, body := proofBeM02Call(t, srv, "GET", path, "")
+		if list, _ := body["items"].([]any); status != http.StatusOK || len(list) != 3 {
+			t.Fatalf("GET %s = %d %v", path, status, body)
+		}
+	}
+}
+
+func TestProofBeM02BoundsQAt64Characters(t *testing.T) {
+	srv := proofBeM02Server(t)
+	for _, q := range []string{strings.Repeat("a", 64), strings.Repeat("ж", 64)} {
+		if status, _, body := proofBeM02Skus(t, srv, q); status != http.StatusOK {
+			t.Fatalf("64 characters (%d bytes) must pass: %d %v", len(q), status, body)
+		}
+	}
+	status, body := proofBeM02Call(t, srv, "GET", "/items?q="+strings.Repeat("a", 65), "")
+	if status != http.StatusBadRequest || body["error"] != "q must be at most 64 characters" {
+		t.Fatalf("65 characters: %d %v", status, body)
+	}
+}

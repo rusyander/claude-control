@@ -1,0 +1,29 @@
+// Package config reads the service settings from the environment (see .env.example).
+package config
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// Config is the resolved service configuration.
+type Config struct {
+	Port        int
+	DatabaseURL string
+}
+
+// FromEnv reads PORT (default 8080) and DATABASE_URL (empty = in-memory store).
+func FromEnv(get func(string) string) (Config, error) {
+	cfg := Config{Port: 8080, DatabaseURL: get("DATABASE_URL")}
+	if raw := get("PORT"); raw != "" {
+		port, err := strconv.Atoi(raw)
+		if err != nil || port < 1 || port > 65535 {
+			return Config{}, fmt.Errorf("PORT must be 1-65535, got %q", raw)
+		}
+		cfg.Port = port
+	}
+	return cfg, nil
+}
+
+// Addr is the listen address for the configured port.
+func (c Config) Addr() string { return fmt.Sprintf(":%d", c.Port) }

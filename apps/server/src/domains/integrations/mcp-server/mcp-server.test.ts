@@ -79,7 +79,7 @@ describe('регистрация переходника у активного п
   it('codex: чужие ключи конфига переживают регистрацию', () => {
     writeFileSync(
       join(codexHome, 'config.toml'),
-      '# codex\nmodel = "gpt-5"\n\n[mcp_servers.existing]\ncommand = "node"\n',
+      '# codex\nmodel = "gpt-6.1-sol"\n\n[mcp_servers.existing]\ncommand = "node"\n',
       'utf8',
     );
 
@@ -87,7 +87,7 @@ describe('регистрация переходника у активного п
     const text = readFileSync(join(codexHome, 'config.toml'), 'utf8');
     expect(text).toContain('# codex');
     const parsed = parseToml(text) as unknown as ParsedToml;
-    expect(parsed.model).toBe('gpt-5');
+    expect(parsed.model).toBe('gpt-6.1-sol');
     expect(Object.keys(parsed.mcp_servers).sort()).toEqual([ATLASSIAN_MCP_ID, 'existing'].sort());
   });
 

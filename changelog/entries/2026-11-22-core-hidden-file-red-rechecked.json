@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро: красная проверка по спрятанному от git файлу больше не повторяется вечно",
+    "en": "Core: a red check on a file hidden from git no longer repeats forever"
+  },
+  "summary": {
+    "ru": "Если проверка упала из-за файла, спрятанного от git (локальным списком исключений или .gitignore), то после правки или удаления этого файла ядро всё равно повторяло прежний красный результат без запуска, и шаг стоял. Теперь после правки файла проверка идёт заново.",
+    "en": "When a check failed because of a file hidden from git (by the local exclude list or .gitignore), the core kept repeating the earlier red result without a run after that file was edited or deleted, and the step stood still. After the file changes, the check now runs again."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Дерево, по которому считается ключ проверки, включает файлы, спрятанные только локальным списком исключений git: их правка или удаление сдвигает ключ, и проверка идёт заново. Файл под .gitignore, который назван в последнем красном результате, во вход ключа не входит, но задаёт границу свежести: записи, чей прогон кончился до его правки или удаления, не повторяются.",
+        "en": "The tree the check key is computed over now includes files hidden only by the local git exclude list: editing or deleting one moves the key and the check runs again. A file under .gitignore that the last red result names does not enter the key, but sets a freshness boundary: records whose run ended before its edit or deletion are not repeated."
+      },
+      "how": {
+        "ru": "Граница свежести действует и для решения по проверке, и для итоговой сборки результата.",
+        "en": "The freshness boundary applies both to the check decision and to the assembly of the final result."
+      }
+    }
+  ]
+}

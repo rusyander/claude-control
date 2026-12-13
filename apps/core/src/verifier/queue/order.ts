@@ -140,8 +140,8 @@ export function sortTickets(view: QueueView, now: number, agingMs: number): Queu
  * прочитался) — не «мёртв» (F25, как `exclusive-lock` и `process-identity`): иначе идущую проверку
  * снимали бы, а её слот выдавали второй раз. Такой молчун называется, не снимается.
  */
-function staleOf(
-  input: GrantInput,
+export function staleOf(
+  input: Pick<GrantInput, 'view' | 'now' | 'config' | 'liveness'>,
 ): Pick<GrantPlan, 'staleTickets' | 'staleLeases' | 'silentAlive'> {
   const { view, now, config, liveness } = input;
   const out = {
@@ -162,6 +162,26 @@ function staleOf(
   return out;
 }
 
+type Footprint = NonNullable<QueueTicket['footprint']>;
+
+/** Следы пересекаются: та же копия и `all` с любой стороны или общая единица. */
+function overlaps(a: Footprint, b: Footprint): boolean {
+  if (a.copy !== b.copy) return false;
+  if (a.units === 'all' || b.units === 'all') return true;
+  const other = b.units;
+  return a.units.some((u) => other.includes(u));
+}
+
+/**
+ * Один раннер тестов на пакеты копии (rr-l-01 e192c730): билет, чей след пересёкся со следом живой
+ * аренды или билета, выданного раньше в этом проходе, ждёт `copy-busy` на своём месте. Single-flight
+ * ключа и слоты этого не ловят — у двух прогонов разные ключи, а каталоги покрытия одни.
+ */
+function copyBusy(ticket: QueueTicket, busy: readonly Footprint[]): boolean {
+  const own = ticket.footprint;
+  return own !== undefined && busy.some((b) => overlaps(own, b));
+}
+
 export function planGrants(input: GrantInput): GrantPlan {
   const { view, now, config } = input;
   const stale = staleOf(input);
@@ -178,10 +198,12 @@ export function planGrants(input: GrantInput): GrantPlan {
   );
   const held = new Map<string, number>();
   const flying = new Set<string>();
+  const busy: Footprint[] = [];
   for (const l of leases) {
     held.set(l.ticket.project, (held.get(l.ticket.project) ?? 0) + 1);
     const f = flightId(l.ticket.project, l.ticket.key);
     if (f) flying.add(f);
+    if (l.ticket.footprint) busy.push(l.ticket.footprint);
   }
   let free = Math.max(0, slots - leases.length);
   const grant: string[] = [];
@@ -193,12 +215,18 @@ export function planGrants(input: GrantInput): GrantPlan {
     if (f && (flying.has(f) || firstOfFlight.has(f))) blocked[t.ticket.ticketId] = 'single-flight';
     else if (f) firstOfFlight.add(f);
   }
-  const open = (id: string): boolean => !grant.includes(id) && blocked[id] !== 'single-flight';
+  const open = (id: string): boolean =>
+    !grant.includes(id) && blocked[id] !== 'single-flight' && blocked[id] !== 'copy-busy';
   const otherProjectWaits = (project: string): boolean =>
     waiting.some((t) => t.ticket.project !== project && open(t.ticket.ticketId));
   for (const t of waiting) {
     const id = t.ticket.ticketId;
     if (blocked[id] === 'single-flight') continue;
+    // Занятая копия — не слот: билет ждёт, слот достаётся следующему.
+    if (copyBusy(t.ticket, busy)) {
+      blocked[id] = 'copy-busy';
+      continue;
+    }
     if (free === 0) {
       blocked[id] = 'slot';
       continue;
@@ -211,6 +239,7 @@ export function planGrants(input: GrantInput): GrantPlan {
     grant.push(id);
     delete blocked[id];
     held.set(project, (held.get(project) ?? 0) + 1);
+    if (t.ticket.footprint) busy.push(t.ticket.footprint);
     free -= 1;
   }
   // Слот, который ни одному другому проекту не достался, не простаивает (работа не теряется).
@@ -218,8 +247,14 @@ export function planGrants(input: GrantInput): GrantPlan {
     if (free === 0) break;
     const id = t.ticket.ticketId;
     if (blocked[id] !== 'share-cap') continue;
+    // След сверяется снова: за этим билетом в первом проходе могли выдать пересекающийся.
+    if (copyBusy(t.ticket, busy)) {
+      blocked[id] = 'copy-busy';
+      continue;
+    }
     grant.push(id);
     delete blocked[id];
+    if (t.ticket.footprint) busy.push(t.ticket.footprint);
     free -= 1;
   }
   for (const t of waiting) {

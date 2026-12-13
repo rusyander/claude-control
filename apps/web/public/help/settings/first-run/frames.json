@@ -359,7 +359,7 @@
         "file": "08-remote.en.png",
         "masked": 1,
         "width": 1116,
-        "height": 460,
+        "height": 440,
         "shotAt": "2026-11-03T15:54:40.584Z",
         "text": "Remote access off The phone app connects to this very panel: same chat, same projects, same analytics. The panel stays on 127.0.0.1 — Tailscale carries it outside, not an open port. Require a token While off, only this machine can reach the API. Once on, every request must carry the token, including requests from the browser on this same computer. Outside address •••••••••••• · tailscale serve is running Saved on Enter or when the field loses focus. Show pairing code Rotate token Test notification Send notifications to the phone Only the event kind (done, failed, permission needed, question asked) and the project folder name leave the machine. No text, no code.",
         "seal": {
@@ -371,7 +371,7 @@
         "file": "08-remote.dark.png",
         "masked": 1,
         "width": 1116,
-        "height": 480,
+        "height": 460,
         "shotAt": "2026-11-03T16:04:17.544Z",
         "text": "Удалённый доступ выключен Приложение на телефоне подключается к этой же панели: тот же чат, те же проекты, та же аналитика. Панель остаётся на 127.0.0.1 — наружу её выводит Tailscale, а не открытый порт. Пускать по токену Пока выключено, до API дотягивается только эта машина. Включено — каждый запрос обязан нести токен, включая запросы из браузера на этом же компьютере. Адрес снаружи •••••••••••• · tailscale serve работает Сохраняется по Enter или когда поле теряет фокус. Показать код спаривания Сменить токен Проверочное уведомление Слать уведомления на телефон Уходит только вид события (закончено, упало, нужно разрешение, задан вопрос) и имя папки проекта. Ни текста, ни кода.",
         "seal": {
@@ -383,7 +383,7 @@
         "file": "08-remote.dark.en.png",
         "masked": 1,
         "width": 1116,
-        "height": 460,
+        "height": 440,
         "shotAt": "2026-11-03T16:09:54.249Z",
         "text": "Remote access off The phone app connects to this very panel: same chat, same projects, same analytics. The panel stays on 127.0.0.1 — Tailscale carries it outside, not an open port. Require a token While off, only this machine can reach the API. Once on, every request must carry the token, including requests from the browser on this same computer. Outside address •••••••••••• · tailscale serve is running Saved on Enter or when the field loses focus. Show pairing code Rotate token Test notification Send notifications to the phone Only the event kind (done, failed, permission needed, question asked) and the project folder name leave the machine. No text, no code.",
         "seal": {
@@ -394,7 +394,7 @@
       "file": "08-remote.png",
       "masked": 1,
       "width": 1116,
-      "height": 480,
+      "height": 460,
       "shotAt": "2026-11-03T15:40:01.934Z",
       "text": "Удалённый доступ выключен Приложение на телефоне подключается к этой же панели: тот же чат, те же проекты, та же аналитика. Панель остаётся на 127.0.0.1 — наружу её выводит Tailscale, а не открытый порт. Пускать по токену Пока выключено, до API дотягивается только эта машина. Включено — каждый запрос обязан нести токен, включая запросы из браузера на этом же компьютере. Адрес снаружи •••••••••••• · tailscale serve работает Сохраняется по Enter или когда поле теряет фокус. Показать код спаривания Сменить токен Проверочное уведомление Слать уведомления на телефон Уходит только вид события (закончено, упало, нужно разрешение, задан вопрос) и имя папки проекта. Ни текста, ни кода.",
       "seal": {

@@ -16,12 +16,19 @@ import {
 } from '../../domains/core-proxy/core-proxy.ts';
 import type { CoreSupervisorStatus } from '@agentdeck/contracts/core/supervisor';
 import { hopGateFromEnv, type HopGate } from '../../domains/core-proxy/hop-gate.ts';
+import { etagOf, matchesIfNoneMatch } from '../../lib/conditional-get/conditional-get.ts';
 import { coreHomeOf } from '../../lib/hop-recorder.mjs';
 import {
   createCoreIdentityDeps,
   type CoreIdentityDeps,
 } from '../../lib/listen-identity/listen-identity.ts';
 import { ownerOf, readTcpTable, type TcpRow } from '../../lib/peer-process/peer-process.ts';
+import {
+  osProcessName,
+  roadOf,
+  ROAD_REMOTE,
+  type ProcessNameOf,
+} from '../../lib/remote-road/remote-road.ts';
 import { serverText } from '../../lib/server-texts/server-texts.ts';
 import { CLIENT_PORT_HEADER } from '../chat/human-only/human-only.ts';
 import type { ServerContext } from '../../context.ts';
@@ -39,8 +46,11 @@ import { registerIntakeSnapshotRoute } from './intake-snapshot-route.ts';
  *
  * pid пира (только POST — команды и записи, которые ядро судит по полномочиям): владелец сокета
  * по таблице TCP; за прокси Vite — владелец порта из заголовка клиента, если этот порт
- * действительно принял сосед (та же проверка, что у ворот человека). Заголовок
- * `x-agentdeck-peer-pid` от клиента не пробрасывается: его ставит только прокладка.
+ * действительно принял сосед (та же проверка, что у ворот человека). Заголовки
+ * `x-agentdeck-peer-pid` и `x-agentdeck-peer-road` от клиента не пробрасываются: их ставит только
+ * прокладка. Пир — прокси удалённого доступа (по имени образа, `lib/remote-road`) — уходит
+ * отметкой дороги `remote` БЕЗ pid: pid прокси не из сессии, и ядро звало его человеком (P-1);
+ * теперь такая дорога доказывается одной подписью устройства. Имя образа не прочиталось — pid 0.
  *
  * Поток событий задачи (`stream: true`) идёт насквозь, без накопления: лента живёт часами, а
  * `Last-Event-ID` браузера доезжает до ядра — возобновление с последней полученной строки.
@@ -75,6 +85,8 @@ export interface CoreProxyDeps {
   supervisor?: CoreProxySupervisor;
   /** Срок ожидания поднимающегося ядра (тесты укорачивают). */
   startingWaitMs?: number;
+  /** Имя образа процесса по pid (P-1: дорогу судит оно); нет — настоящее чтение ОС. */
+  processName?: ProcessNameOf;
 }
 
 const firstHeader = (v: string | string[] | undefined): string | undefined =>
@@ -101,7 +113,11 @@ export async function requesterPid(
 }
 
 type RefusalCode =
-  'core-absent' | 'core-unverified' | 'core-unreachable' | 'core-starting' | 'core-fault';
+  | 'core-absent'
+  | 'core-unverified'
+  | 'core-unreachable'
+  | 'core-starting'
+  | 'core-fault';
 
 function refuse(reply: FastifyReply, status: number, code: RefusalCode, detail: string) {
   return reply.code(status).send({ error: serverText(code), code, messageCode: code, detail });
@@ -175,12 +191,18 @@ const reasonOf = (error: unknown): string =>
 /**
  * Обычная ручка: ответ ядра целиком, с его статусом и типом. `decorate` — дописка ручки панели к
  * телу ответа (старт чата добавляет маршрут контура); без неё тело идёт байт в байт.
+ *
+ * Успешный GET уходит условным (`ETag` по хэшу тела, `Cache-Control: no-cache`, как у списков
+ * панели — `lib/conditional-get`): доску с сотнями записей «Входящих» панель перечитывает каждые
+ * 5 с, и неизменный ответ в мегабайты браузер получает 304 без тела, а данные берёт из своего кэша.
+ * Ядро по-прежнему собирает ответ целиком — экономится провод до браузера (и телефона), не сборка.
  */
 export async function relayOnce(
   reply: FastifyReply,
   core: CoreLocation,
   call: CoreForward,
   decorate?: (status: number, text: string) => string,
+  ifNoneMatch?: string | string[],
 ) {
   let got: Response;
   let text: string;
@@ -193,7 +215,18 @@ export async function relayOnce(
   reply.code(got.status);
   const type = got.headers.get('content-type');
   if (type) reply.type(type);
-  return reply.send(decorate ? decorate(got.status, text) : text);
+  const body = decorate ? decorate(got.status, text) : text;
+  // `no-store` ядра (лента активности локальных моделей) — запрет класть ответ в кэш: он идёт
+  // дальше как есть, без валидатора, иначе браузер сохранил бы то, что ядро хранить запретило.
+  const upstreamCache = got.headers.get('cache-control');
+  if (upstreamCache && /\bno-store\b/i.test(upstreamCache))
+    reply.header('Cache-Control', upstreamCache);
+  else if (call.method === 'GET' && got.status === 200) {
+    const etag = etagOf(body);
+    reply.header('ETag', etag).header('Cache-Control', 'no-cache');
+    if (matchesIfNoneMatch(ifNoneMatch, etag)) return reply.code(304).send();
+  }
+  return reply.send(body);
 }
 
 /**
@@ -250,7 +283,14 @@ export function createCoreProxyRoutes(deps: CoreProxyDeps) {
             // панели (или ядра) получила бы отказ пира, хотя запись вот-вот ляжет.
             if (deps.hopGate && core.entry.supervisor) await deps.hopGate(core.entry.supervisor);
             call.body = request.body ?? {};
-            call.peerPid = await requesterPid(request, deps.readTcp);
+            // Дорога судится по образу звонящего: прокси удалённого доступа — отметка без pid
+            // (ядро: только подпись устройства), этот компьютер — pid, не узнали — pid 0.
+            const verdict = await roadOf(request, {
+              requesterPid: (req) => requesterPid(req, deps.readTcp),
+              nameOf: deps.processName ?? osProcessName,
+            });
+            if (verdict.road === 'remote') call.road = ROAD_REMOTE;
+            else call.peerPid = verdict.road === 'local' ? verdict.pid : 0;
           }
           if (route.stream) {
             const lastEventId = firstHeader(request.headers['last-event-id']);
@@ -258,7 +298,7 @@ export function createCoreProxyRoutes(deps: CoreProxyDeps) {
             await relayStream(request, reply, core, call);
             return reply;
           }
-          return relayOnce(reply, core, call);
+          return relayOnce(reply, core, call, undefined, request.headers['if-none-match']);
         },
       });
     }
@@ -297,7 +337,7 @@ export function registerCoreProxyRoutes(
   createCoreProxyRoutes(coreProxyDepsOf(registration))(app);
   if (context) {
     registerIntakeSnapshotRoute(app, {
-      access: () => jiraAccessFrom(context.store, context.location.paths.appData),
+      access: (ref) => jiraAccessFrom(context.store, context.location.paths.appData, ref),
     });
   }
 }

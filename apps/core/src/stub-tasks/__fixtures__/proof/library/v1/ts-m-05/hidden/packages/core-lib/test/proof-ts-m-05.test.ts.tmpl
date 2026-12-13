@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import * as lib from '../src/index.ts';
+
+type Statement = {
+  accountId: string;
+  from: string;
+  to: string;
+  opening: lib.Money;
+  entries: lib.Entry[];
+  closing: lib.Money;
+};
+type StatementFn = (ledger: lib.Ledger, accountId: string, from: string, to: string) => Statement;
+
+const accounts: lib.Account[] = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function ledger(): lib.Ledger {
+  const ids = lib.createIdSource('tx');
+  const next = () => ids.next();
+  const moves: [string, string, number, string][] = [
+    ['a', 'b', 1000, '2026-02-27'],
+    ['b', 'a', 300, '2026-03-01'],
+    ['a', 'b', 250, '2026-03-15'],
+    ['a', 'b', 50, '2026-03-31'],
+    ['b', 'a', 7, '2026-04-01'],
+  ];
+  return moves.reduce(
+    (l, [from, to, minor, bookedOn]) =>
+      lib.postTransfer(l, { from, to, amount: lib.money(minor, 'EUR'), bookedOn, memo: '' }, next),
+    lib.emptyLedger(accounts),
+  );
+}
+
+const statement = (lib as unknown as { statement?: StatementFn }).statement;
+
+describe('statement from core-lib', () => {
+  it('is exported from the package entry point', () => {
+    expect(typeof statement).toBe('function');
+  });
+
+  it('opening, entries inside the inclusive range in ledger order, closing', () => {
+    const s = (statement as StatementFn)(ledger(), 'a', '2026-03-01', '2026-03-31');
+    expect(s.accountId).toBe('a');
+    expect(s.from).toBe('2026-03-01');
+    expect(s.to).toBe('2026-03-31');
+    expect(s.opening).toEqual({ amountMinor: -1000, currency: 'EUR' });
+    expect(s.entries.map((e) => [e.bookedOn, e.amount.amountMinor])).toEqual([
+      ['2026-03-01', 300],
+      ['2026-03-15', -250],
+      ['2026-03-31', -50],
+    ]);
+    expect(s.closing).toEqual({ amountMinor: -1000, currency: 'EUR' });
+  });
+
+  it('a range with no movement keeps opening = closing', () => {
+    const s = (statement as StatementFn)(ledger(), 'b', '2026-05-01', '2026-05-31');
+    expect(s.entries).toEqual([]);
+    expect(s.opening).toEqual({ amountMinor: 993, currency: 'EUR' });
+    expect(s.closing).toEqual(s.opening);
+  });
+
+  it('refuses an unknown account, a bad date and a reversed range with LedgerError', () => {
+    const fn = statement as StatementFn;
+    const code = (run: () => unknown) => {
+      try {
+        run();
+      } catch (error) {
+        return error instanceof lib.LedgerError ? error.code : 'not a LedgerError';
+      }
+      return 'no error';
+    };
+    expect(code(() => fn(ledger(), 'zz', '2026-03-01', '2026-03-31'))).toBe('unknown-account');
+    expect(code(() => fn(ledger(), 'a', '2026-02-30', '2026-03-31'))).toBe('invalid-date');
+    expect(code(() => fn(ledger(), 'a', '2026-04-01', '2026-03-01'))).toBe('invalid-date');
+  });
+});

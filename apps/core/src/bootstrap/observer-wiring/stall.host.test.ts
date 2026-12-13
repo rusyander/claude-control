@@ -48,6 +48,8 @@ async function rig(
     hostCheckMs?: number;
     /** Остановка сироты не сняла CLI: `residual` (как `stopTree`) или бросок. */
     orphanStop?: 'residual' | 'throws' | 'unknown';
+    /** Сколько монотонного времени съедают суд хоста и снятие сироты (снимок процессов под нагрузкой). */
+    cost?: { verdict?: number; stop?: number };
   } = {},
 ) {
   const { task } = await openFresh();
@@ -55,7 +57,11 @@ async function rig(
   const at = { t: 0 };
   const now = () => at.t;
   const notes: string[] = [];
-  const note = (event: string) => notes.push(event);
+  const noted: { event: string; data: unknown }[] = [];
+  const note = (event: string, data?: unknown) => {
+    notes.push(event);
+    noted.push({ event, data });
+  };
   attachObserver(task, { ctx: { windowOf: () => null, now }, note });
   const dir = mkdtempSync(join(tmpdir(), 'stall-host-'));
   dirs.push(dir);
@@ -83,10 +89,13 @@ async function rig(
     options: { stallDefaultMs: 600_000, hostCheckMs: opts.hostCheckMs ?? 0 },
     hostOf: async () => {
       asked += 1;
-      return hostVerdict(dir, { probe });
+      const verdict = await hostVerdict(dir, { probe });
+      at.t += opts.cost?.verdict ?? 0;
+      return verdict;
     },
     stopOrphan: async (child) => {
       orphans.push(child.pid);
+      at.t += opts.cost?.stop ?? 0;
       if (stopMode.now === 'throws') throw new Error('access denied');
       if (stopMode.now === 'residual') return { residual: [child] };
       if (stopMode.now === 'unknown') return { residual: [child], unknown: 'table unreadable' };
@@ -102,7 +111,7 @@ async function rig(
         l.sessionId === s.sessionId &&
         ['ended', 'lost'].includes((l.data as { to: string }).to),
     );
-  return { task, s, at, table, watch, notes, orphans, ends, stopMode, asked: () => asked };
+  return { task, s, at, table, watch, notes, noted, orphans, ends, stopMode, asked: () => asked };
 }
 
 describe('host check on the running core: a proven-dead session host ends its session once (stage 11)', () => {
@@ -191,5 +200,33 @@ describe('host check on the running core: a proven-dead session host ends its se
     r.at.t = 5_000;
     await r.watch.tick();
     expect(r.asked()).toBe(2);
+  });
+
+  it('the host-dead note names where the time went: host verdict, orphan stop, the whole pass', async () => {
+    const r = await rig({ cost: { verdict: 1_200, stop: 3_400 } });
+    await r.watch.tick();
+    r.table.set([row(CHILD, HOST)]);
+    r.at.t = 10_000;
+    await r.watch.tick();
+    expect(r.ends()).toHaveLength(1);
+    const dead = r.noted.find((n) => n.event === 'observer.host-dead');
+    expect(dead?.data).toMatchObject({
+      hostPid: HOST,
+      orphan: CHILD,
+      verdictMs: 1_200,
+      stopMs: 3_400,
+      passMs: 4_600,
+    });
+  });
+
+  it('a host whose CLI is already dead: no orphan stop, stopMs null', async () => {
+    const r = await rig({ cost: { verdict: 700 } });
+    await r.watch.tick();
+    r.table.set([]);
+    r.at.t = 10_000;
+    await r.watch.tick();
+    const dead = r.noted.find((n) => n.event === 'observer.host-dead');
+    expect(r.orphans).toEqual([]);
+    expect(dead?.data).toMatchObject({ orphan: null, verdictMs: 700, stopMs: null, passMs: 700 });
   });
 });

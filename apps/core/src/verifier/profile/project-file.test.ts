@@ -111,4 +111,24 @@ describe('project checks file (G23 narrow-only)', () => {
     expect(broken.rejected[0]).toMatchObject({ field: '(json)' });
     expect(broken.checks).toEqual(registryOf(REPOS.go as RepoFiles).checks);
   });
+
+  it('s13 a project file cannot set unitForm (it would loosen the part gate); narrowing keeps the detected link', () => {
+    const ws = (body: unknown): RepoFiles => ({
+      ...(REPOS.pnpm as RepoFiles),
+      [PROJECT_FILE]: JSON.stringify(body),
+    });
+    const detected = registryOf(REPOS.pnpm as RepoFiles);
+    expect(detected.checks.find((c) => c.id === 'js:test')?.unitForm).toBe('pkg:test');
+    const set = registryOf(ws({ v: 1, checks: [{ id: 'js:lint', unitForm: 'pkg:lint' }] }));
+    expect(set.rejected[0]?.why).toMatch(/^schema: .*unitForm/);
+    expect(set.checks).toEqual(detected.checks);
+    const narrowed = registryOf(
+      ws({ v: 1, checks: [{ id: 'js:test', requiredAt: ['publish', 'stop'] }] }),
+    );
+    expect(narrowed.rejected).toEqual([]);
+    expect(narrowed.checks.find((c) => c.id === 'js:test')).toMatchObject({
+      source: 'project-file',
+      unitForm: 'pkg:test',
+    });
+  });
 });

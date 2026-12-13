@@ -53,6 +53,18 @@ export interface PricingEntry {
   from?: string;
   /** Действует по эту дату включительно (YYYY-MM-DD). */
   until?: string;
+  /**
+   * Ступень цены по размеру ОДНОГО запроса (вход + чтение кэша + запись кэша):
+   * строка действует для запросов не длиннее стольких токенов. Ступень у
+   * Haiku 5.5 — до 100 тыс. токенов одна цена, больше — другая.
+   */
+  promptUpTo?: number;
+  /**
+   * Строка действует для запросов длиннее стольких токенов. Без известного
+   * размера запроса (сумма за ход, за шаг конвейера) такая строка не
+   * выбирается: сумма многих коротких запросов не делает каждый из них длинным.
+   */
+  promptAbove?: number;
 }
 
 /**
@@ -82,19 +94,53 @@ export interface AnalyticsPricing {
  * что сервер идёт под `--experimental-strip-types` и ЗНАЧЕНИЕ из бочки
  * контрактов взять не может.
  */
-export const atlassianSiteSettingsSchema = object({
+/**
+ * Несколько подключений одной системы (P207, D30): основное — сам объект вида (id = вид, токен
+ * `int:<вид>`), дополнительные — `extra` (≤10, токен `int:<вид>:<id>`). Хранение добавочное:
+ * старый файл, старый APK и откат версии читают основное как раньше (zod `object` срезает
+ * незнакомые поля), ни один токен не переезжает. Чтение — только через
+ * `integration-connections.ts`.
+ */
+const connectionIdSchema = string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'connection id');
+
+const atlassianFields = {
   enabled: boolean().default(false),
   baseUrl: string().default(''),
   email: string().default(''),
   // Пусто — определить живой проверкой: облако отвечает на /rest/api/3, своя
   // установка — нет. Записывается тем, что ответил сервер, а не выбором в форме.
   deployment: zodEnum(['', 'cloud', 'server']).default(''),
+};
+
+export const atlassianConnectionSettingsSchema = object({
+  id: connectionIdSchema,
+  label: string().default(''),
+  ...atlassianFields,
 });
 
-export const forgeSiteSettingsSchema = object({
+export const atlassianSiteSettingsSchema = object({
+  ...atlassianFields,
+  // Необязательны: старый файл без них читается как «одно подключение» (хранение добавочное).
+  label: string().optional(),
+  extra: array(atlassianConnectionSettingsSchema).max(10).optional(),
+});
+
+const forgeFields = {
   enabled: boolean().default(false),
   baseUrl: string().default(''),
   repo: string().default(''),
+};
+
+export const forgeConnectionSettingsSchema = object({
+  id: connectionIdSchema,
+  label: string().default(''),
+  ...forgeFields,
+});
+
+export const forgeSiteSettingsSchema = object({
+  ...forgeFields,
+  label: string().optional(),
+  extra: array(forgeConnectionSettingsSchema).max(10).optional(),
 });
 
 export const telegramSettingsSchema = object({
@@ -240,7 +286,7 @@ export const appSettingsSchema = object({
   mcpAutoCheck: boolean().default(false),
   /**
    * Модель по умолчанию для чата: алиас (opus/sonnet/haiku/fable) или полное имя.
-   * Пустая строка — как выберет сам Claude (у этого аккаунта это Opus 4.8, 1M).
+   * Пустая строка — как выберет сам Claude: CLI решает по учётной записи.
    * Централизованный дефолт; в конкретном чате его можно переопределить локально.
    */
   chatModel: string().default(''),

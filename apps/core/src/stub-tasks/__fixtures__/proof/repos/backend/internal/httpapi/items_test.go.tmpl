@@ -1,0 +1,98 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/inventory/internal/items"
+)
+
+func server(t *testing.T) *httptest.Server {
+	t.Helper()
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := items.NewMemory(func() time.Time { return at })
+	srv := httptest.NewServer(New(store, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func call(t *testing.T, srv *httptest.Server, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	return res.StatusCode, out
+}
+
+func TestHealth(t *testing.T) {
+	status, body := call(t, server(t), "GET", "/healthz", "")
+	if status != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("GET /healthz = %d %v", status, body)
+	}
+}
+
+func TestCreateGetUpdateDelete(t *testing.T) {
+	srv := server(t)
+	status, created := call(t, srv, "POST", "/items", `{"sku":" ab-100 ","name":"Bolt","quantity":4}`)
+	if status != http.StatusCreated || created["sku"] != "AB-100" || created["id"] != float64(1) {
+		t.Fatalf("POST /items = %d %v", status, created)
+	}
+	if status, got := call(t, srv, "GET", "/items/1", ""); status != http.StatusOK || got["name"] != "Bolt" {
+		t.Fatalf("GET /items/1 = %d %v", status, got)
+	}
+	status, updated := call(t, srv, "PUT", "/items/1", `{"sku":"AB-100","name":"Bolt M6","quantity":9}`)
+	if status != http.StatusOK || updated["quantity"] != float64(9) {
+		t.Fatalf("PUT /items/1 = %d %v", status, updated)
+	}
+	if status, _ := call(t, srv, "DELETE", "/items/1", ""); status != http.StatusNoContent {
+		t.Fatalf("DELETE /items/1 = %d", status)
+	}
+	if status, _ := call(t, srv, "GET", "/items/1", ""); status != http.StatusNotFound {
+		t.Fatalf("GET deleted item = %d", status)
+	}
+}
+
+func TestListStartsEmpty(t *testing.T) {
+	status, body := call(t, server(t), "GET", "/items", "")
+	list, ok := body["items"].([]any)
+	if status != http.StatusOK || !ok || len(list) != 0 {
+		t.Fatalf("GET /items = %d %v", status, body)
+	}
+}
+
+func TestRejectsBadInput(t *testing.T) {
+	srv := server(t)
+	cases := []struct {
+		method, path, body string
+		want               int
+	}{
+		{"POST", "/items", `{"sku":"AB-100","name":"Bolt","colour":"red"}`, http.StatusBadRequest},
+		{"POST", "/items", `{"sku":"AB","name":"Bolt"}`, http.StatusUnprocessableEntity},
+		{"GET", "/items/zero", "", http.StatusBadRequest},
+		{"PUT", "/items/7", `{"sku":"AB-100","name":"Bolt"}`, http.StatusNotFound},
+	}
+	for _, c := range cases {
+		if status, body := call(t, srv, c.method, c.path, c.body); status != c.want {
+			t.Fatalf("%s %s = %d %v, want %d", c.method, c.path, status, body, c.want)
+		}
+	}
+}
+
+func TestDuplicateSKUConflicts(t *testing.T) {
+	srv := server(t)
+	call(t, srv, "POST", "/items", `{"sku":"AB-100","name":"Bolt"}`)
+	if status, _ := call(t, srv, "POST", "/items", `{"sku":"AB-100","name":"Nut"}`); status != http.StatusConflict {
+		t.Fatalf("duplicate POST = %d", status)
+	}
+}

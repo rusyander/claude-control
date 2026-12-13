@@ -62,6 +62,9 @@
  * копятся десятками гигабайт внутри `node_modules`. Нужна быстрая пересборка
  * подряд — `pnpm mobile:apk --keep-build`.
  */
+// Первым: починка fs.rmSync (Node 23.0–24.13, Windows) до загрузки остального кода — пути
+// %APPDATA%, temp и проекта с нелатинскими буквами иначе молча остаются на диске.
+import '../packages/fs-repair/src/install.mjs';
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,

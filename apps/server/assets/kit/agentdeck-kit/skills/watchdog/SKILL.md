@@ -1,6 +1,6 @@
 ---
 name: watchdog
-description: "Use when watching running agent work live and fixing every deviation at once: "watch it live", "watch the group", "fix everything", "be the watchdog"; AgentDeck task steps too."
+description: "Use when watching running agent work live and fixing every deviation at once: 'watch it live', 'watch the group', 'be the watchdog'; AgentDeck task steps too."
 ---
 
 # watchdog — live watch, every deviation fixed at once

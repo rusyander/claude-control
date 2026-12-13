@@ -43,7 +43,7 @@ const STEP = '01900000-0000-7000-8000-0000000d0201';
 // Сброс — всегда впереди: прошедший сброс карточка честно снимает (ответ модели после сброса уже
 // в ленте), и закреплённая дата превращала проверку в мину замедленного действия.
 const RESET = Math.floor((Date.now() + 3 * 3_600_000) / 60_000) * 60_000;
-const MODEL = 'claude-sonnet-4-5';
+const MODEL = 'claude-sonnet-5-5';
 // `cli:qwen` ядра — CLI его разрешённого набора, не цель переноса: карточка его не показывает.
 const OFFERS = [`model:${MODEL}`, 'cli:qwen'];
 const detectRow = (id, cliInstalled, configPresent) => ({

@@ -55,7 +55,7 @@ describe('OpenCode opencode.json: права в ключе permission', () => {
   const CONFIG = JSON.stringify(
     {
       $schema: 'https://opencode.ai/config.json',
-      model: 'anthropic/claude-sonnet-4',
+      model: 'anthropic/claude-sonnet-5-5',
       mcp: { probe: { type: 'local', command: ['node', 'x.js'], enabled: true } },
       agent: { review: { permission: { edit: 'deny' } } },
       permission: { edit: 'deny', bash: 'ask', webfetch: 'allow' },
@@ -276,7 +276,7 @@ describe('OpenCode opencode.json: права в ключе permission', () => {
 
     const written = JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, unknown>;
     expect('permission' in written).toBe(false);
-    expect(written.model).toBe('anthropic/claude-sonnet-4');
+    expect(written.model).toBe('anthropic/claude-sonnet-5-5');
   });
 
   it('незнакомые записи permission переживают запись и не могут быть перезаписаны', () => {

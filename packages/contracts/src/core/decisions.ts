@@ -237,6 +237,14 @@ export const DECISION_CLASSES = [
     decisionType: 'TaskClassDecision',
     inputs: 'recorded class signals, lead.classThresholds, model raise, human override',
   },
+  {
+    // Этап 18 (§3.3): решение пишет шаг ведущего после суда `delegate` (`delegationDecisionBody`).
+    id: 'delegate',
+    module: 'economy/delegate',
+    decisionType: 'DelegationDecision',
+    inputs:
+      'piece role + plan contract, lead.delegation, capability facts, learned demotions, windows',
+  },
 ] as const satisfies readonly DecisionClassDef[];
 
 export type DecisionClassId = (typeof DECISION_CLASSES)[number]['id'];

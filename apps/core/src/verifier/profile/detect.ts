@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import type { CheckRegistry } from '@agentdeck/contracts/core/records';
 import type { RepoView } from '../../platform/repo-view.types.ts';
 import { ciSet, genericFromCi, scanCi, type CiDropped } from './ci.ts';
+import { detectDataChecks, dropDeclaredDuplicates } from './data-checks.ts';
+import { dataFactLines } from './data-inputs.ts';
 import { detectGitHooks } from './hooks.ts';
+import { isDataInput } from './inputs.ts';
 import { detectJs } from './js.ts';
 import {
   detectDotnet,
@@ -21,7 +24,7 @@ import type {
 } from './profile.types.ts';
 import { detectRecipes } from './recipes.ts';
 import { detectRuntimes } from './runtimes.ts';
-import { ViewIndex } from './view.ts';
+import { baseName, ViewIndex } from './view.ts';
 
 /**
  * Профиль из вида репозитория (04:45-52, 04:88-91, 04:121-123) — чистая функция: тот же вид —
@@ -34,8 +37,40 @@ import { ViewIndex } from './view.ts';
  * Версия обнаружения: новая логика — новый отпечаток, профиль переобнаруживается сам.
  * 3 — узкий прогон члена воркспейса идёт селектором пакета (A2r3-Q03).
  * 4 — фильтр члена несёт `filesFrom: 'unit'`: `{files}` переводятся от каталога единицы.
+ * 5 — проверки migration/contract без файла проекта; tests/ без pytest — unittest; команда CI
+ *     с раннером тестов — `test-runner`.
+ * 6 — у unittest узкий прогон по id; pytest объявляют и requirements/*.txt, и setup.py.
+ * 7 — проверка скрипта корня несёт `unitForm`: id своей формы по пакетам (s13).
+ * 8 — проверка `ci:` несёт `env:` шага, задания и workflow GitHub (буквальные значения).
+ * 9 — задание на артефактах других заданий не даёт проверок; проверка несёт `timeout-minutes` CI.
+ * 10 — команда пакетов с `--filter`, что выбирает не все единицы, — своя проверка `ci:`.
+ * 11 — проверка `ci:` с раннером без узкого прогона несёт `report`: упавшие тесты из её вывода.
+ * 12 — такая проверка vitest/jest/pytest/go несёт `retry`: повтор флаки упавших по имени (F9).
+ * 13 — проверка `ci:` вида `pnpm -r --filter … test` несёт повтор по пакетам (F10 c).
+ * 14 — проверка `ci:` рекурсивного pnpm идёт с `--no-bail`: каждый пакет доходит до итога ((d)).
+ * 15 — частичная команда пакетов `ci:` несёт `selects`: итог судит её замыкание (rr-l-01 e192c730).
  */
-export const DETECT_VERSION = 4;
+export const DETECT_VERSION = 15;
+
+/**
+ * Скрипт корня ↔ тот же скрипт по пакетам того же корня: часть деления доказывает свои единицы
+ * пакетной формой, а красное на весь репо от чужих единиц судит интеграция (s13, ts-l-01).
+ */
+function linkUnitForms(checks: readonly DetectedCheck[]): void {
+  for (const c of checks) {
+    const m = c.match;
+    if (m.kind !== 'script' || m.scope !== 'root') continue;
+    const twin = checks.find(
+      (t) =>
+        t.match.kind === 'script' &&
+        t.match.scope === 'packages' &&
+        t.match.script === m.script &&
+        t.match.root === m.root &&
+        t.entry.unit === 'package',
+    );
+    if (twin) c.entry.unitForm = twin.entry.id;
+  }
+}
 
 /** Сколько команд назвать в одной заметке: дальше — счёт. */
 const NAMED_COMMANDS = 10;
@@ -64,8 +99,13 @@ function droppedNotes(dropped: readonly CiDropped[]): DetectedProfile['notes'] {
 export function inputsFingerprint(view: RepoView): string {
   const h = createHash('sha256');
   h.update(`detect-v${DETECT_VERSION}\n`);
+  const data = view.files.filter((f) => isDataInput(f.path, baseName(f.path)));
+  const dataPaths = new Set(data.map((f) => f.path));
   for (const f of [...view.files].sort((a, b) => (a.path < b.path ? -1 : 1)))
-    h.update(`${f.path}\0${f.sha}\n`);
+    if (!dataPaths.has(f.path)) h.update(`${f.path}\0${f.sha}\n`);
+  // Миграции и схемы — фактами раскладки и формата, не содержимым (`data-inputs.ts`).
+  const over = view.overCap.filter((p) => dataPaths.has(p));
+  for (const line of dataFactLines(data, over)) h.update(`${line}\n`);
   h.update(view.truncated ? 'truncated\n' : 'whole\n');
   return h.digest('hex');
 }
@@ -82,12 +122,24 @@ export function detectProfile(view: RepoView, ctx: DetectContext): DetectedProfi
     detectRust(idx),
   ];
   const make = detectMake(idx);
+  const recipes = detectRecipes(idx);
+  const data = detectDataChecks(idx, recipes.recipes);
   const stacks = parts.flatMap((p) => p.stacks);
-  const notes = [...parts.flatMap((p) => p.notes)];
-  const checks: DetectedCheck[] = [...parts.flatMap((p) => p.checks), ...make.checks];
+  const notes = [...parts.flatMap((p) => p.notes), ...data.notes];
+  const checks: DetectedCheck[] = [
+    ...parts.flatMap((p) => p.checks),
+    ...make.checks,
+    ...data.checks,
+  ];
   const scan = scanCi(idx);
-  const ci = ciSet(checks, scan);
+  const units: CheckRegistry['units'] = {};
+  for (const p of parts) Object.assign(units, p.units);
+  const ci = ciSet(checks, scan, units);
   const ciIds = new Set(ci.ids);
+  for (const c of checks) {
+    const t = ci.timeouts.get(c.entry.id);
+    if (t) c.entry.timeoutMs = t;
+  }
   if (stacks.length === 0)
     stacks.push({
       stack: 'generic',
@@ -96,12 +148,47 @@ export function detectProfile(view: RepoView, ctx: DetectContext): DetectedProfi
     });
   // Команда CI без своей проверки — при любом стеке: проверка `ci:` или названный отказ, молча
   // набор публикации не сужается (04:48).
-  const generic = genericFromCi(ci.unmatched);
+  // Скрипт члена воркспейса по единице (F10 c): повтор по пакетам — только у члена с раннером в штатной форме.
+  const scriptOf = (unit: string, script: string): string | undefined => {
+    const dir = units[unit]?.paths[0];
+    if (dir === undefined) return undefined;
+    const text = idx.text(`${dir.replace(/\/+$/, '')}/package.json`);
+    if (text === undefined) return undefined;
+    try {
+      const scripts = (JSON.parse(text) as { scripts?: Record<string, unknown> }).scripts;
+      const body = scripts?.[script];
+      return typeof body === 'string' ? body : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const generic = genericFromCi(ci.unmatched, ci.reports, ci.partial, scriptOf);
   for (const g of generic.checks) {
     checks.push(g);
     ciIds.add(g.entry.id);
   }
-  notes.push(...droppedNotes([...scan.dropped, ...generic.dropped]));
+  // Шаг с `env:`, легший на найденную проверку, идёт её запуском — без окружения шага: назван.
+  const unmatched = new Set(ci.unmatched);
+  const envLost: CiDropped[] = scan.commands.flatMap((c) =>
+    c.env && !unmatched.has(c)
+      ? [
+          {
+            file: c.file,
+            command: c.text,
+            why: `CI step env ${Object.keys(c.env).sort().join(', ')} not carried: the command maps to a detected check run without it`,
+          },
+        ]
+      : [],
+  );
+  notes.push(
+    ...droppedNotes([
+      ...scan.dropped,
+      ...ci.notes,
+      ...generic.dropped,
+      ...generic.notes,
+      ...envLost,
+    ]),
+  );
   // CI есть, но ни одна его команда не легла на проверку (`make ci`, свой скрипт) — пустой набор
   // публикации был бы расширением: правило «без CI» и названная причина.
   const hasCi = scan.files.length > 0 && ciIds.size > 0;
@@ -114,6 +201,7 @@ export function detectProfile(view: RepoView, ctx: DetectContext): DetectedProfi
     const required = hasCi ? ciIds.has(c.entry.id) : c.role === 'test' || c.role === 'static';
     c.entry.requiredAt = required ? ['publish'] : [];
   }
+  linkUnitForms(checks);
   for (const u of scan.unparsed)
     notes.push({
       subject: u.file,
@@ -126,10 +214,7 @@ export function detectProfile(view: RepoView, ctx: DetectContext): DetectedProfi
     });
   for (const p of view.overCap)
     notes.push({ subject: p, why: 'input over the size cap: not parsed' });
-  const recipes = detectRecipes(idx);
   notes.push(...recipes.notes);
-  const units: CheckRegistry['units'] = {};
-  for (const p of parts) Object.assign(units, p.units);
   const machinery = [
     ...new Set([
       ...parts.flatMap((p) => p.machinery),
@@ -143,7 +228,7 @@ export function detectProfile(view: RepoView, ctx: DetectContext): DetectedProfi
     checks: checks.map((c) => c.entry),
     rejected: [],
   };
-  const registry = applyProjectFile(detected, idx.text(PROJECT_FILE));
+  const registry = dropDeclaredDuplicates(applyProjectFile(detected, idx.text(PROJECT_FILE)));
   return {
     stacks,
     packageManager: js.packageManager,

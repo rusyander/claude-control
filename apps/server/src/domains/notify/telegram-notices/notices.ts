@@ -1,7 +1,7 @@
 import type { TelegramSettings } from '@agentdeck/contracts';
 import { TELEGRAM_DONE_AFTER_MINUTES } from '@agentdeck/contracts/integrations';
 import type { TaskView } from '@agentdeck/contracts/core/task-view';
-import { askHoldsOffers, offersOf } from '@agentdeck/contracts/core/window-offer';
+import { askHoldsOffers, offersOf, waitsWindow } from '@agentdeck/contracts/core/window-offer';
 import { newNonce, signCallback } from '../telegram-answers/callback-data.ts';
 import type { PendingAskItem } from '../telegram-answers/telegram-answers.types.ts';
 import type { TelegramCommandPort } from '../telegram-core/command-port.types.ts';
@@ -164,7 +164,7 @@ export function createNoticesEngine(deps: NoticesEngineDeps) {
 
   const windowPlan = (view: TaskView, taskId: string): Plan | undefined => {
     const wait = view.windowWait;
-    if (view.state !== 'waiting-window' || !wait || view.ended !== null) return undefined;
+    if (!waitsWindow(view) || !wait || view.ended !== null) return undefined;
     // Вопрос пункта 7 держит варианты (P192): карточку даёт он, вторая перебила бы его ответ.
     if (askHoldsOffers(view)) return undefined;
     const key = `window:${taskId}:${wait.seq}`;
@@ -348,8 +348,7 @@ export function createNoticesEngine(deps: NoticesEngineDeps) {
         return;
       }
       const wait = view.windowWait;
-      const live =
-        view.state === 'waiting-window' && wait?.seq === card.windowSeq && !askHoldsOffers(view);
+      const live = waitsWindow(view) && wait?.seq === card.windowSeq && !askHoldsOffers(view);
       if (live) {
         // Ключ закрывала тишина; карточка уходит сейчас — по тому же ключу, ровно один раз.
         delete store.file_.sent[card.key];
@@ -409,7 +408,10 @@ export function createNoticesEngine(deps: NoticesEngineDeps) {
       const queue = new Set(retry);
       for (const task of tasks) {
         if (task.ended !== null && !store.seenEnded(task.taskId)) queue.add(task.taskId);
-        const moving = task.state === 'waiting-window' || task.state === 'publishing';
+        const moving =
+          task.state === 'waiting-window' ||
+          task.estimateWindow === true ||
+          task.state === 'publishing';
         if (moving && seen[task.taskId] !== task.seq) {
           seen[task.taskId] = task.seq;
           queue.add(task.taskId);

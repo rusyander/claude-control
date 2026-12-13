@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { addMoney, formatAmount, money, multiplyMoney, subtractMoney } from '../src/money.ts';
+import { LedgerError } from '../src/errors.ts';
+
+describe('money', () => {
+  it('adds and subtracts amounts of one currency', () => {
+    expect(addMoney(money(150, 'EUR'), money(250, 'EUR'))).toEqual(money(400, 'EUR'));
+    expect(subtractMoney(money(150, 'EUR'), money(250, 'EUR'))).toEqual(money(-100, 'EUR'));
+  });
+
+  it('refuses to mix currencies', () => {
+    expect(() => addMoney(money(1, 'EUR'), money(1, 'USD'))).toThrow(LedgerError);
+  });
+
+  it('refuses fractional minor units', () => {
+    expect(() => money(10.5, 'EUR')).toThrow(/safe integer/);
+  });
+
+  it('rounds multiplication half away from zero', () => {
+    expect(multiplyMoney(money(5, 'EUR'), 0.5)).toEqual(money(3, 'EUR'));
+    expect(multiplyMoney(money(-5, 'EUR'), 0.5)).toEqual(money(-3, 'EUR'));
+    expect(multiplyMoney(money(1000, 'USD'), 0.015)).toEqual(money(15, 'USD'));
+  });
+
+  it('formats with the currency symbol and two decimals', () => {
+    expect(formatAmount(money(12345, 'EUR'))).toBe('€123.45');
+    expect(formatAmount(money(-5, 'USD'))).toBe('-$0.05');
+    expect(formatAmount(money(0, 'RUB'))).toBe('₽0.00');
+  });
+});

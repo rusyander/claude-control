@@ -2,271 +2,31 @@ import { createHash } from 'node:crypto';
 import type { CheckEntry } from '@agentdeck/contracts/core/records';
 import type { DetectedCheck } from '../profile.types.ts';
 import type { CiCommand, CiDropped } from './ci.types.ts';
-import { matchWords, normaliseBinary } from './match.ts';
+import { matchWords, normaliseBinary, type CiPartial } from './match.ts';
+import { testRunnerOf } from './runner.ts';
+import { classifyCiCommand } from './classify.ts';
+
+export { classifyCiCommand, type CiVerdict } from './classify.ts';
 
 /**
- * Команда CI, что не легла на найденную проверку (04:48, 04:123), становится проверкой `ci:`
- * только если похожа на проверку: тест, линт, типы, сборка (список разрешённых слов). Шаг
- * публикации, выкладки, релиза, правки внешней системы не исполняется локально НИКОГДА:
- * инструмент взял бы учётные данные человека из домашнего конфига (`~/.npmrc`, kubeconfig,
- * `gh auth`) — необратимо. Запрет сильнее разрешения; всё, что не проверка, названо.
+ * Команды CI без своей проверки → проверки `ci:` и названные отказы. Класс — `test-runner`, если
+ * команда гоняет раннер тестов (`runner.ts`), иначе строжайший `static`.
  */
-
-const SETUP_BINARIES = new Set([
-  'apt-get',
-  'apt',
-  'apk',
-  'brew',
-  'yum',
-  'dnf',
-  'choco',
-  'curl',
-  'wget',
-  'echo',
-  'printf',
-  'mkdir',
-  'cp',
-  'mv',
-  'rm',
-  'ls',
-  'cat',
-  'export',
-  'sudo',
-  'chmod',
-  'chown',
-  'git',
-  'docker',
-  'source',
-  'set',
-  'corepack',
-  'nvm',
-  'pip',
-  'pip3',
-  'ln',
-  'tar',
-  'unzip',
-  'touch',
-  'true',
-  'rustup',
-  'sdk',
-  'pwd',
-  'which',
-]);
-const SETUP_VERBS = new Set([
-  'install',
-  'add',
-  'update',
-  'upgrade',
-  'fetch',
-  'download',
-  'sync',
-  'config',
-  'login',
-  'logout',
-  'enable',
-]);
-const PMS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
-
-/** Слова выкладки: в имени скрипта, цели, слове или флаге команды. */
-const DENY_WORDS = new Set([
-  'publish',
-  'deploy',
-  'deployment',
-  'release',
-  'apply',
-  'push',
-  'upload',
-  'destroy',
-  'rollout',
-  'promote',
-  'ship',
-  'sign',
-  'notarize',
-  'delete',
-  'migrate',
-  'seed',
-  'tag',
-  'invalidate',
-  'prod',
-  'production',
-  'staging',
-]);
-/** Инструменты, что действуют на внешнюю систему, — каким бы ни было слово (`gh workflow run test`). */
-const DENY_BINARIES = new Set([
-  'gh',
-  'glab',
-  'hub',
-  'aws',
-  'gcloud',
-  'gsutil',
-  'az',
-  'kubectl',
-  'oc',
-  'helm',
-  'terraform',
-  'terragrunt',
-  'pulumi',
-  'ansible',
-  'ansible-playbook',
-  'vercel',
-  'netlify',
-  'firebase',
-  'heroku',
-  'fly',
-  'flyctl',
-  'wrangler',
-  'serverless',
-  'sls',
-  'cdk',
-  'eb',
-  'twine',
-  'scp',
-  'rsync',
-  'ssh',
-  'sftp',
-  'ftp',
-  'doctl',
-  'railway',
-  'surge',
-  'vsce',
-  'ovsx',
-  'skaffold',
-  'goreleaser',
-  'semantic-release',
-  'changeset',
-]);
-const CHECK_WORDS = new Set([
-  'test',
-  'tests',
-  'spec',
-  'specs',
-  'unit',
-  'integration',
-  'e2e',
-  'smoke',
-  'lint',
-  'linter',
-  'check',
-  'checks',
-  'verify',
-  'vet',
-  'validate',
-  'typecheck',
-  'types',
-  'tsc',
-  'clippy',
-  'audit',
-  'analyze',
-  'analyse',
-  'coverage',
-  'build',
-  'compile',
-  'ci',
-]);
-const CHECK_BINARIES = new Set([
-  'pytest',
-  'jest',
-  'vitest',
-  'mocha',
-  'ava',
-  'tox',
-  'nox',
-  'ctest',
-  'shellcheck',
-  'golangci-lint',
-  'staticcheck',
-  'eslint',
-  'stylelint',
-  'mypy',
-  'pyright',
-  'ruff',
-  'flake8',
-  'pylint',
-  'phpunit',
-  'rspec',
-  'bats',
-  'hadolint',
-  'actionlint',
-  'yamllint',
-  'markdownlint',
-  'pre-commit',
-]);
-/** Форматтер — проверка только в режиме сверки: без него он переписывает файлы. */
-const FORMAT_WORDS = new Set(['fmt', 'format', 'prettier', 'black', 'gofmt', 'rustfmt']);
-const CHECK_FLAGS = new Set(['--check', '-check', '--diff', '--list-different', '-l']);
-
-const parts = (s: string): string[] =>
-  s
-    .toLowerCase()
-    .split(/[-_.:=,]+/)
-    .filter(Boolean);
-
-interface Words {
-  bin: string;
-  head: string[];
-  words: string[];
-  flags: string[];
-}
-
-/** Голова (путь и имя бинаря/скрипта), слова без путей, имена флагов — на части. */
-function wordsOf(argv: readonly string[]): Words {
-  const first = (argv[0] ?? '').replace(/\\/g, '/');
-  const rest = argv.slice(1);
-  return {
-    bin: normaliseBinary(first),
-    head: first.split('/').flatMap(parts),
-    words: rest
-      .filter((a) => !a.startsWith('-') && !/[/\\]/.test(a) && a !== '.')
-      .map((a) => a.toLowerCase()),
-    flags: rest
-      .filter((a) => a.startsWith('-'))
-      .flatMap((a) => parts(a.replace(/^-+/, '').split('=')[0] as string)),
-  };
-}
-
-function isSetup(argv: readonly string[], w: Words): boolean {
-  if (SETUP_BINARIES.has(w.bin)) return true;
-  if (w.words.some((x) => SETUP_VERBS.has(x))) return true;
-  if (PMS.has(w.bin) && ['ci', 'i'].includes(w.words[0] ?? '')) return true;
-  if (w.words[0] === 'mod' && w.words.includes('download')) return true;
-  // Проба версии: `node --version`, `go version`, `java -version`.
-  return argv.length <= 3 && argv.slice(1).some((a) => /^(-v|-V|--?version|version)$/.test(a));
-}
-
-export type CiVerdict = { kind: 'check' } | { kind: 'setup' } | { kind: 'drop'; why: string };
-
-export function classifyCiCommand(argv: readonly string[]): CiVerdict {
-  const w = wordsOf(argv);
-  const all = [...w.head, ...w.words.flatMap(parts), ...w.flags];
-  if (
-    DENY_BINARIES.has(w.bin) ||
-    w.words.some((x) => DENY_BINARIES.has(x)) ||
-    all.some((x) => DENY_WORDS.has(x))
-  )
-    return { kind: 'drop', why: 'publish/deploy step: never run as a check' };
-  if (isSetup(argv, w)) return { kind: 'setup' };
-  const named = [...w.head, ...w.words.flatMap(parts)];
-  const format =
-    named.some((x) => FORMAT_WORDS.has(x)) &&
-    argv.some((a) => CHECK_FLAGS.has(a.split('=')[0] as string));
-  if (
-    format ||
-    CHECK_BINARIES.has(w.bin) ||
-    w.words.some((x) => CHECK_BINARIES.has(x)) ||
-    named.some((x) => CHECK_WORDS.has(x))
-  )
-    return { kind: 'check' };
-  return { kind: 'drop', why: 'not a test/lint/type/build step: not run as a check' };
-}
-
-/** Команды CI без своей проверки → проверки `ci:` (класс строжайший, `static`) и названные отказы. */
-export function genericFromCi(unmatched: readonly CiCommand[]): {
+export function genericFromCi(
+  unmatched: readonly CiCommand[],
+  reports: ReadonlyMap<CiCommand, NonNullable<CheckEntry['filter']>['kind']> = new Map(),
+  partial: ReadonlyMap<CiCommand, CiPartial> = new Map(),
+  scriptOf: (unit: string, script: string) => string | undefined = () => undefined,
+): {
   checks: DetectedCheck[];
   dropped: CiDropped[];
+  /** Проверки тестов без узкого прогона и без повтора упавших по имени — с причиной (F9). */
+  notes: CiDropped[];
 } {
-  const seen = new Set<string>();
+  const seen = new Map<string, CheckEntry>();
   const checks: DetectedCheck[] = [];
   const dropped: CiDropped[] = [];
+  const notes: CiDropped[] = [];
   for (const cmd of unmatched) {
     const verdict = classifyCiCommand(cmd.argv);
     if (verdict.kind === 'setup') continue;
@@ -274,34 +34,123 @@ export function genericFromCi(unmatched: readonly CiCommand[]): {
       dropped.push({ file: cmd.file, command: cmd.text, why: verdict.why });
       continue;
     }
+    // Окружение шага — часть проверки: тот же argv с `X=1` и без него — две проверки CI. Без env
+    // id прежний, записи старых профилей остаются своими.
+    const env = cmd.env && Object.keys(cmd.env).length > 0 ? cmd.env : undefined;
+    const envText = env
+      ? `\0env\0${Object.keys(env)
+          .sort()
+          .map((k) => `${k}=${env[k]}`)
+          .join('\0')}`
+      : '';
     const id = `ci:${createHash('sha256')
-      .update(`${cmd.cwd}\0${cmd.argv.join('\0')}`)
+      .update(`${cmd.cwd}\0${cmd.argv.join('\0')}${envText}`)
       .digest('hex')
       .slice(0, 8)}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
+    const twin = seen.get(id);
+    if (twin) {
+      // Тот же шаг в двух заданиях — срок по большему бюджету.
+      if (cmd.timeoutMs && cmd.timeoutMs > (twin.timeoutMs ?? 0)) twin.timeoutMs = cmd.timeoutMs;
+      continue;
+    }
     const bin = cmd.argv[0] as string;
+    const runner = testRunnerOf(cmd.argv);
+    // Разбор вывода без узкого прогона: раннер узнан в команде или у снятой проверки пакетов.
+    const report = runner?.filter ? undefined : (runner?.report ?? reports.get(cmd));
+    // Повтор флаки по имени — только у раннера, узнанного в самой команде (F9); снятая проверка
+    // пакетов (`pnpm -r test`) повтора не строит: команда — скрипт, раннер за ней не виден.
+    const perPackage = runner?.filter || runner?.retry ? undefined : partial.get(cmd);
+    // Единицы селектора, есть повтор или нет: по ним итог судит замыкание (rr-l-01 e192c730).
+    const selects = partial.get(cmd)?.units;
+    const split = perPackage ? packageRetry(perPackage, scriptOf) : undefined;
+    for (const why of split?.notes ?? []) notes.push({ file: cmd.file, command: cmd.text, why });
+    const retry = runner?.filter ? undefined : (runner?.retry ?? split?.retry);
+    if (runner && !runner.filter && !retry && !split)
+      notes.push({
+        file: cmd.file,
+        command: cmd.text,
+        why: `no flaky retry of the failed tests: ${runner.noRetry ?? 'runner form not supported'}`,
+      });
     const entry: CheckEntry = {
       id,
-      class: 'static',
-      argv: cmd.argv,
+      class: runner ? 'test-runner' : 'static',
+      argv: noBail(cmd.argv),
       cwd: cmd.cwd,
       unit: 'project',
       requiredAt: [],
       baseDependent: false,
+      ...(runner?.filter ? { filter: runner.filter } : {}),
+      ...(report ? { report } : {}),
+      ...(retry ? { retry } : {}),
       inputs: [],
+      ...(env ? { env } : {}),
+      ...(cmd.timeoutMs ? { timeoutMs: cmd.timeoutMs } : {}),
       envAllow: ['CI'],
       // Скрипт репозитория (`./scripts/x.sh`) — файл дерева, уже в ключе; инструмент — только из PATH.
       tools: /[/\\]/.test(bin) ? [] : [normaliseBinary(bin)],
       artifacts: [],
       needs: [],
+      ...(selects ? { selects: [...selects] } : {}),
       source: 'detected',
     };
+    seen.set(id, entry);
     checks.push({
       entry,
-      role: 'static',
+      role: runner ? 'test' : 'static',
       match: { kind: 'argv', words: matchWords(cmd.argv), root: cmd.cwd },
     });
   }
-  return { checks, dropped };
+  return { checks, dropped, notes };
+}
+
+/**
+ * Рекурсивный прогон pnpm (`-r`, `--recursive`, `--filter`/`-F`) по умолчанию бросает остальные
+ * пакеты при первом упавшем ((d) rr-l-01): красные недоигранных пакетов не названы и не сосчитаны,
+ * повтор по имени и свидетельство другого прогона судили бы по половине набора, а срок учился бы
+ * на обрезанной длительности. Вердикт CI тот же (любой упавший — красный), поэтому проверка идёт с
+ * `--no-bail`: каждый выбранный пакет доходит до своего итога. id — от команды CI как есть.
+ */
+function noBail(argv: readonly string[]): string[] {
+  if (normaliseBinary(argv[0] ?? '') !== 'pnpm') return [...argv];
+  const recursive = argv.some((a, i) => i > 0 && /^(-r|--recursive|--filter|-F)(=|$)/.test(a));
+  if (!recursive || argv.some((a) => /^--(no-)?bail(=|$)/.test(a))) return [...argv];
+  return [argv[0] as string, '--no-bail', ...argv.slice(1)];
+}
+
+/** Флаг «без покрытия» повтора по раннеру — как у повтора команды CI (F9): покрытие узкого прогона ложно. */
+const NO_COVERAGE: Partial<Record<NonNullable<CheckEntry['filter']>['kind'], string>> = {
+  vitest: '--coverage.enabled=false',
+  jest: '--coverage=false',
+};
+
+/**
+ * Повтор по пакетам (F10 c): команда CI `pnpm -r --filter … test` гоняет скрипт каждого выбранного
+ * члена, повтор упавшего теста — узкий прогон члена (`memberExec`: `{units}` = пакет файла, `{files}`
+ * от его каталога) без покрытия. Повторяемы только члены, чей скрипт — сам раннер в штатной форме:
+ * иначе флаги скрипта (`--config`, свой репортёр) повтор потерял бы. Остальные названы заметкой.
+ */
+function packageRetry(
+  p: CiPartial,
+  scriptOf: (unit: string, script: string) => string | undefined,
+): { retry?: NonNullable<CheckEntry['retry']>; notes: string[] } {
+  const notes: string[] = [];
+  const units: string[] = [];
+  for (const u of p.units) {
+    const body = scriptOf(u, p.script)?.trim();
+    const own = body === undefined ? null : testRunnerOf(body.split(/\s+/));
+    if (own?.filter?.kind === p.filter.kind) units.push(u);
+    else
+      notes.push(
+        `no flaky retry of the failed tests in package ${u}: its ${p.script} script ${body === undefined ? 'is not read' : `\`${body}\` is not the plain ${p.filter.kind} runner`}`,
+      );
+  }
+  if (units.length === 0) return { notes };
+  const at = p.filter.argv.lastIndexOf('-t');
+  const off = NO_COVERAGE[p.filter.kind];
+  const argv =
+    off && at >= 0
+      ? [...p.filter.argv.slice(0, at), off, ...p.filter.argv.slice(at)]
+      : p.filter.argv;
+  const from = p.filter.filesFrom ? { filesFrom: p.filter.filesFrom } : {};
+  return { retry: { kind: p.filter.kind, argv, ...from, units }, notes };
 }

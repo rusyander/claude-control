@@ -16,6 +16,10 @@ import {
 } from '../registry.ts';
 import { maskResult } from '../result-net/result-net.ts';
 import { summaryText, textField } from '../texts/texts.ts';
+import {
+  connectionArg,
+  withConnection,
+} from '../actions-integration-connections/actions-integration-connections.ts';
 
 /**
  * Настройки, провайдер, интеграции и перенос — то, чего агенту не хватало
@@ -260,10 +264,14 @@ const jiraTransitions = definePanelAction({
     'the issue is the human’s click in the panel.',
   input: z.object({
     key: z.string().trim().min(1).max(64).describe('Issue key, e.g. PROJ-123'),
+    connection: connectionArg,
   }),
   route: (input) => ({
     method: 'GET',
-    url: `/api/integrations/jira/issue/${encode(input.key)}/transitions`,
+    url: withConnection(
+      `/api/integrations/jira/issue/${encode(input.key)}/transitions`,
+      input.connection,
+    ),
   }),
   shape: (_input, body) =>
     maskResult({

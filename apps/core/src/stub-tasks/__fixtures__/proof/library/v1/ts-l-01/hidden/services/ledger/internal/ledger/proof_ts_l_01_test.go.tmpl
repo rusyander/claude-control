@@ -1,0 +1,47 @@
+package ledger
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestProofRenameDecodesMinor(t *testing.T) {
+	in := `[{"id":"tx-1","accountId":"cash","amount":{"minor":-500,"currency":"EUR"},"bookedOn":"2026-03-01","memo":""}]`
+	entries, err := DecodeEntries(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	out, err := json.Marshal(entries[0].Amount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != `{"minor":-500,"currency":"EUR"}` {
+		t.Fatalf("amount encodes as %s", out)
+	}
+}
+
+func TestProofRenameRefusesOldName(t *testing.T) {
+	old := "amount" + "Minor"
+	in := `[{"id":"tx-1","accountId":"cash","amount":{"` + old + `":-500,"currency":"EUR"},"bookedOn":"2026-03-01","memo":""}]`
+	if _, err := DecodeEntries(strings.NewReader(in)); err == nil {
+		t.Fatalf("an entry with %s must be refused as an unknown field", old)
+	}
+}
+
+func TestProofRenameBalancesEncodeMinor(t *testing.T) {
+	in := `[{"id":"1","accountId":"cash","amount":{"minor":-700,"currency":"EUR"},"bookedOn":"2026-03-01","memo":""},` +
+		`{"id":"2","accountId":"card","amount":{"minor":700,"currency":"EUR"},"bookedOn":"2026-03-01","memo":""}]`
+	entries, err := DecodeEntries(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	balances, err := Balances(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := json.Marshal(balances)
+	if string(out) != `[{"accountId":"card","minor":700,"currency":"EUR"},{"accountId":"cash","minor":-700,"currency":"EUR"}]` {
+		t.Fatalf("balances encode as %s", out)
+	}
+}

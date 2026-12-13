@@ -1,0 +1,19 @@
+import './styles.css';
+import { mount } from './app.ts';
+import { detectLocale } from './i18n/index.ts';
+import { createState } from './state.ts';
+
+const demoAccounts = [
+  { id: 'cash', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Debit card', kind: 'card', currency: 'EUR', archived: false },
+  { id: 'save', name: 'Savings', kind: 'savings', currency: 'EUR', archived: false },
+] as const;
+
+const root = document.getElementById('app');
+if (root) {
+  const store = createState(
+    demoAccounts.map((a) => ({ ...a })),
+    detectLocale(navigator.languages),
+  );
+  mount(root, store, () => new Date().toISOString().slice(0, 10));
+}

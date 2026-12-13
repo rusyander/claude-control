@@ -6,12 +6,13 @@ import { Button } from '@shared/ui/button';
 import { ACCENT_OPTIONS, accentLabelKey } from '@shared/lib/accent';
 import { setMascotPrefs, useMascotPrefs } from '@shared/lib/mascot';
 import { Mascot } from '@shared/ui/mascot';
+import { WorkVolumeCard } from '@features/WorkVolume';
 import { EditorCard } from '../EditorCard/EditorCard';
 import { InstallAppCard } from '../InstallAppCard/InstallAppCard';
 import { SettingToggleRow } from '../SettingToggleRow/SettingToggleRow';
 import type { SettingsTabProps } from '../SettingsTabs.types';
 
-/** Раздел «Общие»: как панель выглядит, читается и чем открывает файлы. */
+/** Раздел «Общие»: как панель выглядит, читается, чем открывает файлы и где кладёт копии. */
 export function GeneralTab({ settings, patch }: SettingsTabProps) {
   const { t } = useTranslation();
   const mascot = useMascotPrefs();
@@ -139,6 +140,8 @@ export function GeneralTab({ settings, patch }: SettingsTabProps) {
       <InstallAppCard />
 
       <EditorCard />
+
+      <WorkVolumeCard />
     </Stack>
   );
 }

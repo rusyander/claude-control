@@ -97,6 +97,21 @@ describe('claude session hooks: every hook the CLI runs for the session (R2)', (
     expect(keys(sandbox.hooks)).toEqual(['PreToolUse.0.0', 'lint-kit:PreToolUse.0.0']);
   });
 
+  it('F-10: a user settings file with a UTF-8 BOM is read as the CLI reads it — its hooks and the plugins it enables', () => {
+    const h = home();
+    const file = join(h.pin.CLAUDE_CONFIG_DIR, 'settings.json');
+    writeFileSync(
+      file,
+      `${String.fromCharCode(0xfeff)}${JSON.stringify({
+        ...hookFile('Bash', 'node user-guard.mjs'),
+        enabledPlugins: { 'lint-kit@market': true },
+      })}`,
+    );
+    const run = claudeSessionHooks(h.pin, h.cwd, true, { ran: 'on', sources: 'user' });
+    expect(keys(run.hooks)).toEqual(['PreToolUse.0.0', 'lint-kit:PreToolUse.0.0']);
+    expect(run.unread).toEqual([]);
+  });
+
   it('observe: setting sources are not loaded (no enabled plugins), the carried kit still runs; no session facts → as before', () => {
     const h = home();
     const observe = claudeSessionHooks(h.pin, h.cwd, true, {

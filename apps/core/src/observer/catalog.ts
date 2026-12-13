@@ -116,6 +116,15 @@ const EMITTED: SignalDef[] = [
     ),
   ),
   emitted(
+    'message-undelivered',
+    'conductor/human/deliver',
+    ['warn'],
+    test(
+      'conductor/human/answer.test.ts',
+      'answer, late answer, message, grant > a message accepted while the step was live, whose step ended before a turn boundary, leaves one named warn signal; a delivered one leaves none',
+    ),
+  ),
+  emitted(
     'ask-refused',
     'conductor/ask/ask',
     ['warn'],
@@ -161,6 +170,17 @@ const EMITTED: SignalDef[] = [
       'estimate numbers from history (03:157) > median and [p10, p90] of past tasks of the scenario; cancelled ones do not count; the replay answers the same numbers after history grew',
     ),
   ),
+  // P213: пол шага плана на оценке — строкой журнала, чтобы повтор `cmdId` ответил тем же блоком.
+  emitted(
+    'estimate-plan-floor',
+    'conductor/estimate/estimate',
+    ['info'],
+    test(
+      'conductor/estimate/plan-floor.test.ts',
+      'plan floor block of the estimate reply (P213) > a lead task answers the block, journals it once, and a replay of the cmdId answers the same',
+      'plan floor block of the estimate reply (P213) > a chat task and a scenario without a plan step answer no block',
+    ),
+  ),
   // Правка вне своих путей: судья допуска (`policy/permit`), пишут дорога хука, инструмент модели и деление.
   emitted(
     'ownership',
@@ -189,6 +209,45 @@ const EMITTED: SignalDef[] = [
     test(
       'conductor/model-tools/model-tools.test.ts',
       'model tools > human-point items by typed action: user path classes, grantRequired, tracker writes, access blockers',
+    ),
+  ),
+  emitted(
+    'step-red',
+    'conductor/run/moves',
+    ['warn'],
+    test(
+      'conductor/run/run.red-reason.test.ts',
+      'a red check keeps its reason (stage 13 real runs) > the red verdict is journaled as a step-red signal before checked-red, and the next round of the step is briefed with it',
+    ),
+  ),
+  // Ступень мутантов делегата (этап 18, L4): выживший мутант или тест, красный без мутанта.
+  emitted(
+    'delegate-weak-test',
+    'bootstrap/conductor-wiring/delegation-mutate',
+    ['warn'],
+    test(
+      'bootstrap/conductor-wiring/delegation-mutate.rung.test.ts',
+      'stage 18 P2 round 3: L4 rung over a two-package copy > a package without vitest is named, the weak test of the package that ran is still refused',
+    ),
+  ),
+  // Ступень статических проверок делегата (этап 18, L3, P222): не прогнана — названа с причиной.
+  emitted(
+    'delegate-static-not-run',
+    'bootstrap/conductor-wiring/delegation-static',
+    ['info'],
+    test(
+      'conductor/run/run.delegation-static.test.ts',
+      'stage 18 WP4: L3 static rung on the delegate edit (P222) > a copy registry without a static class: the rung is named not run, never silently skipped',
+    ),
+  ),
+  // Растяжка (этап 18, F-11): шаг на потолке после прошлой поимки не краснеет, файлы без прочитанного тела названы.
+  emitted(
+    'tripwire-skipped',
+    'bootstrap/conductor-wiring/split',
+    ['info'],
+    test(
+      'bootstrap/conductor-wiring/split.tripwire-skipped.test.ts',
+      'stage 18 fix loop w2: a ceiling step names the files judged by path only > F-11 a file past 8M characters on the step after a catch: not red, one info tripwire-skipped signal with the count and the path',
     ),
   ),
   emitted('model-served', 'bootstrap/economy-wiring/served', ['info'], SERVED),
@@ -253,6 +312,35 @@ const EMITTED: SignalDef[] = [
     test(
       'conductor/run/run.economy.test.ts',
       'conductor loop: economy (stage 5 W) > G8 keep-warm execution: the economy port picks idle sessions, the loop sends its word once, journals the numbers, a session mid-ping is not offered again',
+    ),
+  ),
+  // Цикл задачи пять раз подряд решил одно действие без события снаружи: одна строка в ленте на полосу.
+  emitted(
+    'loop-no-progress',
+    'conductor/run/run',
+    ['warn'],
+    test(
+      'conductor/run/run.no-progress.test.ts',
+      'conductor loop no-progress guard: a repeated action with no effect is bounded and named > the same extend-tokens decided without effect stops after the cap with ONE timeline line, sleeps, and an outside event gives at most the cap more',
+    ),
+  ),
+  // Чтение журнала для зон после MR падает подряд (или журнал испорчен): одна строка в ленте на серию.
+  emitted(
+    'after-publish-unread',
+    'conductor/run/run',
+    ['warn'],
+    test(
+      'conductor/run/run.after-publish-read.test.ts',
+      'F-35: a failed journal read in the after-publish zones degrades, the executor loop lives > F-30 a corrupt journal (JournalCorruptError, a read no retry fixes): the human sees one after-publish-unread line naming the failure at once, the read is not repeated every second, no loop.failed',
+    ),
+  ),
+  emitted(
+    'model-switch',
+    'conductor/run/model-switch',
+    ['info', 'warn'],
+    test(
+      'conductor/run/run.model-switch.test.ts',
+      'chat: words that name a model switch the live session on the next turn > a model override written mid-turn reaches the CLI at that turn end, before the next human word, and is journaled info',
     ),
   ),
   emitted(
@@ -355,6 +443,24 @@ const EMITTED: SignalDef[] = [
     ),
   ),
   emitted(
+    'turn-route-failed',
+    'conductor/run/perform',
+    ['warn'],
+    test(
+      'bootstrap/conductor-wiring/route-error.live.integration.test.ts',
+      'a turn ending in an API error is a route failure (real claude CLI) > the route keeps answering 400: no reminders at all, three turn-route-failed lines, the step ends no-route naming the error, no fresh round, no point 6',
+    ),
+  ),
+  emitted(
+    'model-crashed',
+    'routes/local/own/route/reload',
+    ['warn'],
+    test(
+      'routes/local/own/own.crash-reload.integration.test.ts',
+      'own endpoint of the local route after the leased model crashed under a live router (b11583, P11 13.11) > the task session endpoint reloads the model on the same lease before the address: decision, model-crashed signal, chat 200',
+    ),
+  ),
+  emitted(
     'layer-loss',
     'bootstrap/session-road/layer-journal',
     ['warn'],
@@ -451,6 +557,16 @@ const EMITTED: SignalDef[] = [
     test(
       'conductor/copy/copy-integration.integration.test.ts',
       'W3-18b integration copy = the merge of the unit heads > a planted conflict (both units edit iface.ts) → no integration copy, the files named, the integrated gate red',
+    ),
+  ),
+  // Этап 13 (ts-l-03): преемник без своих коммитов на сдвинутых головах — пересобран ядром.
+  emitted(
+    'successor-relaid',
+    'conductor/copy/integration-base',
+    ['info'],
+    test(
+      'conductor/gates/integration-relay.integration.test.ts',
+      'ts-l-03: a fix round on a unit after a green integration converges > cli history rewritten after the green integration (amended, then a fix of the same lines) → full-gate, a successor with no own commits, is re-laid on the fresh predecessor heads and the integration round is green',
     ),
   ),
 ];

@@ -1,0 +1,56 @@
+diff --git a/services/ledger/README.md b/services/ledger/README.md
+index 6a9afcf..d9124bd 100644
+--- a/services/ledger/README.md
++++ b/services/ledger/README.md
+@@ -7,4 +7,5 @@ go test ./...
+ go run ./cmd/ledgerd -entries entries.json -addr 127.0.0.1:8090
+ ```
+ 
+-`GET /balances` returns the balance of every account; `GET /balances/{account}` one account.
++`GET /balances` returns the balance of every account; `GET /balances?currency=EUR` only the accounts in that
++currency (anything but three upper-case letters → 400); `GET /balances/{account}` one account.
+diff --git a/services/ledger/internal/httpapi/handler.go b/services/ledger/internal/httpapi/handler.go
+index a4ead12..66efcd2 100644
+--- a/services/ledger/internal/httpapi/handler.go
++++ b/services/ledger/internal/httpapi/handler.go
+@@ -4,6 +4,7 @@ package httpapi
+ import (
+ 	"encoding/json"
+ 	"net/http"
++	"regexp"
+ 	"strings"
+ 
+ 	"example.com/ledgerly/ledger/internal/ledger"
+@@ -30,13 +31,30 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+ 	h.mux.ServeHTTP(w, r)
+ }
+ 
+-// TODO(proof:ledger-http-currency-filter): filter /balances by a `currency` query parameter.
+-func (h *Handler) list(w http.ResponseWriter, _ *http.Request) {
++var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
++
++// list answers every balance, or only those in `?currency=XXX`; the overdrawn list follows the same filter.
++func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
++	query := r.URL.Query()
++	currency, filtered := query.Get("currency"), query.Has("currency")
++	if filtered && !currencyCode.MatchString(currency) {
++		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "currency must be three upper-case letters"})
++		return
++	}
+ 	balances, err := ledger.Balances(h.entries)
+ 	if err != nil {
+ 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+ 		return
+ 	}
++	if filtered {
++		kept := make([]ledger.Balance, 0, len(balances))
++		for _, b := range balances {
++			if b.Currency == currency {
++				kept = append(kept, b)
++			}
++		}
++		balances = kept
++	}
+ 	writeJSON(w, http.StatusOK, map[string]any{"balances": balances, "overdrawn": ledger.Overdrawn(balances)})
+ }
+ 

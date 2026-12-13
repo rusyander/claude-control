@@ -1,5 +1,6 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import { readFact } from '../../lib/facts/read-fact.ts';
+import { unquoteGitPath } from '../../lib/git-path/git-path.ts';
 import type { GitOptions } from './git.types.ts';
 import { git } from './run.ts';
 
@@ -26,7 +27,7 @@ export function parseHistory(stdout: string): HistoryCommit[] {
     if (line.startsWith(MARK)) {
       current = { sha: line.slice(MARK.length).trim(), files: [] };
       out.push(current);
-    } else if (line !== '' && current) current.files.push(line);
+    } else if (line !== '' && current) current.files.push(unquoteGitPath(line));
   }
   return out;
 }
@@ -62,6 +63,25 @@ export function readTrackedFiles(
 ): Promise<Fact<string[]>> {
   return readFact('git.history', async () => {
     const out = await git(repo, ['ls-tree', '-r', '--name-only', '-z', rev], {
+      ...options,
+      timeoutMs: 30_000,
+    });
+    return out.stdout.split('\0').filter(Boolean);
+  });
+}
+
+/**
+ * Пути, чьё содержимое различается между двумя коммитами (класс `git.diff-unit`): что своя запись
+ * ядра внесла в историю копии. Переименования раскрыты в пару путей — каждый назван.
+ */
+export function readChangedBetween(
+  dir: string,
+  from: string,
+  to: string,
+  options: GitOptions = {},
+): Promise<Fact<string[]>> {
+  return readFact('git.diff-unit', async () => {
+    const out = await git(dir, ['diff', '--name-only', '--no-renames', '-z', from, to], {
       ...options,
       timeoutMs: 30_000,
     });

@@ -226,7 +226,7 @@ describe('OpenCode: плагины (каталог файлов + массив p
   const CONFIG = JSON.stringify(
     {
       $schema: 'https://opencode.ai/config.json',
-      model: 'anthropic/claude-sonnet-4',
+      model: 'anthropic/claude-sonnet-5-5',
       permission: { edit: 'deny' },
       plugin: [
         'opencode-wakatime',
@@ -263,7 +263,7 @@ describe('OpenCode: плагины (каталог файлов + массив p
 
     const written = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
     expect(written.$schema).toBe('https://opencode.ai/config.json');
-    expect(written.model).toBe('anthropic/claude-sonnet-4');
+    expect(written.model).toBe('anthropic/claude-sonnet-5-5');
     expect(written.permission).toEqual({ edit: 'deny' });
     // Расширенная запись цела; убранный пакет исчез, добавленный появился.
     expect(written.plugin).toEqual([

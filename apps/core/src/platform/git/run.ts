@@ -39,12 +39,21 @@ export interface GitCall extends GitOptions {
   extraEnv?: Record<string, string>;
   /** Ненулевой код — ответ, а не сбой (например, `rev-parse --verify --quiet`). */
   acceptNonZero?: boolean;
+  /** Предел вывода (по умолчанию — `runTool`, 64 МиБ): вывод больше — сбой вызова, не обрезка. */
+  maxBuffer?: number;
 }
 
 export interface GitOutput {
   code: number | null;
   stdout: string;
 }
+
+/**
+ * Сбой самого вызова git: ненулевой код (в том числе отказ хука проекта на коммит), таймаут, замок
+ * индекса, отказ запуска. Не ошибка ядра: после правки дерева или повтора вызов может пройти, и
+ * вызывающий отличает его от исключения программы (`instanceof`), а не по тексту.
+ */
+export class GitFailure extends Error {}
 
 /** Один вызов git в репозитории; отказ запуска и таймаут — исключение (читатель факта даст `unknown`). */
 export async function git(repo: string, args: string[], call: GitCall): Promise<GitOutput> {
@@ -54,10 +63,11 @@ export async function git(repo: string, args: string[], call: GitCall): Promise<
     timeoutMs: call.timeoutMs,
     env: gitEnv(call.extraEnv, call.env),
     acceptNonZero: call.acceptNonZero,
+    ...(call.maxBuffer === undefined ? {} : { maxBuffer: call.maxBuffer }),
   });
   if (!result.ok) {
     const stderr = result.stderr?.trim();
-    throw new Error(`git ${args[0]}: ${result.reason}${stderr ? `: ${stderr}` : ''}`);
+    throw new GitFailure(`git ${args[0]}: ${result.reason}${stderr ? `: ${stderr}` : ''}`);
   }
   return { code: result.code, stdout: result.stdout };
 }

@@ -472,6 +472,11 @@ export function shapeProblems(text, parsed = parseReport(text)) {
       out.push(
         `${tier} owes an "**Acceptance:**" line — criteria counted by verdict (met · partly · not met · uncheckable · out of frame), or "no frame — <what was searched>" (axis-2 §g)`,
       );
+    // A false description claim is 🔴 (axis-2 §f): the count proves every claim was walked.
+    else if (!/description/i.test(accept))
+      out.push(
+        `"Acceptance" counts no MR-description claims — "description N claims — true · partly · false · uncheckable", or "description: none — <what was searched>" (axis-2 §f)`,
+      );
   }
   {
     const coverage = COVERAGE_LINE.exec(src)?.[1] ?? '';
@@ -513,12 +518,24 @@ function journalShort(src) {
 /** Lines claiming the change clean while the coverage ledger names a gap. */
 export function cleanClaims(text, parsed = parseReport(text)) {
   if (!parsed.coverageGap) return [];
+  // Pasted run output inside a fence is evidence, not a verdict: `approve-split` in a probe log is no LGTM.
+  let fenced = false;
   const bad = String(text ?? '')
     .split(/\r?\n/)
-    .filter(
-      (l) =>
-        !/^\*\*(Summary|Coverage):\*\*/.test(l) && CLEAN_CLAIM.test(l) && !CLAIM_QUALIFIED.test(l),
-    );
+    .filter((l) => {
+      if (/^\s*```/.test(l)) {
+        fenced = !fenced;
+        return false;
+      }
+      // inline code (`approve-split`) is a quoted identifier, not a claim
+      const prose = l.replace(/`[^`]*`/g, '');
+      return (
+        !fenced &&
+        !/^\*\*(Summary|Coverage):\*\*/.test(l) &&
+        CLEAN_CLAIM.test(prose) &&
+        !CLAIM_QUALIFIED.test(l)
+      );
+    });
   return bad.length
     ? [
         `"${bad[0].trim().slice(0, 60)}" — the "Coverage" line names a gap, so a clean verdict is not earned: "no blocking findings in what was read; not read: <zones>"`,

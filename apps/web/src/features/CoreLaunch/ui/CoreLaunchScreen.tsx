@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { TaskView } from '@agentdeck/contracts/core/task-view';
 import { Stack } from '@shared/ui/stack';
 import { grantRows } from '../model/launchFold';
 import { rejectedRows, roadsOf } from '../model/launchReply';
@@ -19,6 +21,11 @@ interface CoreLaunchScreenProps {
   initial?: Partial<LaunchDraft>;
   /** «Настроить для этого проекта» на оценке ведущего: область карточки ведения — этот проект. */
   onLeadScope?: (repoKey: string) => void;
+  /**
+   * Оценка ждёт окна маршрута (этап 13): задача остаётся `estimating`, ожидание — `view.windowWait`.
+   * Карточку окна рисует страница — у фичи запуска нет права на чужую фичу.
+   */
+  windowSlot?: (taskId: string, view: TaskView) => ReactNode;
 }
 
 /**
@@ -26,9 +33,9 @@ interface CoreLaunchScreenProps {
  * → деление из ленты задачи → запуск. Блоки ответа появляются только после ответа ядра: до него
  * показывать нечего, а пустые карточки выглядели бы «всё в порядке».
  */
-export function CoreLaunchScreen({ initial, onLeadScope }: CoreLaunchScreenProps = {}) {
+export function CoreLaunchScreen({ initial, onLeadScope, windowSlot }: CoreLaunchScreenProps = {}) {
   const flow = useLaunchFlow();
-  const { reply } = flow;
+  const { reply, view } = flow;
   const { closed } = flow;
   return (
     <Stack gap="var(--spacing-md)" data-core-launch>
@@ -52,6 +59,7 @@ export function CoreLaunchScreen({ initial, onLeadScope }: CoreLaunchScreenProps
             repoKey={flow.fold.repoKeys[0] ?? null}
             onLeadScope={onLeadScope}
           />
+          {view?.windowWait && windowSlot?.(reply.taskId, view)}
           <RoadsCard roads={roadsOf(reply.preflight)} />
           <RejectedCard rows={rejectedRows(reply)} />
           <LayerCard layer={reply.userLayer} />

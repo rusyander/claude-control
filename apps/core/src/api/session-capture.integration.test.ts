@@ -8,11 +8,11 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import type { SpoolRecord } from '@agentdeck/contracts/core/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { deadPortUrl } from '../__fixtures__/dead-port.ts';
 import { captureRoadsDetail } from '../bootstrap/session-road/capture-roads.ts';
 import { installCaptureWrappers, WRAPPER_DIR } from '../bootstrap/session-road/hook-file.ts';
 import { composeCaptureNodeOptions } from '../mcp/capture-wrap.ts';
@@ -29,7 +29,7 @@ import {
 } from './__fixtures__/capture-stand.ts';
 
 /**
- * Захват проверок живьём (03 §Process capture, P05, P91, P99): настоящая прокладка
+ * Захват проверок живьём (03b §Process capture, P05, P91, P99): настоящая прокладка
  * `capture-preload.cjs` в настоящем node (`NODE_OPTIONS --require`), настоящие обёртки PATH
  * сессии (sh Git Bash и `cmd` на Windows), настоящая ручка `/v1/session/capture` на API ядра,
  * настоящие токены и очередь `spool/`. Подменены: бегун проверки (поддельный `vitest.mjs` и
@@ -174,14 +174,6 @@ function collectingSink(): SpoolSink & { records: SpoolRecord[] } {
       return { taken: `rec-${records.length}` };
     },
   };
-}
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as { port: number };
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return port;
 }
 
 async function post(
@@ -404,11 +396,10 @@ describe('core absent or without a check entry: the check runs and its result is
 
   it('core unreachable (closed port) → the runner runs, the result is spooled next to procs.json', async () => {
     const home = mkdtempSync(join(root, 'home-'));
-    const port = await freePort();
     const env: NodeJS.ProcessEnv = {
       ...baseEnv(counter),
       NODE_OPTIONS: composeCaptureNodeOptions(undefined),
-      [CAPTURE_VARS.url]: `http://127.0.0.1:${port}`,
+      [CAPTURE_VARS.url]: await deadPortUrl(),
       [CAPTURE_VARS.access]: 'some-session-token',
       [CAPTURE_VARS.procs]: join(home, 'procs.json'),
     };

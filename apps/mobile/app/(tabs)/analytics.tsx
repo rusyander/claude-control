@@ -139,13 +139,13 @@ export default function AnalyticsScreen() {
         <DateButton
           label={period.kind === 'range' ? period.from : t.analytics.from}
           active={isRange}
-          onPress={() => setPicking('from')}
+          onPress={() => setPicking((edge) => (edge === 'from' ? undefined : 'from'))}
         />
         <Text style={styles.dash}>—</Text>
         <DateButton
           label={period.kind === 'range' ? period.to : t.analytics.to}
           active={isRange}
-          onPress={() => setPicking('to')}
+          onPress={() => setPicking((edge) => (edge === 'to' ? undefined : 'to'))}
         />
         {/* Сброс виден, только когда есть что сбрасывать: серая неактивная
             кнопка рядом с датами читалась как поломка. */}
@@ -160,6 +160,8 @@ export default function AnalyticsScreen() {
         )}
       </Row>
 
+      {/* iOS: встроенный календарь не закрывается сам, пока дата не выбрана; повторное
+          нажатие на ту же кнопку даты — способ передумать (Android закрывает системное окно сам). */}
       {picking ? (
         <DateTimePicker
           value={dateOf(period, picking)}

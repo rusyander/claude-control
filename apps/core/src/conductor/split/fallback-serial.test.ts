@@ -105,7 +105,10 @@ async function runPlan(slots: number): Promise<Ran> {
     actor: 'core',
     data: { taskId, event: 'launch', from: 'draft', to: 'running' },
   });
-  const script = {};
+  // Сессия живёт дольше круга цикла: цикл отдаёт ход событиям на каждом круге, и мгновенная модель
+  // успевала сдать шаг раньше, чем вторая единица спросила место — ожидания не было бы ни при каком
+  // числе мест, и сравнение «одно место против двух» ничего не сравнивало.
+  const script = { behaveDelayMs: 25 };
   const port = new FakePort(script);
   port.task = task;
   const seats = new CountingSeats(slots);

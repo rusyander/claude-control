@@ -80,6 +80,7 @@ const contractOutcome = z.strictObject({
     }),
   ),
   generatedDrift: z.array(z.string()).nullable(),
+  breakingAccepted: z.strictObject({ from: z.string(), to: z.string() }).optional(),
 });
 
 const classOutcome = z.discriminatedUnion('class', [
@@ -101,6 +102,9 @@ const draftShape = {
   argv: z.array(z.string()),
   failing: z.array(testRef),
   passing: z.array(testRef).min(1).optional(),
+  located: z.array(z.string().min(1)).min(1).max(50).optional(),
+  // Потолок — `NAMED_CAP` (verifier/key/named.ts): больше путей из одного вывода не берётся.
+  namedPresent: z.array(z.string().min(1)).min(1).max(64).optional(),
   failedCount: z.number().int().nonnegative().optional(),
   retries: z.array(recordId),
   artifacts: z.array(z.strictObject({ path: z.string().min(1), sha })).nullable(),

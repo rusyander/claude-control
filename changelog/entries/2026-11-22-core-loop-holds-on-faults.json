@@ -1,0 +1,60 @@
+{
+  "title": {
+    "ru": "Ядро: задача не встаёт из-за сбоя снятия сессии или чтения журнала, проверка одного ключа идёт один раз",
+    "en": "Core: a task no longer stalls on a failed session stop or journal read, a check of one key runs once"
+  },
+  "summary": {
+    "ru": "Несколько сбоев, после которых задача стояла до перезапуска ядра, теперь только записываются: отказ снятия сессии после недоставленного слова и отказ чтения журнала, пока единица ждёт ответа на MR. Два одновременных запроса одной проверки больше не запускают её дважды. Сессия, прикреплённая после перезапуска ядра, получает изменения брифа, накопленные к перезапуску.",
+    "en": "Several faults that left a task standing until the core restarted are now only recorded: a failed session stop after an undelivered word and a failed journal read while a unit waits for MR answers. Two concurrent requests of one check no longer run it twice. A session reattached after a core restart receives the brief changes accumulated by the restart."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Если слово человека или напоминание не дошло до сессии, а снять эту сессию тоже не удалось, исполнитель задачи больше не падает и шаг не висит в работе: отказ сессии записывается, тот же шаг открывает новую сессию. То же снятие после потери входа CLI больше не роняет процесс ядра необработанной ошибкой. Шаг, чей конец уже решён (чат закрыт, предел кругов, провал, конец задачи), закрывается и тогда, когда снять его сессию не удалось: сбой снятия записывается в заметки ядра.",
+        "en": "When a human word or a reminder did not reach the session and ending that session failed too, the task loop no longer dies and the step no longer hangs running: the session refusal is recorded and the same step opens a new session. The same stop after a lost CLI login no longer brings the core process down with an unhandled error. A step whose end is already decided (chat closed, round cap, failure, task end) closes even when its session could not be ended: the failed stop goes to the core log."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Сбой чтения журнала задачи (файл держит антивирус), пока единица после MR ждёт ответов, больше не останавливает исполнитель: ход не судится без данных, сбой попадает в заметки ядра, чтение повторяется через секунду, затем всё реже, до раза в минуту. Если чтение не проходит пять раз подряд или журнал испорчен (тогда повтор сразу раз в минуту), в ленте задачи появляется строка о сбое чтения: задача ждёт.",
+        "en": "A failed read of the task journal (the file is held by an antivirus) while a unit past its MR waits for answers no longer stops the task loop: no move is judged without the data, the fault goes to the core log, and the read is retried a second later, then less and less often, down to once a minute. When the read fails five times in a row or the journal is corrupt (then the retry is once a minute at once), the task timeline shows a line about the failed read: the task waits."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Второй запрос той же проверки, пришедший во время её прогона, ждёт его и получает его запись, даже если прогон кончился, пока второй запрос читал записи: проверка не запускается повторно.",
+        "en": "A second request of the same check that arrives while it runs waits for that run and gets its record, even when the run ended while the second request was reading records: the check is not run again."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Сессия, прикреплённая после перезапуска ядра, получает дельту изменённых секций брифа: раньше хост отбрасывал её как повтор уже доставленной вводной, а доставленной она числилась. Шаг, у которого отказы отправки чередуются с отказами запуска сессии, кончается после трёх отказов, а не крутится без предела.",
+        "en": "A session reattached after a core restart receives the delta of changed brief sections: the host used to drop it as a repeat of the already delivered brief while it counted as delivered. A step whose send failures alternate with session launch failures ends after three refusals instead of looping without limit."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Часть деления, чьё требование после MR снова открывается после каждого ответа, по исчерпании кругов ответа спрашивает человека, что дальше. Раньше вопрос терялся: единица закрывалась сама, и задача кончалась провалом без выбора «ещё круг».",
+        "en": "A split part whose requirement reopens after every answer past its MR now asks the human what next once its answer rounds run out. The question used to be lost: the unit closed by itself and the task failed without the «one more round» choice."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "В вопросе об исчерпанных кругах тексты открытых требований приходят без невидимых символов направления текста и нулевой ширины; соединители, без которых распадаются эмодзи и персидское письмо, остаются. Двойные кавычки (ёлочки, лапки, нижние, угловые, полноширинные, декоративные, японские и двойные штрихи) заменены прямыми, одинарные — апострофом. Обрезка длинного текста не разрезает эмодзи и букву с диакритикой.",
+        "en": "In the question about exhausted rounds the texts of open requirements come without invisible text-direction and zero-width characters; the joiners that emoji sequences and Persian script need are kept. Double quotes (guillemets, curly, low, angle, fullwidth, ornamental, CJK and double primes) become straight ones, single ones an apostrophe. Clipping a long text no longer cuts an emoji or a letter with its accent."
+      }
+    }
+  ]
+}

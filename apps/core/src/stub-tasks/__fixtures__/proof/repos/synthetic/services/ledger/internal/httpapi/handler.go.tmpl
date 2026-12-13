@@ -1,0 +1,63 @@
+// Package httpapi serves balances over HTTP.
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"example.com/ledgerly/ledger/internal/ledger"
+)
+
+// Handler serves the balances of a fixed entry set.
+type Handler struct {
+	entries []ledger.Entry
+	mux     *http.ServeMux
+}
+
+// New builds the routes over the given entries.
+func New(entries []ledger.Entry) *Handler {
+	h := &Handler{entries: entries, mux: http.NewServeMux()}
+	h.mux.HandleFunc("GET /balances", h.list)
+	h.mux.HandleFunc("GET /balances/{account}", h.one)
+	h.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	return h
+}
+
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mux.ServeHTTP(w, r)
+}
+
+// TODO(proof:ledger-http-currency-filter): filter /balances by a `currency` query parameter.
+func (h *Handler) list(w http.ResponseWriter, _ *http.Request) {
+	balances, err := ledger.Balances(h.entries)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"balances": balances, "overdrawn": ledger.Overdrawn(balances)})
+}
+
+func (h *Handler) one(w http.ResponseWriter, r *http.Request) {
+	account := strings.TrimSpace(r.PathValue("account"))
+	balances, err := ledger.Balances(h.entries)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	for _, b := range balances {
+		if b.AccountID == account {
+			writeJSON(w, http.StatusOK, b)
+			return
+		}
+	}
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "no entries for account " + account})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

@@ -1,0 +1,14 @@
+{
+  "id": "ts-m-04",
+  "title": "Comma decimal separator for the ru locale in web and CLI",
+  "prompt": "Русскоязычные пользователи пишут сумму через запятую: `12,50`. Для локали `ru` принимать и запятую, и точку — в веб-форме перевода (`readAmount` получает локаль, форма передаёт локаль из состояния) и в CLI (`parseAmount` получает язык, команда `transfer` передаёт `--lang`). Для `en` — только точка, как сейчас; вызов без локали или языка работает как для `en`. Не больше двух знаков после разделителя.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 2,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 1000000, "minutes": 140 },
+  "overBudget": "ask"
+}

@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "В каталоге локальных моделей появилась Qwen4 35B-A3B",
+    "en": "Qwen4 35B-A3B is in the local models catalog"
+  },
+  "summary": {
+    "ru": "В каталог добавлены две сборки Qwen4 35B-A3B: Qwen4 35B-A3B от unsloth (22 квантования) и Qwen4 35B-A3B Uncensored от AtomicChat (восемь квантований). Это смесь экспертов: 56,4 млрд параметров всего и около 3 млрд на токен, слой предсказания нескольких токенов внутри файла. Квантования, разрезанные на несколько файлов, теперь скачиваются, показываются и удаляются целиком, а таблица вложений по слоям не считается в видеопамять и оперативную память, потому что llama.cpp читает её с диска по мере надобности. Скачивание запускается кнопкой в карточке модели. Работу инструментов у этих моделей ещё предстоит проверить, поэтому в каталоге они помечены как агент с оговоркой.",
+    "en": "Two builds of Qwen4 35B-A3B are added to the catalog: Qwen4 35B-A3B from unsloth (22 quantisations) and Qwen4 35B-A3B Uncensored from AtomicChat (eight quantisations). It is a mixture of experts with 56.4 billion parameters in total and about 3 billion per token, with a multi-token prediction layer inside the file. Quantisations split into several files are now downloaded, shown and deleted as a whole, and the per-layer embedding table is not counted toward video memory or RAM, because llama.cpp reads it from disk on demand. Download starts with the button in the model card. Tool use of these models is yet to be checked, so the catalog marks them as an agent with a caveat."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Локальные модели", "en": "Local models" },
+      "text": {
+        "ru": "Модель Qwen4 35B-A3B Uncensored в каталоге: по умолчанию квантование Q4_K_M (38,6 ГБ), окно 128K; на карте поменьше часть модели уходит в оперативную память.",
+        "en": "Qwen4 35B-A3B Uncensored is in the catalog: Q4_K_M (38.6 GB) by default, a 128K window; on a smaller card part of the model goes to system memory."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Локальные модели", "en": "Local models" },
+      "text": {
+        "ru": "Модель Qwen4 35B-A3B от unsloth в каталоге: 22 квантования от 21,3 до 62,3 ГБ, по умолчанию UD-IQ4_XS (32,0 ГБ), окно 128K. В списке она стоит сразу под Qwen3.8 27B.",
+        "en": "Qwen4 35B-A3B from unsloth is in the catalog: 22 quantisations from 21.3 to 62.3 GB, UD-IQ4_XS (32.0 GB) by default, a 128K window. It is listed right under Qwen3.8 27B."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Локальные модели", "en": "Local models" },
+      "text": {
+        "ru": "Квантование из нескольких файлов, лежащих в папке репозитория, скачивается целиком с докачкой по частям и проверкой суммы каждой части. Оно показано одним вариантом с общим размером, ставится и удаляется как одно целое; недокачанная часть при удалении не остаётся на диске.",
+        "en": "A quantisation made of several files in a repository folder is downloaded as a whole, resuming part by part and checking the checksum of each part. It shows as one option with the total size and is installed and deleted as one unit; a partly downloaded part does not stay on disk after deletion."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Локальные модели", "en": "Local models" },
+      "text": {
+        "ru": "Подбор под видеокарту не считает таблицу вложений по слоям у Qwen4: её читают с диска по мере надобности, поэтому она занимает место на диске, но не видеопамять и не оперативную память. Квантования, которые раньше считались не помещающимися, теперь ложатся на карту.",
+        "en": "Fit for the video card no longer counts Qwen4’s per-layer embedding table: it is read from disk on demand, so it takes disk space but neither video memory nor RAM. Quantisations that used to be counted as not fitting now fit on the card."
+      }
+    }
+  ]
+}

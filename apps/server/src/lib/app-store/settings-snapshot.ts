@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeTextFile } from '../safe-io/safe-io.ts';
 import type { AppState } from './app-store.types.ts';
 import {
   dropSplitLevers,
@@ -35,8 +36,6 @@ const VERSION = 1;
  */
 const STATE_KEYS = {
   groups: 'portable',
-  // Едет с группами: иначе на новой машине удалённая встроенная вернулась бы сама.
-  builtinGroups: 'portable',
   automations: 'portable',
   disabled: 'portable',
   disabledByGroup: 'portable',
@@ -230,7 +229,7 @@ function readSeen(appDataDir: string): string {
 }
 
 function markSeen(appDataDir: string, text: string): void {
-  writeFileSync(join(appDataDir, SEEN_FILE), `${hashOf(text)}\n`);
+  writeTextFile(join(appDataDir, SEEN_FILE), `${hashOf(text)}\n`, { preserveForm: false });
 }
 
 /** Записать снимок, если переносимое изменилось. Атомарно: git не должен застать полфайла. */
@@ -243,9 +242,7 @@ export function writeSnapshotIfChanged(appDataDir: string, text: string): boolea
     // нет файла — пишем
   }
   if (current === text) return false;
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, text);
-  renameSync(temp, file);
+  writeTextFile(file, text, { preserveForm: false });
   markSeen(appDataDir, text);
   return true;
 }

@@ -43,6 +43,11 @@ export interface QueuedMessage {
   files?: Upload[];
   /** Метка уже уходившего на ходу слова: досылку сервер узнает как повтор (карточка 33). */
   clientId?: string;
+  /**
+   * Отправка не дошла до панели по сети: сообщение лежит в исходящих и уйдёт, когда панель
+   * снова ответит. Без пометки — ждёт конца хода агента, как задумано (15.1 ack).
+   */
+  undelivered?: boolean;
 }
 
 export type RunStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error' | 'stopped';

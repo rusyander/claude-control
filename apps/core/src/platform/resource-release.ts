@@ -21,25 +21,26 @@ export function releaseTmp(path: string): ReleaseResult {
 }
 
 /** Срок, за который уходящие потомки CLI отпускают каталог, бывший их cwd. */
-export const TMP_SETTLE_MS = 10_000;
-const TMP_BUSY = /\b(EBUSY|EPERM|EACCES|ENOTEMPTY)\b/;
+export const CWD_SETTLE_MS = 10_000;
+const CWD_BUSY = /\b(EBUSY|EPERM|EACCES|ENOTEMPTY)\b/;
 
 /**
- * Временный каталог, который был cwd сессии: на Windows его держат потомки CLI (MCP-серверы,
- * хост), уходящие ещё секунды после выхода самого CLI, — `rmdir` даёт EBUSY, и короткий повтор
- * `removeVerified` (≈0,4 с) не дожидается (замер: задача «ask» на живом claude, 3 из 3).
+ * Каталог, который был cwd сессии (временный каталог сессии, копия единицы): на Windows его
+ * держат потомки CLI (MCP-серверы, хост), уходящие ещё секунды после выхода самого CLI, —
+ * `rmdir` даёт EBUSY, и короткий повтор `removeVerified` (≈0,4 с) не дожидается (замеры: задача
+ * «ask» на живом claude, 3 из 3; копии задачи be-m-01 этапа 13 — 3 из 4, через 5–9 с после выхода).
  * Снятие повторяется с паузой в пределах срока; иная причина и истёкший срок — `leak` как был,
  * «снято» — только по чтению назад.
  */
-export async function releaseTmpSettled(
+export async function releaseCwdSettled(
   path: string,
-  settleMs = TMP_SETTLE_MS,
+  settleMs = CWD_SETTLE_MS,
   pauseMs = 250,
 ): Promise<ReleaseResult> {
   const deadline = Date.now() + settleMs;
   for (;;) {
     const got = releaseTmp(path);
-    if ('verified' in got || !TMP_BUSY.test(got.leak) || Date.now() >= deadline) return got;
+    if ('verified' in got || !CWD_BUSY.test(got.leak) || Date.now() >= deadline) return got;
     await sleep(pauseMs);
   }
 }

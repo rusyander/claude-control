@@ -120,12 +120,17 @@ describe('subagent: proven, within the ceiling, rank known (G5, F25)', () => {
       reason: 'subagent big: definition big model opus is above the task ceiling',
     });
     expect(decidePermit(agent('cheap'), ctx)).toMatchObject({ allow: true });
-    for (const t of ['heir', 'plain', 'general-purpose'])
+    for (const t of ['plain', 'general-purpose'])
       expect(decidePermit(agent(t), ctx)).toEqual({
         allow: true,
         signal: null,
         reason: `subagent ${t}: inherits the session model`,
       });
+    expect(decidePermit(agent('heir'), ctx)).toEqual({
+      allow: true,
+      signal: null,
+      reason: 'subagent heir: definition heir says inherit: the session model',
+    });
   });
 
   it('unknown rank (model or ceiling) → subagent-model-unknown naming the definition', () => {
@@ -179,5 +184,117 @@ describe('subagent: proven, within the ceiling, rank known (G5, F25)', () => {
     expect(decidePermit(agent('cheap'), subagents({ readOnlyHolds: false }), 'work')).toMatchObject(
       { allow: true },
     );
+  });
+});
+
+describe('subagent: the session env model in the CLI order (D1, Claude Code 2.1.322)', () => {
+  const SRC = 'CLAUDE_CODE_SUBAGENT_MODEL from user settings /h/.claude/settings.json';
+  const FORCE = 'CLAUDE_CODE_SUBAGENT_MODEL_FORCE from launch env';
+  const env = (model: string | null, force = false) =>
+    subagents({
+      subagentEnv: () => ({ model, force, source: SRC, ...(force ? { forceSource: FORCE } : {}) }),
+    });
+
+  it('no model in the call or the definition: an env model above the ceiling is refused', () => {
+    for (const t of ['plain', 'general-purpose'])
+      expect(decidePermit(agent(t), env('opus'))).toEqual({
+        allow: false,
+        code: 'model-above-ceiling',
+        reason: `subagent ${t}: env ${SRC} model opus is above the task ceiling`,
+        humanPoint: null,
+      });
+  });
+
+  it('an env model within the ceiling is allowed, the reason names the env source', () => {
+    expect(decidePermit(agent('plain'), env('sonnet'))).toEqual({
+      allow: true,
+      signal: null,
+      reason: `subagent plain: env ${SRC} model sonnet within the ceiling`,
+    });
+  });
+
+  it('an off-ladder env id (a local model) has no rank → subagent-model-unknown', () => {
+    expect(decidePermit(agent('plain'), env('qwen3.6:27b-coding'))).toMatchObject({
+      allow: false,
+      code: 'subagent-model-unknown',
+      reason: `subagent plain: env ${SRC} model qwen3.6:27b-coding has no known rank`,
+    });
+  });
+
+  it('a definition saying inherit ignores the env: the session model', () => {
+    expect(decidePermit(agent('heir'), env('opus'))).toEqual({
+      allow: true,
+      signal: null,
+      reason: 'subagent heir: definition heir says inherit: the session model',
+    });
+  });
+
+  it('a call model and a definition model still beat a plain (unforced) env', () => {
+    expect(decidePermit(agent('plain', 'haiku'), env('opus'))).toMatchObject({
+      allow: true,
+      reason: 'subagent plain: requested model haiku within the ceiling',
+    });
+    expect(decidePermit(agent('cheap'), env('opus'))).toMatchObject({
+      allow: true,
+      reason: 'subagent cheap: definition cheap model haiku within the ceiling',
+    });
+    expect(decidePermit(agent('big', 'inherit'), env('opus'))).toEqual({
+      allow: true,
+      signal: null,
+      reason: 'subagent big: requested inherit: the session model',
+    });
+  });
+
+  it('FORCE beats an explicit call model and the definition (inherit too): the env model is judged', () => {
+    expect(decidePermit(agent('plain', 'haiku'), env('opus', true))).toEqual({
+      allow: false,
+      code: 'model-above-ceiling',
+      reason: `subagent plain: ${FORCE}: env ${SRC} model opus is above the task ceiling`,
+      humanPoint: null,
+    });
+    expect(decidePermit(agent('heir'), env('opus', true))).toMatchObject({
+      allow: false,
+      code: 'model-above-ceiling',
+    });
+    expect(decidePermit(agent('big', 'opus'), env('haiku', true))).toMatchObject({
+      allow: true,
+      reason: `subagent big: ${FORCE}: env ${SRC} model haiku within the ceiling`,
+    });
+    expect(decidePermit(agent('big', 'opus'), env(null, true))).toEqual({
+      allow: true,
+      signal: null,
+      reason: `subagent big: ${FORCE}, no env model (${SRC}): the session model`,
+    });
+  });
+
+  it('no env model: the session model as before; unreadable env → refused', () => {
+    expect(decidePermit(agent('plain'), env(null))).toEqual({
+      allow: true,
+      signal: null,
+      reason: 'subagent plain: inherits the session model',
+    });
+    expect(decidePermit(agent('plain'), subagents({ subagentEnv: () => null }))).toEqual({
+      allow: false,
+      code: 'subagent-model-unknown',
+      reason: "subagent plain: the session's subagent model environment could not be read",
+      humanPoint: null,
+    });
+  });
+
+  // F-73: окружение, которое не прочлось, отказывает и при явной модели вызова — под `_FORCE`,
+  // которого ядро не видит, CLI взял бы модель окружения, а не вызова.
+  it('unreadable env refuses an explicit call model too; FORCE with an off-ladder env model → unknown', () => {
+    expect(decidePermit(agent('plain', 'haiku'), subagents({ subagentEnv: () => null }))).toEqual({
+      allow: false,
+      code: 'subagent-model-unknown',
+      reason: "subagent plain: the session's subagent model environment could not be read",
+      humanPoint: null,
+    });
+    expect(decidePermit(agent('plain', 'haiku'), env('qwen3.6:27b-coding', true))).toEqual({
+      allow: false,
+      code: 'subagent-model-unknown',
+      reason: `subagent plain: ${FORCE}: env ${SRC} model qwen3.6:27b-coding has no known rank`,
+      humanPoint: null,
+    });
   });
 });

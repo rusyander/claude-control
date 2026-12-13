@@ -282,6 +282,17 @@ describe('P53 env-marker — win32 sweep glue (helper substituted)', () => {
     expect(clean.calls).toHaveLength(1);
   });
 
+  it('a failed helper run (timed out under load) is run once more: the second answer judges; failing twice stays unknown', async () => {
+    const once = scripted(null, 'reader 8192\nhit 62 7\ndone 5 0 0 0\n');
+    expect(await sweepWin(once.helper)).toEqual({ value: [{ pid: 62, start: '7' }] });
+    expect(once.calls).toEqual(['M=v', 'M=v']);
+    const clean = scripted(null, 'reader 8192\ndone 5 0 0 0\n');
+    expect(await sweepWin(clean.helper)).toEqual({ value: [] });
+    const twice = scripted(null, null);
+    expect(await sweepWin(twice.helper)).toEqual({ unknown: 'env-marker sweep: exit 5' });
+    expect(twice.calls).toHaveLength(2);
+  });
+
   it('sweep scope reaches the win32 judge: an older unread process twice over is no suspect', async () => {
     const older = `reader 8192\nunread 71 ${ft(ROOT_MS - 5_000)}\ndone 5 0 0 0\n`;
     expect(await sweepWin(scripted(older, older).helper)).toEqual({ value: [] });

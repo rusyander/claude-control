@@ -1,0 +1,52 @@
+import json
+import os
+import tempfile
+import unittest
+
+from report.loader import Entry, LedgerFileError, load_entries, parse_entries
+
+RAW = {
+    "accounts": [],
+    "entries": [
+        {
+            "id": "tx-0001",
+            "accountId": "cash",
+            "amount": {"amountMinor": -500, "currency": "EUR"},
+            "bookedOn": "2026-03-01",
+            "memo": "coffee",
+        }
+    ],
+}
+
+
+class LoaderTest(unittest.TestCase):
+    def test_parses_entries(self):
+        self.assertEqual(
+            parse_entries(RAW),
+            [Entry("tx-0001", "cash", -500, "EUR", "2026-03-01", "coffee")],
+        )
+
+    def test_month_property(self):
+        self.assertEqual(parse_entries(RAW)[0].month, "2026-03")
+
+    def test_missing_field_is_named(self):
+        broken = {"entries": [{"id": "tx-9", "accountId": "cash", "bookedOn": "2026-03-01"}]}
+        with self.assertRaisesRegex(LedgerFileError, "tx-9: missing field 'amount'"):
+            parse_entries(broken)
+
+    def test_float_amount_is_refused(self):
+        broken = json.loads(json.dumps(RAW))
+        broken["entries"][0]["amount"]["amountMinor"] = 5.5
+        with self.assertRaisesRegex(LedgerFileError, "must be an integer"):
+            parse_entries(broken)
+
+    def test_loads_a_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "ledger.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(RAW, handle)
+            self.assertEqual(len(load_entries(path)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

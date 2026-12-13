@@ -2,7 +2,7 @@ import { array, boolean, enum as zEnum, number, object, string, type infer as In
 
 /**
  * Вкладка «Что нового» в «Истории изменений»: описания правок, которые пишут
- * руками (`changelog/entries/*.json`, по файлу на пуш или MR), плюс факты из
+ * руками (`changelog/entries/*.json`, по файлу на тему пуша или MR), плюс факты из
  * git. Коммиты без описания показываются по своему сообщению, поэтому лента
  * полна с первого дня.
  */
@@ -186,7 +186,13 @@ export interface PanelUpdateStatus {
  * перемотке (текст в `detail`).
  */
 export type PanelUpdateError =
-  'busy' | 'dirty' | 'current' | 'not-git' | 'no-upstream' | 'diverged' | 'pull-failed';
+  | 'busy'
+  | 'dirty'
+  | 'current'
+  | 'not-git'
+  | 'no-upstream'
+  | 'diverged'
+  | 'pull-failed';
 
 export interface PanelUpdateResult {
   ok: boolean;

@@ -1,0 +1,37 @@
+// Command ledgerd serves balances of an exported entries file.
+package main
+
+import (
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"time"
+
+	"example.com/ledgerly/ledger/internal/httpapi"
+	"example.com/ledgerly/ledger/internal/ledger"
+)
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:8090", "listen address")
+	path := flag.String("entries", "entries.json", "exported entries (JSON array)")
+	flag.Parse()
+
+	f, err := os.Open(*path)
+	if err != nil {
+		log.Fatalf("open entries: %v", err)
+	}
+	entries, err := ledger.DecodeEntries(f)
+	_ = f.Close()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	srv := &http.Server{
+		Addr:              *addr,
+		Handler:           httpapi.New(entries),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	log.Printf("ledgerd: %d entries, listening on %s", len(entries), *addr)
+	log.Fatal(srv.ListenAndServe())
+}

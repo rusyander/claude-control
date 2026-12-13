@@ -1,0 +1,60 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"example.com/ledgerly/ledger/internal/ledger"
+)
+
+func fixture() []ledger.Entry {
+	return []ledger.Entry{
+		{ID: "1", AccountID: "cash", Amount: ledger.Money{AmountMinor: -700, Currency: "EUR"}, BookedOn: "2026-03-01"},
+		{ID: "2", AccountID: "card", Amount: ledger.Money{AmountMinor: 700, Currency: "EUR"}, BookedOn: "2026-03-01"},
+	}
+}
+
+func get(t *testing.T, h http.Handler, path string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("%s: body is not JSON: %v", path, err)
+	}
+	return rec, body
+}
+
+func TestListBalances(t *testing.T) {
+	rec, body := get(t, New(fixture()), "/balances")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if got := len(body["balances"].([]any)); got != 2 {
+		t.Fatalf("want 2 balances, got %d", got)
+	}
+	if over := body["overdrawn"].([]any); len(over) != 1 || over[0] != "cash" {
+		t.Fatalf("overdrawn = %v", over)
+	}
+}
+
+func TestOneBalance(t *testing.T) {
+	rec, body := get(t, New(fixture()), "/balances/card")
+	if rec.Code != http.StatusOK || body["amountMinor"].(float64) != 700 {
+		t.Fatalf("status %d body %v", rec.Code, body)
+	}
+	rec, _ = get(t, New(fixture()), "/balances/none")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("want 404, got %d", rec.Code)
+	}
+}
+
+func TestMixedCurrencyIsServerError(t *testing.T) {
+	entries := append(fixture(), ledger.Entry{ID: "3", AccountID: "cash", Amount: ledger.Money{AmountMinor: 1, Currency: "USD"}, BookedOn: "2026-03-02"})
+	rec, body := get(t, New(entries), "/balances")
+	if rec.Code != http.StatusInternalServerError || body["error"] != "account cash mixes EUR and USD" {
+		t.Fatalf("status %d body %v", rec.Code, body)
+	}
+}

@@ -10,6 +10,11 @@ import { TASK_FILES } from '../journal/journal.types.ts';
 import { readJournalLines } from '../journal/read-lines.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
 import { loginRoute } from '../bootstrap/__fixtures__/road-start.ts';
+import { createAdapterRegistry } from '../adapters/index.ts';
+import { laddersOf } from '../bootstrap/economy-wiring/ladders.ts';
+import type { SetRoutePorts } from '../conductor/commands/commands.types.ts';
+import { cliLoginRouteOf } from '../routes/cli-login/cli-login.ts';
+import { createLiveRouteRegistry } from '../routes/registry.ts';
 import { FORWARDED_PEER_HEADER } from './auth.ts';
 import type { AskPort } from './ask.ts';
 import { SESSION_PID, startStand, TOKENS, type Stand } from './__fixtures__/api-harness.ts';
@@ -33,7 +38,13 @@ interface Refusal {
   reason: string;
 }
 
-async function askStand(withTaskEnv = false): Promise<{
+async function askStand(
+  withTaskEnv = false,
+  /** Провайдер по умолчанию набора запуска; нет — набор его не называет. */
+  defaultAdapter?: string,
+  /** Порты маршрутов: без них выбор человека в панели (`fields.routes`) не судится. */
+  ports?: () => SetRoutePorts,
+): Promise<{
   s: Stand;
   refused: Refusal[];
   book: ReturnType<typeof createAskBridgeBook>;
@@ -56,10 +67,11 @@ async function askStand(withTaskEnv = false): Promise<{
       },
     ],
     level: 2,
+    ...(defaultAdapter ? { defaultAdapter } : {}),
   });
   holder.port = {
     replay: (cmdId) => replayAsk(s.registry, cmdId),
-    create: (body) => createAskTask(body, s.registry, env, book),
+    create: (body) => createAskTask(body, s.registry, env, book, ports),
     refused: (cmdId, code, reason) => void refused.push({ cmdId, code, reason }),
   };
   stand = s;
@@ -206,6 +218,45 @@ describe('POST /v1/ask: proof of a human, refusals journaled (stage 10 F2, P41/P
       failed!.taskId,
     ).lines.find((l) => l.kind === 'signal');
     expect(signal?.data).toMatchObject({ signal: 'ask-refused', severity: 'warn' });
+  });
+
+  it('the provider that is default for the launch set stays default for the ask task: it lands in the journal row of the task', async () => {
+    const { s } = await askStand(false, claudeRunFacts.id);
+    const created = await post(s, body(await s.nonce()));
+    expect(created.status).toBe(202);
+    expect(s.registry.live(created.body.taskId as string)?.state.created?.defaultAdapter).toBe(
+      claudeRunFacts.id,
+    );
+  });
+
+  it('F-175: a route set chosen in the panel is consent to its triples, not the launch default: the ask task carries no defaultAdapter', async () => {
+    const live = createLiveRouteRegistry([cliLoginRouteOf(claudeRunFacts.id)]);
+    const ports = (): SetRoutePorts => ({
+      routeOf: (id) => {
+        const route = live.get(id);
+        return route ? { kind: route.kind } : undefined;
+      },
+      registry: live,
+      ladders: laddersOf(createAdapterRegistry()),
+    });
+    const chosen = [
+      {
+        adapter: claudeRunFacts.id,
+        route: { kind: 'cli-login', id: loginRoute(claudeRunFacts.id) },
+        modelPattern: '*',
+      },
+    ];
+    // Контроль: без выбора набор запуска называет провайдера — он в журнале (тест выше).
+    const { s } = await askStand(false, claudeRunFacts.id, ports);
+    const chosenAsk = await post(s, body(await s.nonce(), { routes: chosen }));
+    expect(chosenAsk.status, JSON.stringify(chosenAsk.body)).toBe(202);
+    const created = s.registry.live(chosenAsk.body.taskId as string)?.state.created;
+    expect(created?.routesSourceLevel).toBe(2);
+    expect(created?.defaultAdapter).toBeUndefined();
+    const launchAsk = await post(s, body(await s.nonce()));
+    expect(s.registry.live(launchAsk.body.taskId as string)?.state.created?.defaultAdapter).toBe(
+      claudeRunFacts.id,
+    );
   });
 
   it('the panel kit (G13): session takes only append + env names (plugins, narrowing, argv → 400); names are judged like chat carry (core-owned, missing, orphan values → 422, no task); an honest kit lands names in the journal and values only in the task env book', async () => {

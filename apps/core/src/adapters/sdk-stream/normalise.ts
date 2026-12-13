@@ -34,6 +34,14 @@ export interface ControlRequest {
   request: Record<string, unknown>;
 }
 
+/**
+ * Ответ CLI на НАШ управляющий запрос (`control_response`, например `set_model`): `ok` — подтип
+ * `success` с телом ответа, иначе текст ошибки CLI.
+ */
+export type ControlReply =
+  | { requestId: string; ok: true; response: Record<string, unknown> }
+  | { requestId: string; ok: false; error: string };
+
 /** Отказ хука человека, прочитанный переходником из строки CLI (G-e). */
 export interface HookRefusalRead {
   toolUseId: string | null;
@@ -114,11 +122,44 @@ const isObject = (value: unknown): value is Json =>
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 const num = (value: unknown): number => (typeof value === 'number' ? value : 0);
 
+/**
+ * Ход кончился ошибкой API, а не ответом модели: Claude Code 2.1.322 пишет в итоге
+ * `terminal_reason: "api_error"` и `api_error_status` (прогон P11 13.11: «API Error: 400 model is
+ * not loaded» от маршрутизатора llama-server, чья модель упала; запись 2.1.322 —
+ * `adapters/claude/__fixtures__/api-error-400.stream.jsonl`).
+ * Хоть один признак — сбой маршрута; ни одного — обычный ход (ошибка модели, отказ инструмента).
+ */
+function apiErrorOf(o: Json): { status: number | null } | undefined {
+  const status = typeof o.api_error_status === 'number' ? o.api_error_status : null;
+  if (o.is_error !== true) return undefined;
+  if (o.terminal_reason !== 'api_error' && status === null) return undefined;
+  return { status };
+}
+
+/** Конверт ответа CLI: `{subtype, request_id, response | error}`; без id — не наш, пропуск. */
+function replyOf(value: unknown): ControlReply | undefined {
+  if (!isObject(value)) return undefined;
+  const requestId = str(value.request_id);
+  if (!requestId) return undefined;
+  if (value.subtype === 'success')
+    return { requestId, ok: true, response: isObject(value.response) ? value.response : {} };
+  return { requestId, ok: false, error: str(value.error) ?? `subtype ${String(value.subtype)}` };
+}
+
 export class SdkNormaliser {
   private readonly rule: SdkRule;
   private pending: Pending[] = [];
   private readonly ended = new Set<string>();
   private turn: Turn | null = null;
+  /** Ход (наш или CLI) уже открывался: голос `cli.alive` от хуков дальше не издаётся (F-25). */
+  private turnSeen = false;
+  /**
+   * Хуки, о которых сказано `cli.alive` `started` и которые ещё не ответили: по `hook_id`, чтобы
+   * ответ хука посреди прогона (его начало голоса не давало) не закрыл чужую пару (F-43); строки без
+   * `hook_id` считаются числом.
+   */
+  private readonly hooksOpen = new Set<string>();
+  private hooksOpenAnon = 0;
   private conversation: string | null = null;
   private readonly usageById = new Map<string, TurnUsage>();
   /** Последний изданный учёт сообщения: вырос после издания — издаётся снова (F-98). */
@@ -142,6 +183,7 @@ export class SdkNormaliser {
   /** Текущее сообщение каждого подагента по вызову-родителю — для его дельты и конца без id. */
   private subMessages = new Map<string, string>();
   private controls: ControlRequest[] = [];
+  private replies: ControlReply[] = [];
   private readonly tasks: TaskTracker | null;
 
   constructor(rule: SdkRule) {
@@ -200,6 +242,13 @@ export class SdkNormaliser {
     return out;
   }
 
+  /** Ответы CLI на наши управляющие запросы с прошлого вызова; ждёт их насос сессии. */
+  takeReplies(): ControlReply[] {
+    const out = this.replies;
+    this.replies = [];
+    return out;
+  }
+
   push(line: string): AdapterEvent[] {
     let parsed: unknown;
     try {
@@ -230,6 +279,11 @@ export class SdkNormaliser {
         this.controls.push({ requestId, subtype: str(request.subtype) ?? '', request });
         return [];
       }
+      case 'control_response': {
+        const reply = replyOf(o.response);
+        if (reply) this.replies.push(reply);
+        return [];
+      }
       default: {
         const window = this.rule.readWindow?.(o);
         return window ? [{ type: 'window', ...window }] : [];
@@ -244,6 +298,7 @@ export class SdkNormaliser {
   }
 
   private openCore(p: Pending, origin: TurnOrigin): AdapterEvent[] {
+    this.turnSeen = true;
     const out: AdapterEvent[] = [];
     // Эхо второй отправки посреди нашего хода: CLI влил её в идущий ход. Первая команда не
     // теряется — обе кончаются на `result` этого хода (F-38).
@@ -264,6 +319,7 @@ export class SdkNormaliser {
   /** Строка содержания хода пришла, а хода нет: решает правило привязки. */
   private ensureTurn(o: Json): AdapterEvent[] {
     if (this.turn) return [];
+    this.turnSeen = true;
     if (this.rule.echo) {
       const ids = Array.isArray(o.user_message_uuids) ? o.user_message_uuids : [];
       const uuid = str(o.user_message_uuid) ?? str(ids[0]);
@@ -284,6 +340,13 @@ export class SdkNormaliser {
     return this.turn?.kind !== 'core';
   }
 
+  /**
+   * `queued` — не событие и не слово CLI для немого старта (`stall.ts`): замер 16.11 на настоящем
+   * Claude с хуком SessionStart в 8 с — `hook_started` на 0.8 с, `queued` на 9.2 с, `started` следом
+   * через 2 мс. `queued` ждёт хуки старта так же, как `started`, раньше о прочтении вводной не
+   * говорит; ход открывает только `started`. Голос живого CLI до хода — `hook_started`
+   * (`cli.alive`, разбор в `system`).
+   */
   private lifecycle(o: Json): AdapterEvent[] {
     if (!this.rule.echo || o.state !== 'started') return [];
     const p = this.take(str(o.command_uuid));
@@ -313,8 +376,49 @@ export class SdkNormaliser {
     return out;
   }
 
+  /**
+   * Закрыть пару хука по ответу. Ответ с id закрывает только свою пару: чужой id — хук, начатый
+   * посреди прогона, его ответ молчит. Ответ без id закрывает пару по счёту — сперва безымянную, а
+   * если таких нет, начатую с id: иначе смесь строк (начало с id, ответ без) оставила бы счёт
+   * наблюдателя открытым навсегда. `false` — открытой пары нет, ответ молчит.
+   */
+  private closeHook(id: string | undefined): boolean {
+    if (id) return this.hooksOpen.delete(id);
+    if (this.hooksOpenAnon > 0) {
+      this.hooksOpenAnon -= 1;
+      return true;
+    }
+    const named = this.hooksOpen.values().next();
+    if (named.done) return false;
+    this.hooksOpen.delete(named.value);
+    return true;
+  }
+
   private system(o: Json): AdapterEvent[] {
     if (o.subtype === 'informational') return this.refusals(o);
+    // Хуки SessionStart начались: CLI жив, но хода ещё нет (`queued` придёт после хуков) — только
+    // голос против немого старта, хода не открывает. Каждому `hook_started` CLI отвечает своим
+    // `hook_response` при любом исходе хука: `success`, `error` (код выхода не ноль) или `cancelled`
+    // (срок хука) — живой замер claude 2.1.322 на трёх хуках SessionStart (срок, успех, выход 3).
+    // Поэтому пара всегда закрывается, и счёт открытых хуков не зависает.
+    // Голос нужен только против немого старта, то есть до первого хода: хуки PreToolUse и прочие
+    // посреди прогона (на каждый вызов инструмента) событий не множат (F-25).
+    if (o.subtype === 'hook_started') {
+      if (this.turnSeen) return [];
+      const id = str(o.hook_id);
+      // Повтор начала с тем же id пары не открывает: у наблюдателя было бы два начала на один ответ.
+      if (id && this.hooksOpen.has(id)) return [];
+      if (id) this.hooksOpen.add(id);
+      else this.hooksOpenAnon += 1;
+      return [{ type: 'cli.alive', hook: 'started' }];
+    }
+    // Хук ответил: наблюдатель считает пары — все хуки ответили, а эха вводной нет, значит голос
+    // жизни немой старт больше не держит (D4). Начатый до хода хук, ответивший после его начала,
+    // пару закрывает: иначе счёт наблюдателя остался бы открытым. Ответ закрывает только открытую
+    // пару — ответ хука, начатого посреди прогона, и повтор ответа молчат, как и его начало (F-43).
+    if (o.subtype === 'hook_response') {
+      return this.closeHook(str(o.hook_id)) ? [{ type: 'cli.alive', hook: 'ended' }] : [];
+    }
     // Строки задач — не содержание хода: хода они не открывают (уведомление приходит между ходами).
     if (o.subtype !== 'init') return this.tasks?.line(o) ?? [];
     const out = this.ensureTurn(o);
@@ -586,6 +690,8 @@ export class SdkNormaliser {
         input: block.input ?? {},
         cliInitiated: this.cliInitiated,
         parentToolUseId: parent,
+        // Строка `assistant` несёт один блок, блоки одного ответа делят `message.id`.
+        ...(id ? { messageId: id } : {}),
       });
     }
     return out;
@@ -628,6 +734,7 @@ export class SdkNormaliser {
     const numTurns = num(o.num_turns);
     const turn = this.turn;
     if (turn?.kind === 'core') {
+      const apiError = apiErrorOf(o);
       for (const t of [turn, ...turn.folded]) {
         this.ended.add(t.uuid);
         out.push({
@@ -637,6 +744,7 @@ export class SdkNormaliser {
           isError: o.is_error === true,
           numTurns,
           text: str(o.result) ?? '',
+          ...(apiError ? { apiError } : {}),
         });
       }
     } else {

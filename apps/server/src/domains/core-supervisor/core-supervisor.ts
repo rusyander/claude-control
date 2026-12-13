@@ -1,5 +1,6 @@
 import {
   CORE_HOME_BUSY_EXIT,
+  type CoreDownCause,
   type CoreSupervisorStatus,
 } from '@agentdeck/contracts/core/supervisor';
 import type {
@@ -36,7 +37,14 @@ export const CORE_BACKOFF_MIN_MS = 1_000;
 export const CORE_BACKOFF_MAX_MS = 60_000;
 /** Столько прожило без падения — прошлые неудачи отступ больше не удлиняют. */
 export const CORE_HEALTHY_MS = 60_000;
+/** Срок признака жизни своего ядра: взять замок дома (первый шаг загрузки) или сразу подняться. */
 const READY_MS = 15_000;
+/**
+ * Потолок загрузки ядра, уже взявшего замок дома. Открытие задач растёт с их числом: на живом доме
+ * 15.11 тринадцать задач — 11–14 с после запуска, и прежний единый срок 15 с снимал каждую попытку
+ * за миг до готовности, пять снятий — карточка сбоя. Зависание загрузки остаётся пойманным, позже.
+ */
+export const CORE_BOOT_MS = 180_000;
 const POLL_MS = 1_000;
 
 /** Отступ перед `n`-й подряд попыткой: 1, 2, 4 … 60 с. */
@@ -59,6 +67,7 @@ const reasonOf = (error: unknown): string =>
 export function createCoreSupervisor(deps: CoreSupervisorDeps): CoreSupervisor {
   const timers = deps.timers ?? REAL_TIMERS;
   const readyMs = deps.readyMs ?? READY_MS;
+  const bootMs = deps.bootMs ?? CORE_BOOT_MS;
   const pollMs = deps.pollMs ?? POLL_MS;
   let state: CoreSupervisorStatus['state'] = 'starting';
   let pid: number | null = null;
@@ -99,11 +108,29 @@ export function createCoreSupervisor(deps: CoreSupervisorDeps): CoreSupervisor {
     (seen.code === null && seen.signal === null && of !== null ? deps.exitRecord?.(of) : null) ??
     seen;
 
-  const fail = (seen: CoreExit, why: string): void => {
+  /** Ядро, которое держит замок дома, живо — значит, оно грузится или уже поднято. */
+  const holderAlive = (): boolean => {
+    const holder = deps.lockPid?.() ?? null;
+    return holder !== null && deps.alive(holder);
+  };
+
+  /** `stop` — снятие надзором (свой срок и причина); без него причину решает итог выхода. */
+  const fail = (
+    seen: CoreExit,
+    why: string,
+    stop?: { cause: CoreDownCause; limitMs: number | null },
+  ): void => {
     generation += 1;
     const at = deps.now();
     const exit = exitOf(seen, pid);
-    lastExit = { code: exit.code, signal: exit.signal, at: new Date(at).toISOString() };
+    const known = exit.code !== null || exit.signal !== null;
+    lastExit = {
+      code: exit.code,
+      signal: exit.signal,
+      at: new Date(at).toISOString(),
+      cause: stop?.cause ?? (known ? 'exit' : 'vanished'),
+      limitMs: stop?.limitMs ?? null,
+    };
     logTail = deps.logTail();
     pid = null;
     failures = [...failures.filter((t) => at - t < CORE_FAULT_WINDOW_MS), at];
@@ -175,7 +202,11 @@ export function createCoreSupervisor(deps: CoreSupervisorDeps): CoreSupervisor {
     try {
       spawned = await deps.spawn();
     } catch (error) {
-      if (mine === generation && !stopped) fail({ code: null, signal: null }, reasonOf(error));
+      if (mine === generation && !stopped)
+        fail({ code: null, signal: null }, reasonOf(error), {
+          cause: 'launch-failed',
+          limitMs: null,
+        });
       return;
     }
     if (mine !== generation || stopped) return;
@@ -206,11 +237,19 @@ export function createCoreSupervisor(deps: CoreSupervisorDeps): CoreSupervisor {
         );
         return;
       }
-      if (deps.now() - started >= readyMs) {
-        // Своё ядро, не ответившее за срок, — зависло на загрузке: снимаем, иначе следующая
-        // попытка подняла бы второе рядом с живым первым.
+      // Замок дома взят этим pid — ядро прошло загрузку модулей и открывает задачи: ждём потолок
+      // загрузки. Замка нет — ждём только срок признака жизни.
+      const booting = deps.lockPid?.() === spawned.pid;
+      const limitMs = booting ? bootMs : readyMs;
+      if (deps.now() - started >= limitMs) {
+        // Своё ядро, не ответившее за срок, — зависло: снимаем, иначе следующая попытка подняла
+        // бы второе рядом с живым первым.
         deps.kill(spawned.pid);
-        fail({ code: null, signal: null }, `not ready in ${readyMs} ms`);
+        fail(
+          { code: null, signal: null },
+          booting ? `boot not finished in ${limitMs} ms` : `no sign of life in ${limitMs} ms`,
+          { cause: booting ? 'boot-timeout' : 'no-sign-of-life', limitMs },
+        );
         return;
       }
       schedule(() => void check(), pollMs);
@@ -235,7 +274,14 @@ export function createCoreSupervisor(deps: CoreSupervisorDeps): CoreSupervisor {
       // Строка без подтверждения у живого процесса — чаще всего `pnpm core`, который ещё не
       // слушает порт. Ждём срок подъёма; дальше поднимаем своё (P83: сборок может быть
       // несколько, прокладка возьмёт последнюю).
-      if (seen.kind === 'absent' || deps.now() - began >= readyMs) break;
+      // Своё ядро только что ушло на занятом доме, а победитель жив по замку, — он грузится:
+      // ждать его до потолка загрузки, а не поднимать каждую секунду новое, уходящее на замке.
+      const winnerBooting = busySince !== null && holderAlive();
+      if (seen.kind === 'absent' && !winnerBooting) break;
+      if (
+        winnerBooting ? deps.now() - (busySince ?? began) >= bootMs : deps.now() - began >= readyMs
+      )
+        break;
       await new Promise<void>((done) => schedule(done, pollMs));
       if (mine !== generation || stopped) return;
     }

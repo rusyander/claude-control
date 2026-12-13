@@ -1,16 +1,27 @@
+import { own } from '../../../lib/own.ts';
 import { resolveRel, type ViewIndex } from '../view.ts';
 import type { CiCommand, CiDropped, CiKind, CiScan } from './ci.types.ts';
 import { normaliseBinary } from './match.ts';
 import { splitSegments, tokenise } from './shell.ts';
-import { ancestors, blockValues, keyLine, siblingValue, scalar, type Ancestor } from './yaml.ts';
+import {
+  ancestors,
+  blockValues,
+  keyLine,
+  mappingBelow,
+  siblingLine,
+  siblingValue,
+  scalar,
+  type Ancestor,
+} from './yaml.ts';
 
 /**
  * Команды CI (04:48): `.github/workflows/*.yml` (`run:`), `.gitlab-ci.yml` (`script:`),
  * `.circleci/config.yml` (`run:` / `run.command:`). Каталог команды — `working-directory` шага,
  * `defaults.run` задания и workflow, `cd` / `pushd` в том же скрипте (строки одного `run: |` и
  * элементы одного `script:` — одна оболочка) и `-C` / `--prefix` менеджеров. Каталог вне
- * репозитория или неизвестный — команда не проверка, названа. Задание выкладки (`environment:`) и
- * шаг не в командной оболочке (`shell: python`) — тоже.
+ * репозитория или неизвестный — команда не проверка, названа. Задание выкладки (`environment:`),
+ * задание на артефактах других заданий (`actions/download-artifact`) и шаг не в командной оболочке
+ * (`shell: python`) — тоже. `timeout-minutes` шага или задания (GitHub) идёт в команду.
  */
 
 /** Каталог: внутри репозитория или потерян (почему). */
@@ -30,7 +41,7 @@ const DIR_FLAGS: Record<string, readonly string[]> = {
 };
 
 function absorbDirFlags(argv: string[], cwd: string): { argv: string[]; cwd: Cwd } {
-  const flags = DIR_FLAGS[normaliseBinary(argv[0] ?? '')];
+  const flags = own(DIR_FLAGS, normaliseBinary(argv[0] ?? ''));
   if (!flags) return { argv, cwd };
   const out: string[] = [];
   let at: string | null = cwd;
@@ -55,7 +66,13 @@ interface Acc {
 }
 
 /** Строки одного скрипта (одна оболочка): `cd` переносится со строки на строку. */
-function runScript(file: string, values: readonly string[], start: Cwd, acc: Acc): void {
+function runScript(
+  file: string,
+  values: readonly string[],
+  start: Cwd,
+  acc: Acc,
+  extra: Pick<CiCommand, 'env' | 'timeoutMs'>,
+): void {
   let cwd: Cwd = start;
   const stack: Cwd[] = [];
   for (const line of values) {
@@ -88,7 +105,14 @@ function runScript(file: string, values: readonly string[], start: Cwd, acc: Acc
       const abs = absorbDirFlags(argv, cwd);
       if (typeof abs.cwd !== 'string')
         acc.dropped.push({ file, command: seg.text, why: abs.cwd.lost });
-      else acc.commands.push({ file, argv: abs.argv, cwd: abs.cwd, text: seg.text });
+      else
+        acc.commands.push({
+          file,
+          argv: abs.argv,
+          cwd: abs.cwd,
+          text: seg.text,
+          ...extra,
+        });
     }
   }
 }
@@ -123,16 +147,99 @@ function defaultsOf(lines: readonly string[], key: string): Defaults {
   return out;
 }
 
-/** Задания выкладки: `environment:` прямо в задании (GitHub, GitLab). */
-function deployJobs(lines: readonly string[]): Set<number> {
-  const out = new Set<number>();
+/** Ключ прямо в задании (не в шаге и не глубже) → значение по заданию. */
+function jobKeys(lines: readonly string[], key: string): Map<number, string> {
+  const out = new Map<number, string>();
   lines.forEach((line, i) => {
-    if (keyLine(line)?.key !== 'environment') return;
+    const k = keyLine(line);
+    if (k?.key !== key) return;
     const chain = ancestors(lines, i);
     const job = jobOf(chain);
-    if (job !== null && chain[0]?.index === job) out.add(job);
+    if (job !== null && chain[0]?.index === job) out.set(job, scalar(k.rest));
   });
   return out;
+}
+
+/** Задания выкладки: `environment:` прямо в задании (GitHub, GitLab). */
+function deployJobs(lines: readonly string[]): Set<number> {
+  return new Set(jobKeys(lines, 'environment').keys());
+}
+
+/**
+ * Задания, которые берут артефакты других заданий (`uses: actions/download-artifact`): их входы
+ * есть только на CI (карты покрытия матрицы, собранный пакет), вне его шаг красен на любом дереве
+ * — ни правка, ни базовый прогон его не вылечат (s13 dry, ci:853be1b3).
+ */
+function artifactJobs(lines: readonly string[]): Set<number> {
+  const out = new Set<number>();
+  lines.forEach((line, i) => {
+    const k = keyLine(line);
+    if (k?.key !== 'uses' || !/^actions\/download-artifact(@|$)/.test(scalar(k.rest))) return;
+    const job = jobOf(ancestors(lines, i));
+    if (job !== null) out.add(job);
+  });
+  return out;
+}
+
+/** `timeout-minutes` (число) → мс; выражение или мусор — не объявлен. */
+function minutesMs(value: string | undefined): number | undefined {
+  if (value === undefined || !/^\d+(\.\d+)?$/.test(value)) return undefined;
+  const ms = Math.round(Number(value) * 60_000);
+  return ms > 0 ? ms : undefined;
+}
+
+/** Выражение Actions (`${{ secrets.X }}`, `${{ matrix.os }}`): вне CI его не вычислить. */
+const EXPRESSION = /\$\{\{/;
+
+interface EnvLayers {
+  workflow?: number;
+  jobs: Map<number, number>;
+}
+
+/** Строки `env:` workflow (верхний уровень) и заданий (GitHub); `env:` шага ищется рядом с `run:`. */
+function envLayers(lines: readonly string[]): EnvLayers {
+  const out: EnvLayers = { jobs: new Map() };
+  lines.forEach((line, i) => {
+    const k = keyLine(line);
+    if (k?.key !== 'env') return;
+    const chain = ancestors(lines, i);
+    if (chain.length === 0 && k.keyIndent === 0 && !k.dash) {
+      out.workflow = i;
+      return;
+    }
+    const job = jobOf(chain);
+    if (job !== null && chain[0]?.index === job) out.jobs.set(job, i);
+  });
+  return out;
+}
+
+/**
+ * Окружение шага GitHub: workflow, поверх задание, поверх шаг (как у Actions). Выражение
+ * `${{ … }}` или непрочитанное значение — переменная НЕ задаётся (буквальный текст выражения
+ * исказил бы прогон), имя названо в заметке у команд шага.
+ */
+function stepEnv(
+  lines: readonly string[],
+  at: number,
+  job: number | null,
+  layers: EnvLayers,
+  note: (why: string) => void,
+): Record<string, string> | undefined {
+  const state = new Map<string, { value: string } | { why: string }>();
+  const step = siblingLine(lines, at, 'env');
+  for (const line of [layers.workflow, job === null ? undefined : layers.jobs.get(job), step]) {
+    if (line === undefined) continue;
+    const m = mappingBelow(lines, line);
+    for (const name of m.unread) state.set(name, { why: 'value not read' });
+    for (const [name, value] of Object.entries(m.values))
+      state.set(name, EXPRESSION.test(value) ? { why: 'CI expression ${{ }}' } : { value });
+  }
+  const env: Record<string, string> = {};
+  for (const [name, s] of state) {
+    if ('value' in s) env[name] = s.value;
+    else note(`env ${name}: ${s.why}, left unset off-CI`);
+  }
+  return Object.keys(env).length > 0 ? env : undefined;
 }
 
 function isCommandKey(kind: CiKind, key: string, chain: readonly Ancestor[]): boolean {
@@ -148,6 +255,10 @@ function scanFile(file: string, text: string, kind: CiKind, acc: Acc): void {
   const sh = kind === 'github' ? defaultsOf(lines, 'shell') : { jobs: new Map<number, string>() };
   // У CircleCI `environment:` задания — переменные окружения, не выкладка.
   const deploy = kind === 'circleci' ? new Set<number>() : deployJobs(lines);
+  const envs = kind === 'github' ? envLayers(lines) : undefined;
+  const artifacts = kind === 'github' ? artifactJobs(lines) : new Set<number>();
+  const timeouts =
+    kind === 'github' ? jobKeys(lines, 'timeout-minutes') : new Map<number, string>();
   lines.forEach((line, i) => {
     const k = keyLine(line);
     if (!k) return;
@@ -160,6 +271,10 @@ function scanFile(file: string, text: string, kind: CiKind, acc: Acc): void {
       for (const v of values) acc.dropped.push({ file, command: v, why });
     };
     if (job !== null && deploy.has(job)) return drop('job deploys to an environment');
+    if (job !== null && artifacts.has(job))
+      return drop(
+        'job downloads CI artifacts (actions/download-artifact): its inputs exist only on CI',
+      );
     // GitLab-скрипт — оболочка раннера; у шагов GitHub / CircleCI — свой `shell:`.
     const shell =
       kind === 'gitlab'
@@ -178,7 +293,19 @@ function scanFile(file: string, text: string, kind: CiKind, acc: Acc): void {
           (job !== null ? wd.jobs.get(job) : undefined) ??
           wd.workflow);
     const start = dir === undefined ? '' : resolveRel('', dir);
-    runScript(file, values, start === null ? { lost: OUTSIDE } : start, acc);
+    const env = envs ? stepEnv(lines, i, job, envs, drop) : undefined;
+    // Объявленный бюджет CI (шаг, иначе задание) — срок первого прогона без истории (s13 dry F3a).
+    const timeoutMs =
+      kind === 'github'
+        ? minutesMs(
+            siblingValue(lines, i, 'timeout-minutes') ??
+              (job !== null ? timeouts.get(job) : undefined),
+          )
+        : undefined;
+    runScript(file, values, start === null ? { lost: OUTSIDE } : start, acc, {
+      ...(env ? { env } : {}),
+      ...(timeoutMs ? { timeoutMs } : {}),
+    });
   });
 }
 

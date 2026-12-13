@@ -1,3 +1,4 @@
+import { own } from './own.ts';
 import { PUBLISH_COMMANDS } from './publish-commands.ts';
 
 /**
@@ -78,6 +79,6 @@ export function aliasPublishes(
   }
   const words = ['git', ...shellWords(trimmed)];
   if (startsWithPublish(words, 0)) return true;
-  const next = all[words[1] ?? ''];
+  const next = own(all, words[1] ?? '');
   return next !== undefined && depth < 10 && aliasPublishes(next, all, depth + 1);
 }

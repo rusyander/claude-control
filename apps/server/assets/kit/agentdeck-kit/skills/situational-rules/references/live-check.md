@@ -38,7 +38,23 @@ remembered**: quoting in the env file, the exact path prefix a mask has to match
 right after login. Memory does not survive the next ticket; the harness does.
 
 Probe scripts are throwaway and the scenario script is not: keep the scenario in the ticket's own
-folder, delete the probes when the run is done.
+folder, delete the probes when the run is done. A project without its own harness runs probes through
+`node <kit>/tools/probe.mjs run <probe.mjs> --state auth.json`: the browser stays warm, each probe
+gets a fresh context, login is saved once, and only the probe's return value is printed — a relaunch
+and re-login per probe cost ~60 s each. `probe.mjs stop` at the end.
+
+## Dev server — started once, ready by poll, stopped by its PID
+
+One run started vite 5 times, slept a fixed 8 s (too short once on a cold transform, too long every
+other time) and tried `pkill` — absent in Git Bash, and a pattern kill hits another copy's or the
+panel's server.
+
+- Before a start, probe the port: a server you started this session and still answering is reused; a
+  port answering for someone else → another free port.
+- Ready = a bounded poll of the entry module, which also warms the first transform:
+  `for i in $(seq 1 60); do curl -sf -m5 <url>/src/main.tsx >/dev/null && break; sleep 0.5; done`.
+- Stop only your own, by PID (the one it printed, or `netstat -ano | grep LISTENING | grep :<port>`):
+  `taskkill //PID <pid> //T //F` on Windows, `kill <pid>` elsewhere.
 
 ## The verdict is a printed table, not a sentence
 

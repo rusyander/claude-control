@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { geminiRunFacts } from '@agentdeck/providers/gemini';
+import { capabilityFactsOf } from '@agentdeck/providers/ladder';
 import type { EnvVarsChannel } from '@agentdeck/providers/types';
 import type {
   AdapterCaps,
@@ -209,6 +210,8 @@ export function createGeminiAdapter(options: RpcAdapterOptions = {}): RpcAdapter
     {
       id: geminiRunFacts.id,
       caps: GEMINI_CAPS,
+      // Класс модели CLI по умолчанию (этап 18): ту же запись читает `capabilitiesOf`.
+      capability: capabilityFactsOf(geminiRunFacts),
       command: geminiRunFacts.binary.command,
       cliLogin: false,
       readLayer: geminiReadLayer,

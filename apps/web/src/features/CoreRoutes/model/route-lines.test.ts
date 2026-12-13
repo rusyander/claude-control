@@ -75,4 +75,22 @@ describe('core routes lines', () => {
     expect(lines.map((l) => l.models)).toEqual([['opus', 'sonnet'], null, []]);
     expect(lines.map((l) => l.exhausted)).toEqual([false, true, false]);
   });
+
+  it('carries the class of every model; a model the core sent no class for stays null, never a guess', () => {
+    const lines = routeLines([
+      {
+        ...ROUTES[0]!,
+        models: [
+          { id: 'opus', capability: { class: 'frontier', source: 'provider', why: [] } },
+          { id: 'sonnet' },
+        ],
+      },
+      ROUTES[1]!,
+    ]);
+    expect(lines[0]?.classes).toEqual([
+      { model: 'opus', cls: { class: 'frontier', source: 'provider', why: [] } },
+      { model: 'sonnet', cls: null },
+    ]);
+    expect(lines[1]?.classes).toEqual([]);
+  });
 });

@@ -14,7 +14,7 @@ import { TASK_CLASSES, type ScenarioRef, type TaskClass } from '@agentdeck/contr
 import { commandBodyHash } from '../command-body.ts';
 import {
   REDUCER_VERSION,
-  WORKING,
+  isWorking,
   type AskRecord,
   type StepRecord,
   type TaskFoldState,
@@ -23,6 +23,8 @@ import { reduceStage4 } from './stage4.ts';
 import { initialStage5, recordBudget, reduceStage5 } from './stage5.ts';
 import { initialPublish, reducePublish } from './publish.ts';
 import { reduceStage12 } from './stage12.ts';
+import { reduceStage18 } from './stage18.ts';
+import { own } from '../../lib/own.ts';
 
 /**
  * `reduce(state, event)` — чистая свёртка журнала (01 §State). Зовут её только `resume()` и вид
@@ -92,7 +94,7 @@ function applyTransition<S extends string, E extends string>(
 function accrueWork(state: TaskFoldState, line: JournalLine): TaskFoldState['work'] {
   const { work } = state;
   let activeMs = work.activeMs;
-  if (work.lastBootId === line.bootId && work.lastMono !== null && WORKING.includes(state.task)) {
+  if (work.lastBootId === line.bootId && work.lastMono !== null && isWorking(state)) {
     let delta = line.mono - work.lastMono;
     if (line.kind === 'clock.jump') {
       const jump = line.data as JournalLine<'clock.jump'>['data'];
@@ -101,14 +103,6 @@ function accrueWork(state: TaskFoldState, line: JournalLine): TaskFoldState['wor
     activeMs += Math.max(0, delta);
   }
   return { activeMs, lastMono: line.mono, lastBootId: line.bootId };
-}
-
-/**
- * Запись по id из данных — только своя: `constructor` или `toString` из журнала не находят
- * унаследованное свойство объекта как «существующую запись» (ревью core-s2 F-103).
- */
-function own<T>(map: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(map, key) ? map[key] : undefined;
 }
 
 export function reduce(state: TaskFoldState, line: JournalLine): TaskFoldState {
@@ -148,7 +142,13 @@ function reduceBase(state: TaskFoldState, line: JournalLine): TaskFoldState {
       const data = (line as JournalLine<'task.transition'>).data;
       const result = applyTransition(TASK_MACHINE, next.task, data);
       if (!result.ok) return anomaly(result.reason);
-      return { ...next, task: result.to, pause: pauseAfter(next, line, data.event) };
+      const moved = { ...next, task: result.to, pause: pauseAfter(next, line, data.event) };
+      // Ожидание окна на оценке — флаг, не состояние: ставит `window-wait`, снимает любой другой переход.
+      const held = data.event === 'window-wait' && result.to === 'estimating';
+      if (held) return { ...moved, estimateWindow: true };
+      if (moved.estimateWindow === undefined) return moved;
+      const { estimateWindow: _left, ...rest } = moved;
+      return rest;
     }
     case 'task.ended':
       return { ...next, ended: (line as JournalLine<'task.ended'>).data.outcome };
@@ -170,6 +170,18 @@ function reduceBase(state: TaskFoldState, line: JournalLine): TaskFoldState {
       const result = applyTransition(UNIT_MACHINE, unit?.state, data);
       if (!result.ok || !unit) return anomaly(result.ok ? 'unit missing' : result.reason);
       return { ...next, units: { ...next.units, [data.unitId]: { ...unit, state: result.to } } };
+    }
+    case 'unit.owned': {
+      const data = (line as JournalLine<'unit.owned'>).data;
+      const unit = own(next.units, data.unitId);
+      if (!unit) return anomaly('unit missing');
+      const known = new Set([...unit.ownedPaths, ...(unit.handedOver ?? []).map((h) => h.path)]);
+      const added = data.paths
+        .filter((path, i) => !known.has(path) && data.paths.indexOf(path) === i)
+        .map((path) => ({ path, from: [...data.from], seq: line.seq }));
+      if (added.length === 0) return next;
+      const handedOver = [...(unit.handedOver ?? []), ...added];
+      return { ...next, units: { ...next.units, [data.unitId]: { ...unit, handedOver } } };
     }
     case 'step.started': {
       const data = (line as JournalLine<'step.started'>).data;
@@ -482,6 +494,7 @@ function reduceBase(state: TaskFoldState, line: JournalLine): TaskFoldState {
         reduceStage4(next, line, anomaly) ??
         reduceStage5(next, line, anomaly) ??
         reduceStage12(next, line, anomaly) ??
+        reduceStage18(next, line, anomaly) ??
         next
       );
   }

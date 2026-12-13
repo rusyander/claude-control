@@ -22,5 +22,7 @@ export function useTheme(): { theme: 'light' | 'dark' } {
 }
 
 function readTheme(): 'light' | 'dark' {
+  // Без документа (отрисовка в строку: тесты, серверная сборка) — светлая.
+  if (typeof document === 'undefined') return 'light';
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 }

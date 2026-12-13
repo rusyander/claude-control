@@ -4,6 +4,7 @@
  * в `labels=` — все сразу (И), страницы новые первыми. Списки MR входящих — в `gitlab.mjs`.
  */
 
+import { issueDiscussionRoutes, milestoneView } from './gitlab-ticket.mjs';
 import { pageOf } from './paging.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -27,6 +28,7 @@ export function gitlabIssue(state, baseUrl, issue) {
     description: issue.body,
     state: issue.state,
     labels: [...issue.labels],
+    issue_type: issue.type ?? 'issue',
     assignees,
     assignee: assignees[0] ?? null,
     author: person(state, issue.authorId),
@@ -47,6 +49,9 @@ export function gitlabIssue(state, baseUrl, issue) {
         }
       : null,
     epic_iid: issue.epic ? issue.epic.iid : null,
+    milestone: milestoneView(issue.milestone),
+    weight: issue.weight ?? null,
+    due_date: issue.dueDate ?? null,
   };
 }
 
@@ -87,6 +92,40 @@ export function globalIssues(ctx) {
   );
 }
 
+/**
+ * `GET /projects` — каталог проектов (P212): по пути, `search` — подстрока без учёта регистра,
+ * страницы `page`/`per_page` (20 по умолчанию, потолок 100). Заголовков страниц нет: читающий
+ * листает до неполной страницы.
+ */
+export function projectList(ctx) {
+  const { state, query, baseUrl } = ctx;
+  const search = (query.get('search') ?? '').toLowerCase();
+  const found = state.projects
+    .filter((p) => !search || p.path.toLowerCase().includes(search))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  return ok(
+    pageOf(found, query, 20).map((p) => ({
+      id: p.id,
+      name: p.path.split('/').at(-1),
+      path_with_namespace: p.path,
+      web_url: `${baseUrl}/${p.path}`,
+    })),
+  );
+}
+
+/** `GET /projects/:id/labels` — засеянные метки проекта и метки его задач и MR, по имени. */
+export function projectLabels(ctx, project) {
+  const { state, query } = ctx;
+  const names = new Set(project.labels ?? []);
+  for (const record of [...state.issues, ...state.mrs])
+    if (record.projectId === project.id) record.labels.forEach((l) => names.add(l));
+  const search = (query.get('search') ?? '').toLowerCase();
+  const found = [...names]
+    .filter((n) => !search || n.toLowerCase().includes(search))
+    .sort((a, b) => a.localeCompare(b));
+  return ok(pageOf(found, query, 20).map((name, i) => ({ id: i + 1, name, color: '#6699cc' })));
+}
+
 function linkedOf(state, issue) {
   const side = (ref) => ref.projectId === issue.projectId && ref.iid === issue.iid;
   return state.issueLinks.flatMap((link) => {
@@ -103,7 +142,15 @@ export function issueRoutes(ctx, project, rest) {
   if (method !== 'GET') return undefined;
   const own = state.issues.filter((i) => i.projectId === project.id);
   if (rest.length === 0) {
-    const found = own.filter((i) => stateMatches(i, query)).filter((i) => hasLabels(i, query));
+    // У задач проекта `scope` по умолчанию — `all` (у `/issues` сайта — `created_by_me`).
+    const scope = query.get('scope') ?? 'all';
+    const assignee = query.get('assignee_username');
+    const found = own
+      .filter((i) => scope !== 'assigned_to_me' || i.assigneeIds.includes(ctx.actor.id))
+      .filter((i) => scope !== 'created_by_me' || i.authorId === ctx.actor.id)
+      .filter((i) => !assignee || i.assigneeIds.some((id) => state.user(id).username === assignee))
+      .filter((i) => stateMatches(i, query))
+      .filter((i) => hasLabels(i, query));
     return ok(
       pageOf(newestFirst(found, query), query, 20).map((i) => gitlabIssue(state, baseUrl, i)),
     );
@@ -111,6 +158,7 @@ export function issueRoutes(ctx, project, rest) {
   const issue = own.find((i) => String(i.iid) === rest[0]);
   if (!issue) return notFound('Issue');
   if (rest.length === 1) return ok(gitlabIssue(state, baseUrl, issue));
+  if (rest[1] === 'discussions') return issueDiscussionRoutes(ctx, issue, rest.slice(2));
   if (rest[1] === 'links' && rest.length === 2) {
     return ok(
       linkedOf(state, issue).map(({ link, issue: other }) => ({

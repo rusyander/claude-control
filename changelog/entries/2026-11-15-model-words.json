@@ -1,0 +1,38 @@
+{
+  "title": {
+    "ru": "Чат: модель можно назвать словами хода — «возьми Sonnet», «use opus»",
+    "en": "Chat: a model can be named in the turn's words — “use opus”, “возьми Sonnet”"
+  },
+  "summary": {
+    "ru": "Раньше модель хода бралась только из шапки разговора, и просьба «возьми Sonnet» в тексте доходила до агента как обычные слова. Теперь в разговоре Claude приказ назвать модель становится правкой модели всей задачи, сильнее шапки.",
+    "en": "The turn's model used to come only from the conversation header, and a request like “use opus” in the text reached the agent as plain words. Now in a Claude conversation an order naming a model becomes a model override for the whole task, stronger than the header."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": {
+        "ru": "Чат",
+        "en": "Chat"
+      },
+      "text": {
+        "ru": "Новый разговор идёт названной моделью с того же хода. В начатом разговоре Claude ход со словами идёт прежней моделью, а со следующего хода отвечает названная: в конце хода идущий CLI переключается, и заметка ленты называет модель так, как её назвал CLI. Если CLI отказал, не ответил или маршрут держит модель арендой (свой сервер, шлюз, ключ вендора), заметка называет причину, следующие ходы идут прежней моделью, а модель берёт следующая задача разговора после «Остановить». Если исхода нет к концу ожидания панели, заметка «смена ещё ждёт» модели не обещает, а исход приходит заметкой одного из следующих ходов, один раз, и следующий ход ждёт его не дольше двух секунд. Слова, написанные, пока ход ещё идёт, меняют модель так же — в конце их собственного хода. Модель из шапки, выбранная заново, главнее слов.",
+        "en": "A new conversation runs on the named model from the same turn. In an ongoing Claude conversation the turn with the words runs on the previous model and the named one answers from the next turn: at the turn end the running CLI switches, and the feed note names the model the way the CLI did. If the CLI refused, did not answer, or the route holds its model by lease (own server, gateway, vendor key), the note names the reason, the next turns keep the previous model, and the conversation’s next task takes it after “Stop”. With no outcome by the end of the panel’s wait, a “switch still pending” note promises no model, and the outcome arrives as a note of a later turn, once; a later turn waits for it no more than two seconds. Words typed while a turn is still running switch the model the same way, at the end of their own turn. A header model picked anew beats the words."
+      },
+      "how": {
+        "ru": "Модель выбирает только приказ: «возьми», «переключись на», «на опусе», «use», «switch to»; номер версии после имени («возьми Sonnet 5.5», «use sonnet v4.5») узнаванию не мешает. Вопрос, отрицание или сомнение («может, возьмём опус»), упоминание без приказа («бенчмарк опуса», «сравни opus и sonnet»), прошлое время, цитата, строка с «>» и код модель не выбирают. Ядро сверяет фразу с текстом хода, который держит само; при отказе заметка называет причину, и ход идёт моделью шапки. Текст продолжения разговора (предложение прошлой сессии, задание группы от планировщика) модель не выбирает: это не слова человека.",
+        "en": "Only an order picks a model: “use”, “switch to”, “go with”, “возьми”, “на опусе”; a version number after the name (“use Sonnet 5.5”, “use sonnet v4.5”) does not break recognition. A question, a negation or hedge (“maybe use opus”), a mention without an order (“the opus benchmark”, “compare opus and sonnet”), the past tense, a quote, a “>” line and code pick none. The core checks the phrase against the turn text it holds itself; on a refusal the note names the reason and the turn runs on the header model. A conversation’s continuation text (the previous session’s proposal, a group task written by the planner) picks no model: it is not the human’s words."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": {
+        "ru": "Справка",
+        "en": "Help"
+      },
+      "text": {
+        "ru": "Документ «Чат» описывает модель словами хода рядом с моделью шапки.",
+        "en": "The “Chat” document describes the model in the turn's words next to the header model."
+      }
+    }
+  ]
+}

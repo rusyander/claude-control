@@ -31,7 +31,7 @@ export async function journalPlace(io: MutateIo, root: string): Promise<JournalP
     top === undefined ? undefined : await io.gitRevParse(root, ['--git-path', 'mustfail']);
   if (top === undefined || gitPath === undefined)
     throw new MutateRefusal(
-      `mutate: ${root} не рабочее дерево git — журналу подмен негде жить, мутант не пишется`,
+      `mutate: ${root} is not a git work tree — the substitution journal has nowhere to live, the mutant is not written`,
     );
   const stateDir = /^([a-zA-Z]:)?[\\/]/.test(gitPath) ? gitPath : join(root, gitPath);
   // Та же область, что у mustfail и mutation-guard: путь вершины, прямые слэши, нижний регистр.
@@ -68,7 +68,7 @@ export function settleJournals(
   if ('absent' in names) return null;
   if ('unknown' in names)
     throw new MutateRefusal(
-      `mutate: каталог журналов ${place.stateDir} не читается: ${names.unknown}`,
+      `mutate: the journal directory ${place.stateDir} is unreadable: ${names.unknown}`,
     );
   for (const name of names.value) {
     const match = JOURNAL_NAME.exec(name);
@@ -101,7 +101,7 @@ function readJournal(io: MutateIo, file: string): MustfailJournal {
   const bytes = io.readBytes(file);
   if (!('value' in bytes))
     throw new MutateRefusal(
-      `mutate: журнал ${file} не читается — убитый прогон мог оставить файлы подменёнными. Сверьте их с git и удалите журнал`,
+      `mutate: the journal ${file} is unreadable — a killed run may have left files substituted. Check them against git and delete the journal`,
     );
   let json: unknown;
   try {
@@ -112,7 +112,7 @@ function readJournal(io: MutateIo, file: string): MustfailJournal {
   const parsed = journalSchema.safeParse(json);
   if (!parsed.success)
     throw new MutateRefusal(
-      `mutate: журнал ${file} не разбирается — убитый прогон мог оставить файлы подменёнными. Сверьте их с git и удалите журнал`,
+      `mutate: the journal ${file} cannot be parsed — a killed run may have left files substituted. Check them against git and delete the journal`,
     );
   return parsed.data;
 }
@@ -126,9 +126,9 @@ function outsideEntries(io: MutateIo, place: JournalPlace, journal: MustfailJour
   const backups = join(place.stateDir, String(journal.pid));
   const bad: string[] = [];
   for (const [full, entry] of Object.entries(journal.files)) {
-    if (!io.inside(place.top, full)) bad.push(`${full} — вне дерева ${place.top}`);
+    if (!io.inside(place.top, full)) bad.push(`${full} — outside the tree ${place.top}`);
     else if (!io.inside(backups, entry.backup))
-      bad.push(`${full} — копия ${entry.backup} вне ${backups}`);
+      bad.push(`${full} — the copy ${entry.backup} is outside ${backups}`);
   }
   return bad;
 }
@@ -143,20 +143,20 @@ function restoreDead(
   const bad = outsideEntries(io, place, journal);
   if (bad.length > 0)
     throw new MutateRefusal(
-      `mutate: журнал ${file} называет пути вне дерева или своих копий — возврат по нему не делается:\n  ${bad.join('\n  ')}\nСверьте файлы с git и удалите журнал`,
+      `mutate: the journal ${file} names paths outside the tree or its own copies — nothing is restored from it:\n  ${bad.join('\n  ')}\nCheck the files against git and delete the journal`,
     );
   const restored: string[] = [];
   const stuck: string[] = [];
   for (const [full, entry] of Object.entries(journal.files)) {
     const now = io.readBytes(full);
     if ('unknown' in now) {
-      stuck.push(`${full} — не читается (${now.unknown}); оригинал в ${entry.backup}`);
+      stuck.push(`${full} — unreadable (${now.unknown}); original in ${entry.backup}`);
       continue;
     }
     const nowSha = sha1('value' in now ? now.value : null);
     if (nowSha === entry.before) continue;
     if (!entry.written.includes(nowSha)) {
-      stuck.push(`${full} — изменён после смерти прогона; оригинал в ${entry.backup}`);
+      stuck.push(`${full} — changed after the run died; original in ${entry.backup}`);
       continue;
     }
     const original = entry.before === 'absent' ? null : io.readBytes(entry.backup);
@@ -164,25 +164,25 @@ function restoreDead(
       // Файла до прогона не было: его создал прогон, вернуть — значит удалить.
       const gone = io.remove(full);
       if (gone.removed) restored.push(full);
-      else stuck.push(`${full} — не удалился: ${gone.reason}`);
+      else stuck.push(`${full} — not removed: ${gone.reason}`);
       continue;
     }
     if (!('value' in original) || sha1(original.value) !== entry.before) {
-      stuck.push(`${full} — резервная копия ${entry.backup} не совпадает с журналом`);
+      stuck.push(`${full} — the backup ${entry.backup} does not match the journal`);
       continue;
     }
     io.writeBytes(full, original.value);
     const back = io.readBytes(full);
     if ('value' in back && sha1(back.value) === entry.before) restored.push(full);
-    else stuck.push(`${full} — запись не подтвердилась чтением; оригинал в ${entry.backup}`);
+    else stuck.push(`${full} — the write was not confirmed by a read; original in ${entry.backup}`);
   }
   if (restored.length > 0)
     log(
-      `mutate: вернул ${restored.length} файл(ов), оставленных убитым прогоном (pid ${journal.pid}, ${journal.started}): ${restored.join(', ')}`,
+      `mutate: restored ${restored.length} file(s) left by a killed run (pid ${journal.pid}, ${journal.started}): ${restored.join(', ')}`,
     );
   if (stuck.length > 0)
     throw new MutateRefusal(
-      `mutate: убитый прогон (pid ${journal.pid}, ${journal.started}) оставил файлы, которые нельзя вернуть без человека:\n  ${stuck.join('\n  ')}\nВерните их руками и удалите ${file}`,
+      `mutate: a killed run (pid ${journal.pid}, ${journal.started}) left files that cannot be restored without a human:\n  ${stuck.join('\n  ')}\nRestore them by hand and delete ${file}`,
     );
   io.remove(file);
   io.remove(join(place.stateDir, String(journal.pid)));
@@ -233,7 +233,7 @@ export class OwnJournal {
     this.io.writeBytes(backup, original);
     const check = this.io.readBytes(backup);
     if (!('value' in check) || !check.value.equals(original))
-      throw new MutateRefusal(`mutate: резервная копия ${full} не подтвердилась чтением`);
+      throw new MutateRefusal(`mutate: the backup of ${full} was not confirmed by a read`);
     this.journal.files[full] = { backup, before: sha1(original), written: [] };
     this.persist();
   }
@@ -241,7 +241,7 @@ export class OwnJournal {
   /** Байты, что сейчас лягут в файл, — в журнал строго ДО записи. */
   intend(full: string, bytes: Buffer): void {
     const entry = this.journal.files[full];
-    if (!entry) throw new Error(`mutate: ${full} не взят под журнал`);
+    if (!entry) throw new Error(`mutate: ${full} is not under the journal`);
     const hash = sha1(bytes);
     if (entry.written.includes(hash)) return;
     entry.written.push(hash);
@@ -259,7 +259,7 @@ export class OwnJournal {
       if ('value' in now && sha1(now.value) === entry.before) continue;
       const original = this.io.readBytes(entry.backup);
       if (!('value' in original)) {
-        stuck.push(`${full} (оригинал в ${entry.backup})`);
+        stuck.push(`${full} (original in ${entry.backup})`);
         continue;
       }
       try {
@@ -269,7 +269,7 @@ export class OwnJournal {
       }
       const back = this.io.readBytes(full);
       if (!('value' in back) || sha1(back.value) !== entry.before)
-        stuck.push(`${full} (оригинал в ${entry.backup})`);
+        stuck.push(`${full} (original in ${entry.backup})`);
     }
     return stuck;
   }

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -29,8 +30,13 @@ const CLONE = join(ROOT, 'clone-probe');
 const FOREIGN = join(ROOT, 'foreign');
 const NOGIT = join(ROOT, 'nogit');
 const URLONLY = join(ROOT, 'upstream-repo');
-for (const d of [MAIN, WT, CLONE, FOREIGN, URLONLY])
-  mkdirSync(join(d, '.git'), { recursive: true });
+// cwd сессии — настоящий репозиторий. С пустым `.git` git узнавал в нём сам agentdeck (фикстуры
+// лежат в src), и правило «удаление в своём репозитории ничего не теряет» (16.11) пропускало пустые
+// чужие каталоги раньше проверки зоны агента — эта проверка о зоне, а не о своём репозитории.
+mkdirSync(MAIN, { recursive: true });
+const init = spawnSync('git', ['init', '--quiet', MAIN], { encoding: 'utf8', windowsHide: true });
+if (init.status !== 0) throw new Error(`git init ${MAIN}: ${init.stderr}`);
+for (const d of [WT, CLONE, FOREIGN, URLONLY]) mkdirSync(join(d, '.git'), { recursive: true });
 mkdirSync(NOGIT, { recursive: true });
 const fwd = (p: string): string => p.split('\\').join('/');
 
@@ -99,7 +105,7 @@ describe('destructive-guard: клон сессии — зона агента', (
  * после пробы в клоне). Плохая метка, метка в cwd, его предке или там, откуда клон, — как раньше.
  */
 const REVIEW = join(ROOT, 'claude-review', 'review-docs-x', 'clone');
-const REVIEW_SUB = join(REVIEW, 'inst-docs-ui');
+const REVIEW_SUB = join(REVIEW, 'docs-ui');
 const BADMARK = join(ROOT, 'bad-mark');
 const SELFMARK = join(ROOT, 'self-mark');
 const NOHEAD = join(ROOT, 'no-head-mark');

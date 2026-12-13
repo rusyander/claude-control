@@ -4,6 +4,7 @@ import type { WindowOffer } from '@agentdeck/contracts/core/window-offer';
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
 import { coreTaskLink } from '../core-notice.ts';
 import { MESSAGE_LIMIT, PANEL_LINK_HOST, clip, clock } from '../telegram-answers/compose.ts';
+import { cutHead } from '../telegram-answers/cut.ts';
 import { bold, escapeHtml } from '../telegram-answers/html.ts';
 
 /**
@@ -155,7 +156,7 @@ export function digestParts(
   let current = bold(`🌙 Пока было тихо (${lines.length}):`);
   let count = 0;
   for (const raw of lines) {
-    const line = raw.length > limit - 10 ? `${raw.slice(0, limit - 11)}…` : raw;
+    const line = raw.length > limit - 10 ? `${cutHead(raw, limit - 11)}…` : raw;
     if (current.length + 1 + line.length > limit) {
       parts.push({ text: current, count });
       current = line;

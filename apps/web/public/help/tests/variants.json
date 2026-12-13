@@ -181,7 +181,7 @@
       "light-ru": {
         "file": "04-remove-confirm.png",
         "width": 1132,
-        "height": 432
+        "height": 420
       },
       "light-en": {
         "file": "04-remove-confirm.en.png",
@@ -191,7 +191,7 @@
       "dark-ru": {
         "file": "04-remove-confirm.dark.png",
         "width": 1132,
-        "height": 432
+        "height": 420
       },
       "dark-en": {
         "file": "04-remove-confirm.dark.en.png",
@@ -269,44 +269,44 @@
       "light-ru": {
         "file": "10-pyramid.png",
         "width": 1132,
-        "height": 277
+        "height": 276
       },
       "light-en": {
         "file": "10-pyramid.en.png",
         "width": 1132,
-        "height": 277
+        "height": 276
       },
       "dark-ru": {
         "file": "10-pyramid.dark.png",
         "width": 1132,
-        "height": 277
+        "height": 276
       },
       "dark-en": {
         "file": "10-pyramid.dark.en.png",
         "width": 1132,
-        "height": 277
+        "height": 276
       }
     },
     "e2e/11-mutation-result": {
       "light-ru": {
         "file": "11-mutation-result.png",
         "width": 1108,
-        "height": 322
+        "height": 321
       },
       "light-en": {
         "file": "11-mutation-result.en.png",
         "width": 1108,
-        "height": 322
+        "height": 321
       },
       "dark-ru": {
         "file": "11-mutation-result.dark.png",
         "width": 1108,
-        "height": 322
+        "height": 321
       },
       "dark-en": {
         "file": "11-mutation-result.dark.en.png",
         "width": 1108,
-        "height": 322
+        "height": 321
       }
     },
     "health/01-changed-only": {
@@ -489,22 +489,22 @@
       "light-ru": {
         "file": "01-list.png",
         "width": 1308,
-        "height": 437
+        "height": 436
       },
       "light-en": {
         "file": "01-list.en.png",
         "width": 1308,
-        "height": 437
+        "height": 436
       },
       "dark-ru": {
         "file": "01-list.dark.png",
         "width": 1308,
-        "height": 437
+        "height": 436
       },
       "dark-en": {
         "file": "01-list.dark.en.png",
         "width": 1308,
-        "height": 437
+        "height": 436
       }
     },
     "recorded/02-record": {
@@ -533,44 +533,44 @@
       "light-ru": {
         "file": "03-mismatch.png",
         "width": 1308,
-        "height": 630
+        "height": 629
       },
       "light-en": {
         "file": "03-mismatch.en.png",
         "width": 1308,
-        "height": 630
+        "height": 629
       },
       "dark-ru": {
         "file": "03-mismatch.dark.png",
         "width": 1308,
-        "height": 630
+        "height": 629
       },
       "dark-en": {
         "file": "03-mismatch.dark.en.png",
         "width": 1308,
-        "height": 630
+        "height": 629
       }
     },
     "recorded/04-rerecord": {
       "light-ru": {
         "file": "04-rerecord.png",
         "width": 1272,
-        "height": 207
+        "height": 206
       },
       "light-en": {
         "file": "04-rerecord.en.png",
         "width": 1272,
-        "height": 207
+        "height": 206
       },
       "dark-ru": {
         "file": "04-rerecord.dark.png",
         "width": 1272,
-        "height": 207
+        "height": 206
       },
       "dark-en": {
         "file": "04-rerecord.dark.en.png",
         "width": 1272,
-        "height": 207
+        "height": 206
       }
     },
     "workspace/01-empty": {

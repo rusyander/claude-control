@@ -127,11 +127,12 @@ export function companyNameSpans(text: string, ctx: TextSieveContext): RefusedSp
 
 /** Слова, за которыми номер или id делают повествование о процессе (G8). */
 const NUMBERED = new Set(['round', 'step', 'replay', 'раунд', 'шаг']);
-const PAIRS: Record<string, readonly string[]> = {
-  narrowed: ['run', 'check'],
-  the: ['core'],
-  core: ['step', 'steps', 'session', 'sessions', 'round', 'rounds'],
-};
+/** Map, не объект: слово прозы — любое, в том числе `__proto__` и `constructor` (ts-s-04). */
+const PAIRS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['narrowed', ['run', 'check']],
+  ['the', ['core']],
+  ['core', ['step', 'steps', 'session', 'sessions', 'round', 'rounds']],
+]);
 
 /** `#4`, `12` или id из hex с цифрой (`a1b2c3`) — номер шага, а не обычное слово. */
 function isNumberOrId(word: string): boolean {
@@ -162,7 +163,7 @@ export function processWordSpans(text: string): RefusedSpan[] {
     const second = b.text.toLowerCase();
     const hit = NUMBERED.has(first)
       ? isNumberOrId(b.text)
-      : (PAIRS[first]?.includes(second) ?? false);
+      : (PAIRS.get(first)?.includes(second) ?? false);
     if (hit) out.push({ rule: 'process-word', start: a.start, end: b.end });
   }
   return out;

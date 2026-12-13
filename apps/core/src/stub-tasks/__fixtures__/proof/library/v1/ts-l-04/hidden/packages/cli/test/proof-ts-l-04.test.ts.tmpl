@@ -1,0 +1,85 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createIdSource, emptyLedger, money, postTransfer, type Account } from '@ledgerly/core-lib';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+let dir = '';
+let file = '';
+
+beforeEach(() => {
+  const ids = createIdSource('tx');
+  const moves: [string, string, number, string][] = [
+    ['cash', 'card', 4000, '2026-02-10'],
+    ['card', 'cash', 1525, '2026-03-02'],
+    ['cash', 'card', 500, '2026-04-01'],
+  ];
+  const ledger = moves.reduce(
+    (l, [from, to, minor, bookedOn]) =>
+      postTransfer(l, { from, to, amount: money(minor, 'EUR'), bookedOn, memo: '' }, () => ids.next()),
+    emptyLedger(accounts),
+  );
+  dir = mkdtempSync(join(tmpdir(), 'ledgerly-cli-'));
+  file = join(dir, 'ledger.json');
+  writeFileSync(file, `${JSON.stringify({ accounts, entries: ledger.entries }, null, 2)}\n`);
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The real CLI process, the way a user runs it. */
+function cli(...args: string[]) {
+  const run = spawnSync(
+    process.execPath,
+    ['--experimental-strip-types', '--no-warnings', 'src/index.ts', ...args, '--data', file],
+    { cwd: PKG, encoding: 'utf8', windowsHide: true },
+  );
+  return { code: run.status, stdout: String(run.stdout), out: `${run.stdout}${run.stderr}` };
+}
+
+describe('proof ts-l-04: ledgerly statement', () => {
+  it('prints the statement of a period as JSON', { timeout: 30_000 }, () => {
+    const run = cli('statement', '--account', 'card', '--from', '2026-03-01', '--to', '2026-04-30', '--json');
+    expect(run.code, run.out).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual({
+      accountId: 'card',
+      opening: money(4000, 'EUR'),
+      lines: [
+        { entryId: 'tx-0003', bookedOn: '2026-03-02', memo: '', amount: money(-1525, 'EUR'), balance: money(2475, 'EUR') },
+        { entryId: 'tx-0006', bookedOn: '2026-04-01', memo: '', amount: money(500, 'EUR'), balance: money(2975, 'EUR') },
+      ],
+      closing: money(2975, 'EUR'),
+    });
+  });
+
+  it('prints a text statement with its entries and both balances', { timeout: 30_000 }, () => {
+    const run = cli('statement', '--account', 'cash');
+    expect(run.code, run.out).toBe(0);
+    // The request does not fix the text layout: every entry is named by id or date, the opening
+    // movement (-40.00) and the closing balance (-29.75) show as decimals or as minor units.
+    for (const [entryId, bookedOn] of [
+      ['tx-0001', '2026-02-10'],
+      ['tx-0004', '2026-03-02'],
+      ['tx-0005', '2026-04-01'],
+    ] as const) {
+      expect(run.stdout.includes(entryId) || run.stdout.includes(bookedOn), entryId).toBe(true);
+    }
+    expect(run.stdout).toMatch(/40\.00|4000/);
+    expect(run.stdout).toMatch(/29\.75|2975/);
+  });
+
+  it('exits with 1 for an unknown account or a bad date', { timeout: 30_000 }, () => {
+    expect(cli('statement', '--account', 'nope').code).toBe(1);
+    expect(cli('statement', '--account', 'cash', '--from', '2026-02-30').code).toBe(1);
+  });
+});

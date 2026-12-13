@@ -1,0 +1,183 @@
+diff --git a/services/ledger/README.md b/services/ledger/README.md
+index 6a9afcf..6b5e92c 100644
+--- a/services/ledger/README.md
++++ b/services/ledger/README.md
+@@ -4,7 +4,9 @@ Read-only balance service over exported ledger entries. Standard library only.
+ 
+ ```sh
+ go test ./...
+-go run ./cmd/ledgerd -entries entries.json -addr 127.0.0.1:8090
++go run ./cmd/ledgerd -entries entries.json -limits limits.json -addr 127.0.0.1:8090
+ ```
+ 
+-`GET /balances` returns the balance of every account; `GET /balances/{account}` one account.
++`GET /balances` returns the balance of every account and the accounts below their overdraft limit;
++`GET /balances/{account}` one account. `-limits` is optional: a JSON object of account id → allowed overdraft in
++minor units (`{"card": 50000}`); an account without a limit is overdrawn below zero, a negative limit is refused.
+diff --git a/services/ledger/cmd/ledgerd/main.go b/services/ledger/cmd/ledgerd/main.go
+index bdb8331..7f2c2b7 100644
+--- a/services/ledger/cmd/ledgerd/main.go
++++ b/services/ledger/cmd/ledgerd/main.go
+@@ -15,6 +15,7 @@ import (
+ func main() {
+ 	addr := flag.String("addr", "127.0.0.1:8090", "listen address")
+ 	path := flag.String("entries", "entries.json", "exported entries (JSON array)")
++	limitsPath := flag.String("limits", "", "overdraft limits per account (JSON object, minor units); empty = none")
+ 	flag.Parse()
+ 
+ 	f, err := os.Open(*path)
+@@ -27,9 +28,22 @@ func main() {
+ 		log.Fatal(err)
+ 	}
+ 
++	limits := map[string]int64{}
++	if *limitsPath != "" {
++		lf, err := os.Open(*limitsPath)
++		if err != nil {
++			log.Fatalf("open limits: %v", err)
++		}
++		limits, err = ledger.DecodeLimits(lf)
++		_ = lf.Close()
++		if err != nil {
++			log.Fatal(err)
++		}
++	}
++
+ 	srv := &http.Server{
+ 		Addr:              *addr,
+-		Handler:           httpapi.New(entries),
++		Handler:           httpapi.New(entries, limits),
+ 		ReadHeaderTimeout: 5 * time.Second,
+ 	}
+ 	log.Printf("ledgerd: %d entries, listening on %s", len(entries), *addr)
+diff --git a/services/ledger/internal/httpapi/handler.go b/services/ledger/internal/httpapi/handler.go
+index a4ead12..0c336a3 100644
+--- a/services/ledger/internal/httpapi/handler.go
++++ b/services/ledger/internal/httpapi/handler.go
+@@ -12,12 +12,13 @@ import (
+ // Handler serves the balances of a fixed entry set.
+ type Handler struct {
+ 	entries []ledger.Entry
++	limits  map[string]int64
+ 	mux     *http.ServeMux
+ }
+ 
+-// New builds the routes over the given entries.
+-func New(entries []ledger.Entry) *Handler {
+-	h := &Handler{entries: entries, mux: http.NewServeMux()}
++// New builds the routes over the given entries; limits are the per-account overdraft limits (nil = none).
++func New(entries []ledger.Entry, limits map[string]int64) *Handler {
++	h := &Handler{entries: entries, limits: limits, mux: http.NewServeMux()}
+ 	h.mux.HandleFunc("GET /balances", h.list)
+ 	h.mux.HandleFunc("GET /balances/{account}", h.one)
+ 	h.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+@@ -37,7 +38,7 @@ func (h *Handler) list(w http.ResponseWriter, _ *http.Request) {
+ 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+ 		return
+ 	}
+-	writeJSON(w, http.StatusOK, map[string]any{"balances": balances, "overdrawn": ledger.Overdrawn(balances)})
++	writeJSON(w, http.StatusOK, map[string]any{"balances": balances, "overdrawn": ledger.Overdrawn(balances, h.limits)})
+ }
+ 
+ func (h *Handler) one(w http.ResponseWriter, r *http.Request) {
+diff --git a/services/ledger/internal/httpapi/handler_test.go b/services/ledger/internal/httpapi/handler_test.go
+index 4c22f2f..239e27a 100644
+--- a/services/ledger/internal/httpapi/handler_test.go
++++ b/services/ledger/internal/httpapi/handler_test.go
+@@ -28,7 +28,7 @@ func get(t *testing.T, h http.Handler, path string) (*httptest.ResponseRecorder,
+ }
+ 
+ func TestListBalances(t *testing.T) {
+-	rec, body := get(t, New(fixture()), "/balances")
++	rec, body := get(t, New(fixture(), nil), "/balances")
+ 	if rec.Code != http.StatusOK {
+ 		t.Fatalf("status %d", rec.Code)
+ 	}
+@@ -41,11 +41,11 @@ func TestListBalances(t *testing.T) {
+ }
+ 
+ func TestOneBalance(t *testing.T) {
+-	rec, body := get(t, New(fixture()), "/balances/card")
++	rec, body := get(t, New(fixture(), nil), "/balances/card")
+ 	if rec.Code != http.StatusOK || body["amountMinor"].(float64) != 700 {
+ 		t.Fatalf("status %d body %v", rec.Code, body)
+ 	}
+-	rec, _ = get(t, New(fixture()), "/balances/none")
++	rec, _ = get(t, New(fixture(), nil), "/balances/none")
+ 	if rec.Code != http.StatusNotFound {
+ 		t.Fatalf("want 404, got %d", rec.Code)
+ 	}
+@@ -53,7 +53,7 @@ func TestOneBalance(t *testing.T) {
+ 
+ func TestMixedCurrencyIsServerError(t *testing.T) {
+ 	entries := append(fixture(), ledger.Entry{ID: "3", AccountID: "cash", Amount: ledger.Money{AmountMinor: 1, Currency: "USD"}, BookedOn: "2026-03-02"})
+-	rec, body := get(t, New(entries), "/balances")
++	rec, body := get(t, New(entries, nil), "/balances")
+ 	if rec.Code != http.StatusInternalServerError || body["error"] != "account cash mixes EUR and USD" {
+ 		t.Fatalf("status %d body %v", rec.Code, body)
+ 	}
+diff --git a/services/ledger/internal/ledger/balance.go b/services/ledger/internal/ledger/balance.go
+index 4539b54..0f5b8e2 100644
+--- a/services/ledger/internal/ledger/balance.go
++++ b/services/ledger/internal/ledger/balance.go
+@@ -34,12 +34,12 @@ func Balances(entries []Entry) ([]Balance, error) {
+ 	return out, nil
+ }
+ 
+-// Overdrawn lists the accounts whose balance is below zero.
+-// TODO(proof:ledger-overdraft-limit): take a per-account overdraft limit instead of zero.
+-func Overdrawn(balances []Balance) []string {
++// Overdrawn lists the accounts whose balance is below their overdraft limit.
++// limits holds the allowed overdraft per account in minor units; an account without one may not go below zero.
++func Overdrawn(balances []Balance, limits map[string]int64) []string {
+ 	var ids []string
+ 	for _, b := range balances {
+-		if b.AmountMinor < 0 {
++		if b.AmountMinor < -limits[b.AccountID] {
+ 			ids = append(ids, b.AccountID)
+ 		}
+ 	}
+diff --git a/services/ledger/internal/ledger/balance_test.go b/services/ledger/internal/ledger/balance_test.go
+index 3a4f7eb..51e9905 100644
+--- a/services/ledger/internal/ledger/balance_test.go
++++ b/services/ledger/internal/ledger/balance_test.go
+@@ -39,7 +39,7 @@ func TestOverdrawn(t *testing.T) {
+ 		{AccountID: "a", Money: Money{AmountMinor: -1}},
+ 		{AccountID: "b", Money: Money{AmountMinor: 0}},
+ 		{AccountID: "c", Money: Money{AmountMinor: -900}},
+-	})
++	}, nil)
+ 	if !reflect.DeepEqual(got, []string{"a", "c"}) {
+ 		t.Fatalf("got %v", got)
+ 	}
+diff --git a/services/ledger/internal/ledger/limits.go b/services/ledger/internal/ledger/limits.go
+new file mode 100644
+index 0000000..2cd5ebb
+--- /dev/null
++++ b/services/ledger/internal/ledger/limits.go
+@@ -0,0 +1,25 @@
++package ledger
++
++import (
++	"encoding/json"
++	"fmt"
++	"io"
++)
++
++// DecodeLimits reads a JSON object of account id → allowed overdraft in minor units.
++// A negative limit would make a positive balance count as overdrawn, so it is refused.
++func DecodeLimits(r io.Reader) (map[string]int64, error) {
++	var limits map[string]int64
++	if err := json.NewDecoder(r).Decode(&limits); err != nil {
++		return nil, fmt.Errorf("decode limits: %w", err)
++	}
++	for account, limit := range limits {
++		if limit < 0 {
++			return nil, fmt.Errorf("limit of account %s is negative: %d", account, limit)
++		}
++	}
++	if limits == nil {
++		limits = map[string]int64{}
++	}
++	return limits, nil
++}

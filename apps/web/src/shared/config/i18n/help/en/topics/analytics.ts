@@ -49,8 +49,15 @@ export const analyticsEn: typeof analyticsRu = {
       'Records outside the period are dropped, and a record with no parsable timestamp ' +
       'is counted nowhere. The day and the hour are taken in the machine’s local time, ' +
       'and the price from the tariff at the moment of the record, not today’s. A ' +
-      'session’s project is the directory it was launched from. The finished report is ' +
-      'cached for a minute; the list of running processes has a short cache of its own.',
+      'session’s project is the directory it was launched from. What was extracted from ' +
+      'each file (tokens, timestamps, tools, titles) the panel remembers on disk under ' +
+      'the key “path, size, modification time”: a file that has not changed is, as a rule, ' +
+      'not read a second time, and a new period is assembled from what is remembered; a ' +
+      'changed file, for example a running session, is read again in full. The ' +
+      'exception is a response that the period boundary cuts between its lines: the ' +
+      'file holding it is read again. Prices are not remembered — the cost is computed when the report is assembled. The ' +
+      'finished report is cached for a minute; the list of running processes has a ' +
+      'short cache of its own.',
 
     guide: {
       reportTitle: 'Path 1. The report: where the spend went',
@@ -198,14 +205,17 @@ export const analyticsEn: typeof analyticsRu = {
       'of a report. Claude spend and processes are never shown under another CLI',
     storageWrites: 'What it writes',
     storageWritesValue:
-      'nothing from this section: transcripts are only read. There are two panel files ' +
+      'transcripts are only read, but what was extracted from them the panel remembers in ' +
+      '~/.agentdeck/analytics-memo (a cache, deletable without loss — the next walk ' +
+      'parses the files again). There are two panel files ' +
       'nearby, and analytics keeps neither: the chat writes the log of lowered runs, and ' +
       'the contour gateway writes the spend through a contour (the “Spend through the contour” card, ' +
       'agentdeck/state.json → platformSpend); the card only reads it',
     storageCache: 'Cache',
     storageCacheValue:
       'the summary is cached for a minute (the refresh button recounts), the process list ' +
-      'for ten seconds. The active CLI is part of the cache key: switch the CLI and the ' +
+      'for ten seconds; the parse of each file is remembered on disk until the file ' +
+      'changes. The active CLI is part of the cache key: switch the CLI and the ' +
       'report is counted afresh for it, so the previous one’s minute-old report never ' +
       'survives under the new one, in the panel or on the phone',
     storageClaude: 'When Claude sees it',
@@ -238,9 +248,11 @@ export const analyticsEn: typeof analyticsRu = {
     limitsMeaningColumn: 'Why, and what to do',
     limitCache: 'The numbers lag by a minute',
     limitCacheText:
-      'A full walk of the transcripts costs seconds, so the finished report is held for a ' +
-      'minute: switching filters must not reread a thousand files. Need them fresh — ' +
-      'force a refresh of the page; editing the tariffs clears the cache by itself.',
+      'The first walk of the transcripts costs seconds, and minutes over tens of ' +
+      'gigabytes, so the finished report is held for a minute: switching filters must ' +
+      'not reread a thousand files. After that, as a rule, only files changed since the ' +
+      'last time are read. Need them fresh — force a refresh of the page; editing the tariffs ' +
+      'clears the cache by itself and needs no rereading of files.',
     limitOld: 'An old conversation is missing from the period',
     limitOldText:
       'Only files changed since the start of the period are opened. A long-untouched ' +
@@ -296,8 +308,10 @@ export const analyticsEn: typeof analyticsRu = {
       'Tokens recomputed at API rates. It is a reference figure: on a subscription no ' +
       'money is charged for these requests. The panel fetches the price list from the ' +
       'Anthropic site when the settings are opened (at most once a day) and counts at the ' +
-      'price of the model version named in the transcript: Opus 4.1 is three times ' +
-      'dearer than Opus 4.8. The same place shows the rates and lets you edit them by ' +
+      'price of the model version named in the transcript: Opus 4.1 is almost four times ' +
+      'dearer than Opus 5.5. Where a model’s price depends on the request size (Haiku 5.5 ' +
+      'costs more on requests over 100K tokens), the tier is picked per request. The same ' +
+      'place shows the rates and lets you edit them by ' +
       'hand if your terms differ. Cache writes are counted at two rates: the hourly cache ' +
       'is 1.6 times dearer than the five-minute one in the price list, and in transcripts ' +
       'almost the whole write volume goes into it. Your own price is taken exactly as ' +
@@ -430,11 +444,11 @@ export const analyticsEn: typeof analyticsRu = {
   shots: {
     report: {
       '01-today':
-        'The “Today” period: 1.1 million tokens in total (1,124,802), 9 requests to the model, 14.3 thousand generated, 89 % read from cache, 0.96 $ at API rates',
+        'The “Today” period: 1.1 million tokens in total (1,124,802), 9 requests to the model, 14.3 thousand generated, 89 % read from cache, 0.59 $ at API rates',
       '02-month':
-        'The same screen over “30 days”: 53.3 million tokens, 486 requests, 86.9 % from cache, 62.79 $ — and the daily spend chart from 08-29 to 09-26 has appeared',
+        'The same screen over “30 days”: 53.3 million tokens, 486 requests, 86.9 % from cache, 39.95 $ — and the daily spend chart over the whole period has appeared',
       '03-detail':
-        'A click on the claude-opus-4-8 row: 19.1 million tokens (35.9 % of the total volume), 173 requests, 16.3 million read from cache, 2.4 million written, an estimate of 36.57 $ — and the latest sessions of that model, each with its title, duration, number of requests and a “Tokens, time and tools” line',
+        'A click on the claude-opus-5-5 row: 19.1 million tokens (35.9 % of the total volume), 173 requests, 16.3 million read from cache, 2.4 million written, an estimate of 25.99 $ — and the latest sessions of that model, each with its title, duration, number of requests and a “Tokens, time and tools” line',
       '04-hours':
         'Activity by hour from 9:00 to 18:00, the most often called tools (Read 104, Task 96, WebFetch 95) and skill usage (release-notes 34, price-import 21, legacy-import 4)',
       '05-sessions':
@@ -444,9 +458,9 @@ export const analyticsEn: typeof analyticsRu = {
       '08-session-stop':
         'The “Stop the session?” dialog: process 41872 (in a terminal — outside the panel) is taken down together with its child processes, below it its number, start time, command and directory; “Cancel” and “Stop” buttons',
       '09-session-details':
-        'An expanded work/shop-front session “Fix the cart discount calculation”: 1,124,802 tokens in total, 9 model requests, 6,949 input, 14,330 generated, 981,632 cache reads, 121,891 cache writes, 0.96 $ API equivalent, duration 8h 05m, 11 tool calls; below them the tools called most — Bash, Glob, Task, WebFetch and Edit',
+        'An expanded work/shop-front session “Fix the cart discount calculation”: 1,124,802 tokens in total, 9 model requests, 6,949 input, 14,330 generated, 981,632 cache reads, 121,891 cache writes, 0.59 $ API equivalent, duration 8h 05m, 11 tool calls; below them the tools called most — Bash, Glob, Task, WebFetch and Edit',
       '06-breakdown':
-        'The Models and projects tab over 30 days: claude-opus-4-8 19.1M, claude-sonnet-5 17.3M, claude-haiku-4-5 16.9M; work/shop-front 31.7M, work/shop-admin 21.6M',
+        'The Models and projects tab over 30 days: claude-opus-5-5 19.1M, claude-sonnet-5-5 17.3M, claude-haiku-5-5 16.9M; work/shop-front 31.7M, work/shop-admin 21.6M',
     },
     live: {
       '01-idle': 'The “Running right now” block at zero: “No running Claude Code processes found”',

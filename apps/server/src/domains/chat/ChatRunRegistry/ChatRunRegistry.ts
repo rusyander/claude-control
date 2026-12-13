@@ -394,6 +394,12 @@ export interface StepTokens {
   cacheRead: number;
   cacheCreation: number;
   cacheCreation1h?: number;
+  /**
+   * Размер одного запроса для ступени цены (вход + чтение и запись кэша). Есть
+   * только у шага — одного вызова API; у остатка сверки с итогом прогона (сумма
+   * нескольких вызовов) пусто, и цена берётся по базовой ступени.
+   */
+  promptTokens?: number;
 }
 
 /** Сколько держать завершённый прогон в буфере — на догон при переподключении. */
@@ -1606,7 +1612,12 @@ export class ChatRunRegistry {
       // дорогого не отличить.
       const costUsd =
         event.model && this.estimateStepCost
-          ? this.estimateStepCost(event.model, event)
+          ? this.estimateStepCost(event.model, {
+              ...event,
+              promptTokens: event.remainder
+                ? undefined
+                : event.input + event.cacheRead + event.cacheCreation,
+            })
           : undefined;
       if (costUsd !== undefined) outgoing = { ...event, costUsd };
       if (event.model && this.estimateStepCost && !event.remainder) {

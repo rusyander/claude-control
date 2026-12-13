@@ -1,0 +1,10 @@
+# ledger service
+
+Read-only balance service over exported ledger entries. Standard library only.
+
+```sh
+go test ./...
+go run ./cmd/ledgerd -entries entries.json -addr 127.0.0.1:8090
+```
+
+`GET /balances` returns the balance of every account; `GET /balances/{account}` one account.

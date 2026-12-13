@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро задач: бриф шага починки помещается в бюджет на больших задачах, а не помещающийся отказывает до запуска сеанса",
+    "en": "Task core: a fix step's brief fits its budget on large tasks, and one that cannot fit refuses before the session starts"
+  },
+  "summary": {
+    "ru": "На задаче с большим числом требований, находок и отказов хуков бриф шага починки переполнял свою часть, и задача кончалась провалом сразу после запуска сеанса. Теперь бриф урезает сначала пометки о правке человека и отказы хуков, потом знания и требования — строками целиком, не пряча ни одного номера требования. Если не помещаются даже номера, ядро отказывает до запуска сеанса и называет, сколько требований не влезло. Замер идёт по тексту после маскировки секретов, поэтому срезанный секрет не дорастает после проверки, а начало ключа маршрута не остаётся в брифе.",
+    "en": "On a task with many requirements, findings and hook refusals, a fix step's brief overflowed its part, and the task failed right after the session started. Now the brief cuts the human-edit notes and hook refusals first, then knowledge and requirements as whole lines, without hiding any requirement id. When even the ids do not fit, the core refuses before the session starts and names how many requirements did not fit. Measuring runs on the text after secrets are masked, so a cut secret does not grow back after the check, and no beginning of a route key stays in the brief."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Бриф шага починки и общая часть состояния куска помещаются в бюджет на реалистичных максимумах; урезанное помечено, номер каждого требования остаётся.",
+        "en": "A fix step's brief and the shared piece-state part fit their budget at realistic maximums; what is cut is marked, and every requirement id stays."
+      },
+      "how": {
+        "ru": "Задача, шаг, находки и прошлая попытка не урезаются. Многострочный текст требования считается одной строкой.",
+        "en": "The task, the step, the findings and the previous attempt are never cut. A multi-line requirement text counts as one line."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Бриф, который не помещается, отказывает до запуска сеанса — и на первом ходе, и на следующих — с числом требований в тексте отказа.",
+        "en": "A brief that cannot fit refuses before the session starts, on the first turn and on later ones, with the number of requirements in the refusal text."
+      },
+      "how": {
+        "ru": "План берёт до 28 требований, часть большой задачи — до 25, шаг починки на пределах — до 20.",
+        "en": "A plan takes up to 28 requirements, a part of a large task up to 25, a fix step at its limits up to 20."
+      }
+    }
+  ]
+}

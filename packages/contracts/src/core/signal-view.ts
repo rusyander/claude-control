@@ -53,16 +53,30 @@ export const SIGNAL_VIEW = {
   preflight: json('phase'),
   'ask-reminder': prose('ask'),
   'ask-refused': prose('ask'),
+  // Слово человека шагу, который кончился раньше границы хода: предмет — id команды-сообщения.
+  'message-undelivered': prose('command'),
   'mcp-human': prose('kind'),
   'estimate-refused': json('phase'),
   'base-pin': prose('repo'),
   'user-layer-report': json('phase'),
   'estimate-history': json('phase'),
+  // P213: пол шага плана на оценке — выбор, его источник и модель с усилием на каждом CLI задачи.
+  'estimate-plan-floor': json('phase'),
   ownership: prose('target'),
   'forged-authority': prose('target'),
   'step-done-refused': prose('step'),
   'step-done-invalid': prose('step'),
   'step-blocker': prose('kind'),
+  // Красная проверка шага: предмет — код вердикта крючка, деталь — его причина (этап 13).
+  'step-red': prose('kind'),
+  // Ступень мутантов делегата (этап 18, L4): предмет — единица, деталь — выжившие мутанты и тесты,
+  // красные без мутанта.
+  'delegate-weak-test': prose('unit'),
+  // Ступень статических проверок делегата (этап 18, L3): предмет — ступень, деталь — почему не прогнана.
+  'delegate-static-not-run': prose('kind'),
+  // Растяжка на шаге потолка: файлы, судимые только по пути (тело больше предела или не читается);
+  // предмет — единица, деталь — число и до пяти путей (этап 18, F-11).
+  'tripwire-skipped': prose('unit'),
   'model-served': prose('model'),
   'route-mismatch': prose('session'),
   'profile-moved': prose('repo'),
@@ -71,7 +85,10 @@ export const SIGNAL_VIEW = {
   'hook-block': prose('hook'),
   'hook-loop': prose('hook'),
   'keep-warm': json('session'),
+  // Фаза N: модель живой сессии со следующего хода — что идёт после смены и причина отказа.
+  'model-switch': json('session'),
   'session-refused': prose('step'),
+  'turn-route-failed': prose('step'),
   'resume-refused': prose('session'),
   'chat-in-place': prose('repo'),
   'read-allow-unread': prose('config'),
@@ -82,6 +99,8 @@ export const SIGNAL_VIEW = {
   'protected-root-unread': prose('repo'),
   'protected-root': prose('path'),
   'route-lease': json('lease'),
+  // Модель своего сервера упала под живым маршрутизатором: сбой и исход перезагрузки на аренде.
+  'model-crashed': prose('model'),
   'layer-loss': prose('session'),
   'session-snapshot': prose('snapshot'),
   'journal-rejected': prose('line'),
@@ -103,11 +122,17 @@ export const SIGNAL_VIEW = {
   // Этап 11 (W2-6, P36): приём ведущего — линт тела источника (строки) и отложенная карточка.
   'intake-lint': json('task'),
   'intake-deferred': prose('task'),
+  // Чтение журнала для зон после MR не удаётся подряд — задача ждёт, причина текстом.
+  'after-publish-unread': prose('task'),
+  // Цикл задачи повторял одно действие без результата и встал ждать события: действие и число повторов текстом.
+  'loop-no-progress': prose('task'),
   // Этап 11 (W3-16, P141): ожидание места первого сеанса ведущего — числа на оценке.
   'lead-session-wait': json('phase'),
   // Этап 11 (W3-18, W3-18b): дочерние задачи XL на запуске деления; конфликт слияния голов единиц.
   'xl-children': json('split'),
   'integration-conflict': json('unit'),
+  // Этап 13 (ts-l-03): преемник без своих коммитов переложен ядром на свежие головы предшественников.
+  'successor-relaid': json('unit'),
 } as const satisfies Record<string, SignalViewDef>;
 
 export type SignalId = keyof typeof SIGNAL_VIEW;
@@ -142,6 +167,11 @@ export const SIGNAL_FACT_KEYS = [
   'seats',
   'medianMinutes',
   'samples',
+  'planFloor',
+  'planFloorSource',
+  'fromHead',
+  'toHead',
+  'movedUnit',
 ] as const;
 export type SignalFactKey = (typeof SIGNAL_FACT_KEYS)[number];
 
@@ -214,6 +244,7 @@ const shift = (asked: unknown, ran: unknown, k: string): string | undefined => {
 
 type PreflightRow = EstimateReply['preflight'][number];
 type HistoryNumbers = EstimateReply['estimate'];
+type PlanFloorBlock = NonNullable<EstimateReply['planFloor']>;
 
 /**
  * Чтение JSON каждого сигнала оценки и сессии — форма, как её пишет ядро (одна запись на сигнал).
@@ -261,6 +292,19 @@ const FACTS: { [S in JsonSignal]: (v: unknown) => SignalFact[] | null } = {
       ...fact('spread', spread),
     ];
   },
+  // Пол плана: выбор и его источник, затем строка на CLI — модель и усилие; `null` — модель CLI.
+  'estimate-plan-floor': (v) => {
+    if (!isObj(v) || !Array.isArray(v.floors)) return null;
+    const p = v as Partial<PlanFloorBlock>;
+    return [
+      ...fact('planFloor', p.choice),
+      ...fact('planFloorSource', p.source),
+      ...(v.floors as unknown[]).filter(isObj).map((f) => ({
+        label: scalar(f.adapter) ?? '?',
+        value: [scalar(f.model) ?? '—', scalar(f.effort)].filter(Boolean).join(' · '),
+      })),
+    ];
+  },
   // Прогрев сессии: числа решения по именам и причины прозой.
   'keep-warm': (v) => {
     if (!isObj(v)) return null;
@@ -272,6 +316,12 @@ const FACTS: { [S in JsonSignal]: (v: unknown) => SignalFact[] | null } = {
       }),
       ...list('reasons', strs(v.reasons)),
     ];
+  },
+  // Смена модели живой сессии: модель, которой идёт следующий ход, и причина отказа прозой ядра.
+  'model-switch': (v) => {
+    if (!isObj(v)) return null;
+    const reason = scalar(v.reason);
+    return [...fact('model', v.model), ...list('reasons', reason ? [reason] : [])];
   },
   // Аренда маршрута: маршрут, модель, ресурсы аренды.
   'route-lease': (v) => {
@@ -317,6 +367,16 @@ const FACTS: { [S in JsonSignal]: (v: unknown) => SignalFact[] | null } = {
   'integration-conflict': (v) => {
     if (!isObj(v)) return null;
     return [...list('files', strs(v.files)), ...list('branches', strs(v.between))];
+  },
+  // Пересборка преемника: прежняя и новая голова его ветки (коротко) и единица, чья голова сдвинулась.
+  'successor-relaid': (v) => {
+    if (!isObj(v)) return null;
+    const short = (h: unknown) => (typeof h === 'string' ? h.slice(0, 12) : undefined);
+    return [
+      ...fact('fromHead', short(v.from)),
+      ...fact('toHead', short(v.to)),
+      ...fact('movedUnit', v.moved),
+    ];
   },
 };
 

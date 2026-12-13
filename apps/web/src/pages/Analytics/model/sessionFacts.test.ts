@@ -12,7 +12,7 @@ const session = (startedAt: string, lastActivity: string, requests = 351): Sessi
   lastActivity,
   totals: { input: 1, output: 2, cacheRead: 3, cacheCreation: 4, total: 10, requests },
   estimatedCost: 1,
-  models: ['claude-opus-4-8'],
+  models: ['claude-opus-5-5'],
   isActive: false,
 });
 

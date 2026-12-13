@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: большая задача на своей модели больше не встаёт, пока ждёт свои части",
+    "en": "Task core: a large task on the own model no longer stalls while it waits for its parts"
+  },
+  "summary": {
+    "ru": "Своя модель на машине запускается одна. Большая задача делится на части, и каждая часть идёт отдельной задачей. Родитель, раздав части, продолжал держать место своей модели, а части ждали этого места — задача стояла без движения, пока её не отменяли. Теперь родитель, который ждёт части и сам ничего не делает, отпускает место модели; если отпустить не удалось, пробует снова через растущую паузу. Пока место держит одна задача ядра, другие задачи его не занимают, и следующий шаг держателя не остаётся без места.",
+    "en": "The own model runs one at a time on a machine. A large task is split into parts, and each part runs as its own task. After handing out the parts, the parent kept holding the own-model slot while the parts waited for that slot — the task stood still until cancelled. Now a parent that waits for its parts and does nothing itself releases the model slot; if the release fails, it retries after a growing pause. While one task of the core holds the slot, other tasks do not take it, so the holder's next step is not left without a seat."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Родитель большой задачи на своей модели отпускает место модели, пока ждёт части, и части получают его сразу.",
+        "en": "The parent of a large task on the own model releases the model slot while it waits for its parts, and the parts get it at once."
+      },
+      "how": {
+        "ru": "Касается только маршрута своей модели — у него одно место на машину; маршруты через вход в CLI и через ключ API не менялись.",
+        "en": "Only the own-model route is affected — it has one slot per machine; routes through the CLI login and through an API key are unchanged."
+      }
+    }
+  ]
+}

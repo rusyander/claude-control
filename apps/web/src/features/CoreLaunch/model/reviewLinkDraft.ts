@@ -19,7 +19,7 @@ export type ReviewLinkFields = ReviewLinkBody['fields'];
 export type ReviewLinkProblem = 'url' | 'repo';
 
 export function emptyReviewLinkDraft(): ReviewLinkDraft {
-  return { url: '', repo: '' };
+  return { url: '', repo: '', mode: 'setting' };
 }
 
 export function reviewLinkFieldsOf(
@@ -30,6 +30,8 @@ export function reviewLinkFieldsOf(
     url: draft.url.trim(),
     repo: draft.repo.trim(),
     ...(language ? { lang: language.startsWith('en') ? ('en' as const) : ('ru' as const) } : {}),
+    // «По настройке» не шлёт поля: режим решит ядро по настройке ведущего.
+    ...(draft.mode && draft.mode !== 'setting' ? { mode: draft.mode } : {}),
   };
   const problems: ReviewLinkProblem[] = [];
   if (!parseMrLink(fields.url)) problems.push('url');

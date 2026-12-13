@@ -1,6 +1,2 @@
-import type { ShotLang } from './shotVariant.types';
-
-/** Язык панели → язык кадра: всё, что не английский, снято по-русски. */
-export function shotLangOf(language: string): ShotLang {
-  return language.startsWith('en') ? 'en' : 'ru';
-}
+/** Переехал в `@shared/ui/help-shot` (кадр справки нужен и карточкам настроек); старый путь — фасад. */
+export { shotLangOf } from '@shared/ui/help-shot';

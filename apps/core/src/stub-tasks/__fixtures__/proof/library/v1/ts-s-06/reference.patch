@@ -1,0 +1,66 @@
+diff --git a/packages/web/src/components/accountList.ts b/packages/web/src/components/accountList.ts
+index 423bbe7..d3a030d 100644
+--- a/packages/web/src/components/accountList.ts
++++ b/packages/web/src/components/accountList.ts
+@@ -6,8 +6,13 @@ import { balanceBadge } from './balanceBadge.ts';
+ export function accountList(ledger: Ledger, locale: Locale): string {
+   const accounts = [...ledger.accounts.values()];
+   if (accounts.length === 0) {
+-    // TODO(proof:web-empty-state): show an empty state with a call to action instead of a bare line.
+-    return '<p class="accounts accounts--empty">No accounts</p>';
++    return [
++      '<section class="accounts accounts--empty">',
++      `<h2>${translate(locale, 'accounts.heading')}</h2>`,
++      `<p>${translate(locale, 'accounts.empty')}</p>`,
++      `<button type="button" data-action="add-account">${translate(locale, 'accounts.add')}</button>`,
++      '</section>',
++    ].join('');
+   }
+   const items = accounts.map((a) => {
+     const archived = a.archived ? ` <em>${translate(locale, 'accounts.archived')}</em>` : '';
+diff --git a/packages/web/src/i18n/en.ts b/packages/web/src/i18n/en.ts
+index 8f88e83..cb3662e 100644
+--- a/packages/web/src/i18n/en.ts
++++ b/packages/web/src/i18n/en.ts
+@@ -2,6 +2,8 @@ export const en = {
+   'app.title': 'Ledgerly',
+   'accounts.heading': 'Accounts',
+   'accounts.archived': 'archived',
++  'accounts.empty': 'No accounts yet. Add the first one to start tracking your money.',
++  'accounts.add': 'Add account',
+   'transfer.heading': 'New transfer',
+   'transfer.from': 'From',
+   'transfer.to': 'To',
+diff --git a/packages/web/src/i18n/ru.ts b/packages/web/src/i18n/ru.ts
+index d42daf1..b637971 100644
+--- a/packages/web/src/i18n/ru.ts
++++ b/packages/web/src/i18n/ru.ts
+@@ -4,6 +4,8 @@ export const ru: Record<MessageKey, string> = {
+   'app.title': 'Ledgerly',
+   'accounts.heading': 'Счета',
+   'accounts.archived': 'в архиве',
++  'accounts.empty': 'Счетов пока нет. Добавьте первый, чтобы вести учёт.',
++  'accounts.add': 'Добавить счёт',
+   'transfer.heading': 'Новый перевод',
+   'transfer.from': 'Откуда',
+   'transfer.to': 'Куда',
+diff --git a/packages/web/test/components.test.ts b/packages/web/test/components.test.ts
+index c0bebd5..d1d890b 100644
+--- a/packages/web/test/components.test.ts
++++ b/packages/web/test/components.test.ts
+@@ -33,8 +33,13 @@ describe('components', () => {
+     expect(html).toContain('<li data-account="cash">Wallet <span class="badge badge--negative" title="overdrawn">-€2.50</span></li>');
+   });
+ 
+-  it('renders the empty list line', () => {
+-    expect(accountList(emptyLedger([]), 'en')).toBe('<p class="accounts accounts--empty">No accounts</p>');
++  it('renders an empty state with a call to action in the chosen language', () => {
++    const en = accountList(emptyLedger([]), 'en');
++    expect(en).toContain('<section class="accounts accounts--empty">');
++    expect(en).toContain('<button type="button" data-action="add-account">Add account</button>');
++    expect(accountList(emptyLedger([]), 'ru')).toContain(
++      '<button type="button" data-action="add-account">Добавить счёт</button>',
++    );
+   });
+ 
+   it('offers only active accounts in the transfer form and shows the error', () => {

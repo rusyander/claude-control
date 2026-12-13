@@ -1,6 +1,6 @@
 {
   "repo": "<ABS PATH to the repo the workers edit — long path, never an 8.3 short one>",
-  "model": "claude-sonnet-5",
+  "model": "claude-sonnet-5-5",
   "allowedTools": ["Read", "Edit", "Write", "Grep", "Glob"],
   "permissionMode": "acceptEdits",
   "gate": null,

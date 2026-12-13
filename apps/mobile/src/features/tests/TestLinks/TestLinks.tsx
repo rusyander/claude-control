@@ -1,7 +1,8 @@
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Muted } from '../../../shared/ui';
 import { useT } from '../../../shared/config/i18n';
-import { useAtlassianSites } from '../../../entities/integrations/api';
+import { usePanelIntegrations } from '../../../entities/integrations/api';
+import { linkSites } from '../../../entities/integrations/linkSites';
 import { useIntegrationLinks } from '../../../entities/integrations/useIntegrationLinks';
 import { jiraIssueUrl } from '../../../entities/integrations/jiraIssueUrl';
 import { confluencePageUrl } from '../../../entities/integrations/confluencePageUrl';
@@ -19,11 +20,13 @@ import { styles } from './TestLinks.styles';
  */
 export function TestLinks({ projectPath, groupId }: { projectPath: string; groupId?: string }) {
   const t = useT();
-  const sites = useAtlassianSites();
+  const integrations = usePanelIntegrations();
   const links = useIntegrationLinks(projectPath);
 
   const link = (groupId ? links.data?.groups?.[groupId] : undefined) ?? links.data?.project;
   if (!link) return null;
+  // Привязка, закреплённая на втором сайте, открывается на нём, а не на основном.
+  const sites = linkSites(integrations, link);
 
   const rows = [
     {

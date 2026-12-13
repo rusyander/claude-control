@@ -137,6 +137,12 @@ export function selectionArgs(kind: FilterKind, names: readonly string[]): strin
       });
       return ['-k', terms.join(' or ')];
     }
+    case 'unittest': {
+      // Раннер берёт тест (`pkg.mod.Cls.test`) или модуль (`pkg.test_mod`) позиционным точечным
+      // именем, по аргументу на имя; иное он прочёл бы как путь или флаг — тогда вся единица.
+      const ids = [...new Set(names)];
+      return ids.every((n) => /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(n)) ? ids : null;
+    }
     case 'dotnet':
       return [
         names.map((n) => `FullyQualifiedName~${n.replace(/[()&|=!~\\]/g, '\\$&')}`).join('|'),
@@ -179,6 +185,38 @@ export function fromEntryCwd(cwd: string, file: string): string {
   while (same < base.length && same < parts.length && base[same] === parts[same]) same++;
   const up = Array.from({ length: base.length - same }, () => '..');
   return [...up, ...parts.slice(same)].join('/') || '.';
+}
+
+/**
+ * Файл теста от каталога раннера → модуль unittest (`tests/test_calc.py` → `tests.test_calc`).
+ * Только файлы штатного шаблона discover (`test*.py`) внутри каталога раннера; иное — `null`.
+ */
+function unittestModule(rel: string): string | null {
+  const m = /^((?:[A-Za-z_]\w*\/)*test\w*)\.py$/.exec(rel);
+  return m ? (m[1] as string).split('/').join('.') : null;
+}
+
+/**
+ * Прогон, что называет прошедшие тесты файлов фикса («красный до», первый шаг). Обычно — шаблон
+ * записи с `{files}`. unittest файлов не берёт и без `-v` прошедших не пишет: его файлы фикса идут
+ * узким путём шага — модули выборкой через `filter.argv` (тот же `-v {tests}`, что у повтора и
+ * доказательства), а argv и ключ зарегистрированной проверки не трогаются.
+ */
+export function fixFilesArgv(
+  entry: CheckEntry,
+  given: ArgvInput,
+): { argv: string[]; narrowed: boolean } {
+  if (entry.filter?.kind === 'unittest') {
+    // unittest путей не берёт: точечное имя ищется от каталога процесса — `entry.cwd`. Каталог единицы
+    // (объявленный `filesFrom: 'unit'`) — корень модулей, когда назван; не назван (единица `.`, файл
+    // вне единиц) — корень тот же `entry.cwd`, иначе прошедших нет и «красный до» — `unknown`.
+    const runDir = (entry.filter.filesFrom === 'unit' ? given.unitDir : undefined) ?? entry.cwd;
+    const modules = given.files
+      .map((f) => unittestModule(fromEntryCwd(runDir, f)))
+      .filter((m): m is string => m !== null);
+    if (modules.length > 0) return argvFor(entry, { ...given, selection: modules });
+  }
+  return argvFor(entry, { ...given, selection: [] });
 }
 
 export function argvFor(

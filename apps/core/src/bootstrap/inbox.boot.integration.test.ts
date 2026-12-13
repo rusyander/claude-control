@@ -297,3 +297,128 @@ describe('inbox on the real core (I2, I3)', { timeout: 120_000 }, () => {
     expect(w.tracker.requests.filter((r) => r.jql !== undefined)).toEqual([]);
   });
 });
+
+// ── Несколько подключений Jira (P207–P210) на настоящей загрузке ───────────────────────────────
+
+/** Учётка второго экземпляра: другое имя — другое выдуманное значение доступа заглушки. */
+const OPS_USER = 'opsagent';
+
+async function twoTrackers(): Promise<World & { ops: StubTracker; opsTrace: string }> {
+  const w = await world();
+  const opsTrace = join(w.home, '..', 'ops-tracker-trace.jsonl');
+  const ops = await startStubTracker({
+    trace: opsTrace,
+    deployment: 'server',
+    users: [{ name: OPS_USER, email: 'ops@ops.example' }],
+    // Тот же ключ PROJ-2 на другом экземпляре — другой тикет; OPS-1 вне доски — не читается.
+    issues: [
+      { key: 'PROJ-2', summary: 'Ops: login is slow', type: 'Bug', labels: ['agentdeck'] },
+      { key: 'OPS-1', summary: 'Outside the board', type: 'Task', labels: ['agentdeck'] },
+    ],
+    boards: [{ id: 8, name: 'Login board', filterId: 501 }],
+    filters: [{ id: 501, jql: 'project = PROJ' }],
+  });
+  open.stubs.push(ops);
+  const state = JSON.parse(readFileSync(join(w.appData, 'state.json'), 'utf8'));
+  state.settings.integrations.jira.extra = [
+    { id: 'ops', label: 'Ops', enabled: true, baseUrl: ops.url, email: '', deployment: 'server' },
+  ];
+  writeFileSync(join(w.appData, 'state.json'), JSON.stringify(state));
+  expect(setStoredKey(w.appData, integrationKeyId('jira', 'ops'), ops.tokens[OPS_USER]!)).toBe(
+    true,
+  );
+  // Источники: основной, его двойник на том же подключении, подключение ops с доской, GitLab.
+  const config = createConfigPort({ layout: layoutOf(w.home), note: () => undefined });
+  const view = config.port.view();
+  if (!('value' in view)) throw new Error(view.unknown);
+  const [main, gl] = view.value.doc.inbox!.sources;
+  const doc = {
+    ...view.value.doc,
+    inbox: {
+      sources: [
+        main,
+        { ...main, id: 'jira-twin' },
+        {
+          id: 'jira-ops',
+          system: 'jira',
+          enabled: true,
+          connection: 'ops',
+          repos: { PROJ: w.repo },
+          jira: { labels: ['agentdeck'], assignedToMe: false, boards: ['8'] },
+        },
+        gl,
+      ],
+    },
+  };
+  const got = await config.port.set(
+    { cmdId: newId(), doc: doc as never, baseDigest: view.value.digest, proof: {} },
+    'nonce+peer',
+  );
+  expect(got.status).toBe(200);
+  config.dispose();
+  return { ...w, ops, opsTrace };
+}
+
+const apiCalls = (s: StubTracker) => s.requests.filter((r) => !r.control);
+
+describe(
+  'inbox with two Jira connections on the real core (P207–P210)',
+  { timeout: 120_000 },
+  () => {
+    it('same key on two hosts → two entries, two sources of one host → one; each host gets its own key', async () => {
+      const w = await twoTrackers();
+      await stopped(await bootAndPoll(w));
+      const tracker = entries(w).filter((e) => e.source.kind === 'tracker');
+      expect(tracker.map((e) => `${e.source.system} ${e.source.key}`).sort()).toEqual([
+        'jira-main PROJ-2',
+        'jira-main PROJ-4',
+        'jira-ops PROJ-2',
+      ]);
+      expect(new Set(byKey(w, 'PROJ-2').map((e) => new URL(e.source.url!).host))).toEqual(
+        new Set([new URL(w.tracker.url).host, new URL(w.ops.url).host]),
+      );
+      expect(byKey(w, 'OPS-1')).toEqual([]);
+      // Доска вошла в JQL фильтром; основной экземпляр досок не видел.
+      expect(
+        apiCalls(w.ops)
+          .filter((r) => r.jql !== undefined)
+          .map((r) => r.jql),
+      ).toEqual([
+        'filter = 501 AND labels in ("agentdeck") AND statusCategory != Done ORDER BY updated DESC',
+      ]);
+      expect(apiCalls(w.ops).some((r) => r.path.endsWith('/board/8/configuration'))).toBe(true);
+      expect(apiCalls(w.tracker).some((r) => r.path.includes('/rest/agile/'))).toBe(false);
+      // P208: каждая заглушка узнала СВОЮ учётку — чужой ключ дал бы `unknown`.
+      expect(apiCalls(w.ops).length).toBeGreaterThan(0);
+      expect(apiCalls(w.ops).every((r) => r.tokenId === OPS_USER && r.auth === 'bearer')).toBe(
+        true,
+      );
+      expect(apiCalls(w.tracker).every((r) => r.tokenId === 'agent' && r.auth === 'basic')).toBe(
+        true,
+      );
+      const tokens = [w.ops.tokens[OPS_USER]!, w.tracker.tokens['agent']!];
+      for (const file of [...filesUnder(w.home), ...w.traces, w.opsTrace]) {
+        const text = readFileSync(file).toString('latin1');
+        for (const token of tokens)
+          expect(text.includes(token), `${file} holds a token`).toBe(false);
+      }
+    });
+
+    it('a removed connection makes its source unknown; the board stays byte-identical', async () => {
+      const w = await twoTrackers();
+      await stopped(await bootAndPoll(w));
+      const before = readFileSync(boardFilePath(w.home), 'utf8');
+      const state = JSON.parse(readFileSync(join(w.appData, 'state.json'), 'utf8'));
+      delete state.settings.integrations.jira.extra;
+      writeFileSync(join(w.appData, 'state.json'), JSON.stringify(state));
+      const opsCalls = apiCalls(w.ops).length;
+      w.ops.upsertIssue({ key: 'PROJ-2', summary: 'Ops: changed after removal' });
+      await stopped(await bootAndPoll(w));
+      expect(readFileSync(boardFilePath(w.home), 'utf8')).toBe(before);
+      // Соседнее подключение не подставлено: ops не спрошен, основной доску ops не читал.
+      expect(apiCalls(w.ops).length).toBe(opsCalls);
+      expect(apiCalls(w.tracker).some((r) => r.jql?.includes('filter = '))).toBe(false);
+      expect(apiCalls(w.tracker).some((r) => r.path.includes('/rest/agile/'))).toBe(false);
+    });
+  },
+);

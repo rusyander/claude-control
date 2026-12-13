@@ -16,6 +16,7 @@ import type { Liveness } from '../../verifier/queue/queue.types.ts';
 import { createSessionQueue, readSeats, seatsDirOf } from '../../verifier/queue/session.ts';
 import type { SeatAcquire, SeatRequest, SessionQueue } from '../../verifier/queue/session.types.ts';
 import { coreBuild } from '../verifier-wiring/queue.ts';
+import { leaseHolders } from './lease-holders.ts';
 import { machineQueueDir, windowFactStore } from './machine.ts';
 import {
   allocatorView,
@@ -86,6 +87,8 @@ export function createAllocatorWiring(deps: AllocatorWiringDeps): AllocatorWirin
   let timer: ReturnType<typeof setInterval> | undefined;
   let stopped = false;
   let fingerprint = '';
+  let holdersPrint = '';
+  const holders = leaseHolders(deps.registry);
   const wakers = new Set<() => void>();
   /** Сеанс открыт, а строка `session.started` ещё не свёрнута: прикрепить на следующем ударе. */
   const binds = new Map<string, { taskId: string; stepId: string; sessionId: string }>();
@@ -126,8 +129,11 @@ export function createAllocatorWiring(deps: AllocatorWiringDeps): AllocatorWirin
       for (const [key, b] of binds) if (tryBind(q, b)) binds.delete(key);
       const got = await q.beat();
       for (const id of got.hostDead) deps.note('seat.host-dead', { ticketId: id });
-      if (got.fingerprint !== fingerprint) {
+      // Держатели слотов — та же причина будить: задача отпустила аренду (родитель XL, конец).
+      const leased = holders.fingerprint();
+      if (got.fingerprint !== fingerprint || leased !== holdersPrint) {
         fingerprint = got.fingerprint;
+        holdersPrint = leased;
         wakeAll();
       }
     } finally {
@@ -192,6 +198,20 @@ export function createAllocatorWiring(deps: AllocatorWiringDeps): AllocatorWirin
         return { granted: false, ticketId: null, reason, holder: null, decision: null };
       }
       const state = deps.registry()?.live(ask.taskId)?.state;
+      const routeCap = deps.routes().get(ask.routeId)?.caps.sessionCap ?? null;
+      // Слот маршрута держат аренды других задач между их шагами (`lease-holders.ts`): место не
+      // выдаётся — выданное, оно ждало бы слот и держало место, нужное следующему шагу держателя.
+      const holding = routeCap === null ? [] : holders.holdersOf(ask.routeId, ask.taskId);
+      if (routeCap !== null && holding.length >= routeCap) {
+        q.release(ask.taskId, ask.stepId);
+        return {
+          granted: false,
+          ticketId: null,
+          reason: `route ${ask.routeId} held by lease of task ${holding[0]}`,
+          holder: { taskId: holding[0]!, sessionId: null },
+          decision: null,
+        };
+      }
       const got = await acquireOf(q, {
         taskId: ask.taskId,
         stepId: ask.stepId,
@@ -201,7 +221,7 @@ export function createAllocatorWiring(deps: AllocatorWiringDeps): AllocatorWirin
         project: state?.created?.repos[0]?.repoKey ?? 'unknown',
         routeId: ask.routeId,
         // Ёмкость — свойство маршрута в реестре (P108: маршрут не называется по id).
-        routeCap: deps.routes().get(ask.routeId)?.caps.sessionCap ?? null,
+        routeCap,
         limit: parallelismOf(leadSection(), state, sessionSlotsOf(config())),
         interactive: ask.interactive,
         started: ask.started,

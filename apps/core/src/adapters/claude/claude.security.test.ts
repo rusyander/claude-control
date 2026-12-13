@@ -368,6 +368,56 @@ describe('F-126 / F-127 follow-up: device prefixes, share deny paths and the 8.3
   });
 });
 
+describe('8.3 forms of a denied name leave its neighbours in the same folder alone (ts-l-03)', () => {
+  const matches = (path: string, pattern: string): boolean => posix.matchesGlob(path, pattern);
+  const wt =
+    'C:\\Users\\rusyander\\AppData\\Local\\Temp\\proof-ep4psh\\repo\\worktrees\\agentdeck-95e21373';
+  const hit = (spelling: string): boolean =>
+    claudePathPatterns(`${wt}\\.git`).some(
+      (form) => matches(spelling, form) || matches(spelling, `${form}/**`),
+    );
+  const root =
+    '//c/Users/rusyander/AppData/Local/Temp/proof-ep4psh/repo/worktrees/agentdeck-95e21373';
+
+  it('the worktree link .git is denied in every spelling, under it too', () => {
+    expect(hit(`${root}/.git`)).toBe(true);
+    expect(hit(`${root}/.GIT`)).toBe(true);
+    expect(hit(`${root}/GIT~1`)).toBe(true);
+    expect(hit(`${root}/.git/config`)).toBe(true);
+    expect(hit('//c/Users/RUSYAN~1/AppData/Local/Temp/PROOF-~1/repo/WORKTR~1/AGENTD~1/.git')).toBe(
+      true,
+    );
+    expect(
+      hit(
+        '//c/Users/RUSYAN~1/AppData/Local/Temp/proof-ep4psh/repo/worktrees/agentdeck-95e21373/GIT~1',
+      ),
+    ).toBe(true);
+    expect(
+      hit(
+        `///localhost/C$/Users/rusyander/AppData/Local/Temp/proof-ep4psh/repo/worktrees/AG1F2E~1/GIT~1`,
+      ),
+    ).toBe(true);
+  });
+
+  it('a root file whose name holds g…i…t is not the .git link', () => {
+    expect(hit(`${root}/registry.json`)).toBe(false);
+    expect(hit(`${root}/digits.ts`)).toBe(false);
+    expect(hit(`${root}/legit/x.ts`)).toBe(false);
+    expect(hit(`${root}/GITHUB.md`)).toBe(false);
+  });
+
+  it('a long-named leaf keeps its ~N and hash forms but not its prefix-mates', () => {
+    const forms = claudePathPatterns('C:\\Users\\me\\.agentdeck\\core-token.txt');
+    const leafHit = (path: string): boolean => forms.some((form) => matches(path, form));
+    expect(leafHit('//c/Users/me/AGENTD~1/CORE-T~1.TXT')).toBe(true);
+    expect(leafHit('//c/USERS/ME/AGENTD~1/core-token.txt')).toBe(true);
+    // `*` CLI сверяет и с именем на точку (живая проба V7), matchesGlob — нет: верх здесь короткий.
+    expect(leafHit('//c/Users/me/AGENTD~1/CO1A2B~1.TXT')).toBe(true);
+    expect(leafHit('//c/Users/me/.agentdeck/core-tests.txt')).toBe(false);
+    expect(leafHit('//c/Users/me/.agentdeck/score-total.txt')).toBe(false);
+  });
+});
+
 describe('F-02 (adapter half): argv the parser may misread is marked inexact', () => {
   it('escapes, expansions, globs and braces → argvExact false; plain text → true', () => {
     const exact = (tool: string, command: string): boolean | undefined =>

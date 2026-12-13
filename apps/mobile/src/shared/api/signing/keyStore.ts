@@ -11,15 +11,21 @@ import { keyFromSeed, type PhoneKey } from './signing';
  *
  * Зерно лежит в SecureStore (Android Keystore шифрует запись, из резервной
  * копии записи исключены, удаление приложения их стирает; iOS — только на этом
- * устройстве, после разблокировки). В веб-сборке Expo ключа нет вовсе: окно
+ * устройстве, после первой разблокировки). В веб-сборке Expo ключа нет вовсе: окно
  * браузера — ровно то место, которому режим подписи не доверяет.
+ *
+ * iOS: `WHEN_UNLOCKED` отказывал бы в чтении, пока экран заблокирован, а свёрнутое
+ * приложение ещё какое-то время досылает запросы из очереди; тогда подпись не
+ * ставилась бы, и панель отвечала бы «нужна подпись». `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`
+ * читается после первой разблокировки с загрузки телефона и не переезжает на другой
+ * аппарат через резервную копию — ключ остаётся привязан к этому телефону.
  */
 
 const keyName = (machineId: string): string =>
   `signing.seed.${machineId.replace(/[^A-Za-z0-9._-]/g, '_')}`;
 
 const OPTIONS: SecureStore.SecureStoreOptions = {
-  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 };
 
 const cache = new Map<string, PhoneKey | null>();

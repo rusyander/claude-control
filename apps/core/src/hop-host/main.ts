@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync до загрузки остального кода (platform/fs-repair.ts).
+import '../platform/fs-repair.ts';
 import { hopHostLaunchSchema } from '@agentdeck/contracts/core/hops';
 import type { HopHostConfig } from './host.types.ts';
 import { HopHostBusy, startHopHost } from './host.ts';

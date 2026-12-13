@@ -91,15 +91,39 @@ const snapshot = () => {
   };
 };
 
+/**
+ * Всплывающий слой Radix (выбор, список), открытый к началу обхода, закрывается первым же Tab, а
+ * ловушка фокуса окна под ним возвращается только после его размонтирования и `setTimeout(0)` —
+ * 13–75 мс (замер 11.11, выбор меток в источниках входящих). Обход жмёт Tab быстрее человека:
+ * 21 нажатие за ~60 мс доходило до края окна раньше, и Tab с последней кнопки уходил за модалку
+ * примерно в каждом третьем прогоне. Пока слой закрывается, обход ждёт, как ждал бы человек.
+ */
+const LAYER = '[data-radix-popper-content-wrapper]';
+const LAYER_GONE_MS = 300;
+const LAYER_SETTLE_MS = 150;
+
 async function sweep(page) {
   const stops = [];
   const seen = new Set();
   let leftToBody = 0;
   let repeats = 0;
   let trap = null;
+  let layers = await page.locator(LAYER).count();
 
   for (let i = 0; i < MAX_TABS; i += 1) {
     await page.keyboard.press('Tab');
+    if (layers > 0) {
+      const before = layers;
+      await page
+        .waitForFunction(
+          ({ sel, n }) => document.querySelectorAll(sel).length < n,
+          { sel: LAYER, n: before },
+          { timeout: LAYER_GONE_MS },
+        )
+        .catch(() => undefined);
+      layers = await page.locator(LAYER).count();
+      if (layers < before) await page.waitForTimeout(LAYER_SETTLE_MS);
+    }
     const stop = await page.evaluate(snapshot);
     if (!stop) {
       leftToBody += 1;

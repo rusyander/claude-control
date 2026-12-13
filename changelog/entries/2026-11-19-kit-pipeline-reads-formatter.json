@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Набор панели: пайплайны можно читать без ограничений, prettier запускается только в проектах на prettier",
+    "en": "Panel kit: pipelines can be read without limits, prettier runs only in prettier projects"
+  },
+  "summary": {
+    "ru": "Страж пайплайнов из набора отказывал в обычных просмотрах, о которых человек просил прямо: второй просмотр за ход и повтор просмотра идущего пайплайна. Теперь он запрещает только ожидание. Хук форматирования после правки больше не прогоняет prettier там, где проект форматирует другой инструмент.",
+    "en": "The kit's pipeline guard refused plain look-ups the user asked for: a second read in one turn and a re-read of a running pipeline. It now denies waiting only. The post-edit format hook no longer runs prettier where another tool formats the project."
+  },
+  "items": [
+    {
+      "kind": "changed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Пайплайны и задания CI читаются сколько угодно раз и в любом ходе, без вопроса. Запрещено только ждать: цикл со `sleep`, `while` или `--watch` вокруг чтения и инструменты ожидания `wait_for_pipeline` и `wait_for_job`.",
+        "en": "Pipelines and CI jobs can be read any number of times in any turn, without asking. Only waiting is denied: a `sleep`, `while` or `--watch` loop around a read and the `wait_for_pipeline` and `wait_for_job` wait tools."
+      },
+      "how": {
+        "ru": "Ожидание открывается, когда в текущем запросе человек просит подождать или отследить пайплайн: «дождись пайплайна», «отследи CI». Правило работы с площадкой в наборе говорит то же самое.",
+        "en": "Waiting opens when the current prompt asks to wait for or watch the pipeline: \"wait for the pipeline\", \"track CI\". The kit's forge rule says the same."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Хук форматирования запускает prettier, только если ближайший к файлу конфиг форматтера принадлежит prettier (`.prettierrc*`, `prettier.config.*` или ключ `prettier` в package.json). Если ближе конфиг oxfmt, biome или dprint или конфига нет вовсе, файл остаётся как есть.",
+        "en": "The format hook runs prettier only when the formatter config nearest to the file is prettier's (`.prettierrc*`, `prettier.config.*` or a `prettier` key in package.json). With an oxfmt, biome or dprint config nearer, or no config at all, the file is left as is."
+      },
+      "how": {
+        "ru": "Раньше prettier, оставшийся в node_modules после перехода проекта на oxfmt, переписывал файлы, а prettier без конфига менял кавычки на двойные. prettier теперь запускается из корня своего проекта, так что учитывается `.prettierignore` этого проекта.",
+        "en": "Before, a prettier left in node_modules after a move to oxfmt rewrote files, and a config-less prettier switched quotes to double. prettier now runs from the root of its own project, so that project's `.prettierignore` applies."
+      }
+    }
+  ]
+}

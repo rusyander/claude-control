@@ -46,28 +46,18 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createServer } from 'node:net';
 import { REWRITTEN_FINAL, startStubPlatform } from './stub-platform.mjs';
 import { killChildProcessTree } from '../../apps/server/src/lib/kill-tree.mjs';
-import { reapCoreSessions } from './throwaway-stand.mjs';
-
 /**
- * Свободный порт у системы. Прежде здесь стояли числа 5191/5192, и это давало
+ * Свободный порт — каждый прогон свой. Прежде здесь стояли числа 5191/5192, и это давало
  * худший из возможных исходов: прогон, упавший до `finally`, оставлял свою
  * панель на том же порту, а следующий прогон разговаривал С НЕЙ — с панелью
  * ПРОШЛОГО дерева, отвечающей бодро и не тем. Зелень такого прогона не значит
- * ничего, а краснота указывает не туда (ревью Т0→Т13, R3 MINOR-3).
+ * ничего, а краснота указывает не туда (ревью Т0→Т13, R3 MINOR-3). Номер — вне
+ * эфемерного диапазона (`freePort` стенда): панели и шлюзу он называется до привязки,
+ * а освобождённый порт 0 ОС отдала бы соседу раньше.
  */
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.on('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
-}
+import { freePort, reapCoreSessions } from './throwaway-stand.mjs';
 
 /** Отзывается ли кто-нибудь на этом порту. Занят — прогон не начинается вовсе. */
 async function portTaken(port) {
@@ -82,7 +72,14 @@ async function portTaken(port) {
 }
 
 const PANEL_PORT = Number(process.env.WIRE_PANEL_PORT ?? (await freePort()));
-const GATEWAY_PORT = Number(process.env.WIRE_GATEWAY_PORT ?? (await freePort()));
+/** Случайный номер мог совпасть с номером панели: оба ещё не заняты в момент выбора. */
+async function otherPort(taken) {
+  for (;;) {
+    const port = await freePort();
+    if (port !== taken) return port;
+  }
+}
+const GATEWAY_PORT = Number(process.env.WIRE_GATEWAY_PORT ?? (await otherPort(PANEL_PORT)));
 const PANEL = `http://127.0.0.1:${PANEL_PORT}`;
 const CONTOUR = 'wire-company';
 /** Контур, настроенный ДО Т7: запись в `state.json` без поля `rules` вовсе. */

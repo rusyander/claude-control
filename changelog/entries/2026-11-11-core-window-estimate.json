@@ -1,0 +1,47 @@
+{
+  "title": {
+    "ru": "Оценка, упёршаяся в окно лимита, ждёт сброса на виду и не сгорает по бюджету",
+    "en": "An estimate that hits the limit window waits for the reset in plain sight and does not burn its budget"
+  },
+  "summary": {
+    "ru": "Когда маршрут отказывал по лимиту подписки ещё на оценке, задача стояла без единой строки в ленте, а время ожидания шло в бюджет шага плана — после сброса окна шаг сразу падал по превышению. Теперь задача остаётся «Оценивается», ожидание записано в ленту и не считается работой, а карточка «Лимит» с вариантами перевода видна там же, где у начатой задачи.",
+    "en": "When a route refused on the subscription limit during the estimate, the task stood without a single line in the timeline, and the wait counted against the plan step budget, so the step failed on overrun right after the window reset. Now the task stays «Estimating», the wait is written to the timeline and does not count as work, and the «Limit» card with move options is shown where a started task shows it."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Оценка, ждущая окна лимита, записывает ожидание и его конец в ленту задачи; время ожидания не идёт в бюджет шага, и после сброса окна оценка продолжается тем же маршрутом.",
+        "en": "An estimate waiting for the limit window writes the wait and its end to the task timeline; the wait does not count against the step budget, and after the reset the estimate continues on the same route."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Карточка «Лимит» для такой оценки: на экране запуска под оценкой, в окне задачи на доске и в уведомлении Telegram — с временем сброса и переводом на другой CLI или модель кликом.",
+        "en": "The «Limit» card for such an estimate: on the launch screen under the estimate, in the task window on the board and in the Telegram notice — with the reset time and a one-click move to another CLI or model."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "images": ["launch-window-before.png", "launch-window-after.png"]
+    }
+  ],
+  "images": [
+    {
+      "file": "launch-window-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: оценка «Оценивается», а почему она стоит — не видно",
+        "en": "Before: the estimate reads «Estimating», with no sign of why it stands"
+      }
+    },
+    {
+      "file": "launch-window-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: под оценкой карточка «Лимит» — маршрут, время сброса и варианты перевода",
+        "en": "After: the «Limit» card under the estimate — the route, the reset time and the move options"
+      }
+    }
+  ]
+}

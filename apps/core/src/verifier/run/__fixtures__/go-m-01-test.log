@@ -1,0 +1,8 @@
+# example.com/ledgerly/ledger/cmd/ledgerd
+cmd\ledgerd\main.go:32:34: not enough arguments in call to httpapi.New
+	have ([]ledger.Entry)
+	want ([]ledger.Entry, map[string]int64)
+FAIL	example.com/ledgerly/ledger/cmd/ledgerd [build failed]
+ok  	example.com/ledgerly/ledger/internal/httpapi	(cached)
+ok  	example.com/ledgerly/ledger/internal/ledger	(cached)
+FAIL

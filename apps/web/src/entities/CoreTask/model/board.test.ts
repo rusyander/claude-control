@@ -182,6 +182,12 @@ describe('core board moves', () => {
       'rejected',
     ]);
     expect(shownMoves(card('y', { moves: [] }))).toEqual([]);
+    // «Убрать из группы» — в окне одной записи; «Сделать группой» нужен двоим — он на панели выбора.
+    expect(shownMoves(card('z', { moves: ['queue', 'group', 'ungroup', 'rejected'] }))).toEqual([
+      'queue',
+      'ungroup',
+      'rejected',
+    ]);
   });
 
   it('«Up» places the card before its upper neighbour, only when the core allows the column move', () => {

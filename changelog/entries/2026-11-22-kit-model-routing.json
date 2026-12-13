@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Набор: субагенты по умолчанию идут на Sonnet, верхняя модель — только с названной причиной",
+    "en": "Kit: subagents run Sonnet by default, the top model only with a stated reason"
+  },
+  "summary": {
+    "ru": "Субагенты набора наследовали модель сеанса, и в сеансе на Opus исполнители шли на самую дорогую модель, хотя работа была расписана заранее. Теперь исполнитель по умолчанию работает на Sonnet, а верхнюю модель субагент получает только с причиной, названной в вызове.",
+    "en": "Kit subagents inherited the session model, so in an Opus session executors ran on the most expensive model although the work was already spelled out. An executor now runs Sonnet by default, and a subagent gets the top model only with a reason named in the call."
+  },
+  "items": [
+    {
+      "kind": "changed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Агенты набора lane-high, lane-medium, mechanical-worker и readonly-researcher работают на Sonnet; lane-xhigh по-прежнему наследует модель сеанса. Прогон с набором панели («только наш» и «оба набора») задаёт субагентам без своей модели Sonnet переменной CLAUDE_CODE_SUBAGENT_MODEL; на локальной модели и при глобальных наборах переменная не ставится, а свою можно задать в настройках Claude Code.",
+        "en": "The kit agents lane-high, lane-medium, mechanical-worker and readonly-researcher run Sonnet; lane-xhigh still inherits the session model. A run with the panel kit («only ours» and «both kits») gives subagents with no model of their own Sonnet through the CLAUDE_CODE_SUBAGENT_MODEL variable; on a local model and with global kits the variable is not set, and your own can be set in the Claude Code settings."
+      },
+      "how": {
+        "ru": "Страж spawn-cost-guard предсказывает модель субагента так же, как Claude Code: параметр model, затем модель из описания агента, затем переменная, затем модель сеанса. Предсказана Sonnet — вызов проходит без вопроса.",
+        "en": "The spawn-cost-guard guard predicts the subagent model the way Claude Code does: the model parameter, then the model in the agent definition, then the variable, then the session model. Sonnet predicted — the call passes without a question."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Субагент, который по предсказанию пойдёт на Opus без названной причины, отклоняется с подсказкой: передать model: 'sonnet' или добавить в запрос метку [opus: root-cause|contract|planning|analysis|review-bar|open-path|retry — причина]. Причину несут сами ревью-линии, Plan и lane-xhigh; такой вызов, как и прежде, спрашивает человека, если нет его разрешения. Форк всегда идёт на модель сеанса и параметр model игнорирует, поэтому без метки отклоняется и он.",
+        "en": "A subagent predicted to run Opus with no stated reason is refused with a hint: pass model: 'sonnet' or add the tag [opus: root-cause|contract|planning|analysis|review-bar|open-path|retry — reason] to the prompt. Review lanes, Plan and lane-xhigh carry the reason themselves; such a call still asks the person unless they granted it. A fork always runs the session model and ignores the model parameter, so it is refused without a tag too."
+      },
+      "how": {
+        "ru": "Только для Claude Code: у других CLI набор по-прежнему спрашивает про субагента без модели. Отключается переменной AGENTDECK_KIT_MODEL_ROUTING=0.",
+        "en": "Claude Code only: for other CLIs the kit still asks about a subagent with no model. Switched off with AGENTDECK_KIT_MODEL_ROUTING=0."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Ревью-линия lane-high без названной модели получает модель сеанса: проверяющий не слабее автора. Субагент Explore в сеансе на Opus получает Sonnet. Навыки набора deep-review, token-economy, watchdog и ticket-delivery описывают новый порядок: Opus задаётся параметром model: 'opus' с меткой причины.",
+        "en": "A lane-high review lane with no model named gets the session model: the reviewer is never weaker than the author. An Explore subagent in an Opus session gets Sonnet. The kit skills deep-review, token-economy, watchdog and ticket-delivery describe the new order: Opus is set with model: 'opus' and a reason tag."
+      }
+    }
+  ]
+}

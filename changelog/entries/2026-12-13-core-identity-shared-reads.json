@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Панель больше не теряет ядро под нагрузкой",
+    "en": "The panel no longer loses the core under load"
+  },
+  "summary": {
+    "ru": "Перед каждым запросом к ядру панель проверяет, что на порту слушает именно ядро, а ядро проверяет, кто к нему обратился. Для этого каждый запрос запускал свою копию системной таблицы соединений и процессов. Когда запросов много, такие проверки копились, не укладывались в срок, и панель около 40 секунд отвечала «ядро недоступно», а оценка задачи не уходила. Теперь запросы, пришедшие одновременно, ждут одно общее чтение таблицы. Каждый получает чтение, начатое не раньше его запроса, поэтому проверка остаётся такой же строгой.",
+    "en": "Before every request to the core the panel checks that the core itself listens on the port, and the core checks who called it. Each request used to start its own read of the system connection and process tables. Under many requests these reads piled up, missed their time limit, and the panel answered «core unavailable» for about 40 seconds while a task estimate never went out. Now requests that arrive together wait for one shared read of the table. Each one gets a read that started no earlier than its request, so the check stays as strict as before."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Связь с ядром", "en": "Core connection" },
+      "text": {
+        "ru": "Проверка ядра на стороне панели и проверка вызывающего на стороне ядра читают таблицу соединений и процессов один раз на очередь одновременных запросов. На нагруженной машине одновременные оценки больше не ждут друг друга за отдельными чтениями этих таблиц, из-за которых запрос мог оборваться ответом «ядро недоступно».",
+        "en": "The core check on the panel side and the caller check on the core side read the connection and process tables once per queue of concurrent requests. On a loaded machine concurrent estimates no longer queue behind separate reads of these tables, which could break a request off with «core unavailable»."
+      }
+    }
+  ]
+}

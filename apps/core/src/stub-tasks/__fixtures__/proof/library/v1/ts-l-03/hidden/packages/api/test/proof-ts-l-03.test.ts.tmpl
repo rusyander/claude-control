@@ -1,0 +1,57 @@
+import type { Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+
+const accounts: Account[] = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+  { id: 'c', name: 'Old', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function req(method: string, path: string, body?: unknown, query = ''): ApiRequest {
+  return { method, path, query: new URLSearchParams(query), body };
+}
+
+function funded() {
+  const app = createApp(accounts);
+  const res = app.handle(
+    req('POST', '/transfers', { from: 'a', to: 'b', amountMinor: 700, currency: 'EUR', bookedOn: '2026-04-01' }),
+  );
+  expect(res.status).toBe(201);
+  return app;
+}
+
+function ids(body: unknown): string[] {
+  return (body as { accounts: Account[] }).accounts.map((a) => a.id);
+}
+
+describe('proof ts-l-03: POST /accounts/:id/archive', () => {
+  it('archives an empty account and hides it from the default list', () => {
+    const app = funded();
+    const res = app.handle(req('POST', '/accounts/c/archive'));
+    expect(res.status).toBe(200);
+    // «200 с счётом»: the account may come bare or wrapped as { account } (POST /accounts wraps it).
+    const body = res.body as { account?: Account };
+    expect(body.account ?? body).toMatchObject({ id: 'c', archived: true });
+    expect(ids(app.handle(req('GET', '/accounts')).body)).toEqual(['a', 'b']);
+    expect(ids(app.handle(req('GET', '/accounts', undefined, 'archived=true')).body)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('answers 409 for an account with a balance and keeps it active', () => {
+    const app = funded();
+    const res = app.handle(req('POST', '/accounts/b/archive'));
+    expect(res.status).toBe(409);
+    expect(ids(app.handle(req('GET', '/accounts')).body)).toContain('b');
+  });
+
+  it('answers 404 for an unknown account', () => {
+    expect(funded().handle(req('POST', '/accounts/zz/archive')).status).toBe(404);
+  });
+
+  it('is idempotent for an archived account', () => {
+    const app = funded();
+    expect(app.handle(req('POST', '/accounts/c/archive')).status).toBe(200);
+    expect(app.handle(req('POST', '/accounts/c/archive')).status).toBe(200);
+  });
+});

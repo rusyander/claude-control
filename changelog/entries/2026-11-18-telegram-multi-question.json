@@ -1,0 +1,43 @@
+{
+  "title": {
+    "ru": "Вопрос из нескольких частей в Telegram виден целиком с первого сообщения",
+    "en": "A multi-part question in Telegram is visible in full from the first message"
+  },
+  "summary": {
+    "ru": "Сессия из терминала или VS Code может задать в одном вызове несколько вопросов сразу. Раньше первое сообщение в Telegram показывало только первый из них со счётчиком «1/2», а остальные появлялись по одному после ответа. Со стороны это выглядело так, будто второй вопрос потерялся. Теперь под кнопками текущего вопроса перечислены остальные, а строка внизу напоминает, что ответ уйдёт агенту после последнего из них. Отвеченные вопросы остаются в сообщении вместе с выбранным вариантом. Отдельно проверен весь путь от хука до CLI: ответы на все вопросы доходят разом, работают множественный выбор и свой ответ текстом, а ответ в окне на компьютере закрывает сообщение и посреди серии.",
+    "en": "A terminal or VS Code session can ask several questions in one call. The first Telegram message used to show only the first of them with a «1/2» counter, and the rest appeared one by one after each answer. From the outside it looked as if the second question had been lost. The remaining questions are now listed under the current question’s buttons, and a line at the bottom says the answer goes to the agent after the last one. Answered questions stay in the message together with the chosen option. The whole path from the hook to the CLI was checked separately: the answers to all questions arrive together, multiple choice and a typed answer work, and an answer in the window on the computer closes the message even in the middle of the series."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Telegram", "en": "Telegram" },
+      "text": {
+        "ru": "Сообщение о вызове из нескольких вопросов показывает их все: отвеченные — «✅ 1/2 … — выбранный вариант», следующие — «⏭ 2/2 …», и строку «Ответ уйдёт агенту после последнего вопроса.», пока вопросы остаются.",
+        "en": "The message for a multi-question call shows all of them: answered ones as «✅ 1/2 … — chosen option», upcoming ones as «⏭ 2/2 …», plus the line «The answer goes to the agent after the last question.» while questions remain."
+      },
+      "how": {
+        "ru": "Текст вопроса в развёрнутом сообщении дополняется списком остальных вопросов того же вызова; длинная формулировка обрезается до 120 знаков. В сообщении, где ждут ответа несколько вызовов сразу, в свёрнутой строке и в итоге после ответа списка нет; в длинном сообщении он снимается первым.",
+        "en": "The question text in an expanded message gains a list of the other questions of the same call; a long wording is cut to 120 characters. A message holding several waiting calls, the collapsed line and the final view after the answer carry no list; in a long message it is the first thing dropped."
+      },
+      "images": ["telegram-two-questions-before.png", "telegram-two-questions-after.png"]
+    }
+  ],
+  "images": [
+    {
+      "file": "telegram-two-questions-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: из двух вопросов виден только первый, счётчик «1/2»",
+        "en": "Before: of two questions only the first is visible, with a «1/2» counter"
+      }
+    },
+    {
+      "file": "telegram-two-questions-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: второй вопрос строкой «⏭ 2/2» и напоминание, когда ответ уйдёт агенту",
+        "en": "After: the second question as a «⏭ 2/2» line and a note on when the answer goes to the agent"
+      }
+    }
+  ]
+}

@@ -66,6 +66,14 @@ export interface ChildConfig {
   layerMode?: 'on' | 'observe' | 'off';
   /** Задача под ведением (`task.created.lead`, этап 11): сеанс единицы — исполнитель ведущего. */
   lead?: JournalDataV1['task.created']['lead'];
+  /** Закреплённый режим моделей ревью (`task.created.reviewMode`, S7); нет — режим решит настройка. */
+  reviewMode?: JournalDataV1['task.created']['reviewMode'];
+  /**
+   * Модель сеанса шага (её же отдаёт маршрут-заглушка); нет — `stub-model`. У `stub-model` нет
+   * ступени в лестнице CLI: потолок сеанса без ранга, и субагент с названной моделью получает
+   * отказ. Стенд, где субагенты называют модель, ставит ступень лестницы, как настоящий маршрут.
+   */
+  sessionModel?: string;
   /** Пороги наблюдателя этапа 8 (тишина, порог без выученного p95): живой прогон — ниже 30 с; нет — спека. */
   observer?: { silentAfterMs?: number; stallDefaultMs?: number };
   /** Сколько ждать конца шага (мс). */

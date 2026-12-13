@@ -16,6 +16,83 @@ const VERDICT_TONE = {
   offline: 'neutral',
 } as const;
 
+/** Имена кусков делегирования по единице (куски без имени в карту не попадают). */
+function namesOf(
+  pieces: NonNullable<BudgetsPanelProps['view']['delegation']>['pieces'],
+): ReadonlyMap<string, string> {
+  return new Map(pieces.flatMap((p) => (p.name ? [[p.unitId, p.name] as const] : [])));
+}
+
+/** Число со знаком: плюс и минус (U+2212) пишутся всегда, нуль — без знака; минус не прячется. */
+function signed(value: number, lang: string): string {
+  const abs = formatCount(Math.abs(value), lang);
+  if (value > 0) return `+${abs}`;
+  return value < 0 ? `−${abs}` : abs;
+}
+
+/**
+ * Экономия окна делегированием (этап 18, §5, P204): итог со знаком и строка на кусок из чисел вида —
+ * маршрут, экономия, возврат; английскую `line` ядра экран не показывает. Возвращённый кусок идёт
+ * минусом, куски без оценки верха в итог не входят и посчитаны отдельно.
+ */
+function SavingBlock({
+  saving,
+  names,
+  lang,
+}: {
+  saving: NonNullable<BudgetsPanelProps['view']['delegation']>['saving'];
+  /** Имена кусков по единице: два куска на одном маршруте различаются именем. */
+  names: ReadonlyMap<string, string>;
+  lang: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Stack gap="var(--spacing-3xs)">
+      <Typography variant="caption" color="muted" as="p">
+        {t('coreTimeline.budgets.saving.title')}
+      </Typography>
+      <Typography
+        variant="body"
+        weight="medium"
+        as="p"
+        color={saving.total < 0 ? 'danger' : undefined}
+        data-core-saving={saving.total}
+      >
+        {t('coreTimeline.budgets.saving.total', { value: signed(saving.total, lang) })}
+      </Typography>
+      {saving.unpriced > 0 && (
+        <Typography
+          variant="caption"
+          color="warning"
+          as="p"
+          data-core-saving-unpriced={saving.unpriced}
+        >
+          {t('coreTimeline.budgets.saving.unpriced', { count: saving.unpriced })}
+        </Typography>
+      )}
+      {saving.pieces.map((p) => (
+        <Typography
+          key={p.unitId}
+          variant="caption"
+          color={p.returned ? 'danger' : 'muted'}
+          as="p"
+          data-core-saving-piece={p.unitId}
+        >
+          {t(
+            p.returned
+              ? 'coreTimeline.budgets.saving.pieceReturned'
+              : 'coreTimeline.budgets.saving.piece',
+            {
+              route: names.has(p.unitId) ? `${names.get(p.unitId)} · ${p.route}` : p.route,
+              value: signed(p.saving, lang),
+            },
+          )}
+        </Typography>
+      ))}
+    </Stack>
+  );
+}
+
 /**
  * Расход и лимиты задачи вживую (07:21): токены, деньги и единицы окна — из `spend` вида ядра
  * (`spendOf`, P43), бюджеты и окна — последние `budget.state` / `window.state`. Вид перечитывается
@@ -75,6 +152,13 @@ export function BudgetsPanel({ view }: BudgetsPanelProps) {
             )}
           </Stack>
         </Stack>
+        {view.delegation && (
+          <SavingBlock
+            saving={view.delegation.saving}
+            names={namesOf(view.delegation.pieces)}
+            lang={lang}
+          />
+        )}
         {view.budgets.map((b) => (
           <Stack
             key={b.scope}

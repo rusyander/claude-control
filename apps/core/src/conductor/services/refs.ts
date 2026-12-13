@@ -47,6 +47,8 @@ export interface ResourceRow {
   release: JournalLine<'resource.created'>['data']['release'];
   ref: string;
   seq: number;
+  /** Миг строки `resource.created` (мс Unix). */
+  at: number;
 }
 
 /** Все `resource.created` задачи по порядку; статус — из свёртки (`task.state.resources`). */
@@ -62,6 +64,7 @@ export function resourceRows(task: LiveTask): ResourceRow[] {
       release: d.release,
       ref: d.ref,
       seq: line.seq,
+      at: line.at,
     });
   }
   return out;
@@ -120,4 +123,54 @@ export function infoOfHint(hint: ContainerHint): EngineInfo {
     serverVersion: '',
     serverOs: '',
   };
+}
+
+/** Строка взятой аренды маршрута (`bootstrap/session-road/lease-release.ts`, `LEASE_SIGNAL`). */
+const LEASE_SIGNAL = 'route-lease';
+
+/**
+ * Аренды маршрутов по строкам `route-lease`: у каждой — маршрут и rid её ресурсов. Их снимает сам
+ * маршрут, освобождая аренду (`releaseTaskLeases`): сервер аренды живёт в своём каталоге, пока
+ * маршрут его не остановил. Нечитаемая строка — пропуск. Общий разбор уборки и `release-resource`.
+ */
+export function routeLeases(
+  signals: readonly { signal: string; detail: string }[],
+): { routeId: string; rids: string[] }[] {
+  const out: { routeId: string; rids: string[] }[] = [];
+  for (const s of signals) {
+    if (s.signal !== LEASE_SIGNAL) continue;
+    const v = parseRef(s.detail);
+    if (!v || !Array.isArray(v.rids)) continue;
+    const rids = v.rids.filter((rid): rid is string => typeof rid === 'string');
+    out.push({ routeId: typeof v.routeId === 'string' ? v.routeId : '?', rids });
+  }
+  return out;
+}
+
+/**
+ * Прочие (кроме `rid`) ресурсы аренды, чьё освобождение маршрутом не кончилось: `live` (не
+ * начато) или `released` (начато, не прочитано назад). `verified` и `leak` — маршрут отчитался;
+ * нет строки — нет ресурса.
+ */
+export function leasePending(
+  rids: readonly string[],
+  rid: string,
+  statusOf: (rid: string) => string | undefined,
+): string[] {
+  return rids.filter((other) => {
+    if (other === rid) return false;
+    const status = statusOf(other);
+    return status === 'live' || status === 'released';
+  });
+}
+
+/** Сигналы задачи из журнала (`signal` и `detail`) — для `routeLeases` вне проекции человека. */
+export function journalSignals(task: LiveTask): { signal: string; detail: string }[] {
+  const out: { signal: string; detail: string }[] = [];
+  for (const line of readJournalLines(task.dir, task.taskId).lines) {
+    if (line.kind !== 'signal') continue;
+    const d = (line as JournalLine<'signal'>).data;
+    out.push({ signal: d.signal, detail: d.detail });
+  }
+  return out;
 }

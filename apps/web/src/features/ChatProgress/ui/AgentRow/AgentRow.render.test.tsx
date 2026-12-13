@@ -109,13 +109,13 @@ describe('AgentRow', () => {
   it('расход ядру неизвестен — числа нет, ноль не рисуется', () => {
     const html = renderToStaticMarkup(
       <AgentRow
-        agent={{ ...agent, status: 'done', model: 'claude-haiku-4-5', toolCalls: 0 }}
+        agent={{ ...agent, status: 'done', model: 'claude-haiku-5-5', toolCalls: 0 }}
         isRunning={false}
         now={now}
         tree={tree}
       />,
     );
-    expect(html).toContain('haiku-4-5 · 0 вызовов');
+    expect(html).toContain('haiku-5-5 · 0 вызовов');
     expect(html).not.toContain('ток.');
   });
 

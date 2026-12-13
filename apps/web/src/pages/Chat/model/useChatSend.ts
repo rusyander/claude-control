@@ -122,14 +122,16 @@ export function useChatSend({
       setDraftId(id);
     }
 
-    const pendingId = `pending-${Date.now()}`;
+    // Одна метка у пузыря и у прогона: по ней лента отличает пузыри этого прогона от прошлых.
+    const sentAt = Date.now();
+    const pendingId = `pending-${sentAt}`;
     setPending((current) => [
       ...current,
       {
         id: pendingId,
         role: 'user',
         blocks: [{ type: 'text', text: prompt }],
-        timestamp: new Date().toISOString(),
+        timestamp: new Date(sentAt).toISOString(),
       },
     ]);
 
@@ -143,6 +145,7 @@ export function useChatSend({
     const outcome = await agentRuns.start({
       chatId: id,
       prompt,
+      sentAt,
       // Продолжаем существующую сессию; у нового чата её ещё нет.
       sessionId: resumeSession,
       files,

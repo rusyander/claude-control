@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { Card } from '@shared/ui/card';
 import { Badge } from '@shared/ui/badge';
@@ -49,7 +50,7 @@ export function TestsCoverageTab({ projectPath }: { projectPath: string | undefi
   return (
     <Stack gap="var(--spacing-sm)">
       <Card padding="md">
-        <Stack direction="row" gap="var(--spacing-sm)" align="end" wrap>
+        <Stack direction="row" gap="var(--spacing-sm)" align="start" wrap>
           <div className={styles.jqlField}>
             <TextField
               label={t('tests.coverage.jql')}
@@ -60,22 +61,24 @@ export function TestsCoverageTab({ projectPath }: { projectPath: string | undefi
               isMono
             />
           </div>
-          <Button
-            variant="secondary"
-            leftIcon={<Icon name="search" size={18} />}
-            onClick={() => setJql(draft.trim())}
-            disabled={coverage.isFetching}
-          >
-            {t('tests.coverage.apply')}
-          </Button>
-          <Button
-            variant="ghost"
-            leftIcon={<Icon name="refresh" size={18} />}
-            onClick={() => defects.mutate()}
-            disabled={defects.isPending}
-          >
-            {t('tests.coverage.refreshDefects')}
-          </Button>
+          <FieldAction>
+            <Button
+              variant="secondary"
+              leftIcon={<Icon name="search" size={18} />}
+              onClick={() => setJql(draft.trim())}
+              disabled={coverage.isFetching}
+            >
+              {t('tests.coverage.apply')}
+            </Button>
+            <Button
+              variant="ghost"
+              leftIcon={<Icon name="refresh" size={18} />}
+              onClick={() => defects.mutate()}
+              disabled={defects.isPending}
+            >
+              {t('tests.coverage.refreshDefects')}
+            </Button>
+          </FieldAction>
         </Stack>
       </Card>
 

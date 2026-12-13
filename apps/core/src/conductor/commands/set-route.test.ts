@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { SOLO_UNIT } from '../../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
+import { newId } from '../../lib/ids/uuidv7.ts';
 import { allowedRoutesOf } from '../../journal/reduce/fold-view.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { resolveAllowedRoutes } from '../../policy/resolve/resolve.ts';
@@ -56,6 +58,265 @@ describe('set-route (P118 level 2)', () => {
     });
     expect(layer.kind === 'set' && layer.allowedRoutes).toEqual([LOGIN]);
     expect(layer.rejected.map((e) => e.level)).toEqual([4]);
+  });
+
+  it('stage 18: a role added to a known triple is a widening, by the role rule of the tier judge', () => {
+    const mech = { ...QWEN, roles: ['mechanical' as const] };
+    const both = { ...QWEN, roles: ['mechanical' as const, 'implement' as const] };
+    // Голая чужая тройка при D=claude — только второе ревью: роль механики сверх неё — шире.
+    expect(decideSetRoute([LOGIN, QWEN], [LOGIN, mech], ports(), 'claude')).toMatchObject({
+      ok: true,
+      widened: [mech],
+    });
+    expect(decideSetRoute([LOGIN, mech], [LOGIN, both], ports(), 'claude')).toMatchObject({
+      ok: true,
+      widened: [both],
+    });
+    // Та же роль или уже — не шире; без D роли не судятся (все тройки — все роли).
+    expect(decideSetRoute([LOGIN, both], [LOGIN, mech], ports(), 'claude')).toMatchObject({
+      ok: true,
+      widened: [],
+      // F-226: роль implement ушла — тройка осталась на месте, но набор сужен, и это названо.
+      narrowed: [both],
+    });
+    // Роли не изменились — не сужено; без D роли не судятся.
+    expect(decideSetRoute([LOGIN, mech], [LOGIN, mech], ports(), 'claude')).toMatchObject({
+      narrowed: [],
+    });
+    expect(decideSetRoute([LOGIN, both], [LOGIN, mech], ports())).toMatchObject({ narrowed: [] });
+    expect(decideSetRoute([LOGIN, QWEN], [LOGIN, mech], ports())).toMatchObject({
+      ok: true,
+      widened: [],
+    });
+  });
+
+  it('F-149 a default provider named for a unit counts: the bare triple of that CLI widens there', () => {
+    const codexCross = {
+      adapter: 'codex',
+      route: QWEN.route,
+      modelPattern: '*',
+      roles: ['cross-review' as const],
+    };
+    const codexBare = { adapter: 'codex', route: QWEN.route, modelPattern: '*' };
+    const current = [LOGIN, codexCross];
+    const wanted = [LOGIN, codexBare];
+    expect(decideSetRoute(current, wanted, ports(), 'claude')).toMatchObject({ widened: [] });
+    expect(decideSetRoute(current, wanted, ports(), ['claude', 'codex'])).toMatchObject({
+      widened: [codexBare],
+    });
+  });
+
+  it('F-149 applier: a unit-level set-cli default override is part of the widening judge', async () => {
+    const codexCross = {
+      adapter: 'codex',
+      route: QWEN.route,
+      modelPattern: '*',
+      roles: ['cross-review' as const],
+    };
+    const codexBare = { adapter: 'codex', route: QWEN.route, modelPattern: '*' };
+    const { task: t } = await homeTask({
+      allowedRoutes: [LOGIN, codexCross],
+      defaultAdapter: 'claude',
+    });
+    open.push(t);
+    t.append({
+      kind: 'override.set',
+      actor: 'core',
+      data: {
+        cmdId: newId(),
+        scope: 'unit',
+        scopeId: newId(),
+        field: 'defaultAdapter',
+        value: 'codex',
+        timing: 'now',
+      } as never,
+    });
+    const got = await processCommand(
+      t,
+      envelope(t, 'set-route', {
+        scope: 'task',
+        scopeId: t.taskId,
+        allowedRoutes: [LOGIN, codexBare],
+      }),
+      HUMAN_PROOF,
+      env(ports()),
+    );
+    expect(got).toMatchObject({
+      status: 'applied',
+      outcome: { widened: expect.stringContaining('codex') },
+    });
+  });
+
+  it('F-157 a set without a triple of the default provider is refused, as set-cli refuses a default outside the set', async () => {
+    const refused = decideSetRoute([LOGIN, QWEN], [QWEN], ports(), 'claude');
+    expect(refused).toMatchObject({
+      ok: false,
+      code: 'outside-allowed-set',
+      reasons: [expect.stringContaining('default provider claude has no triple in the new set')],
+    });
+    // Названный единице или шагу D держится тем же правилом.
+    expect(decideSetRoute([LOGIN, QWEN], [LOGIN], ports(), ['claude', 'qwen'])).toMatchObject({
+      ok: false,
+      code: 'outside-allowed-set',
+      reasons: [expect.stringContaining('default provider qwen')],
+    });
+    // Набор с тройкой D (любой) проходит; задача до этапа 18 (D не назван) судится как раньше.
+    expect(decideSetRoute([LOGIN, QWEN], [LOGIN], ports(), 'claude')).toMatchObject({ ok: true });
+    expect(decideSetRoute([LOGIN, QWEN], [QWEN], ports())).toMatchObject({ ok: true });
+
+    const { task: t } = await homeTask({ allowedRoutes: [LOGIN, QWEN], defaultAdapter: 'claude' });
+    open.push(t);
+    const got = await processCommand(
+      t,
+      envelope(t, 'set-route', { scope: 'task', scopeId: t.taskId, allowedRoutes: [QWEN] }),
+      HUMAN_PROOF,
+      env(ports()),
+    );
+    expect(got).toMatchObject({ status: 'rejected', code: 'outside-allowed-set' });
+    expect(allowedRoutesOf(t.state)).toEqual([LOGIN, QWEN]);
+  });
+
+  it('F-110 a triple with an empty roles list is refused (it grants nothing); the roles the judge derives are the absent field; a narrowed role list is named', () => {
+    expect(decideSetRoute([LOGIN, QWEN], [{ ...LOGIN, roles: [] }, QWEN], ports())).toMatchObject({
+      ok: false,
+      code: 'outside-allowed-set',
+      reasons: [expect.stringContaining('an empty roles list grants nothing')],
+    });
+    // Тройка делегата с одной ролью вместо двух: набор сужен, и ответ называет тройку (не «ничего»).
+    const both = { ...QWEN, roles: ['mechanical' as const, 'implement' as const] };
+    const mech = { ...QWEN, roles: ['mechanical' as const] };
+    const narrowed = decideSetRoute([LOGIN, both], [LOGIN, mech], ports(), 'claude');
+    expect(narrowed).toMatchObject({ ok: true, narrowed: [both] });
+  });
+
+  it('F-115 a set where the default provider keeps only triples with roles is refused: no lead step would have a route; the reason names the role', async () => {
+    const crossOnly = { ...LOGIN, roles: ['cross-review' as const] };
+    const allRoles = {
+      ...LOGIN,
+      roles: [
+        'plan' as const,
+        'implement' as const,
+        'mechanical' as const,
+        'cross-review' as const,
+      ],
+    };
+    for (const only of [crossOnly, allRoles]) {
+      const refused = decideSetRoute([LOGIN, QWEN], [only, QWEN], ports(), 'claude');
+      expect(refused).toMatchObject({
+        ok: false,
+        code: 'outside-allowed-set',
+        reasons: [expect.stringContaining('default provider claude keeps no lead triple')],
+      });
+    }
+    // Тройка D без `roles` рядом с тройкой с ролями — шаг ведущего есть кому вести.
+    expect(decideSetRoute([LOGIN], [crossOnly, LOGIN], ports(), 'claude')).toMatchObject({
+      ok: true,
+    });
+    // Через команду: набор не меняется.
+    const { task: t } = await homeTask({ allowedRoutes: [LOGIN, QWEN], defaultAdapter: 'claude' });
+    open.push(t);
+    const got = await processCommand(
+      t,
+      envelope(t, 'set-route', {
+        scope: 'task',
+        scopeId: t.taskId,
+        allowedRoutes: [crossOnly, QWEN],
+      }),
+      HUMAN_PROOF,
+      env(ports()),
+    );
+    expect(got).toMatchObject({ status: 'rejected', code: 'outside-allowed-set' });
+    expect(allowedRoutesOf(t.state)).toEqual([LOGIN, QWEN]);
+  });
+
+  it('F-64 only the effective default of a unit counts: a replaced or removed one does not forbid a legal narrowing', async () => {
+    const setUnitDefault = (t: LiveTask, unitId: string, value: string | null): void => {
+      t.append({
+        kind: 'override.set',
+        actor: 'core',
+        data: {
+          cmdId: newId(),
+          scope: 'unit',
+          scopeId: unitId,
+          field: 'defaultAdapter',
+          value,
+          timing: 'now',
+        } as never,
+      });
+    };
+    const narrow = (t: LiveTask) =>
+      processCommand(
+        t,
+        envelope(t, 'set-route', { scope: 'task', scopeId: t.taskId, allowedRoutes: [LOGIN] }),
+        HUMAN_PROOF,
+        env(ports()),
+      );
+    const fresh = async (): Promise<LiveTask> => {
+      const { task: t } = await homeTask({
+        allowedRoutes: [LOGIN, QWEN],
+        defaultAdapter: 'claude',
+      });
+      open.push(t);
+      return t;
+    };
+    // Замещён: qwen, затем claude на той же единице.
+    const superseded = await fresh();
+    const unit = newId();
+    setUnitDefault(superseded, unit, 'qwen');
+    setUnitDefault(superseded, unit, 'claude');
+    expect(await narrow(superseded)).toMatchObject({ status: 'applied' });
+    // Снят: qwen, затем `null`.
+    const cleared = await fresh();
+    setUnitDefault(cleared, unit, 'qwen');
+    setUnitDefault(cleared, unit, null);
+    expect(await narrow(cleared)).toMatchObject({ status: 'applied' });
+    // Контроль: действующий D единицы — qwen: набор без него по-прежнему отказан.
+    const live = await fresh();
+    setUnitDefault(live, unit, 'claude');
+    setUnitDefault(live, unit, 'qwen');
+    expect(await narrow(live)).toMatchObject({ status: 'rejected', code: 'outside-allowed-set' });
+  });
+
+  it('F-64 a finished unit does not hold its default provider', async () => {
+    const { task: t } = await homeTask({ allowedRoutes: [LOGIN, QWEN], defaultAdapter: 'claude' });
+    open.push(t);
+    const unitId = newId();
+    t.append({
+      kind: 'unit.created',
+      actor: 'core',
+      unitId,
+      data: { unitId, repoKey: 'r1', branch: 'agentdeck/x', ownedPaths: [], ...SOLO_UNIT },
+    });
+    t.append({
+      kind: 'override.set',
+      actor: 'core',
+      data: {
+        cmdId: newId(),
+        scope: 'unit',
+        scopeId: unitId,
+        field: 'defaultAdapter',
+        value: 'qwen',
+        timing: 'now',
+      } as never,
+    });
+    const narrow = () =>
+      processCommand(
+        t,
+        envelope(t, 'set-route', { scope: 'task', scopeId: t.taskId, allowedRoutes: [LOGIN] }),
+        HUMAN_PROOF,
+        env(ports()),
+      );
+    const before = await narrow();
+    // Единица закрыта: её D суду шага больше не нужен.
+    t.append({
+      kind: 'unit.transition',
+      actor: 'core',
+      unitId,
+      data: { unitId, event: 'close', from: 'planned', to: 'closed' },
+    });
+    const after = await narrow();
+    expect(before).toMatchObject({ status: 'rejected' });
+    expect(after).toMatchObject({ status: 'applied' });
   });
 
   it('narrowing is named too; an unregistered or mis-kinded route → unknown-route with every reason', () => {

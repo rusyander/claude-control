@@ -7,7 +7,12 @@ import {
   type LeadSettingsPatch,
   type Promotion,
 } from '@agentdeck/contracts/core/lead';
-import type { EffectiveLeadSettings } from '@agentdeck/contracts/core/lead-resolve';
+import type {
+  EffectiveDelegation,
+  EffectiveLeadSettings,
+} from '@agentdeck/contracts/core/lead-resolve';
+import type { Fusion } from '@agentdeck/contracts/core/fusion';
+import { REVIEW_MODES } from '@agentdeck/contracts/review-mode';
 import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
 import {
@@ -15,14 +20,23 @@ import {
   withAlwaysAsk,
   withParallelism,
   withPromotion,
+  withReviewMode,
   type LeadScope,
 } from '../../model/leadSettings';
+import { useDelegatePresence } from '../../api/delegatePresenceApi';
+import { DelegationSwitch } from './DelegationSwitch';
+import { FusionSwitch } from './FusionSwitch';
+import { PlanFloorChoice } from './PlanFloorChoice';
 import { RoleRowEditor } from './RoleRowEditor';
 import styles from './LeadSettingsCard.module.scss';
 
 interface LeadAdvancedProps {
   patch: LeadSettingsPatch;
   effective: EffectiveLeadSettings;
+  /** Действующее делегирование с черновиком (этап 18). */
+  delegation: EffectiveDelegation;
+  /** Действующее слияние планов с черновиком (P229). */
+  fusion: Fusion;
   /** Предел машины `queue.sessionSlots`. */
   cap: number;
   scope: LeadScope;
@@ -72,12 +86,16 @@ function NumberField(props: {
 
 /**
  * Подробности ведения: параллельность с пределом машины, строки ролей (ступень, усилие без `max`,
- * модель — только явный выбор), подъём по обучению и «всегда спрашивать». Значения — действующие;
- * правка пишет поле уровня, остальное остаётся профилю.
+ * модель — только явный выбор), подъём по обучению, «всегда спрашивать», режим моделей ревью и
+ * пол модели шага плана, выключатель делегирования с разрешениями по строкам и выключатель слияния
+ * планов с планировщиками (этап 18). Значения — действующие; правка пишет поле уровня, остальное
+ * остаётся профилю.
  */
 export function LeadAdvanced({
   patch,
   effective,
+  delegation,
+  fusion,
   cap,
   scope,
   disabled,
@@ -87,6 +105,11 @@ export function LeadAdvanced({
   const P = 'coreLaunch.lead';
   const { settings, roleSources, warnings } = effective;
   const own = scope === MACHINE_SCOPE ? 'defaults' : 'project';
+  const reviewGroup = useId();
+  const floorGroup = useId();
+  // CLI в PATH и маршруты ядра — строки делегирования метят то, чего нет (ядро такое разрешение
+  // отбросит). Запрос здесь, у подробностей: строки видны только в них.
+  const presence = useDelegatePresence();
   const promotion = settings.promotion;
   const setPromotion = (field: keyof Promotion) => (raw: string) =>
     onPatch(withPromotion(patch, promotion, field, raw));
@@ -185,6 +208,57 @@ export function LeadAdvanced({
           ))}
         </Stack>
       </fieldset>
+      <fieldset className={styles.group} data-lead-review-mode>
+        <legend className={styles.legend}>{t(`${P}.reviewMode.legend`)}</legend>
+        <Typography variant="caption" color="muted" as="p">
+          {t(`${P}.reviewMode.hint`)}
+        </Typography>
+        <Stack gap="var(--spacing-3xs)">
+          {REVIEW_MODES.map((mode) => (
+            <label key={mode} className={styles.check}>
+              <input
+                type="radio"
+                name={reviewGroup}
+                checked={settings.reviewMode === mode}
+                disabled={disabled}
+                onChange={() => onPatch(withReviewMode(patch, mode))}
+                data-lead-review-mode-option={mode}
+              />
+              <span>
+                {t(`${P}.reviewMode.${mode}`)}
+                <Typography variant="caption" color="muted" as="span">
+                  {' — '}
+                  {t(`${P}.reviewMode.${mode}Hint`)}
+                </Typography>
+              </span>
+            </label>
+          ))}
+        </Stack>
+      </fieldset>
+      <PlanFloorChoice
+        name={floorGroup}
+        value={settings.planFloor}
+        patch={patch}
+        disabled={disabled}
+        t={t}
+        onPatch={onPatch}
+      />
+      <DelegationSwitch
+        effective={delegation}
+        presence={presence}
+        patch={patch}
+        disabled={disabled}
+        t={t}
+        onPatch={onPatch}
+      />
+      <FusionSwitch
+        fusion={fusion}
+        presence={presence}
+        patch={patch}
+        disabled={disabled}
+        t={t}
+        onPatch={onPatch}
+      />
     </Stack>
   );
 }

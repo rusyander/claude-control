@@ -102,6 +102,8 @@ export const inboxAskSchema = union([
      * маршрутом `/api/outside/asks`, а не `permission-decision` прогона.
      */
     relay: boolean().optional(),
+    /** Запрос сделал субагент сессии вне панели (`agent_id` хука). */
+    agentId: string().optional(),
     /** Запрос на запуск агента — подробности запуска. */
     launch: inboxLaunchSchema.optional(),
     /**
@@ -127,6 +129,8 @@ export const inboxAskSchema = union([
      * а не сообщением в разговор.
      */
     relay: boolean().optional(),
+    /** Вопрос задал субагент сессии вне панели (`agent_id` хука). */
+    agentId: string().optional(),
   }),
 ]);
 export type InboxAsk = Infer<typeof inboxAskSchema>;
@@ -239,6 +243,21 @@ export const outsideAskRegisterSchema = object({
   cwd: string().optional(),
   toolName: string().min(1),
   input: unknown().optional(),
+  /**
+   * Вызов субагента (`agent_id` входа хука): его вопрос лежит в собственном
+   * транскрипте субагента, а в Telegram помечен «· субагент».
+   */
+  agentId: string().min(1).max(200).optional(),
+  /**
+   * Регистрация заново: панель перезапускалась и вопроса не знает. Что видел мост агента
+   * в Telegram в миг вопроса, ей неизвестно — шлёт она.
+   */
+  again: boolean().optional(),
+  /**
+   * Когда стартовал процесс хука (мс эпохи). Мост агента спрашивает панель в тот же миг, а
+   * регистрация приходит позже — после поиска вызова в транскрипте, до ~10 с.
+   */
+  startedAt: number().int().nonnegative().optional(),
 });
 export type OutsideAskRegister = Infer<typeof outsideAskRegisterSchema>;
 
@@ -248,13 +267,30 @@ export type OutsideAskRegister = Infer<typeof outsideAskRegisterSchema>;
  */
 export const outsideAnswerSchema = union([
   object({ answers: record(string(), string()) }),
-  object({ behavior: union([literal('allow'), literal('deny')]) }),
+  object({
+    behavior: union([literal('allow'), literal('deny')]),
+    /**
+     * Свой ответ владельца вместо «разрешить» (Telegram «✍️ Свой ответ»):
+     * отказ, который несёт агенту этот текст, — агент продолжает с ним.
+     */
+    message: string().trim().min(1).max(2000).optional(),
+  }),
 ]);
 export type OutsideAnswer = Infer<typeof outsideAnswerSchema>;
 
 /** Пересылка с компьютера на телефон: вопросы, права и сообщения посреди хода. */
 export const outsideRelayStateSchema = object({
+  /**
+   * Пересылка включена И панель держит то, что обещает чужим мостам: если ответы
+   * из Telegram включены в настройке, их бот правда шлёт вопросы сессий вне
+   * панели (хуки стоят, опрос идёт без отказа). Другой мост в Telegram (свой у
+   * агента) уступает панели по этому полю вместе с файлом настройки ответов —
+   * отказ бота (тот же бот, что у агента) здесь читается как «выключено», иначе
+   * вопрос не послал бы никто.
+   */
   enabled: boolean(),
+  /** Переключатель пересылки, как его поставил человек, — его показывают панель и телефон. */
+  switchedOn: boolean(),
   /** Все три хука панели стоят и включены в настройках Claude Code. */
   installed: boolean(),
   /**
@@ -274,6 +310,11 @@ export type OutsideRelayState = Infer<typeof outsideRelayStateSchema>;
 export const outsideMessageSendSchema = object({
   sessionId: string().min(1),
   text: string().trim().min(1).max(20_000),
+  /**
+   * Метка сообщения: повтор той же метки в той же сессии — то же сообщение, а не второе
+   * (телефон потерял ответ, панель текст уже поставила в очередь). Нет метки — как раньше.
+   */
+  clientId: string().min(1).max(100).optional(),
 });
 
 export const outsideMessageSchema = object({

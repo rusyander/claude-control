@@ -1,5 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  transcriptsOf,
   findToolUseId,
   hasToolResult,
   messagesOutput,
@@ -89,5 +93,63 @@ describe('сообщения с телефона посреди хода', () =>
   it('нечего отдавать — хук молчит, ход идёт как без него', () => {
     expect(messagesOutput('PostToolUse', [])).toBeUndefined();
     expect(messagesOutput('Stop', [])).toBeUndefined();
+  });
+});
+
+/**
+ * Вызов субагента CLI пишет в собственный транскрипт субагента, а не в файл
+ * родителя: хук искал только у родителя, и вопрос субагента не доходил до
+ * телефона и Telegram. Раскладка — как у личного моста владельца.
+ */
+describe('транскрипты, где искать вызов', () => {
+  it('файл субагента есть — он первым, родитель следом', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-sub-'));
+    try {
+      const parent = join(dir, 'sess-1.jsonl');
+      const own = join(dir, 'sess-1', 'subagents', 'agent-a1b2.jsonl');
+      mkdirSync(join(dir, 'sess-1', 'subagents'), { recursive: true });
+      writeFileSync(parent, '');
+      writeFileSync(own, '');
+      expect(transcriptsOf({ transcript_path: parent, agent_id: 'a1b2' })).toEqual([own, parent]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('файла субагента нет или id не задан — только родитель; лишние знаки id срезаны', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'relay-sub-'));
+    try {
+      const parent = join(dir, 'sess-1.jsonl');
+      expect(transcriptsOf({ transcript_path: parent, agent_id: 'a1b2' })).toEqual([parent]);
+      expect(transcriptsOf({ transcript_path: parent })).toEqual([parent]);
+      mkdirSync(join(dir, 'sess-1', 'subagents'), { recursive: true });
+      const sanitized = join(dir, 'sess-1', 'subagents', 'agent-x.jsonl');
+      writeFileSync(sanitized, '');
+      expect(transcriptsOf({ transcript_path: parent, agent_id: '../x' })).toEqual([
+        sanitized,
+        parent,
+      ]);
+      expect(transcriptsOf({})).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('свой ответ владельца вместо разрешения', () => {
+  it('отказ несёт текст владельца агенту; пустой текст — прежний отказ', () => {
+    const denied = permissionOutput(
+      { state: 'decided', behavior: 'deny', message: 'Сначала прогони тесты' },
+      {},
+    );
+    expect(denied?.hookSpecificOutput.decision).toEqual({
+      behavior: 'deny',
+      message:
+        'Владелец ответил из Telegram вместо разрешения: «Сначала прогони тесты». Учти ответ и продолжай.',
+    });
+    const bare = permissionOutput({ state: 'decided', behavior: 'deny', message: '  ' }, {});
+    expect(bare?.hookSpecificOutput.decision.message).toBe(
+      'Пользователь запретил это действие с телефона.',
+    );
   });
 });

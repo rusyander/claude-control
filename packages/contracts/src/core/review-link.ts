@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REVIEW_MODES } from '../review-mode.ts';
 import { commandIssues, commandProofSchema, type CommandIssue } from './commands.ts';
 import type { EstimateReply } from './estimate.ts';
 import { uuidv7 } from './ids.ts';
@@ -38,6 +39,8 @@ export const reviewLinkBodySchema = z.strictObject({
     /** Основная папка репозитория MR — по её remote ядро выбирает форж и проект. */
     repo: z.string().min(1).max(1000),
     lang: z.enum(['ru', 'en']).optional(),
+    /** Режим моделей ревью, выбранный в форме; нет — решит настройка ведущего. */
+    mode: z.enum(REVIEW_MODES).optional(),
   }),
   proof: commandProofSchema,
 });

@@ -11,6 +11,10 @@ import { builtinKitDir } from './service.ts';
  * Хуки набора — настоящие скрипты из приложения. `verdict` берётся импортом
  * того же файла, что запускает CLI, а сам запуск — дочерним процессом с тем
  * stdin и окружением, которые даёт CLI: проверяется ровно то, что исполнится.
+ *
+ * @covers assets/kit/agentdeck-kit/hooks/guard-destructive.mjs
+ * @covers assets/kit/agentdeck-kit/hooks/spawn-cost-guard.mjs
+ * @covers assets/kit/agentdeck-kit/hooks/lib/items.mjs
  */
 
 const HOOKS = join(builtinKitDir(), 'hooks');
@@ -272,6 +276,66 @@ describe('local-discipline: на локальной модели без фоно
   });
 });
 
+/**
+ * Служебный ход (уведомление о задаче, продолжение) — не речь человека: подсказки по тексту на нём
+ * молчат. Исключение — model-fallback-hint: результат субагента приходит именно таким ходом, и
+ * сказать, какой моделью он сделан, надо тогда.
+ */
+describe('prompt: служебный ход запускает только model-fallback-hint', () => {
+  const DISPATCH = join(HOOKS, 'lib', 'run.mjs');
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'kit-prompt-synth-'));
+  const transcript = join(root, 'sess.jsonl');
+  const agents = join(root, 'sess', 'subagents');
+  mkdirSync(agents, { recursive: true });
+  const turn = (model: string, id: string) =>
+    JSON.stringify({
+      type: 'assistant',
+      message: { id, role: 'assistant', model, content: [{ type: 'text', text: 'x' }] },
+    });
+  writeFileSync(transcript, `${turn('claude-opus-5-5', 'm0')}\n`);
+  writeFileSync(
+    join(agents, 'agent-a1.jsonl'),
+    `${turn('claude-opus-5-5', 'm1')}\n${turn('claude-opus-4-8', 'm2')}\n`,
+  );
+  writeFileSync(
+    join(agents, 'agent-a1.meta.json'),
+    JSON.stringify({ description: 'review: auth flow', agentType: 'lane-high', finished: true }),
+  );
+  const prompt = (text: string, session: string) =>
+    spawnSync(process.execPath, [DISPATCH, 'prompt'], {
+      input: JSON.stringify({
+        hook_event_name: 'UserPromptSubmit',
+        session_id: session,
+        transcript_path: transcript,
+        prompt: text,
+      }),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        AGENTDECK_KIT_STATE: join(root, `state-${session}`),
+        AGENTDECK_KIT_VARIANT: '',
+        AGENTDECK_STEP_KIND: '',
+      },
+      timeout: 15_000,
+    }).stdout;
+
+  it('уведомление о задаче: строка отката есть, подсказка Figma по тому же тексту — нет', () => {
+    const out = prompt(
+      '<task-notification><status>completed</status> see https://www.figma.com/design/x</task-notification>',
+      'synth1',
+    );
+    expect(out).toContain('[model-fallback]');
+    expect(out).toContain('review: auth flow');
+    expect(out).not.toContain('Figma link');
+  });
+
+  it('обычный ход человека — подсказки по тексту как раньше, и строка отката тоже', () => {
+    const out = prompt('match https://www.figma.com/design/x please', 'real1');
+    expect(out).toContain('Figma link');
+    expect(out).toContain('[model-fallback]');
+  });
+});
+
 describe('spawn-cost-guard: субагент на локальной модели', () => {
   const SPAWN = join(HOOKS, 'spawn-cost-guard.mjs');
   // Форма вызова — как её отдал хуку qwen-code 0.25.0 в живом прогоне 08.10.
@@ -286,6 +350,30 @@ describe('spawn-cost-guard: субагент на локальной модел�
   it('в облаке субагент без модели — вопрос', () => {
     const out = runNode(SPAWN, input, { AGENTDECK_KIT_STATE: state });
     expect(JSON.parse(out.stdout).hookSpecificOutput.permissionDecision).toBe('ask');
+  });
+
+  it('отдельный запуск хука подставляет sonnet в Explore сеанса Opus, как диспетчер', () => {
+    const transcript = join(state, 'opus-session.jsonl');
+    writeFileSync(
+      transcript,
+      `${JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-4-8' } })}\n`,
+    );
+    const call = JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Agent',
+      tool_input: { description: 'look around', subagent_type: 'Explore', prompt: 'find x' },
+      session_id: 's2',
+      transcript_path: transcript,
+      cwd: state,
+    });
+    const out = runNode(SPAWN, call, {
+      AGENTDECK_KIT_STATE: state,
+      ANTHROPIC_MODEL: '',
+      CLAUDE_CODE_SUBAGENT_MODEL: '',
+      CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '',
+    });
+    expect(out.status).toBe(0);
+    expect(JSON.parse(out.stdout).hookSpecificOutput.updatedInput.model).toBe('sonnet');
   });
 
   it('AGENTDECK_KIT_VARIANT=local — без вопроса: платить не за что, меньшей модели нет', () => {

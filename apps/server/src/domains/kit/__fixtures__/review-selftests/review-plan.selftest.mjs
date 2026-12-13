@@ -662,6 +662,95 @@ const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n')
     bare.stdout.slice(-1500),
   );
 
+  // What a lane loses when these are wrong: the sweep's repo, an own copy per probe, the history rows, toolchain.
+  const fwd = (s) => s.replace(/\\/g, '/');
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  check(
+    "sweep runs against the clone: from the lane's cwd it matched 0 files",
+    new RegExp(
+      `review-sweep\\.mjs" all --base \\S+ --head \\S+ --repo "${reEsc(fwd(clone))}"`,
+    ).test(A),
+    A.match(/review-sweep\.mjs" all[^\n]*/)?.[0],
+  );
+  check(
+    'a probe needing a package gets its own copy; git state of the shared clone is off limits',
+    /review-plan\.mjs" worktree --scratch "[^"]+" --name lane-A-r1/.test(A) &&
+      /[Nn]ever stash, commit, checkout or reset/.test(A),
+    A.slice(-1800),
+  );
+  check(
+    'history pass points at the sweep section',
+    /history \(the sweep's `history` rows/.test(A),
+    A.match(/history \([^)]*\)/)?.[0],
+  );
+  check(
+    'lane brief carries the severity scale (text ≠ code is 🔴)',
+    [A, B].every((t) => /^Severity \(SKILL §6\): 🔴 = .*text ≠ code/m.test(t)),
+    A.match(/^Severity[^\n]*/m)?.[0],
+  );
+  const planWithTools = path.join(out, 'plan-tool.json');
+  writeFileSync(
+    planWithTools,
+    JSON.stringify({
+      ...p,
+      scratch: { dir: clone, deps: 'x' },
+      toolchain: ['Toolchain skew: host go 1.27, project 1.25'],
+    }),
+  );
+  const pt = run('prompt', '--plan', planWithTools, '--lane', 'A');
+  check(
+    'a toolchain skew stored in the plan rides in the prompt',
+    pt.status === 0 && pt.stdout.includes('Toolchain skew: host go 1.27, project 1.25'),
+    pt.stderr,
+  );
+  const wt = run('worktree', '--scratch', clone, '--name', 'prove-3');
+  const copy = wt.stdout.trim();
+  check(
+    'worktree: own copy at head, dependencies linked, its path alone on stdout',
+    wt.status === 0 &&
+      fwd(copy) === `${fwd(clone)}-prove-3` &&
+      git(copy, 'rev-parse', 'HEAD') === headSha &&
+      existsSync(path.join(copy, 'node_modules', 'dep', 'index.js')),
+    wt.stdout + wt.stderr,
+  );
+  writeFileSync(path.join(copy, 'zz_probe.txt'), 'x');
+  check(
+    'worktree: a probe there never reaches the shared clone',
+    !existsSync(path.join(clone, 'zz_probe.txt')),
+  );
+  const wt2 = run('worktree', '--scratch', clone, '--name', 'prove-3');
+  check(
+    'worktree: a second call reuses it, the probe stays',
+    wt2.status === 0 && wt2.stdout.trim() === copy && existsSync(path.join(copy, 'zz_probe.txt')),
+    wt2.stderr,
+  );
+  const wtBad = run('worktree', '--scratch', clone, '--name', '../evil');
+  check(
+    'worktree: a name that leaves the scratch is refused',
+    wtBad.status === 2 && !existsSync(path.join(path.dirname(clone), 'evil')),
+    wtBad.stdout + wtBad.stderr,
+  );
+  const wtForeign = run('worktree', '--scratch', dir, '--name', 'x');
+  check(
+    'worktree: a directory plan did not make is refused',
+    wtForeign.status === 2 && !existsSync(`${dir}-x`),
+    wtForeign.stdout + wtForeign.stderr,
+  );
+  // Parallel lanes read-modify-write the mark at once and the last write wins (a bench run lost 4 of 13 copies,
+  // node_modules junctions into the real checkout left behind). Emulated: prove-4 dropped from the mark.
+  const lost = run('worktree', '--scratch', clone, '--name', 'prove-4').stdout.trim();
+  const markPath = path.join(clone, '.git', 'review-plan-scratch.json');
+  const markNow = JSON.parse(readFileSync(markPath, 'utf8'));
+  const kept = markNow.worktrees.filter((w) => !fwd(w).toLowerCase().endsWith('-prove-4'));
+  writeFileSync(markPath, JSON.stringify({ ...markNow, worktrees: kept }));
+  check(
+    'worktree: a copy lost from the mark still exists before clean',
+    !!lost &&
+      kept.length === markNow.worktrees.length - 1 &&
+      existsSync(path.join(lost, 'node_modules', 'dep', 'index.js')),
+    JSON.stringify([lost, markNow.worktrees]),
+  );
+
   // clean: links first (the real node_modules survives), then the clone; a foreign dir is refused.
   const cl = run('clean', '--scratch', clone);
   check(
@@ -669,6 +758,16 @@ const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n')
     cl.status === 0 &&
       !existsSync(clone) &&
       existsSync(path.join(dir, 'node_modules', 'dep', 'index.js')),
+    cl.stdout + cl.stderr,
+  );
+  check(
+    'clean: an own copy goes with the clone, through its links without entering them',
+    !existsSync(copy) && existsSync(path.join(dir, 'node_modules', 'dep', 'index.js')),
+    cl.stdout + cl.stderr,
+  );
+  check(
+    "clean: a copy the mark lost is found through git's worktree registry and goes too",
+    !existsSync(lost) && existsSync(path.join(dir, 'node_modules', 'dep', 'index.js')),
     cl.stdout + cl.stderr,
   );
   const foreign = run('clean', '--scratch', dir);
@@ -2268,8 +2367,7 @@ const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n')
   );
   check(
     'N probe hygiene: probe files named per lane+round and deleted before hand-back',
-    A.includes('named `zz_laneA_r1_*` and deleted before you hand back') &&
-      B.includes('`zz_laneB_r1_*`'),
+    A.includes('`zz_laneA_r1_*`, deleted before you hand back') && B.includes('`zz_laneB_r1_*`'),
   );
   check(
     'N passes: `## Passes` demanded with all 14 keys (review-merge composes Passes/Classes from it)',
@@ -2732,6 +2830,780 @@ const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n')
     'long pathspec (400 code files, >40k chars): plan runs and lists every file',
     r.status === 0 && p.files.length === 400,
     (r.stderr || '').slice(0, 400),
+  );
+}
+
+const rpm = await import(pathToFileURL(TOOL).href);
+
+// A leftover node_modules with no manifest beside it has nothing to install from: «install before the spawn: .» was noise.
+{
+  const d9 = path.join(SCRATCH_ROOT, 'n9-repo');
+  mkdirSync(path.join(d9, 'node_modules', 'left'), { recursive: true });
+  mkdirSync(path.join(d9, 'ui', 'node_modules', 'dep'), { recursive: true });
+  writeFileSync(path.join(d9, '.gitignore'), 'node_modules\n');
+  writeFileSync(path.join(d9, 'ui', 'package.json'), '{}');
+  writeFileSync(path.join(d9, 'a.txt'), 'x');
+  git(d9, 'init', '-q');
+  git(d9, 'config', 'user.email', 't@t');
+  git(d9, 'config', 'user.name', 't');
+  git(d9, 'add', '-A');
+  git(d9, 'commit', '-qm', 'x');
+  const sc = rpm.scratch(
+    { repo: d9, headSha: git(d9, 'rev-parse', 'HEAD'), files: [] },
+    { slug: 'n9', 'scratch-root': path.join(SCRATCH_ROOT, 'n9-root') },
+  );
+  check(
+    'no manifest at the root: nothing to install there; a package with one still listed',
+    JSON.stringify(sc.install) === '["ui"]',
+    JSON.stringify(sc),
+  );
+}
+
+// A version-sensitive verdict from the wrong toolchain is a false finding (a newer host gofmt on an older go module).
+{
+  const d20 = path.join(SCRATCH_ROOT, 'n20');
+  mkdirSync(path.join(d20, 'svc'), { recursive: true });
+  mkdirSync(path.join(d20, 'other'), { recursive: true });
+  writeFileSync(path.join(d20, 'svc', 'go.mod'), 'module x\n\ngo 1.25.0\n');
+  writeFileSync(path.join(d20, 'other', 'go.mod'), 'module y\n\ngo 1.27\n');
+  writeFileSync(path.join(d20, '.nvmrc'), 'v22.22.2\n');
+  const skew = rpm.toolchainSkew(d20, ['svc/internal/a.go', 'ui/b.ts'], { go: '1.27', node: '24' });
+  check(
+    'toolchain: go.mod under the changed file against the host',
+    skew.some(
+      (l) => /host go 1\.27, project 1\.25 \(svc\/go\.mod\)/.test(l) && /golang:1\.25/.test(l),
+    ),
+    JSON.stringify(skew),
+  );
+  mkdirSync(path.join(d20, 'svc2'), { recursive: true });
+  writeFileSync(path.join(d20, 'svc2', 'go.mod'), 'module z\n\ngo 1.25.3\n');
+  const two = rpm.toolchainSkew(d20, ['svc/a.go', 'svc2/b.go'], { go: '1.27', node: null });
+  check(
+    'toolchain: two modules on one version are one line naming both',
+    two.length === 1 && /\(svc\/go\.mod, svc2\/go\.mod\)/.test(two[0]),
+    JSON.stringify(two),
+  );
+  check(
+    'toolchain: .nvmrc against the host when JS changed',
+    skew.some((l) => /host node 24, project 22/.test(l)),
+    JSON.stringify(skew),
+  );
+  check(
+    'toolchain: same version says nothing',
+    rpm.toolchainSkew(d20, ['other/a.go', 'b.ts'], { go: '1.27', node: '22' }).length === 0,
+  );
+  check(
+    'toolchain: an untouched language says nothing, a host without the tool too',
+    rpm.toolchainSkew(d20, ['svc/a.go'], { go: null, node: '24' }).length === 0 &&
+      rpm.toolchainSkew(d20, ['b.py'], { go: '1.27', node: '24' }).length === 0,
+  );
+}
+
+// A lane stopped by its context cap reads every chunk and leaves passes unwalked: no file is missing, so the loss was silent.
+{
+  const pS = {
+    files: ['a.go'],
+    chunks: [{ id: 'c001', items: [{ path: 'a.go' }] }],
+    lanes: [{ id: 'A', chunks: ['c001'], rounds: [['c001']] }],
+    rounds: 1,
+  };
+  const lane = (promises) =>
+    [
+      '# Lane A r1 — c001',
+      '| a.go | read |',
+      '## Passes',
+      `- promises: ${promises}`,
+      '- history: n/a — no removed lines',
+      '- config: n/a — no knobs',
+    ].join('\n');
+  const cut = rpm.check(pS, [lane('read budget ran out')]);
+  check(
+    'check: a pass cut short is named in the Ledger, without a RERUN',
+    /passes cut short: A r1 \(promises\)/.test(cut.journal) &&
+      !Object.keys(cut.rerun).length &&
+      cut.shallow?.length === 1,
+    cut.journal,
+  );
+  check(
+    'check: an answered pass says nothing',
+    !/cut short/.test(rpm.check(pS, [lane('svc/a.go:10')]).journal),
+  );
+  // Lines lanes really wrote at the cap, and lines that only look like it: the Ledger must agree with their hand-backs.
+  const real = (key, text) =>
+    ['# Lane A r1 — c001', '| a.go | read |', '## Passes', `- ${key}: ${text}`].join('\n');
+  for (const [key, text] of [
+    [
+      'deviance',
+      'not walked — cap; stats vs trends window sharing belongs to the code lanes, CA6 is the seen divergence',
+    ],
+    ['before-gate', 'not walked — route middleware at cmd/admin-api/main.go:686 not read'],
+    [
+      'contract',
+      'not done — yaml definitions unread past the budget; the docs text side is walked in SPEC',
+    ],
+    [
+      'siblings',
+      'CB1 shape checked at base usage.go:220,238; other head usage functions not re-read, not finished at cap',
+    ],
+    ['contract', 'CB4, CB5; field-by-field walk limited to tz, the rest not done at cap'],
+    [
+      'parity',
+      'new nil-loc callers usage.go:333; new producer format vs consumers: not walked, cut by the budget',
+    ],
+    [
+      'environment',
+      'not checked here — MR claims alpine with tzdata; Dockerfile not read, cut by the budget',
+    ],
+    [
+      'registries',
+      'shared/i18n/messages.go:814 — new message has its en pair; other direction not walked',
+    ],
+    ['history', 'not run — `git log -S` skipped, cap reached'],
+    [
+      'history',
+      '`git log -S` not run before the cap; the removed `fileRights` line filter compared by reading',
+    ],
+    [
+      'parity',
+      '`isGitPush` and any caller without `cwd` read no scripts — not traced, cap reached',
+    ],
+    [
+      'promises',
+      'partial — read-only promise walked to guard.go:1542; the `ErrTooDeep` exit is open',
+    ],
+    ['history', 'partly — base shell_command.mjs loaded for the head/base probe'],
+    ['claims', 'skipped'],
+  ])
+    check(
+      `check: a pass cut short is seen — ${key}: ${text.slice(0, 40)}`,
+      rpm.check(pS, [real(key, text)]).shallow.some((x) => x.keys.includes(key)),
+    );
+  for (const [key, text] of [
+    ['config', 'n/a — sweep knobs 0; maxUsageTZLen is a constant, not a knob'],
+    [
+      'attacker',
+      'usage_service.go:702 anchors, no dots, no leading slash, length cap before LoadLocation',
+    ],
+    [
+      'before-gate',
+      'perm("usage","read") at main.go:687 precedes parsing; regex and cap precede disk',
+    ],
+    ['promises', 'budget exhausted exit walked at quota.go:40, returns 429'],
+    ['registries', 'the messages.go hunk (head line not read, pack line 3177) adds both ru and en'],
+    ['claims', 'usage_service.go:702 regex vs real names by reading; not executed'],
+    [
+      'before-gate',
+      'parse and script reads run before the budget — bounded by MAX_SCRIPT_TOTAL at script_file.mjs:72',
+    ],
+    ['hang', 'script_file.mjs:54 O_NONBLOCK, fstat before read; FIFO not run on this host'],
+    [
+      'claims',
+      'a non-string `description` value is out of the claim, upstream schema validation expected, not run',
+    ],
+    ['config', 'partial index on usage_events read at 037.sql:12, matches the query'],
+    ['promises', 'skipped rows counted at importer.go:80, the metric says the same'],
+  ])
+    check(
+      `check: an answered pass stays answered — ${key}: ${text.slice(0, 40)}`,
+      rpm.check(pS, [real(key, text)]).shallow.length === 0,
+    );
+}
+
+// Catch-up round: a lane at its cap left named passes unwalked. A fresh short lane walks only those, once per
+// lane-round; the second cut-short stays in the Ledger and asks for nothing.
+{
+  const { dir, base } = repo('catchup', { 'svc/a.go': lines(60), 'svc/b.go': lines(60) });
+  const out = path.join(dir, '.plan');
+  const planned = run(
+    'plan',
+    '--repo',
+    dir,
+    '--base',
+    base,
+    '--out',
+    out,
+    '--slug',
+    'cu',
+    '--scope',
+    'change 7',
+  );
+  check('catch-up: plan runs', planned.status === 0, planned.stderr);
+  const planFile = path.join(out, 'plan.json');
+  const p = JSON.parse(readFileSync(planFile, 'utf8'));
+  const tmp = path.join(dir, '.agent', 'tmp', 'review-cu');
+  mkdirSync(tmp, { recursive: true });
+  const ids = p.lanes.map((l) => l.rounds[0]);
+  const ledger = '| svc/a.go | read |\n| svc/b.go | read |';
+  const A = path.join(tmp, 'lane-A.md');
+  const B = path.join(tmp, 'lane-B.md');
+  writeFileSync(
+    A,
+    `# Lane A r1 — ${ids[0].join(' ')}\n${ledger}\n## Candidates\n- CA1 · svc/a.go:1 · m · 🟡 · mid · p\n- CA7 · svc/a.go:2 · m · 🟢 · low · p\n## Passes\n- promises: budget ran out\n- history: not walked — cut by the cap\n- config: n/a — no knobs\n`,
+  );
+  writeFileSync(
+    B,
+    `# Lane B r1 — ${ids[1].join(' ')}\n${ledger}\n## Candidates\n## Passes\n- promises: svc/a.go:10\n`,
+  );
+  const first = run('check', '--plan', planFile, A, B);
+  check(
+    'catch-up: check asks for the cut passes with exit 1, no RERUN',
+    first.status === 1 &&
+      /^PASSES lane A r1: promises, history\b/m.test(first.stdout) &&
+      !/RERUN/.test(first.stdout),
+    first.stdout,
+  );
+  check(
+    'catch-up: the lane that answered gets no line',
+    !/PASSES lane B/.test(first.stdout),
+    first.stdout,
+  );
+  check(
+    'catch-up: the line carries its prompt command',
+    /review-plan\.mjs" prompt --plan .*--lane A --round 1 --chunks \S+ --passes promises,history\b/.test(
+      first.stdout,
+    ),
+    first.stdout,
+  );
+  const st = run('status', '--plan', planFile, A, B);
+  check(
+    'catch-up: status says what is next',
+    /PASSES lane A r1/.test(st.stdout) && /next: one fresh agent per PASSES line/.test(st.stdout),
+    st.stdout,
+  );
+
+  const pr = run(
+    'prompt',
+    '--plan',
+    planFile,
+    '--lane',
+    'A',
+    '--round',
+    '1',
+    '--passes',
+    'promises,history',
+  );
+  check('catch-up: prompt exits 0', pr.status === 0, pr.stderr);
+  const stubLine = pr.stdout.trim().split('\n').at(-1);
+  const briefFile = path.join(out, 'lane-A-passes-r1.prompt.md');
+  check(
+    'catch-up: the brief is a file, the output is its stub',
+    existsSync(briefFile) &&
+      stubLine.startsWith('Your full brief is ') &&
+      stubLine.includes('[return-format]') &&
+      stubLine.includes('[no-subagents]') &&
+      pr.stdout.length < 600,
+    pr.stdout,
+  );
+  // The lane hook finds a brief by this shape; a name outside it means no context cap for the catch-up lane.
+  check(
+    'catch-up: the name is one the lane hook recognises',
+    /lane-[\w.-]+-r\d+\.prompt\.md/i.test(path.basename(briefFile)),
+  );
+  const brief = existsSync(briefFile) ? readFileSync(briefFile, 'utf8') : '';
+  check(
+    'catch-up: brief carries the literal tags',
+    brief.includes('[return-format]') && brief.includes('[no-subagents]'),
+  );
+  check(
+    'catch-up: deliverable and header',
+    brief.includes('.agent/tmp/review-cu/lane-A-r1-passes.md') &&
+      brief.includes(`# Lane A r1 passes — ${ids[0].join(' ')}`),
+    brief.slice(0, 400),
+  );
+  check(
+    'catch-up: it starts from the prior lane file',
+    brief.includes('.agent/tmp/review-cu/lane-A.md'),
+  );
+  check(
+    'catch-up: only the named passes',
+    brief.includes('promises (') &&
+      brief.includes('history (') &&
+      !brief.includes('attacker (') &&
+      !brief.includes('config ('),
+    brief,
+  );
+  check('catch-up: numbering continues past the prior file', brief.includes('CA8'), brief);
+  check(
+    'catch-up: has a context cap line, the sweep and the severity scale',
+    /Context cap ≈\d+k/.test(brief) &&
+      brief.includes('review-sweep.mjs" all') &&
+      /^Severity \(SKILL §6\)/m.test(brief),
+    brief,
+  );
+  check(
+    'catch-up: the brief is short',
+    Buffer.byteLength(brief) < 7000,
+    String(Buffer.byteLength(brief)),
+  );
+  check('catch-up: no artifact table is rebuilt', !brief.includes('Build this artifact'), brief);
+
+  const C = path.join(tmp, 'lane-A-r1-passes.md');
+  writeFileSync(
+    C,
+    `# Lane A r1 passes — ${ids[0].join(' ')}\n## Candidates\n- CA8 · svc/a.go:3 · m · 🟡 · mid · p\n## Passes\n- promises: svc/a.go:11\n- history: rows checked, clean — svc/a.go:12\n`,
+  );
+  const done = run('check', '--plan', planFile, A, B, C);
+  check(
+    'catch-up: answered → exit 0, nothing in the Ledger',
+    done.status === 0 && !/cut short/.test(done.stdout) && !/PASSES/.test(done.stdout),
+    done.stdout,
+  );
+  writeFileSync(
+    C,
+    `# Lane A r1 passes — ${ids[0].join(' ')}\n## Candidates\n## Passes\n- promises: svc/a.go:11\n- history: budget ran out\n`,
+  );
+  const again = run('check', '--plan', planFile, A, B, C);
+  check(
+    'catch-up: cut again → once only, exit 0, the Ledger names it',
+    again.status === 0 &&
+      !/PASSES/.test(again.stdout) &&
+      /passes cut short: A r1 \(history\)/.test(again.stdout),
+    again.stdout,
+  );
+  writeFileSync(
+    C,
+    `# Lane A r1 passes — ${ids[0].join(' ')}\n## Candidates\n## Passes\n- promises: svc/a.go:11\n`,
+  );
+  const absent = run('check', '--plan', planFile, A, B, C);
+  check(
+    'catch-up: a key it never answered stays named, once only',
+    absent.status === 0 && /passes cut short: A r1 \(history\)/.test(absent.stdout),
+    absent.stdout,
+  );
+  writeFileSync(
+    C,
+    `# Lane B r1 passes — ${ids[1].join(' ')}\n## Passes\n- promises: svc/a.go:11\n- history: svc/a.go:12\n`,
+  );
+  const other = run('check', '--plan', planFile, A, B, C);
+  check(
+    "catch-up: another lane-round's file answers nothing here",
+    other.status === 1 && /^PASSES lane A r1: promises, history\b/m.test(other.stdout),
+    other.stdout,
+  );
+  writeFileSync(
+    C,
+    `# Lane A r2 passes — ${ids[0].join(' ')}\n## Passes\n- promises: svc/a.go:11\n- history: svc/a.go:12\n`,
+  );
+  const sameLane = run('check', '--plan', planFile, A, B, C);
+  check(
+    "catch-up: the same lane's other round answers nothing here",
+    sameLane.status === 1 && /^PASSES lane A r1: promises, history\b/m.test(sameLane.stdout),
+    sameLane.stdout,
+  );
+  rmSync(C);
+
+  // A rerun carries no round number: its catch-up is keyed by its chunks and keeps the rerun's file name.
+  const R = path.join(tmp, `lane-A-rerun-${ids[0][0]}.md`);
+  writeFileSync(
+    R,
+    `# Lane A rerun — ${ids[0].join(' ')}\n${ledger}\n## Candidates\n- CA2 · svc/a.go:1 · m · 🟡 · mid · p\n## Passes\n- hang: budget ran out\n`,
+  );
+  const rer = run('check', '--plan', planFile, R, B);
+  check(
+    "catch-up: a rerun's line names its chunks, no round",
+    new RegExp(`^PASSES lane A rerun ${ids[0].join(' ')}: hang\\b`, 'm').test(rer.stdout) &&
+      rer.stdout.includes(`--lane A --chunks ${ids[0].join(',')} --passes hang`) &&
+      !/--round/.test(rer.stdout),
+    rer.stdout,
+  );
+  const rpr = run(
+    'prompt',
+    '--plan',
+    planFile,
+    '--lane',
+    'A',
+    '--chunks',
+    ids[0].join(','),
+    '--passes',
+    'hang',
+  );
+  const rf = path.join(out, `lane-A-rerun-${ids[0][0]}-passes-r1.prompt.md`);
+  const rb = existsSync(rf) ? readFileSync(rf, 'utf8') : '';
+  check(
+    'catch-up: rerun deliverable, header, prior file',
+    rpr.status === 0 &&
+      rb.includes(`lane-A-rerun-${ids[0][0]}-passes.md`) &&
+      rb.includes(`# Lane A rerun passes — ${ids[0].join(' ')}`) &&
+      rb.includes(`lane-A-rerun-${ids[0][0]}.md`) &&
+      rb.includes('CA3'),
+    rb.slice(0, 400),
+  );
+  const RC = path.join(tmp, `lane-A-rerun-${ids[0][0]}-passes.md`);
+  writeFileSync(RC, `# Lane A rerun passes — ${ids[0].join(' ')}\n## Passes\n- hang: svc/a.go:9\n`);
+  const rdone = run('check', '--plan', planFile, R, B, RC);
+  check(
+    "catch-up: a rerun's catch-up closes it",
+    rdone.status === 0 && !/cut short/.test(rdone.stdout),
+    rdone.stdout,
+  );
+  check(
+    'catch-up: an empty pass list is refused',
+    run('prompt', '--plan', planFile, '--lane', 'A', '--passes', '  ').status !== 0,
+  );
+}
+
+// Breadth preset (lanes.md «Breadth preset»): A and B read the same code round, every other chunk exactly one
+// breadth reader, build files their own kind, one merge agent instead of provers, no catch-up.
+{
+  const files = {
+    'svc/a.go': lines(150),
+    'svc/b.go': lines(150),
+    'svc/c.go': lines(150),
+    'svc/a_test.go': lines(80),
+    'docs/x.md': lines(40),
+    'api/openapi.yaml': lines(30),
+    Makefile: lines(20),
+    'deploy/values.yaml': lines(20),
+    'ui/s.css': lines(10),
+  };
+  const { dir, base } = repo('breadth', files);
+  const out = path.join(dir, '.plan');
+  const mr = path.join(dir, 'mr.md');
+  writeFileSync(mr, 'Images ship through the private registry.\n');
+  const r = run(
+    'plan',
+    '--repo',
+    dir,
+    '--base',
+    base,
+    '--out',
+    out,
+    '--preset',
+    'breadth',
+    '--per-round',
+    '1',
+    '--mr-text',
+    mr,
+    '--slug',
+    'br',
+  );
+  check('breadth: plan runs', r.status === 0, r.stderr);
+  const planFile = path.join(out, 'plan.json');
+  const p = r.status === 0 ? JSON.parse(readFileSync(planFile, 'utf8')) : { lanes: [], chunks: [] };
+  const lane = (id) => p.lanes.find((l) => l.id === id);
+  const kindOf = (f) => p.chunks.find((c) => c.items.some((it) => it.path === f))?.kind;
+  check(
+    'breadth: preset stored, summary names it',
+    p.preset === 'breadth' && /preset breadth/.test(r.stdout),
+    r.stdout.slice(0, 200),
+  );
+  check(
+    'breadth: A and B read the same one-round code set',
+    lane('A')?.rounds.length === 1 &&
+      [...lane('A').chunks].sort().join() === [...lane('B').chunks].sort().join() &&
+      lane('A').chunks.every((id) => !p.chunks.find((c) => c.id === id).kind),
+    JSON.stringify(p.lanes.map((l) => [l.id, l.chunks])),
+  );
+  const deep = new Set(lane('A')?.chunks ?? []);
+  const readers = (id) => p.lanes.filter((l) => l.chunks.includes(id)).map((l) => l.id);
+  check(
+    'breadth: every other chunk has exactly one reader, never A or B',
+    p.chunks
+      .filter((c) => !deep.has(c.id))
+      .every((c) => readers(c.id).length === 1 && !['A', 'B'].includes(readers(c.id)[0])),
+    JSON.stringify(p.chunks.map((c) => [c.id, c.kind, readers(c.id)])),
+  );
+  check(
+    'breadth: Makefile and values.yaml are build, openapi stays spec, css goes to BUILD',
+    kindOf('Makefile') === 'build' &&
+      kindOf('deploy/values.yaml') === 'build' &&
+      kindOf('api/openapi.yaml') === 'spec' &&
+      readers(p.chunks.find((c) => c.kind === 'style')?.id)[0]?.startsWith('O'),
+  );
+  check(
+    'breadth: lanes T S O C exist, code past the deep round goes to C',
+    ['T1', 'S1', 'O1', 'C1'].every((id) => lane(id)) && lane('C1').chunks.length > 0,
+    p.lanes.map((l) => l.id).join(),
+  );
+  check('breadth: ≤6 breadth lanes', p.lanes.filter((l) => l.depth === 'breadth').length <= 6);
+  check(
+    'breadth: SPEC lane present → A drops SPEC; one merger as verifier',
+    lane('A')?.artifacts === 'CONSUMER' && p.grant?.verifiers === 1,
+    JSON.stringify(p.grant),
+  );
+  check(
+    'breadth: kit lanes carry no model field',
+    p.lanes.every((l) => !('model' in l)) && (p.prompts ?? []).every((x) => !('model' in x)),
+  );
+  const prompt = (id) => {
+    const pr = run('prompt', '--plan', planFile, '--lane', id, '--slug', 'br');
+    return pr.status === 0 ? pr.stdout : `EXIT ${pr.status} ${pr.stderr}`;
+  };
+  const t1 = prompt('T1');
+  const a = prompt('A');
+  const s1 = prompt('S1');
+  check(
+    'breadth: breadth lane brief says so and carries the severity scale',
+    /Breadth lane of a breadth review/.test(t1) &&
+      /text ≠ code/.test(t1) &&
+      /Prove your own 🔴 and 🟡/.test(t1),
+    t1.slice(0, 300),
+  );
+  check(
+    'breadth: deep lane brief names its pair',
+    /Deep lane of a breadth review: you and lane B/.test(a),
+    a.slice(0, 300),
+  );
+  check(
+    'breadth: the SPEC lane alone owns the MR claims',
+    /Its claims are cells of your SPEC artifact/.test(s1) &&
+      !/Its claims are cells of your SPEC artifact/.test(a),
+    s1.slice(0, 200),
+  );
+  const o1 = prompt('O1');
+  check(
+    'breadth: the BUILD lane gets the BUILD artifact',
+    /- BUILD: each build, deploy or config change/.test(o1),
+    o1.slice(0, 300),
+  );
+  const full = run('plan', '--repo', dir, '--base', base, '--out', path.join(dir, '.plan-full'));
+  const fp =
+    full.status === 0
+      ? JSON.parse(readFileSync(path.join(dir, '.plan-full', 'plan.json'), 'utf8'))
+      : {};
+  check(
+    'breadth: without the preset nothing changes (no build kind, 2 lanes, 4 verifiers)',
+    full.status === 0 &&
+      !fp.preset &&
+      fp.lanes.length === 2 &&
+      fp.grant.verifiers === 4 &&
+      !fp.chunks.some((c) => c.kind === 'build'),
+  );
+  const fullA = run(
+    'prompt',
+    '--plan',
+    path.join(dir, '.plan-full', 'plan.json'),
+    '--lane',
+    'A',
+    '--slug',
+    'br',
+  );
+  check(
+    'severity scale reaches the full-mode brief too',
+    fullA.status === 0 &&
+      ['text ≠ code', 'MR description', 'a red check, test or pipeline', 'never lowers it'].every(
+        (s) => fullA.stdout.includes(s),
+      ) &&
+      !/breadth review/.test(fullA.stdout),
+  );
+  // check: a lane cut short at its cap gets no catch-up round in breadth, yet the Ledger still says so.
+  const texts = p.lanes.flatMap((l) =>
+    l.rounds.map((rd, i) => {
+      const rows = rd.flatMap((id) =>
+        p.chunks.find((c) => c.id === id).items.map((it) => `| ${it.path} | read |`),
+      );
+      return `# Lane ${l.id} r${i + 1} — ${rd.join(' ')}\n${rows.join('\n')}\n## Passes\n- history: not walked — cap reached\n`;
+    }),
+  );
+  const lf = texts.map((t, i) => {
+    const f = path.join(dir, `bl${i}.md`);
+    writeFileSync(f, t);
+    return f;
+  });
+  const c = run('check', '--plan', planFile, ...lf);
+  check(
+    'breadth: check prints no PASSES catch-up but names the shallow pass',
+    c.status === 0 && !/PASSES lane/.test(c.stdout) && /passes cut short/.test(c.stdout),
+    c.stdout,
+  );
+  check(
+    'breadth: an unknown preset is refused',
+    run('plan', '--repo', dir, '--base', base, '--out', path.join(dir, '.p3'), '--preset', 'quick')
+      .status !== 0,
+  );
+
+  // Twin (mixed review mode): Sonnet lanes + an Opus twin Z<k> of each claims lane, reading only that
+  // lane's docs/contract chunks under its own id and owning the MR claims in its own brief.
+  check(
+    'twin: the kit exports twinLanes and withTwin',
+    typeof rpm.twinLanes === 'function' && typeof rpm.withTwin === 'function',
+  );
+  const tOut = path.join(dir, '.plan-twin');
+  const tw = run(
+    'plan',
+    '--repo',
+    dir,
+    '--base',
+    base,
+    '--out',
+    tOut,
+    '--preset',
+    'breadth',
+    '--per-round',
+    '1',
+    '--mr-text',
+    mr,
+    '--slug',
+    'br',
+    '--twin',
+  );
+  check('twin: plan --twin runs', tw.status === 0, tw.stderr);
+  const tp =
+    tw.status === 0
+      ? JSON.parse(readFileSync(path.join(tOut, 'plan.json'), 'utf8'))
+      : { lanes: [], chunks: [], prompts: [] };
+  const specOf = (id) =>
+    tp.lanes
+      .find((l) => l.id === id)
+      .chunks.filter((c) => tp.chunks.find((x) => x.id === c).kind === 'spec');
+  const sLanes = tp.lanes.filter((l) => l.artifacts.includes('SPEC') && specOf(l.id).length);
+  check(
+    'twin: one twin Z<k> per claims lane, each over exactly its spec chunks',
+    sLanes.length >= 1 &&
+      tp.twins?.length === sLanes.length &&
+      tp.twins.every(
+        (t, i) =>
+          t.id === `Z${i + 1}` &&
+          t.twinOf === sLanes[i].id &&
+          t.chunks.join() === specOf(t.twinOf).join(),
+      ) &&
+      tp.twins[0].twinOf === 'S1',
+    JSON.stringify(tp.twins),
+  );
+  const t2 = run(
+    'plan',
+    '--repo',
+    dir,
+    '--base',
+    base,
+    '--out',
+    path.join(dir, '.plan-twin-t2'),
+    '--preset',
+    'breadth',
+    '--per-round',
+    '1',
+    '--slug',
+    'br',
+    '--twin',
+    '--tier',
+    'T2',
+  );
+  check(
+    'twin: T2 prints the one-line strict hint, never upgrades by itself',
+    t2.status === 0 &&
+      /High-risk change — ask for a strict review/.test(t2.stdout) &&
+      JSON.parse(readFileSync(path.join(dir, '.plan-twin-t2', 'plan.json'), 'utf8')).twins.length >
+        0 &&
+      !/High-risk change/.test(tw.stdout),
+    t2.stdout.slice(-400),
+  );
+  check(
+    "twin: --twin S1 keeps only S1's twin",
+    (() => {
+      const r1 = run(
+        'plan',
+        '--repo',
+        dir,
+        '--base',
+        base,
+        '--out',
+        path.join(dir, '.plan-twin1'),
+        '--preset',
+        'breadth',
+        '--per-round',
+        '1',
+        '--slug',
+        'br',
+        '--twin',
+        'S1',
+      );
+      if (r1.status !== 0) return false;
+      const q = JSON.parse(readFileSync(path.join(dir, '.plan-twin1', 'plan.json'), 'utf8'));
+      return q.twins.length === 1 && q.twins[0].twinOf === 'S1';
+    })(),
+  );
+  check(
+    'twin: planned lanes untouched (no Z lane), check still counts only them',
+    !tp.lanes.some((l) => l.id.startsWith('Z')),
+    tp.lanes.map((l) => l.id).join(),
+  );
+  const zPrompts = (tp.prompts ?? []).filter((x) => x.lane === 'Z1');
+  check(
+    'twin: one brief per twin round, marked opus, in the waves',
+    zPrompts.length > 0 &&
+      zPrompts.length === tp.twins?.[0]?.rounds.length &&
+      zPrompts.every((x) => x.model === 'opus' && existsSync(x.file)) &&
+      /deep-review r1 lane Z1` \[model opus, twin of S1\]/.test(tw.stdout),
+    tw.stdout.slice(-600),
+  );
+  check(
+    'twin: waves stay round-major with the twin inside',
+    (tp.prompts ?? []).every((x, i) => i === 0 || tp.prompts[i - 1].round <= x.round),
+  );
+  check(
+    'twin: every planned lane is marked sonnet in plan and waves; without --twin no model at all',
+    (tp.prompts ?? []).some((x) => !x.lane.startsWith('Z')) &&
+      tp.prompts.filter((x) => !x.lane.startsWith('Z')).every((x) => x.model === 'sonnet') &&
+      /deep-review r1 lane A` \[model sonnet\]/.test(tw.stdout) &&
+      (p.prompts ?? []).every((x) => !x.model) &&
+      !/\[model /.test(r.stdout),
+    tw.stdout.slice(-600),
+  );
+  const z = zPrompts[0] ? readFileSync(zPrompts[0].file, 'utf8') : '';
+  check(
+    'twin: brief has its own header and deliverable',
+    /`# Lane Z1 r1 — /.test(z) && /review-br\/lane-Z1\.md/.test(z),
+    z.slice(0, 400),
+  );
+  check(
+    'twin: the twin owns the MR claims and its SPEC files',
+    /Its claims are cells of your SPEC artifact/.test(z) &&
+      /SPEC files of these chunks are yours alone/.test(z) &&
+      !/owned by another lane's SPEC/.test(z),
+    z.slice(-1500),
+  );
+  check(
+    'twin: brief names its original and forbids reading its file',
+    /Twin of lane S1: /.test(z) && !/Breadth lane of a breadth review/.test(z),
+    z.slice(0, 400),
+  );
+  const s1Twin = run(
+    'prompt',
+    '--plan',
+    path.join(tOut, 'plan.json'),
+    '--lane',
+    'S1',
+    '--slug',
+    'br',
+  );
+  check(
+    'twin: the original S1 brief still owns the claims, no twin line',
+    s1Twin.status === 0 &&
+      /Its claims are cells of your SPEC artifact/.test(s1Twin.stdout) &&
+      !/Twin of lane/.test(s1Twin.stdout),
+  );
+  const one = run('prompt', '--plan', path.join(tOut, 'plan.json'), '--twin', 'S1', '--slug', 'br');
+  check(
+    'twin: prompt --twin writes the brief and prints the tag and the stub',
+    one.status === 0 &&
+      /`deep-review r1 lane Z1`, model opus/.test(one.stdout) &&
+      /Your full brief is .*lane-Z1-r1\.prompt\.md/.test(one.stdout),
+    one.stdout + one.stderr,
+  );
+  check(
+    'twin: a lane without SPEC is refused by name',
+    /owns no SPEC/.test(
+      run('prompt', '--plan', path.join(tOut, 'plan.json'), '--twin', 'T1').stderr,
+    ),
+  );
+  const fTwin = run(
+    'prompt',
+    '--plan',
+    path.join(dir, '.plan-full', 'plan.json'),
+    '--twin',
+    'A',
+    '--slug',
+    'br',
+  );
+  const fzFile = /Your full brief is (\S+\.prompt\.md)/.exec(fTwin.stdout)?.[1];
+  const fz = fTwin.status === 0 && fzFile ? readFileSync(fzFile, 'utf8') : '';
+  check(
+    'twin: full mode twins lane A over its docs only, no code chunk',
+    fTwin.status === 0 &&
+      /You are lane Z1 \(SPEC\)/.test(fz) &&
+      !/svc\/a\.go/.test(fz.split('Pack ')[0]) &&
+      /docs\/x\.md|api\/openapi\.yaml/.test(fz),
+    fTwin.stderr || fz.slice(0, 600),
   );
 }
 

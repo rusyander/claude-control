@@ -21,6 +21,8 @@ export interface RequestOptions {
   /** В истории есть результат инструмента. */
   toolResult?: boolean;
   includeUsage?: boolean;
+  /** Модель запроса (маршрут, который выбрал суд); нет — имя по умолчанию клиента. */
+  model?: string;
 }
 
 export interface Client {
@@ -43,7 +45,7 @@ export const CLIENTS: Record<DialectId, Client> = {
     path: '/v1/messages?beta=true',
     headers: { 'x-api-key': 'sk-ant-test-SECRET-VALUE', 'anthropic-version': '2023-06-01' },
     request: (o) => ({
-      model: 'claude-test',
+      model: o.model ?? 'claude-test',
       max_tokens: 64,
       stream: o.stream,
       ...(o.tool ? { tools: [{ name: 'Bash', input_schema: SHELL_SCHEMA }] } : {}),
@@ -70,7 +72,7 @@ export const CLIENTS: Record<DialectId, Client> = {
     path: '/v1/chat/completions',
     headers: { authorization: 'Bearer sk-test-SECRET-VALUE' },
     request: (o) => ({
-      model: 'gpt-test',
+      model: o.model ?? 'gpt-test',
       stream: o.stream,
       ...(o.includeUsage ? { stream_options: { include_usage: true } } : {}),
       ...(o.tool
@@ -100,7 +102,7 @@ export const CLIENTS: Record<DialectId, Client> = {
     path: '/v1/responses',
     headers: { authorization: 'Bearer sk-test-SECRET-VALUE' },
     request: (o) => ({
-      model: 'gpt-test',
+      model: o.model ?? 'gpt-test',
       stream: o.stream,
       instructions: 'sys',
       ...(o.tool
@@ -127,8 +129,8 @@ export const CLIENTS: Record<DialectId, Client> = {
   'google-genai': {
     path: (o) =>
       o.stream
-        ? '/v1beta/models/gemini-test:streamGenerateContent?alt=sse'
-        : '/v1beta/models/gemini-test:generateContent',
+        ? `/v1beta/models/${encodeURIComponent(o.model || 'gemini-test')}:streamGenerateContent?alt=sse`
+        : `/v1beta/models/${encodeURIComponent(o.model || 'gemini-test')}:generateContent`,
     headers: { 'x-goog-api-key': 'AIza-test-SECRET-VALUE' },
     request: (o) => ({
       systemInstruction: { parts: [{ text: 'sys' }] },

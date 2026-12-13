@@ -1,0 +1,95 @@
+{
+  "title": {
+    "ru": "Фильтр «Входящих» на доске ядра и свойства тикета на карточке",
+    "en": "An «Inbox» filter on the core board and ticket properties on the card"
+  },
+  "summary": {
+    "ru": "Сотни записей из трекера во «Входящих» нельзя было ни сузить, ни различить: карточка показывала только название, причина стояла английской прозой ядра, а длинная колонка растягивала всю доску. Теперь над доской строка фильтра, на карточке — исполнитель, область и различающие метки, причина написана словами, а колонка прокручивается сама.",
+    "en": "Hundreds of tracker entries in «Inbox» could be neither narrowed nor told apart: a card showed only its title, the reason was the core's English prose, and a long column stretched the whole board. Now a filter row sits above the board, a card shows the assignee, area and distinguishing labels, the reason is written in words, and the column scrolls by itself."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Фильтр «Входящих»: поиск по ключу, названию, меткам и людям, выбор меток, области, исполнителя и автора с числом карточек у каждого значения — числа считают только карточки, которые колонка может показать при выбранной группе («Все», «Ждёт вас»). Внутри одного выбора — любое из отмеченного, между выборами — всё сразу; колонка пишет «N из M» и предлагает сброс, а отбор живёт в адресе страницы и переживает перезагрузку. Остальные колонки фильтр не трогает.",
+        "en": "An «Inbox» filter: search by key, title, labels and people, pickers for labels, area, assignee and author with a card count next to each value — the counts take only the cards the column can show under the chosen group («All», «Waiting for you»). Within one picker — any of the ticked values, across pickers — all at once; the column shows «N of M» and offers a reset, and the selection lives in the page address and survives a reload. The other columns stay as they are."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "images": ["inbox-board-before.png", "inbox-board-after.png"]
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Ядро хранит у записи «Входящих» свойства тикета — исполнителей, автора, компоненты, статус, приоритет и метки — и обновляет их тихо, без пометки «тикет изменён». Записям, пришедшим раньше, свойства дочитываются в фоне по ключу, пачками и не чаще раза в шесть часов на запись; удалённый в трекере ключ не мешает остальным.",
+        "en": "The core keeps ticket properties on an «Inbox» entry — assignees, author, components, status, priority and labels — and refreshes them quietly, without marking the ticket «changed». Entries that arrived earlier get them in the background by key, in batches and at most once every six hours per entry; a key deleted in the tracker does not hold up the rest."
+      }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Карточка из трекера называет исполнителя или «не назначена», область и до трёх меток; метка отбора источника, метка ошибки и метка, стоящая на половине «Входящих» и больше, с плитки убраны, а в окне записи видны приглушённо, и причина написана текстом рядом с меткой. В окне — строки исполнителя, автора, статуса, области и меток.",
+        "en": "A tracker card names the assignee or «unassigned», the area and up to three labels; the source selector label, the bug label and a label carried by half of «Inbox» or more leave the tile and show muted in the entry window, with the reason written as text beside the label. The window gains rows for assignee, author, status, area and labels."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Доска ядра перечитывается каждые 5 секунд, а с сотнями записей «Входящих» её ответ весит мегабайты. Теперь неизменная доска приходит коротким ответом «не изменилось» без тела, и браузер берёт данные из своего кэша — вместо 2–3 МБ на каждую перечитку уходят сотни байт.",
+        "en": "The core board is re-read every 5 seconds, and with hundreds of «Inbox» entries its response weighs megabytes. An unchanged board now comes back as a short «not modified» reply with no body and the browser takes the data from its cache — a few hundred bytes per re-read instead of 2–3 MB."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Причина «нет локального репозитория» написана словами — «Нет локального репозитория для проекта PROJ — привяжите его в источниках», — а кнопка «Открыть источники» в окне записи ведёт туда, где это чинится. Исходный текст ядра остался в подсказке.",
+        "en": "The «no local repository» reason is written in words — «No local repository for project PROJ — link it in the sources» — and the «Open sources» button in the entry window leads to where it is fixed. The core's original text stays in the hover hint."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "images": ["inbox-window-before.png", "inbox-window-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Длинная колонка прокручивается сама и больше не растягивает соседние колонки на всю высоту. Ссылки панели окрашены цветом акцента обеих тем — прежний синий браузера терял контраст на тёмной теме.",
+        "en": "A long column scrolls by itself and no longer stretches its neighbours to full height. Panel links use the accent colour of both themes — the browser's former blue lost contrast on the dark theme."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ],
+  "images": [
+    {
+      "file": "inbox-board-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: на карточке только название и причина английской прозой, колонки тянутся за «Входящими»",
+        "en": "Before: a card shows only its title and the reason in English prose, the columns stretch after «Inbox»"
+      }
+    },
+    {
+      "file": "inbox-board-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка фильтра над доской, на карточке исполнитель, область и причина словами",
+        "en": "After: the filter row above the board, the card shows assignee, area and the reason in words"
+      }
+    },
+    {
+      "file": "inbox-window-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: в окне записи причина «no local repository for PROJ: …» без подсказки, что делать",
+        "en": "Before: the entry window shows «no local repository for PROJ: …» with no hint what to do"
+      }
+    },
+    {
+      "file": "inbox-window-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строки тикета, причина словами и кнопка «Открыть источники»",
+        "en": "After: ticket rows, the reason in words and the «Open sources» button"
+      }
+    }
+  ]
+}

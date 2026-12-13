@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import { balanceBadge } from '../src/components/balanceBadge.ts';
+
+describe('proof ts-l-01: the web badge reads minor', () => {
+  it('marks the state by the sign of minor', () => {
+    expect(balanceBadge({ minor: -1, currency: 'EUR' }, 'en')).toBe(
+      '<span class="badge badge--negative" title="overdrawn">-€0.01</span>',
+    );
+    expect(balanceBadge({ minor: 500, currency: 'EUR' }, 'en')).toBe(
+      '<span class="badge badge--positive" title="in credit">€5.00</span>',
+    );
+  });
+});

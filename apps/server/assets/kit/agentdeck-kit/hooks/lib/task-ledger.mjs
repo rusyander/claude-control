@@ -19,12 +19,14 @@
 // PreToolUse (default export, Write/Edit): a SUBAGENT editing a TASKS.md is denied once — one writer per
 //   ledger, the session that owns it; parallel agents marking their items corrupt it. The subagent
 //   reports each subtask's status in its return, the parent marks. Repeat = escape.
-// Ledger: `<project>/TASKS.md` when the main checkout keeps one; else `.agent/TASKS.md` (local, out of
-// git) — always in a linked worktree or a panel group copy, where the root file is tracked and would
-// ride into the MR. Rule text: skills/situational-rules/references/task-ledger.md.
+// Ledger: `<project>/TASKS.md` when the main checkout keeps an UNTRACKED one; else `.agent/TASKS.md`
+// (local, out of git) — always in a linked worktree or a panel group copy (the root file would ride into
+// the MR), and wherever the root file is tracked (a dirty tracked file blocks `git pull`).
+// Rule text: skills/situational-rules/references/task-ledger.md.
 // AGENTDECK_KIT_TASK_LEDGER=0 (or CLAUDE_TASK_LEDGER=0) turns both off; the user switches the Stop half
 // off for one turn in words ("no ledger", "без TASKS").
 // Contract: stop (input) → { decision:'block', reason } | null; pre (input) → deny | null.
+import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -141,12 +143,30 @@ function linkedWorktree(dir) {
 }
 
 /**
+ * A root TASKS.md tracked by git is a committed doc that MRs edit: uncommitted ledger writes there make the
+ * user's `git pull` abort («local changes would be overwritten»).
+ */
+function trackedRoot(dir) {
+  try {
+    execFileSync('git', ['ls-files', '--error-unmatch', '--', 'TASKS.md'], {
+      cwd: dir,
+      stdio: 'ignore',
+      timeout: 3000,
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Where this project's ledger lives; `{path, rootBanned}`. A core task step needs no marker here: its copy
  * is a linked worktree (`linkedWorktree`).
  */
 export function ledgerOf(dir) {
   const root = join(dir, 'TASKS.md');
-  const rootBanned = linkedWorktree(dir);
+  const rootBanned = linkedWorktree(dir) || (existsSync(root) && trackedRoot(dir));
   if (!rootBanned && existsSync(root)) return { path: root, rootBanned };
   return { path: join(dir, '.agent', 'TASKS.md'), rootBanned };
 }

@@ -113,17 +113,33 @@ export function restartKit(root: string) {
     return { route, slots };
   }
 
-  /** Подставное ядро берёт аренду, ставит второй запрос («queued») в очередь и умирает без уборки. */
-  async function killedCore(name: string): Promise<{
+  /**
+   * Подставное ядро берёт аренду, ставит второй запрос («queued») в очередь и умирает без уборки.
+   * `queued` — как ждущий снят до смерти ядра: `stop` — остановкой ядра, `cancel` — отменой задачи;
+   * `gone` — чем кончилось его ожидание (имя ошибки).
+   */
+  async function killedCore(
+    name: string,
+    queued?: 'stop' | 'cancel',
+  ): Promise<{
     layout: OwnDir;
     lease: RouteLease;
     endpoint: RouteEndpoint;
     corePid: number;
+    gone: string;
   }> {
     const layout = ownDir(mkdtempSync(join(root, `${name}-`)));
-    const core = await fakeCore(FAKE_CORE, [layout.dir], /^LEASE (.*)$/m);
+    const core = await fakeCore(
+      FAKE_CORE,
+      queued ? [layout.dir, queued] : [layout.dir],
+      /^LEASE (.*)$/m,
+    );
     await core.kill();
-    const taken = JSON.parse(core.line) as { lease: RouteLease; endpoint: RouteEndpoint };
+    const taken = JSON.parse(core.line) as {
+      lease: RouteLease;
+      endpoint: RouteEndpoint;
+      gone: string;
+    };
     // Сервер и раннеры — в уборку сразу: упавшая проверка ниже не оставит их жить.
     cleanup.push(serverPid(taken.lease), ...runnerPids(layout));
     return { layout, ...taken, corePid: core.pid };

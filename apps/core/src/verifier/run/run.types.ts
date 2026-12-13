@@ -1,4 +1,5 @@
 import type { CheckEntry, CheckRecord } from '@agentdeck/contracts/core/records';
+import type { OsKind } from '../../platform/os-kind.ts';
 import type { HeartbeatAnswer } from '../queue/queue.types.ts';
 
 /** Что исполнить: argv уже развёрнут (`argv.ts`), окружение — пин профиля задачи целиком. */
@@ -32,6 +33,10 @@ export interface RunDeps {
   signal?: AbortSignal;
   /** POSIX: сколько ждать после TERM (тестам — короче). */
   graceMs?: number;
+  /** Система запуска (тестам); по умолчанию — текущая. Решает, как снимается корень без личности. */
+  os?: OsKind;
+  /** POSIX-сигнал номеру (отрицательный — группе); подменяется в тестах. */
+  killProcess?: (pid: number, name: NodeJS.Signals) => void;
 }
 
 /** Чем кончился прогон. `exit` — сам вышел; остальное — его сняли или не запустили. */
@@ -42,11 +47,22 @@ export interface RunResult {
   exit: number | null;
   signal: string | null;
   ms: number;
+  /**
+   * Начало прогона на часах `deps.now()` — первая строка `runCheck`, до чтения эпохи стенда. Конец
+   * прогона = `startedAt + ms`; запись берёт начало отсюда, а не со своих часов до подготовки
+   * (окружение, сервисы): иначе конец занижен, и свежесть по названному игнорируемому файлу
+   * (`key/named.ts`) отбрасывает собственную запись прогона. У не запущенного прогона поля нет.
+   */
+  startedAt?: number;
   log: string;
   logBytes: number; // всего байт вывода, включая срезанное
   truncated: boolean;
   failing: CheckRecord['failing'];
   passing?: CheckRecord['passing'];
+  /** Файлы строк ошибок красного вывода (`located.ts`); нет — ни одного не названо. */
+  located?: CheckRecord['located'];
+  /** Названные красным пути, что лежали в копии к концу прогона (`CheckRecord.namedPresent`). */
+  namedPresent?: CheckRecord['namedPresent'];
   /** Упавших по итогу раннера (A1r2-F04); нет — итог не прочитан. */
   failedCount?: number;
   standEpoch: number | null;

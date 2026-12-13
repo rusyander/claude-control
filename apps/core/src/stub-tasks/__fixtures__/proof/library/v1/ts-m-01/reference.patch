@@ -1,0 +1,123 @@
+diff --git a/packages/api/src/http.ts b/packages/api/src/http.ts
+index e88e214..08e5241 100644
+--- a/packages/api/src/http.ts
++++ b/packages/api/src/http.ts
+@@ -1,3 +1,5 @@
++import { STATUS_CODES } from 'node:http';
++
+ /** Transport-free request: the node adapter and the tests both build it. */
+ export interface ApiRequest {
+   method: string;
+@@ -19,9 +21,26 @@ export function created(body: unknown): ApiResponse {
+   return { status: 201, body };
+ }
+ 
+-// TODO(proof:api-error-shape): return errors as RFC 9457 problem details with `type` and `title`.
++/** RFC 9457 problem details; `errors` carries per-field validation issues when there are any. */
++export interface Problem {
++  type: string;
++  title: string;
++  status: number;
++  detail: string;
++  errors?: unknown;
++}
++
++export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
++
++/** `about:blank` problem: the title is the standard reason phrase of the status. */
++export function problem(status: number, detail: string, errors?: unknown): Problem {
++  const body: Problem = { type: 'about:blank', title: STATUS_CODES[status] ?? 'Error', status, detail };
++  if (errors !== undefined) body.errors = errors;
++  return body;
++}
++
+ export function fail(status: number, message: string, details?: unknown): ApiResponse {
+-  return { status, body: details === undefined ? { error: message } : { error: message, details } };
++  return { status, body: problem(status, message, details) };
+ }
+ 
+ export function isRecord(value: unknown): value is Record<string, unknown> {
+diff --git a/packages/api/src/server.ts b/packages/api/src/server.ts
+index 787d974..78de377 100644
+--- a/packages/api/src/server.ts
++++ b/packages/api/src/server.ts
+@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
+ import { pathToFileURL } from 'node:url';
+ import { createApp, type App } from './app.ts';
+ import { readConfig, type ApiConfig } from './config.ts';
++import { problem, PROBLEM_CONTENT_TYPE } from './http.ts';
+ 
+ async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+   const chunks: Buffer[] = [];
+@@ -23,8 +24,8 @@ export function serve(app: App, config: ApiConfig): Server {
+     try {
+       body = await readJson(req, config.bodyLimit);
+     } catch (error) {
+-      res.writeHead(400, { 'content-type': 'application/json' });
+-      res.end(JSON.stringify({ error: (error as Error).message }));
++      res.writeHead(400, { 'content-type': PROBLEM_CONTENT_TYPE });
++      res.end(JSON.stringify(problem(400, (error as Error).message)));
+       return;
+     }
+     const out = app.handle({
+@@ -33,7 +34,9 @@ export function serve(app: App, config: ApiConfig): Server {
+       query: url.searchParams,
+       body,
+     });
+-    res.writeHead(out.status, { 'content-type': 'application/json' });
++    // Errors go out as RFC 9457 problem details, everything else as plain JSON.
++    const contentType = out.status >= 400 ? PROBLEM_CONTENT_TYPE : 'application/json';
++    res.writeHead(out.status, { 'content-type': contentType });
+     res.end(JSON.stringify(out.body));
+   });
+ }
+diff --git a/packages/api/test/accounts.test.ts b/packages/api/test/accounts.test.ts
+index 082b64d..fc76dfe 100644
+--- a/packages/api/test/accounts.test.ts
++++ b/packages/api/test/accounts.test.ts
+@@ -35,11 +35,14 @@ describe('accounts API', () => {
+     const app = createApp();
+     expect(app.handle(req('POST', '/accounts', [])).status).toBe(400);
+     expect(app.handle(req('POST', '/accounts', { name: '', kind: 'cash', currency: 'EUR' })).body).toEqual({
+-      error: 'name is required',
++      type: 'about:blank',
++      title: 'Bad Request',
++      status: 400,
++      detail: 'name is required',
+     });
+     expect(app.handle(req('POST', '/accounts', { name: 'x', kind: 'gold', currency: 'EUR' })).status).toBe(400);
+-    expect(app.handle(req('POST', '/accounts', { name: 'x', kind: 'cash', currency: 'BTC' })).body).toEqual({
+-      error: 'unsupported currency',
++    expect(app.handle(req('POST', '/accounts', { name: 'x', kind: 'cash', currency: 'BTC' })).body).toMatchObject({
++      detail: 'unsupported currency',
+     });
+   });
+ 
+diff --git a/packages/api/test/transfers.test.ts b/packages/api/test/transfers.test.ts
+index 854a5ed..50f713f 100644
+--- a/packages/api/test/transfers.test.ts
++++ b/packages/api/test/transfers.test.ts
+@@ -28,7 +28,12 @@ describe('transfers API', () => {
+ 
+   it('rejects a malformed body with 400', () => {
+     const app = createApp(accounts);
+-    expect(app.handle(post({ from: 'a' })).body).toEqual({ error: 'from and to are required' });
++    expect(app.handle(post({ from: 'a' })).body).toEqual({
++      type: 'about:blank',
++      title: 'Bad Request',
++      status: 400,
++      detail: 'from and to are required',
++    });
+     expect(app.handle(post({ from: 'a', to: 'b', amountMinor: 1.5, currency: 'EUR', bookedOn: '2026-04-01' })).status).toBe(
+       400,
+     );
+@@ -38,7 +43,8 @@ describe('transfers API', () => {
+     const app = createApp(accounts);
+     const res = app.handle(post({ from: 'a', to: 'zz', amountMinor: 0, currency: 'EUR', bookedOn: '2026-04-31' }));
+     expect(res.status).toBe(422);
+-    expect((res.body as { details: { field: string }[] }).details.map((d) => d.field)).toEqual([
++    expect(res.body).toMatchObject({ title: 'Unprocessable Entity', status: 422, detail: 'transfer rejected' });
++    expect((res.body as { errors: { field: string }[] }).errors.map((d) => d.field)).toEqual([
+       'to',
+       'amount',
+       'bookedOn',

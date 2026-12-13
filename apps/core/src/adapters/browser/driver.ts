@@ -9,6 +9,7 @@ import type {
   NavigationGate,
   OriginVerdict,
 } from './browser.types.ts';
+import { clip } from '../../lib/clip.ts';
 import { currentOs } from '../../platform/os-kind.ts';
 import { locatorOf, targetText } from './locate.ts';
 import { isMissingBrowser, noBrowserMessage } from './no-browser.ts';
@@ -100,7 +101,7 @@ export function errorLine(error: unknown, hide?: string): string {
     hide !== undefined && hide.length >= HIDE_MIN ? raw.split(hide).join(SECRET_MASK) : raw;
   // Первая строка ошибки Playwright — суть; дальше идёт журнал вызова с селекторами.
   const first = text.split('\n')[0] ?? text;
-  return first.length > 300 ? `${first.slice(0, 299)}…` : first;
+  return clip(first, 300);
 }
 
 const norm = (text: string): string => text.replace(/\s+/g, ' ').trim();

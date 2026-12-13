@@ -33,6 +33,9 @@
  * Кейс в карантине печатается отдельным списком и сборку не роняет: команда уже
  * решила, что он сейчас не сторожевой.
  */
+// Первым: починка fs.rmSync (Node 23.0–24.13, Windows) до загрузки остального кода — пути
+// %APPDATA%, temp и проекта с нелатинскими буквами иначе молча остаются на диске.
+import '../packages/fs-repair/src/install.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -390,20 +393,34 @@ function pickedCases(groups, raw) {
     .map((key) => key.trim())
     .filter(Boolean);
   if (wanted.length === 0) throw new Error('--case ждёт кейсы: группа:кейс через запятую.');
-  const live = groups.flatMap((group) =>
-    group.cases.filter((item) => !item.archived).map((item) => `${group.id}:${item.id}`),
-  );
+  const keysOf = (archived) =>
+    groups.flatMap((group) =>
+      group.cases
+        .filter((item) => Boolean(item.archived) === archived)
+        .map((item) => `${group.id}:${item.id}`),
+    );
+  const live = keysOf(false);
+  const shelved = keysOf(true);
+  const matching = (list, key) =>
+    key.includes(':')
+      ? list.filter((full) => full === key)
+      : list.filter((full) => full.slice(full.indexOf(':') + 1) === key);
   const keys = new Set();
   const unknown = [];
+  const archived = [];
   for (const key of wanted) {
-    const match = key.includes(':')
-      ? live.filter((full) => full === key)
-      : live.filter((full) => full.slice(full.indexOf(':') + 1) === key);
+    const match = matching(live, key);
     if (match.length === 1) keys.add(match[0]);
-    else
-      unknown.push(match.length > 1 ? `${key} (есть в нескольких группах — назовите группу)` : key);
+    else if (match.length > 1) unknown.push(`${key} (есть в нескольких группах — назовите группу)`);
+    // Кейс в архиве есть в файле группы и в `show` — «нет в проекте» про него вводит в заблуждение.
+    else if (matching(shelved, key).length > 0) archived.push(key);
+    else unknown.push(key);
   }
-  if (unknown.length > 0) throw new Error(`Кейсов нет в проекте: ${unknown.join(', ')}`);
+  const said = [
+    unknown.length > 0 ? `Кейсов нет в проекте: ${unknown.join(', ')}` : '',
+    archived.length > 0 ? `Кейсы в архиве, прогон их не берёт: ${archived.join(', ')}` : '',
+  ].filter(Boolean);
+  if (said.length > 0) throw new Error(said.join('. '));
   return keys;
 }
 
@@ -876,8 +893,8 @@ async function syncFolder(project, options) {
  */
 /**
  * Каталог проекта — ближайший вверх, где есть `.agent/tests`, но не выше корня git
- * (копия в `.claude/worktrees` основной не берёт её кейсы). g0 26.10: после `cd inst-api`
- * `delivery --project . --answer .agent/tmp/…` искал ответ в `inst-api/.agent/tmp` и упал.
+ * (копия в `.claude/worktrees` основной не берёт её кейсы). g0 26.10: после `cd svc-api`
+ * `delivery --project . --answer .agent/tmp/…` искал ответ в `svc-api/.agent/tmp` и упал.
  * Нигде нет — каталог как сказан (новый проект `case` заводит в нём).
  */
 function projectRoot(dir) {
@@ -1131,6 +1148,9 @@ async function runTests(project, options) {
       (await mixedPlan(project, files, !options.group && !picked)) ??
       (await automationPlan(project, files, !options.group && !picked)) ??
       commandPlan(projectTestCommand(project), files, project));
+  // Каталог отчётов прогона уходит при любом выходе, а не только на дорогах с `dropTemp`:
+  // исключение посреди сбора оставляло пустые `cc-tests-run-*` в temp (32 к 18.11).
+  process.once('exit', () => dropTemp(plan.temp));
   if (options.cmd && NATIVE_REPORTS.has(options.format) && !plan.ownReport)
     throw new Error(
       `--format ${options.format} у --cmd читает отчёт из {report}: добавьте его в команду ` +
@@ -1229,6 +1249,9 @@ async function runTests(project, options) {
   const brief = !options.full && (Boolean(options.brief) || (await briefMarked()));
   const result = await runPlan(plan, brief, cap.ms);
   const stopped = result.timedOut || Boolean(result.syncBlock);
+  // Предел снял дерево целиком — `junit-run` и проверку: их каталоги (песочница проверки, стенд)
+  // остались с меткой умершего хозяина, их убирает уборка по метке (`stand-leftovers.mjs`).
+  if (stopped) await sweepStandLeftovers();
   const masked = !stopped && result.status === 0 && reportRed(plan, started);
   if (brief) console.log(briefOutput(result, result.status !== 0 || masked));
   const syncBlock =
@@ -2426,8 +2449,29 @@ function freshSince(path, started) {
   }
 }
 
+/** Уборка каталогов умерших прогонов этого репозитория; её сбой прогон не роняет. */
+async function sweepStandLeftovers() {
+  try {
+    const { sweepDeadStands } = await import(
+      pathToFileURL(join(REPO, 'tools', 'qa', 'throwaway-stand.mjs')).href
+    );
+    sweepDeadStands();
+  } catch (error) {
+    console.log(`уборка каталогов прогона не прошла: ${error?.message ?? error}`);
+  }
+}
+
+/**
+ * Убрать каталог отчётов прогона. Занятый (антивирус, индексатор держат каталог секунды после
+ * записи отчёта) — повтор, не отпустил — строка в вывод: итог прогона уборка не меняет.
+ */
 function dropTemp(temp) {
-  if (temp) rmSync(temp, { recursive: true, force: true });
+  if (!temp) return;
+  try {
+    rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (error) {
+    console.log(`каталог отчётов прогона не удалён (${error?.code ?? error}): ${temp}`);
+  }
 }
 
 function printSkipped(skipped) {

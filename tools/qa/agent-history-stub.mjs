@@ -81,7 +81,7 @@ export function agentHistoryNodes(now = Date.now()) {
       parentId: null,
       kind: 'unit-session',
       status: 'running',
-      model: 'claude-opus-4-1',
+      model: 'claude-opus-5-5',
       effort: 'high',
       spend: { tokens: 84_200, windowShare: 0.21 },
       counts: { toolCalls: 18, files: 4, refusals: 1, escalations: 0, children: 5 },
@@ -89,7 +89,7 @@ export function agentHistoryNodes(now = Date.now()) {
     }),
     node(ago(11), {
       nodeId: I.explore,
-      model: 'claude-haiku-4-5',
+      model: 'claude-haiku-5-5',
       endedAt: ago(8),
       spend: { tokens: 33_500, windowShare: 0.08 },
       counts: { toolCalls: 6, files: 3, refusals: 0, escalations: 0, children: 0 },
@@ -110,7 +110,7 @@ export function agentHistoryNodes(now = Date.now()) {
     node(ago(7), {
       nodeId: I.tests,
       parentId: I.review,
-      model: 'claude-haiku-4-5',
+      model: 'claude-haiku-5-5',
       endedAt: ago(6),
       // Расход вложенного субагента ядру не назван — «неизвестно», а не доля родителя.
       counts: { toolCalls: 2, files: 1, refusals: 0, escalations: 0, children: 0 },
@@ -201,7 +201,7 @@ export function agentHistoryDetail(nodeId, now = Date.now()) {
         : [],
     escalations:
       !isBg && found.counts.escalations > 0
-        ? [{ from: 'claude-haiku-4-5', to: 'sonnet', cause: 'Два провала тестов подряд.' }]
+        ? [{ from: 'claude-haiku-5-5', to: 'sonnet', cause: 'Два провала тестов подряд.' }]
         : [],
     bg: isBg ? [bgOf(found)] : [],
     outputTail: isBg ? { text: tails[found.nodeId] ?? '', truncated: false } : null,
@@ -223,7 +223,7 @@ export function agentHistoryProgress(now = Date.now()) {
         kind: 'Explore',
         description: 'Разведка модуля отчётов',
         status: 'done',
-        model: 'claude-haiku-4-5',
+        model: 'claude-haiku-5-5',
         toolCalls: 6,
         startedAt: at(11),
         endedAt: at(8),
@@ -246,7 +246,7 @@ export function agentHistoryProgress(now = Date.now()) {
         kind: 'Explore',
         description: 'Проверка тестов отчётов',
         status: 'done',
-        model: 'claude-haiku-4-5',
+        model: 'claude-haiku-5-5',
         toolCalls: 2,
         startedAt: at(7),
         endedAt: at(6),

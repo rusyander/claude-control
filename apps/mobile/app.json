@@ -7,9 +7,20 @@
     "icon": "./assets/images/icon.png",
     "scheme": "agentdeck",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "ru": "./locales/ru.json"
+    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "ai.agentdeck.panel"
+      "bundleIdentifier": "ai.agentdeck.panel",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true,
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "AgentDeck connects to the panel running on your computer in the local network."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -37,17 +48,23 @@
           "imageWidth": 296
         }
       ],
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Камера нужна, чтобы считать QR-код спаривания с панелью."
+          "cameraPermission": "AgentDeck uses the camera only to scan the pairing QR code shown by your panel.",
+          "microphonePermission": "AgentDeck uses the microphone to dictate a task to the agent instead of typing it."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Фотографии нужны, чтобы приложить снимок экрана к задаче агенту."
+          "photosPermission": "AgentDeck needs access to your photos to attach a screenshot to a task for the agent."
         }
       ],
       [
@@ -63,8 +80,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Микрофон нужен, чтобы надиктовать задачу агенту вместо набора текста.",
-          "speechRecognitionPermission": "Распознавание речи превращает надиктованное в текст задачи."
+          "microphonePermission": "AgentDeck uses the microphone to dictate a task to the agent instead of typing it.",
+          "speechRecognitionPermission": "Speech recognition turns your dictation into the text of the task."
         }
       ],
       "@react-native-community/datetimepicker"

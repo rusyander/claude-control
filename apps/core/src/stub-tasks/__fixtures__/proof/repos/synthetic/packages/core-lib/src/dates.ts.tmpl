@@ -1,0 +1,25 @@
+import { LedgerError } from './errors.ts';
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** `2026-03-31` → UTC midnight of that day; impossible dates (`2026-02-30`) are refused. */
+export function parseIsoDate(text: string): Date {
+  const match = ISO_DATE.exec(text);
+  if (!match) throw new LedgerError('invalid-date', `expected YYYY-MM-DD, got ${text}`);
+  const [, y, m, d] = match;
+  const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+  if (date.getUTCMonth() !== Number(m) - 1 || date.getUTCDate() !== Number(d)) {
+    throw new LedgerError('invalid-date', `no such day: ${text}`);
+  }
+  return date;
+}
+
+/** `2026-03-31` → `2026-03`: the bucket monthly statements group by. */
+export function monthKey(text: string): string {
+  parseIsoDate(text);
+  return text.slice(0, 7);
+}
+
+export function sameMonth(a: string, b: string): boolean {
+  return monthKey(a) === monthKey(b);
+}

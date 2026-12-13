@@ -5,6 +5,7 @@ import {
   parsePs,
   parseTasklist,
   readProcessFacts,
+  readProcessName,
   type FactsIo,
 } from './process-facts.ts';
 
@@ -188,6 +189,59 @@ describe('process facts', () => {
     // Копия связки вне /Applications и обычная программа пути не получают.
     expect(facts?.get(702)?.path).toBeUndefined();
     expect(facts?.get(703)?.path).toBeUndefined();
+  });
+
+  describe('readProcessName: one process, one fast question', () => {
+    const asked: [string, readonly string[]][] = [];
+    const ask =
+      (answer: string | undefined) =>
+      async (command: string, args: readonly string[]): Promise<string | undefined> => {
+        asked.push([command, args]);
+        return answer;
+      };
+
+    it('Windows: tasklist filtered by the pid; the name comes back', async () => {
+      asked.length = 0;
+      const name = await readProcessName(
+        3100,
+        'win32',
+        ask('"tailscaled.exe","3100","Services","0","10 000 K"\r\n'),
+      );
+      expect(name).toBe('tailscaled.exe');
+      expect(asked).toEqual([['tasklist', ['/fi', 'PID eq 3100', '/fo', 'csv', '/nh']]]);
+    });
+
+    it('Windows: the info line for no match is a process that is gone (null); a silent OS is undefined', async () => {
+      expect(
+        await readProcessName(
+          3100,
+          'win32',
+          ask('INFO: No tasks are running which match the specified criteria.\r\n'),
+        ),
+      ).toBeNull();
+      expect(await readProcessName(3100, 'win32', ask(undefined))).toBeUndefined();
+    });
+
+    it('POSIX: ps -p; macOS prints a full path and the name is its last segment', async () => {
+      asked.length = 0;
+      expect(await readProcessName(3100, 'linux', ask('3100 1 0 tailscaled\n'))).toBe('tailscaled');
+      expect(
+        await readProcessName(3100, 'darwin', ask('3100 1 0 /usr/local/bin/tailscaled\n')),
+      ).toBe('tailscaled');
+      expect(asked[0]).toEqual([
+        'ps',
+        ['-p', '3100', '-o', 'pid=', '-o', 'ppid=', '-o', 'uid=', '-o', 'comm='],
+      ]);
+      expect(await readProcessName(3100, 'linux', ask(''))).toBeNull();
+      expect(await readProcessName(3100, 'linux', ask(undefined))).toBeUndefined();
+    });
+
+    it('a pid that is not a pid is never asked about', async () => {
+      asked.length = 0;
+      expect(await readProcessName(0, 'win32', ask('x'))).toBeUndefined();
+      expect(await readProcessName(Number.NaN, 'linux', ask('x'))).toBeUndefined();
+      expect(asked).toEqual([]);
+    });
   });
 
   it.each(['tailscaled', 'tailscale', 'tailscaled.exe', 'tailscale-ipn.exe'])(

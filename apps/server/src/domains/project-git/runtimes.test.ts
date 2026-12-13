@@ -8,6 +8,7 @@ import {
   readGoNeed,
   readNodeNeed,
   readPythonNeed,
+  realRuntimeDeps,
   venvPython,
   withPathPrepend,
   type RuntimeDeps,
@@ -249,6 +250,29 @@ describe('prepareNode: подготовка на версии проекта', (
     expect(await prepareNode(root, '', withDefault('24.13.0'))).toBeUndefined();
     writeFileSync(join(root, 'package.json'), JSON.stringify({ engines: { node: 'weird?' } }));
     expect(await prepareNode(root, '', withDefault('24.13.0'))).toBeUndefined();
+  });
+});
+
+describe('настоящий запуск пробы утилиты', () => {
+  const slow = (ms: number) => ['-e', `setTimeout(() => console.log('ok'), ${ms})`];
+  const limits = { timeoutMs: 300, retryTimeoutMs: 5000 };
+
+  it('проба, снятая по сроку (машина под нагрузкой), повторяется с длинным сроком', async () => {
+    const deps = realRuntimeDeps(process.env, limits);
+    expect(await deps.exec(process.execPath, slow(1200), process.env)).toBe('ok');
+  });
+
+  it('проба, зависшая и на повторе, — undefined, а не вечное ожидание', async () => {
+    const deps = realRuntimeDeps(process.env, { timeoutMs: 200, retryTimeoutMs: 600 });
+    expect(await deps.exec(process.execPath, slow(20_000), process.env)).toBeUndefined();
+  });
+
+  it('утилиты нет или она вышла с ошибкой — undefined без повтора', async () => {
+    const deps = realRuntimeDeps(process.env, limits);
+    expect(await deps.exec('agentdeck-no-such-tool-xyz', [], process.env)).toBeUndefined();
+    expect(
+      await deps.exec(process.execPath, ['-e', 'process.exit(3)'], process.env),
+    ).toBeUndefined();
   });
 });
 

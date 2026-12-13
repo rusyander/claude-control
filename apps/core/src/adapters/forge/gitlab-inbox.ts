@@ -87,14 +87,35 @@ export function createGitlabInbox(access: ForgeAccess, maxPages = INBOX_MAX_PAGE
         sort: 'desc',
       };
       if (q.labels.length > 0) params.labels = q.labels.join(',');
-      const listed = await pages('/issues', params, 'GET issues', (row) => {
+      const parse = (row: unknown) => {
         const issue = gitlabIssue(row);
         return issue ? { row, issue } : null;
-      });
-      if (!('value' in listed)) return listed;
+      };
+      // Область (P209): «чьи угодно» с проектами — по каждому проекту (по сайту это весь сайт
+      // чужих задач); «мои» — по сайту, сужаются ниже. Без области — весь сайт.
+      const projects = q.projects && q.projects.length > 0 ? q.projects : undefined;
+      const rows: { row: unknown; issue: ForgeIssue }[] = [];
+      if (anyone && projects) {
+        for (const project of projects) {
+          const one = await pages(
+            `${projectPath(project)}/issues`,
+            params,
+            `GET projects/${project}/issues`,
+            parse,
+          );
+          if (!('value' in one)) return one;
+          rows.push(...one.value);
+        }
+      } else {
+        const listed = await pages('/issues', params, 'GET issues', parse);
+        if (!('value' in listed)) return listed;
+        rows.push(...listed.value);
+      }
+      const inScope = (project: string) =>
+        !projects || projects.some((p) => p.toLowerCase() === project.toLowerCase());
       // Фильтр сервера не доказательство: у задачи должна быть КАЖДАЯ названная метка.
-      const wanted = listed.value.filter(({ issue }) =>
-        q.labels.every((l) => issue.labels.includes(l)),
+      const wanted = rows.filter(
+        ({ issue }) => inScope(issue.project) && q.labels.every((l) => issue.labels.includes(l)),
       );
       const out: ForgeIssue[] = [];
       for (const { row, issue } of wanted) {

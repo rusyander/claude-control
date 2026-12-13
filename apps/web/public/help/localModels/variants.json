@@ -27,22 +27,22 @@
       "light-ru": {
         "file": "02-other-quant.png",
         "width": 1106,
-        "height": 370
+        "height": 369
       },
       "light-en": {
         "file": "02-other-quant.en.png",
         "width": 1106,
-        "height": 370
+        "height": 369
       },
       "dark-ru": {
         "file": "02-other-quant.dark.png",
         "width": 1106,
-        "height": 370
+        "height": 369
       },
       "dark-en": {
         "file": "02-other-quant.dark.en.png",
         "width": 1106,
-        "height": 370
+        "height": 369
       }
     },
     "choice/03-restart": {
@@ -71,22 +71,22 @@
       "light-ru": {
         "file": "04-custom-form.png",
         "width": 1106,
-        "height": 173
+        "height": 172
       },
       "light-en": {
         "file": "04-custom-form.en.png",
         "width": 1106,
-        "height": 173
+        "height": 172
       },
       "dark-ru": {
         "file": "04-custom-form.dark.png",
         "width": 1106,
-        "height": 173
+        "height": 172
       },
       "dark-en": {
         "file": "04-custom-form.dark.en.png",
         "width": 1106,
-        "height": 173
+        "height": 172
       }
     },
     "choice/05-custom-row": {
@@ -181,44 +181,44 @@
       "light-ru": {
         "file": "02-catalog.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       },
       "light-en": {
         "file": "02-catalog.en.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       },
       "dark-ru": {
         "file": "02-catalog.dark.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       },
       "dark-en": {
         "file": "02-catalog.dark.en.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       }
     },
     "first/03-pulling": {
       "light-ru": {
         "file": "03-pulling.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       },
       "light-en": {
         "file": "03-pulling.en.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       },
       "dark-ru": {
         "file": "03-pulling.dark.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       },
       "dark-en": {
         "file": "03-pulling.dark.en.png",
         "width": 1140,
-        "height": 1500
+        "height": 1195
       }
     },
     "first/04-ready": {

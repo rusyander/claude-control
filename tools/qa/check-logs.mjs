@@ -297,12 +297,36 @@ await runOnStand(
         // Красный без подробностей не классифицировать: называем, чего не дождались.
         const sourcesShown = await visible(dialog.getByRole('navigation', { name: 'Источники' }));
         const regionShown = await visible(region);
-        const lineShown = await visible(region.getByText(/payment failed/));
+        // Вид виртуальный и при открытии следит за хвостом: отрисованы последние ~40 строк.
+        // Строка stderr «payment failed» — третья с начала запуска; пока стенд доходил до
+        // вкладки (Compose, запуск браузера), цель печатала больше 40 тиков, и строка уходила
+        // из отрисованного окна — красный без дефекта (20.11). Поэтому строки цели здесь — её
+        // хвост: последняя отрисованная строка — тик цели; stderr цели ищется поиском вида ниже.
+        const tailRow = () =>
+          region.evaluate((el) => {
+            const rows = [...el.querySelectorAll('[data-index]')];
+            const last = rows.reduce(
+              (a, b) => (Number(b.dataset.index) > Number(a?.dataset.index ?? -1) ? b : a),
+              undefined,
+            );
+            return last ? { index: Number(last.dataset.index), text: last.innerText } : undefined;
+          });
+        // Тик цели — JSON `{"msg":"tick"}`, а не «api tick N» сервиса Compose.
+        const TARGET_TICK = /(?<!api )\btick\b(?! \d)/;
+        let tail;
+        for (let i = 0; i < 30 && !TARGET_TICK.test(tail?.text ?? ''); i += 1) {
+          tail = await tailRow().catch(() => undefined);
+          if (!TARGET_TICK.test(tail?.text ?? '')) await wait(500);
+        }
+        const lineShown = TARGET_TICK.test(tail?.text ?? '');
+        console.log(
+          `  хвост вида: строка ${tail?.index} — ${JSON.stringify(tail?.text?.slice(0, 80))}`,
+        );
         check(
           'вкладка: источники и строки цели',
           sourcesShown && regionShown && lineShown,
-          `источники=${sourcesShown} строки=${regionShown} «payment failed»=${lineShown}` +
-            (lineShown ? '' : ` строк в области: ${await region.locator('[data-index]').count()}`),
+          `источники=${sourcesShown} строки=${regionShown} хвост — тик цели=${lineShown}` +
+            ` (последняя строка ${tail?.index}: ${JSON.stringify(tail?.text?.slice(0, 80))})`,
         );
         await wait(1200);
         check('слежение: вид у последней строки', (await gapToBottom(region)) < 40);
@@ -335,6 +359,15 @@ await runOnStand(
           (await region.locator('button[aria-expanded]').count()) === 1 &&
             (await region.locator('mark').count()) === 1 &&
             (await visible(dialog.getByText(/^1 из \d+$/))),
+        );
+        // stderr цели — в буфере вида при любом числе тиков до открытия вкладки.
+        await search.fill('payment failed');
+        await wait(500);
+        const stderrRows = await region.locator('button[aria-expanded]').allTextContents();
+        check(
+          'поиск: строка stderr цели «payment failed» в виде',
+          stderrRows.length === 1 && stderrRows[0].includes('payment failed'),
+          stderrRows.join(' | '),
         );
         await search.fill('');
         await wait(400);

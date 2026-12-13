@@ -2,6 +2,7 @@ import type { SystemMessageCode } from '@agentdeck/contracts/server-messages';
 
 export const systemRu: Record<SystemMessageCode, string> = {
   'analytics-pricing-refresh-failed': 'Не удалось обновить прайс: {{failure}}',
+  'analytics-scan-worker-exit': 'Поток обхода аналитики завершился с кодом {{code}}',
   'session-processes-unavailable':
     'Не удалось получить список процессов — где идёт сессия, сейчас не проверить. Попробуйте ещё раз.',
   'endpoint-profile-not-found': 'Профиль своего эндпоинта не найден.',

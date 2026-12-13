@@ -105,4 +105,10 @@ describe('claude trust record — F-86 the CLI mark of the source repo', () => {
     writeFileSync(join(s.home, '.claude.json'), JSON.stringify({ projects: [] }));
     expect(await claudeTrustMark(s.source, s.pin)).toHaveProperty('unknown');
   });
+
+  it('F-40: a record with a leading BOM is read as the CLI reads it, not «not JSON»', async () => {
+    const s = stand();
+    writeFileSync(join(s.home, '.claude.json'), String.fromCharCode(0xfeff) + accepted(s.source));
+    expect(await claudeTrustMark(s.source, s.pin)).toEqual({ trusted: true });
+  });
 });

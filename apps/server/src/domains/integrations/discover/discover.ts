@@ -8,6 +8,20 @@ import type {
   IntegrationsSettings,
 } from '@agentdeck/contracts';
 import { INTEGRATION_ORDER } from '@agentdeck/contracts/integrations';
+import {
+  connectionIdFrom,
+  hostOfUrl,
+  sameHost,
+  type Connection,
+  type ConnectionKind,
+} from '@agentdeck/contracts/integration-connections';
+import {
+  connectionsFor,
+  connectionTokenId,
+  isConnectionKind,
+  readConnectionToken,
+  saveConnection,
+} from '../connections/connections.ts';
 import type { AppStore } from '../../../lib/app-store/app-store.ts';
 import { maskKey } from '../../../lib/provider-keys/provider-keys.ts';
 import { readJsonFile } from '../../../lib/safe-io/safe-io.ts';
@@ -168,13 +182,82 @@ function scan(deps: DiscoverDeps): { candidates: Candidate[]; scanned: number } 
 const sameUrl = (a: string, b: string): boolean =>
   a.trim().replace(/\/+$/, '') === b.trim().replace(/\/+$/, '');
 
+/** Облако форжа для находки без адреса (gitlab.com / github.com) — как у подключения. */
+const CLOUD: Readonly<Record<'gitlab' | 'github', string>> = {
+  gitlab: 'https://gitlab.com',
+  github: 'https://github.com',
+};
+
+/** Куда ляжет находка системы с подключениями: id подключения и новое ли оно. */
+interface Target {
+  kind: ConnectionKind;
+  id: string;
+  fresh: boolean;
+}
+
+function siteOf(kind: ConnectionKind, candidate: Candidate): string {
+  const baseUrl = candidate.fields.baseUrl ?? '';
+  if (baseUrl.trim() || kind === 'jira' || kind === 'confluence') return baseUrl;
+  return CLOUD[kind];
+}
+
+/** Основным уже пользуются: адрес, ключ или включено — тогда другой хост его не затирает. */
+function inUse(deps: DiscoverDeps, primary: Connection): boolean {
+  if (primary.enabled || readConnectionToken(deps.appDataDir, primary)) return true;
+  return primary.baseUrl.trim() !== '';
+}
+
+/**
+ * Подключение находки (P207). Хост находки совпал с подключением — замена именно его (основного или
+ * дополнительного); другой хост при занятом основном — НОВОЕ дополнительное (id из хоста), а не
+ * затирание основного; основное пустое — оно. Интеграции без подключений (TMS, Telegram) — нет цели.
+ */
+function targetOf(
+  deps: DiscoverDeps,
+  candidate: Candidate,
+  taken: string[] = [],
+): Target | undefined {
+  if (!isConnectionKind(candidate.id)) return undefined;
+  const kind = candidate.id;
+  const connections = connectionsFor(deps.store, kind);
+  const site = siteOf(kind, candidate);
+  const same = site ? connections.find((c) => sameHost(site, c)) : undefined;
+  if (same) return { kind, id: same.id, fresh: false };
+  const primary = connections.find((c) => c.primary);
+  if (!primary || !inUse(deps, primary) || !hostOfUrl(site))
+    return { kind, id: kind, fresh: false };
+  const ids = [...connections.map((c) => c.id), ...taken];
+  return { kind, id: connectionIdFrom(hostOfUrl(site), kind, ids), fresh: true };
+}
+
+/** Сохранённое по цели: основное — настройка вида, дополнительное — его запись и ключ. */
+function savedOf(
+  deps: DiscoverDeps,
+  candidate: Candidate,
+  target: Target | undefined,
+): { current: Record<string, unknown>; token: string } {
+  if (target && target.id !== target.kind) {
+    const connection = connectionsFor(deps.store, target.kind).find((c) => c.id === target.id);
+    return {
+      current: (connection ?? {}) as unknown as Record<string, unknown>,
+      token: connection ? (readConnectionToken(deps.appDataDir, connection) ?? '') : '',
+    };
+  }
+  return {
+    current: readIntegrations(deps.store)[candidate.id] as unknown as Record<string, unknown>,
+    token: readToken(deps.appDataDir, candidate.id) ?? '',
+  };
+}
+
 /** Сравнить с тем, что уже подключено: тот же доступ или замена другого. */
 function compare(
   deps: DiscoverDeps,
   candidate: Candidate,
 ): Pick<DiscoveredIntegration, 'alreadyConnected' | 'replaces'> {
-  const current = readIntegrations(deps.store)[candidate.id] as unknown as Record<string, unknown>;
-  const token = readToken(deps.appDataDir, candidate.id) ?? '';
+  const target = targetOf(deps, candidate);
+  // Новое подключение ничего не заменяет и ещё не подключено.
+  if (target?.fresh) return { alreadyConnected: false, replaces: false };
+  const { current, token } = savedOf(deps, candidate, target);
   const differs = Object.entries(candidate.fields).filter(([field, value]) => {
     const saved = typeof current[field] === 'string' ? (current[field] as string) : '';
     // Вид установки дописывает живая проверка — пустой в находке не спорит с ним.
@@ -188,6 +271,35 @@ function compare(
       (tokenDiffers && Boolean(token)) ||
       differs.some(([field]) => typeof current[field] === 'string' && current[field] !== ''),
   };
+}
+
+/**
+ * Перенос в дополнительное подключение: замена того же хоста — поверх его полей (подпись
+ * остаётся), новое — подпись по хосту. Ключ пишется в ключ подключения, итог прежней проверки
+ * забывается — он был про другой доступ.
+ */
+function writeExtra(deps: DiscoverDeps, candidate: Candidate, target: Target): void {
+  const old = connectionsFor(deps.store, target.kind).find((c) => c.id === target.id);
+  const label = old?.label || hostOfUrl(siteOf(target.kind, candidate));
+  const field = (name: string, fallback: string): string => candidate.fields[name] ?? fallback;
+  const fields =
+    target.kind === 'jira' || target.kind === 'confluence'
+      ? {
+          label,
+          enabled: true,
+          baseUrl: field('baseUrl', old?.baseUrl ?? ''),
+          email: field('email', old?.email ?? ''),
+          deployment: (field('deployment', old?.deployment ?? '') ||
+            '') as Connection['deployment'],
+        }
+      : {
+          label,
+          enabled: true,
+          baseUrl: field('baseUrl', old?.baseUrl ?? ''),
+          repo: field('repo', old?.repo ?? ''),
+        };
+  saveConnection(deps.store, deps.appDataDir, target.kind, target.id, fields, candidate.token);
+  deps.store.forgetIntegrationHealth(connectionTokenId(target.kind, target.id));
 }
 
 /** Что нашлось — без единого ключа: маска и признак «ключ есть». */
@@ -235,9 +347,16 @@ export function applyDiscovered(deps: DiscoverDeps, keys: readonly string[]): In
     }
     return candidate;
   });
-  const ids = chosen.map((candidate) => candidate.id);
-  const twice = ids.find((id, index) => ids.indexOf(id) !== index);
-  if (twice) {
+  // Два сервера одной системы — отказ только на одном хосте (P207): разные хосты — разные
+  // подключения, второй сайт Jira переносится вместе с первым.
+  const places = chosen.map((candidate) =>
+    isConnectionKind(candidate.id)
+      ? `${candidate.id}@${hostOfUrl(siteOf(candidate.id, candidate))}`
+      : candidate.id,
+  );
+  const twiceAt = places.findIndex((place, index) => places.indexOf(place) !== index);
+  if (twiceAt >= 0) {
+    const twice = chosen[twiceAt]!.id;
     throw invalidField(
       'keys',
       `для «${twice}» выбрано два сервера — оставьте один`,
@@ -246,7 +365,25 @@ export function applyDiscovered(deps: DiscoverDeps, keys: readonly string[]): In
     );
   }
 
-  for (const candidate of chosen) {
+  // Цели — до единой записи: новое дополнительное второй находки не должно занять id первой.
+  const taken: string[] = [];
+  const targets = chosen.map((candidate) => {
+    const target = targetOf(deps, candidate, taken);
+    if (target?.fresh) taken.push(target.id);
+    return target;
+  });
+  const extra = chosen.filter((_, index) => {
+    const target = targets[index];
+    return target !== undefined && target.id !== target.kind;
+  });
+  for (const [index, candidate] of chosen.entries()) {
+    const target = targets[index];
+    if (!target || target.id === target.kind) continue;
+    writeExtra(deps, candidate, target);
+  }
+  const primaries = chosen.filter((candidate) => !extra.includes(candidate));
+
+  for (const candidate of primaries) {
     const current = readIntegrations(deps.store)[candidate.id];
     writeSettings(deps.store, candidate.id, {
       ...current,

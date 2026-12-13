@@ -1,0 +1,88 @@
+diff --git a/packages/api/src/handlers/accounts.ts b/packages/api/src/handlers/accounts.ts
+index 46b67d7..6a0d2f8 100644
+--- a/packages/api/src/handlers/accounts.ts
++++ b/packages/api/src/handlers/accounts.ts
+@@ -1,4 +1,11 @@
+-import { balanceOf, formatAmount, isCurrencyCode, type AccountKind } from '@ledgerly/core-lib';
++import {
++  balanceOf,
++  formatAmount,
++  isCurrencyCode,
++  LedgerError,
++  statement,
++  type AccountKind,
++} from '@ledgerly/core-lib';
+ import { created, fail, isRecord, ok } from '../http.ts';
+ import type { Router } from '../router.ts';
+ import type { Store } from '../store.ts';
+@@ -20,6 +27,20 @@ export function accountRoutes(router: Router, store: Store): void {
+     return ok({ accountId: id, balance, formatted: formatAmount(balance) });
+   });
+ 
++  router.add('GET', '/accounts/:id/statement', (req, params) => {
++    const id = params.id as string;
++    if (!store.current.accounts.has(id)) return fail(404, `no account ${id}`);
++    const from = req.query.get('from');
++    const to = req.query.get('to');
++    if (from === null || to === null) return fail(400, 'from and to are required');
++    try {
++      return ok(statement(store.current, id, from, to));
++    } catch (error) {
++      if (error instanceof LedgerError) return fail(400, error.message);
++      throw error;
++    }
++  });
++
+   router.add('POST', '/accounts', (req) => {
+     const body = req.body;
+     if (!isRecord(body)) return fail(400, 'body must be a JSON object');
+diff --git a/packages/core-lib/src/index.ts b/packages/core-lib/src/index.ts
+index cd913cb..e0a90ac 100644
+--- a/packages/core-lib/src/index.ts
++++ b/packages/core-lib/src/index.ts
+@@ -2,6 +2,7 @@ export { CURRENCIES, currencyOf, isCurrencyCode, type Currency, type CurrencyCod
+ export { addMoney, formatAmount, money, multiplyMoney, subtractMoney, type Money } from './money.ts';
+ export { accountLabel, type Account, type AccountKind } from './account.ts';
+ export { balanceOf, emptyLedger, postTransfer, type Entry, type Ledger, type Transfer } from './ledger.ts';
++export { statement, type Statement } from './statement.ts';
+ export { validateTransfer, type TransferIssue } from './validation.ts';
+ export { monthKey, parseIsoDate, sameMonth } from './dates.ts';
+ export { LedgerError, type LedgerErrorCode } from './errors.ts';
+diff --git a/packages/core-lib/src/statement.ts b/packages/core-lib/src/statement.ts
+new file mode 100644
+index 0000000..74a0261
+--- /dev/null
++++ b/packages/core-lib/src/statement.ts
+@@ -0,0 +1,32 @@
++import { LedgerError } from './errors.ts';
++import { parseIsoDate } from './dates.ts';
++import type { Entry, Ledger } from './ledger.ts';
++import { addMoney, money, type Money } from './money.ts';
++
++/** One account over an inclusive date range: what it held before, what moved, what it holds after. */
++export interface Statement {
++  accountId: string;
++  from: string;
++  to: string;
++  opening: Money;
++  entries: Entry[];
++  closing: Money;
++}
++
++/**
++ * Builds the statement of `accountId` for `from`..`to` (both inclusive, `YYYY-MM-DD`).
++ * Entries keep ledger order; opening = everything booked before `from`.
++ */
++export function statement(ledger: Ledger, accountId: string, from: string, to: string): Statement {
++  const account = ledger.accounts.get(accountId);
++  if (!account) throw new LedgerError('unknown-account', `no account ${accountId}`);
++  parseIsoDate(from);
++  parseIsoDate(to);
++  if (from > to) throw new LedgerError('invalid-date', `from ${from} is after to ${to}`);
++  const zero = money(0, account.currency);
++  const own = ledger.entries.filter((e) => e.accountId === accountId);
++  const opening = own.filter((e) => e.bookedOn < from).reduce((sum, e) => addMoney(sum, e.amount), zero);
++  const entries = own.filter((e) => e.bookedOn >= from && e.bookedOn <= to);
++  const closing = entries.reduce((sum, e) => addMoney(sum, e.amount), opening);
++  return { accountId, from, to, opening, entries, closing };
++}

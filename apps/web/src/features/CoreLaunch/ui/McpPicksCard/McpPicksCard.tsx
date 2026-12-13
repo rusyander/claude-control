@@ -5,6 +5,7 @@ import { failureOf } from '@entities/CoreTask';
 import { Badge } from '@shared/ui/badge';
 import { Button } from '@shared/ui/button';
 import { Card } from '@shared/ui/card';
+import { ConfigWarnings } from '@shared/ui/config-warnings';
 import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
 import { useCoreConfig } from '../../api/launchApi';
@@ -106,6 +107,7 @@ export function McpPicksCard() {
             {t(`${P}.saved`)}
           </Typography>
         )}
+        {!save.isPending && <ConfigWarnings warnings={save.data?.warnings} />}
         {save.isError && (
           <div data-mcp-picks-refused>
             <FailureNote failure={failureOf(save.error)} />

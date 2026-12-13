@@ -189,6 +189,13 @@ export function createRestore(ctx: OwnContext, waiters: OwnWaiters): () => Promi
             vram: {
               baselineUsedBytes: state.baselineUsedBytes,
               ...(state.baselineDevices ? { baselineDevices: state.baselineDevices } : {}),
+              ...(state.loadedUsedBytes === undefined
+                ? {}
+                : { loadedUsedBytes: state.loadedUsedBytes }),
+              ...(state.loadedDevices ? { loadedDevices: state.loadedDevices } : {}),
+              ...(state.footprintCapBytes === undefined
+                ? {}
+                : { footprintCapBytes: state.footprintCapBytes }),
             },
           }
         : {}),

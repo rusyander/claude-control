@@ -1,5 +1,6 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import { readFact } from '../../lib/facts/read-fact.ts';
+import { unquoteGitPath } from '../../lib/git-path/git-path.ts';
 import type { GitOptions } from './git.types.ts';
 import { git } from './run.ts';
 
@@ -12,7 +13,8 @@ import { git } from './run.ts';
 export const MERGE_TREE_MIN_GIT = '2.38.0';
 
 export type MergeTreeResult =
-  { kind: 'clean'; tree: string } | { kind: 'conflict'; tree: string; files: string[] };
+  | { kind: 'clean'; tree: string }
+  | { kind: 'conflict'; tree: string; files: string[] };
 
 const OID = /^[0-9a-f]{40,64}$/;
 
@@ -26,7 +28,8 @@ export function parseMergeTree(code: number | null, stdout: string): MergeTreeRe
   const files: string[] = [];
   for (const line of lines.slice(1)) {
     if (line === '') break;
-    if (!files.includes(line)) files.push(line);
+    const name = unquoteGitPath(line);
+    if (!files.includes(name)) files.push(name);
   }
   return { kind: 'conflict', tree, files };
 }

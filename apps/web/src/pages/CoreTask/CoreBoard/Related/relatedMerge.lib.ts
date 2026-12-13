@@ -82,6 +82,7 @@ const MERGE_REFUSAL_RULES: readonly RefusalRule[] = [
     (m) => ({ ticket: m[1] ?? '' }),
   ],
   [/^entry \S+ \(([^)]+)\) starts from its MR link/, 'mrEntry', (m) => ({ ticket: m[1] ?? '' })],
+  [/^entry \S+ \(([^)]+)\) is in another group/, 'inGroup', (m) => ({ ticket: m[1] ?? '' })],
   [
     /^entry \S+ \(([^)]+)\) carries no ticket snapshot/,
     'noTicket',

@@ -4,13 +4,14 @@ import type { DenySet } from '../../adapters/adapter.types.ts';
 import { unitCopyOf } from '../../conductor/copy/index.ts';
 import { ASK_SYSTEM_ARTIFACT } from '../../conductor/ask/index.ts';
 import { inPlaceRootOf, isScratchTask } from '../../conductor/estimate/index.ts';
+import { ownedNowIn } from '../../conductor/gates/index.ts';
 import type { StepCtx } from '../../conductor/run/run.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import { SESSION_OS_ENV_NAMES } from '../../platform/base-env.ts';
 import { projectRootOf } from '../../platform/paths.ts';
 import { readBytesSync } from '../../platform/safe-io/files.ts';
-import { scratchDirOf } from '../../platform/scratch.ts';
+import { askScratchOf } from '../work-volume/task-temp.ts';
 import { journaledLease } from '../session-road/lease-release.ts';
 import type { RoadStart } from '../session-road.ts';
 import type { RoadResume } from '../session-road/road.types.ts';
@@ -118,7 +119,8 @@ function askStart(input: StartInputs, s: StepCtx, sessionId: string, tier: OkTie
       ...(tier.effort ? { effort: tier.effort } : {}),
       sessionId,
       dir: journaledSessionDir(task, sessionId),
-      cwd: scratchDirOf(task.taskId),
+      // Каталог вопроса, закреплённый строкой ресурса на старте единицы (рабочий том или TEMP ОС).
+      cwd: askScratchOf(task),
       // Дописка набора панели чужому CLI (G13, `fields.session.append`) — после брифа вопроса.
       brief: [askBrief(task, s), task.state.created?.session?.append?.trim() ?? '']
         .filter(Boolean)
@@ -257,7 +259,12 @@ export function stepStart(input: StartInputs, s: StepCtx, sessionId: string): St
       pin: sessionPin(input),
       ...(input.pathPrefix ? { pathPrefix: input.pathPrefix } : {}),
       ...(lease ? { lease } : {}),
-      ...(unit ? { ownedPaths: unit.ownedPaths } : {}),
+      // Сеанс делегата не ждёт чужого места на карте своей модели: суд делегата обещал «занятый
+      // слот — шаг идёт на D», очередь за слотом этого не даёт (этап 18, F-118).
+      ...(tier.delegation?.delegated === true ? { noWait: true } : {}),
+      // Свои пути сейчас: плановые и переданные красным следствием (`unit.owned`) — правка вызова
+      // в файле соседа не «вне своих» для допуска.
+      ...(unit ? { ownedPaths: ownedNowIn(task.state.units, s.unitId) } : {}),
       ...(placed ? { sourceRepo: placed.repo } : inPlace ? { sourceRepo: inPlace } : {}),
       ...(resume ? { resume } : {}),
       ...(tier.alternatives.length > 0

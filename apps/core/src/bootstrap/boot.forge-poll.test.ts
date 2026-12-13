@@ -1,8 +1,8 @@
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import type { ForgePort } from '@agentdeck/contracts/core/forge';
 import { startStubForge, type StubForge } from '@agentdeck/stub-forge';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createForgePort } from '../adapters/forge/index.ts';
 import {
   ANSWER_REVIEWERS_PRESET,
@@ -15,6 +15,7 @@ import { readJournalLines } from '../journal/read-lines.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
 import type { LoginPath } from '../platform/shell-path.ts';
 import { bootCore, type BootedCore } from './boot.ts';
+import { FORGE_POLL_STATE } from './forge-wiring/poll-wiring.ts';
 import { guardStand, type GuardStand } from './guard-wiring/__fixtures__/guard-stand.ts';
 
 /**
@@ -26,6 +27,14 @@ import { guardStand, type GuardStand } from './guard-wiring/__fixtures__/guard-s
  */
 
 const INTERVAL_MS = 40;
+/**
+ * Срок теста и потолок ожидания с запасом: загрузка ядра, git и круги опроса под нагрузкой машины
+ * идут в 2–3 раза дольше (одиночно ~6 с, на шести параллельных копиях ~15 с, умолчание vitest —
+ * 20 с). Потолок называет то, что не наступило, и вылетает раньше таймаута теста: ожиданий в
+ * одном `it` три подряд, три потолка (150 с) укладываются в срок теста (180 с).
+ */
+const WAIT_MS = 50_000;
+vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 const BRANCH = 'agentdeck/boot-poll';
 
 interface Stand {
@@ -44,7 +53,7 @@ afterEach(async () => {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function until<T>(read: () => T | undefined, what: string, ms = 15_000): Promise<T> {
+async function until<T>(read: () => T | undefined, what: string, ms = WAIT_MS): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const got = read();
@@ -162,11 +171,12 @@ describe('boot: the forge poll runs on the real boot (05:77)', () => {
 
     writeFileSync(core.layout.config, JSON.stringify({ forgePoll: [st.main] }));
     // Первый круг ставит отметку «сейчас»: заметка — после того, как опрос дошёл до форжа.
+    // Круг кончен, когда записана отметка опроса: ждём её, а не отсчитанные от запроса миллисекунды.
+    const marks = join(core.layout.root, FORGE_POLL_STATE);
     await until(
-      () => (stub.requests.length > polledBefore ? true : undefined),
+      () => (stub.requests.length > polledBefore && existsSync(marks) ? true : undefined),
       'the first poll round',
     );
-    await sleep(INTERVAL_MS * 2);
     stub.act('reviewer', { type: 'note', mrIid: mr.iid, body: 'please rename the file' });
 
     const answerId = await until(

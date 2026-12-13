@@ -85,6 +85,7 @@ const PINNED_HUMAN: Readonly<Record<string, RouteClass>> = {
   'GET /api/compromises': 'human:prompts',
   'GET /api/env/reveal': 'human:secret',
   'GET /api/integrations/discover': 'human:secret',
+  'PUT /api/integrations/connections/:kind/:connId': 'human:secret',
   'GET /api/project-tests/env-secrets': 'human:secret',
   'GET /api/project-tests/export': 'human:download',
   'GET /api/project-tests/release/export': 'human:download',

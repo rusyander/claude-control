@@ -1,0 +1,9 @@
+CREATE TABLE stock_moves (
+    id         BIGSERIAL PRIMARY KEY,
+    item_id    BIGINT      NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+    delta      INTEGER     NOT NULL CHECK (delta <> 0),
+    reason     TEXT        NOT NULL,
+    moved_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX stock_moves_item_idx ON stock_moves (item_id, moved_at);

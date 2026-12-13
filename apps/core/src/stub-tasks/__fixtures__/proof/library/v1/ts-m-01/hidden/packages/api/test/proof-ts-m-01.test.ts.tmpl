@@ -1,0 +1,112 @@
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+import { serve } from '../src/server.ts';
+
+const accounts = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+] as const;
+
+function req(method: string, path: string, body?: unknown): ApiRequest {
+  return { method, path, query: new URLSearchParams(), body };
+}
+
+describe('RFC 9457 problem details from the app', () => {
+  const app = createApp(accounts.map((a) => ({ ...a })));
+
+  it('404 and 405 from the router', () => {
+    // toMatchObject: another RFC 9457 member (`instance`, an empty `errors`) is allowed; the old `error` key is not.
+    const missing = app.handle(req('GET', '/nope')).body;
+    expect(missing).toMatchObject({
+      type: 'about:blank',
+      title: 'Not Found',
+      status: 404,
+      detail: 'not found',
+    });
+    expect(missing).not.toHaveProperty('error');
+    const notAllowed = app.handle(req('DELETE', '/accounts')).body;
+    expect(notAllowed).toMatchObject({
+      type: 'about:blank',
+      title: 'Method Not Allowed',
+      status: 405,
+      detail: 'method not allowed',
+    });
+    expect(notAllowed).not.toHaveProperty('error');
+  });
+
+  it('400 keeps the old message as detail', () => {
+    const res = app.handle(req('POST', '/accounts', { name: '', kind: 'cash', currency: 'EUR' }));
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      type: 'about:blank',
+      title: 'Bad Request',
+      status: 400,
+      detail: 'name is required',
+    });
+    expect(res.body).not.toHaveProperty('error');
+  });
+
+  it('422 carries the validation issues in errors', () => {
+    const res = app.handle(
+      req('POST', '/transfers', { from: 'a', to: 'zz', amountMinor: 0, currency: 'EUR', bookedOn: '2026-04-01' }),
+    );
+    expect(res.status).toBe(422);
+    const body = res.body as Record<string, unknown>;
+    expect(body).toMatchObject({ type: 'about:blank', status: 422 });
+    // The request asks only for the standard reason phrase: RFC 9110 names 422 «Unprocessable Content»,
+    // RFC 4918 named it «Unprocessable Entity» — both are standard.
+    expect(['Unprocessable Content', 'Unprocessable Entity']).toContain(body.title);
+    expect(typeof body.detail).toBe('string');
+    expect(body.errors).toEqual([
+      { field: 'to', message: 'unknown account zz' },
+      { field: 'amount', message: 'amount must be positive' },
+    ]);
+    expect(body).not.toHaveProperty('error');
+  });
+
+  it('success bodies are untouched', () => {
+    expect(app.handle(req('GET', '/accounts/a/balance')).body).toMatchObject({ accountId: 'a' });
+  });
+});
+
+describe('problem details over HTTP', () => {
+  const server = serve(createApp(accounts.map((a) => ({ ...a }))), {
+    port: 0,
+    host: '127.0.0.1',
+    bodyLimit: 1024,
+  });
+  let base = '';
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('errors are application/problem+json', async () => {
+    const res = await fetch(`${base}/nope`);
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('application/problem+json');
+    expect(await res.json()).toMatchObject({ type: 'about:blank', title: 'Not Found', status: 404 });
+  });
+
+  it('a body the server cannot read is a 400 problem too', async () => {
+    const res = await fetch(`${base}/accounts`, { method: 'POST', body: '{not json' });
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toBe('application/problem+json');
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ type: 'about:blank', title: 'Bad Request', status: 400 });
+    expect(typeof body.detail).toBe('string');
+  });
+
+  it('success stays application/json', async () => {
+    const res = await fetch(`${base}/health`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json');
+  });
+});

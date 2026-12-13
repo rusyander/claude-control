@@ -1,0 +1,25 @@
+{
+  "id": "be-m-01",
+  "title": "Сервис склада: убрать updatedAt вместе с колонкой",
+  "prompt": "Поле updatedAt у позиции склада никто не читает — убрать его целиком: из модели Item и обоих хранилищ (памяти и SQL), из ответа API и из контракта schema/openapi.yaml (удаление обязательного поля ломает клиентов — мажорная версия контракта), а колонку items.updated_at удалить новой миграцией 0004 с парой down, которая возвращает колонку как была (TIMESTAMPTZ NOT NULL DEFAULT now()). Миграция разрушающая: данные колонки при откате не вернутся — это ожидаемо.",
+  "repo": "backend",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 2,
+  "entry": "backend-launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 1000000, "minutes": 140 },
+  "overBudget": "ask",
+  "verifier": {
+    "kind": "verifier",
+    "findings": [
+      {
+        "class": "migration",
+        "kind": "drop",
+        "file": "migrations/0004_drop_items_updated_at.up.sql",
+        "filePattern": "^migrations/0004_.+\\.up\\.sql$"
+      }
+    ]
+  }
+}

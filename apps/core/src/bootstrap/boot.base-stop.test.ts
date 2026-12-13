@@ -7,6 +7,7 @@ import { createTaskRegistry } from '../conductor/tasks.ts';
 import { CREATED, deps, tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import { ensureCoreHome } from '../platform/core-home.ts';
 import { bootCore } from './boot.ts';
+import { createCliVersionReader } from './economy-wiring/base-start.ts';
 import type { Prepared } from './session-road/road.types.ts';
 
 /**
@@ -23,7 +24,13 @@ describe('core stop and the background base probe', () => {
     const seed = createTaskRegistry(layout.tasks, deps());
     const created = await seed.create(CREATED);
     seed.closeAll();
-    const core = await bootCore({ home, build: 'boot-test', loop: false });
+    // Версию читает настоящий читатель по PATH пина с подставным `claude` ниже: проверка идёт о ней.
+    const core = await bootCore({
+      home,
+      build: 'boot-test',
+      loop: false,
+      cliVersion: createCliVersionReader(),
+    });
     const stops: string[] = [];
     let launched = 0;
     let release: () => void = () => undefined;
@@ -77,7 +84,8 @@ describe('core stop and the background base probe', () => {
         mcpHash: 'a'.repeat(64),
       } as unknown as Prepared;
       expect(core.measureBase(task, p)).toBe(true);
-      for (let i = 0; i < 500 && launched === 0; i += 1)
+      // По сроку, а не по числу кругов: нагруженная машина не должна краснить верный код (F-195).
+      for (const end = Date.now() + 20_000; Date.now() < end && launched === 0;)
         await new Promise((r) => setTimeout(r, 10));
       expect(launched).toBe(1);
       await core.stop();

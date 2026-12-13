@@ -57,14 +57,14 @@
       "side": "panel",
       "file": "02-decision.png",
       "masked": 0,
-      "width": 641,
+      "width": 640,
       "height": 135,
       "shotAt": "2026-11-03T18:59:36.911Z",
       "text": "23:55:16 Рабочая копия Копия готова с пробелами детали Copy setup: ready-with-gaps (environment not prepared by the core).",
       "en": {
         "file": "02-decision.en.png",
         "masked": 0,
-        "width": 641,
+        "width": 640,
         "height": 135,
         "shotAt": "2026-11-03T18:59:43.596Z",
         "text": "23:55:48 Working copy Copy ready with gaps details Copy setup: ready-with-gaps (environment not prepared by the core).",
@@ -76,7 +76,7 @@
       "dark": {
         "file": "02-decision.dark.png",
         "masked": 0,
-        "width": 641,
+        "width": 640,
         "height": 135,
         "shotAt": "2026-11-03T18:59:50.147Z",
         "text": "23:55:16 Рабочая копия Копия готова с пробелами детали Copy setup: ready-with-gaps (environment not prepared by the core).",
@@ -88,7 +88,7 @@
       "darkEn": {
         "file": "02-decision.dark.en.png",
         "masked": 0,
-        "width": 641,
+        "width": 640,
         "height": 135,
         "shotAt": "2026-11-03T18:59:57.582Z",
         "text": "23:55:48 Working copy Copy ready with gaps details Copy setup: ready-with-gaps (environment not prepared by the core).",
@@ -107,15 +107,15 @@
       "side": "panel",
       "file": "03-check.png",
       "masked": 0,
-      "width": 625,
-      "height": 278,
+      "width": 624,
+      "height": 277,
       "shotAt": "2026-11-03T18:59:37.800Z",
       "text": "23:58:26 Проверка — Прогон Проверка Полный прогон детали Почему: no record at this key Запись 9f381bf5768a5644bc39374051c326340e891f0371dbc4088930efcb654d6b31.0 Вердикт: pass Код выхода: 0 · Длилось: 746 мс Команда node -e process.exit(0)",
       "en": {
         "file": "03-check.en.png",
         "masked": 0,
-        "width": 625,
-        "height": 314,
+        "width": 624,
+        "height": 313,
         "shotAt": "2026-11-03T18:59:44.483Z",
         "text": "23:58:29 Check — Replay Check Replay of a recorded result details Why: [agentdeck] replay of probe@.: record 9f381bf5768a5644bc39374051c326340e891f0371dbc4088930efcb654d6b31.0 (pass), ran 2026-11-03T18:58:26.291Z, argv: node -e process.exit(0) Record 9f381bf5768a5644bc39374051c326340e891f0371dbc4088930efcb654d6b31.0 Verdict: pass Exit code: 0 · Took: 746 ms Command node -e process.exit(0)",
         "seal": {
@@ -126,8 +126,8 @@
       "dark": {
         "file": "03-check.dark.png",
         "masked": 0,
-        "width": 625,
-        "height": 278,
+        "width": 624,
+        "height": 277,
         "shotAt": "2026-11-03T18:59:51.016Z",
         "text": "23:58:26 Проверка — Прогон Проверка Полный прогон детали Почему: no record at this key Запись 9f381bf5768a5644bc39374051c326340e891f0371dbc4088930efcb654d6b31.0 Вердикт: pass Код выхода: 0 · Длилось: 746 мс Команда node -e process.exit(0)",
         "seal": {
@@ -138,8 +138,8 @@
       "darkEn": {
         "file": "03-check.dark.en.png",
         "masked": 0,
-        "width": 625,
-        "height": 314,
+        "width": 624,
+        "height": 313,
         "shotAt": "2026-11-03T18:59:58.433Z",
         "text": "23:58:29 Check — Replay Check Replay of a recorded result details Why: [agentdeck] replay of probe@.: record 9f381bf5768a5644bc39374051c326340e891f0371dbc4088930efcb654d6b31.0 (pass), ran 2026-11-03T18:58:26.291Z, argv: node -e process.exit(0) Record 9f381bf5768a5644bc39374051c326340e891f0371dbc4088930efcb654d6b31.0 Verdict: pass Exit code: 0 · Took: 746 ms Command node -e process.exit(0)",
         "seal": {
@@ -158,7 +158,7 @@
       "file": "04-report.png",
       "masked": 0,
       "width": 988,
-      "height": 897,
+      "height": 896,
       "shotAt": "2026-11-03T18:59:38.414Z",
       "text": "Итоговый отчёт Отменено Единицы estimate — идёт, ветка agentdeck/6e45c91b Требования неизвестно 1. Fix the typo in README.md. неизвестно 2. Fix the typo in README.md. Развилки, решённые по умолчанию нет Не проверено R1: Fix the typo in README.md. closed by a derived step outcome; no review typed this requirement R2: Fix the typo in README.md. closed by a derived step outcome; no review typed this requirement step 01a1a2c6-b565-7000-a3f7-4395a6ecad3b (work) outcome derived from git and records, no step_done: no-outcome: no edits, no step_done step 01a1a2c7-2362-7000-bb86-2c48febab2dc (work) outcome derived from git and records, no step_done: no-outcome: no edits, no step_done Остатки copy {\"worktree\":\"••••••••••••\",\"repo\":\"••••••••••••\"} (01a1a2c3-ff1c-7000-a2f5-0cfc69a92130) still live at ended stub-server http://127.0.0.1:51304/?dialect=anthropic-messages&pid=66060&start=134382057180877258 (01a1a2c4-0642-7000-89ab-0f9ccfa36456) still live at ended tmpdir •••••••••••• (01a1a2c4-3025-7000-8bd4-64f29d9a5370) still live at ended tmpdir •••••••••••• (01a1a2c4-5d93-7000-a852-3769b233799c) still live at ended tmpdir •••••••••••• (01a1a2c7-1503-7000-920a-69904e5b903a) still live at ended tmpdir •••••••••••• (01a1a2c7-70ec-7000-868e-bf8dcb4ca783) still live at ended Предложения нет Поздние ответы нет",
       "en": {
@@ -177,7 +177,7 @@
         "file": "04-report.dark.png",
         "masked": 0,
         "width": 988,
-        "height": 897,
+        "height": 896,
         "shotAt": "2026-11-03T18:59:51.592Z",
         "text": "Итоговый отчёт Отменено Единицы estimate — идёт, ветка agentdeck/6e45c91b Требования неизвестно 1. Fix the typo in README.md. неизвестно 2. Fix the typo in README.md. Развилки, решённые по умолчанию нет Не проверено R1: Fix the typo in README.md. closed by a derived step outcome; no review typed this requirement R2: Fix the typo in README.md. closed by a derived step outcome; no review typed this requirement step 01a1a2c6-b565-7000-a3f7-4395a6ecad3b (work) outcome derived from git and records, no step_done: no-outcome: no edits, no step_done step 01a1a2c7-2362-7000-bb86-2c48febab2dc (work) outcome derived from git and records, no step_done: no-outcome: no edits, no step_done Остатки copy {\"worktree\":\"••••••••••••\",\"repo\":\"••••••••••••\"} (01a1a2c3-ff1c-7000-a2f5-0cfc69a92130) still live at ended stub-server http://127.0.0.1:51304/?dialect=anthropic-messages&pid=66060&start=134382057180877258 (01a1a2c4-0642-7000-89ab-0f9ccfa36456) still live at ended tmpdir •••••••••••• (01a1a2c4-3025-7000-8bd4-64f29d9a5370) still live at ended tmpdir •••••••••••• (01a1a2c4-5d93-7000-a852-3769b233799c) still live at ended tmpdir •••••••••••• (01a1a2c7-1503-7000-920a-69904e5b903a) still live at ended tmpdir •••••••••••• (01a1a2c7-70ec-7000-868e-bf8dcb4ca783) still live at ended Предложения нет Поздние ответы нет",
         "seal": {

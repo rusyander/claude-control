@@ -1,11 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HopControlReply } from '@agentdeck/contracts/core/hops';
 import { defaultOurRules } from '@agentdeck/contracts/platform';
 import { setStoredKey } from '@agentdeck/keys/provider-keys';
 import type { RouteReply, RouteRequest } from '@agentdeck/stub-model';
+import { portTaken, withStablePort } from '../../__fixtures__/stable-port.ts';
 import { readPanelProfiles } from '../../bootstrap/panel-profiles.ts';
 import { userRouteOf } from '../../bootstrap/user-gateway-wiring.ts';
 import { contourStoreId } from '../../routes/gateway/gateway.ts';
@@ -41,15 +41,6 @@ export interface UserGatewayStand {
   close(): Promise<void>;
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
-  await new Promise<void>((done) => server.close(() => done()));
-  return port;
-}
-
 export async function userGatewayStand(
   over: Record<string, unknown> = {},
   options: {
@@ -68,7 +59,8 @@ export async function userGatewayStand(
     ...(options.reply ? { reply: options.reply } : {}),
   });
   const panel = mkdtempSync(join(tmpdir(), 'hop-panel-'));
-  const port = await freePort();
+  // Порт шлюза человек вписывает в CLI сам — его знают до запуска; выбирается ниже.
+  let port = 0;
   const control = async (message: unknown): Promise<HopControlReply> => {
     const response = await fetch(`${stand.handle.url}/hops`, {
       method: 'POST',
@@ -109,15 +101,26 @@ export async function userGatewayStand(
     if (!reply.ok) throw new Error(`user-gateway refused: ${reply.detail}`);
   };
   writeContour(over);
-  await apply();
-  const deadline = Date.now() + 3_000;
-  for (;;) {
-    const status = await control({ op: 'status' });
-    if (status.ok && status.op === 'status' && status.status.userGateway?.state === 'listening')
-      break;
-    if (Date.now() > deadline) throw new Error('user gateway did not listen');
-    await new Promise((done) => setTimeout(done, 30));
-  }
+  // Порт вне эфемерного диапазона; занят всё же (шлюз «ждёт» с EADDRINUSE) — другой порт.
+  await withStablePort(async (stable) => {
+    port = stable;
+    await apply();
+    const deadline = Date.now() + 3_000;
+    for (;;) {
+      const status = await control({ op: 'status' });
+      const gateway = status.ok && status.op === 'status' ? status.status.userGateway : null;
+      if (gateway?.state === 'listening') return;
+      if (gateway?.state === 'waiting' && gateway.lastError === 'EADDRINUSE')
+        throw portTaken(stable, 'user gateway is waiting for the port');
+      if (Date.now() > deadline) throw new Error('user gateway did not listen');
+      await new Promise((done) => setTimeout(done, 30));
+    }
+  }).catch(async (error: unknown) => {
+    // Стенд без шлюза никому не вернётся — снять его здесь, а не оставить хост жить.
+    await stand.close().catch(() => undefined);
+    rmSync(panel, { recursive: true, force: true });
+    throw error;
+  });
   return {
     stand,
     panel,

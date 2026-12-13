@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Команда с копированием и текстом «//» в sed или grep больше не отказывается как сетевая папка",
+    "en": "A command with a copy and a `//` text in sed or grep is no longer refused as a network share"
+  },
+  "summary": {
+    "ru": "Строка вида cp a b; sed 's/x, //' c отказывалась с сообщением про дом ядра: cmd не знает кавычек и ';', и обрывок текста sed «//'» принимался за цель копирования, а склейка с именем источника давала путь вида сетевой папки Windows. Теперь цель без имени папки на хосте копированием не считается, а отказ для настоящей сетевой папки называет её и условие.",
+    "en": "A line like cp a b; sed 's/x, //' c was refused with a message about the core home: cmd knows neither quotes nor ';', so the sed text fragment «//'» was taken for a copy destination, and joining it with the source name produced a Windows network share path. A destination that is only a host with no share is no longer treated as a copy target, and the refusal for a real network share names it and the condition."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Место посадки копирования (cp, mv, install, ln, rsync, Copy-Item, robocopy, xcopy) не строится для цели, которая состоит из двух разделителей и хоста без имени папки («//», «//host»). Цель с именем папки (//host/share) по-прежнему отказывается, как и чтение такого пути.",
+        "en": "The landing place of a copy (cp, mv, install, ln, rsync, Copy-Item, robocopy, xcopy) is not built for a destination made of two separators and a host with no share name («//», «//host»). A destination with a share name (//host/share) is still refused, as is reading such a path."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Отказ для пути сетевой папки Windows, который нельзя свести к пути диска, говорит об этом прямо («сетевая папка не разрешается») и просит называть пути внутри копии, вместо сообщения про дом ядра.",
+        "en": "The refusal for a Windows network share path that cannot be resolved to a disk path now says so directly and asks to name paths inside the copy, instead of a message about the core home."
+      }
+    }
+  ]
+}

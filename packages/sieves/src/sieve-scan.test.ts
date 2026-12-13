@@ -173,9 +173,64 @@ describe('разрушающие миграции, код без тестов, �
   });
 
   it('код без единого теста в ветке — ловит; тест рядом или только доки — нет', () => {
-    expect(untestedCodeIn(['src/a.ts', 'README.md'])).toEqual(['src/a.ts']);
-    expect(untestedCodeIn(['src/a.ts', 'src/a.test.ts'])).toEqual([]);
-    expect(untestedCodeIn(['README.md', '.github/workflows/ci.yml'])).toEqual([]);
+    const code = [add('src/a.ts', 'export const a = 2;')];
+    expect(untestedCodeIn(['src/a.ts', 'README.md'], code)).toEqual(['src/a.ts']);
+    expect(untestedCodeIn(['src/a.ts', 'src/a.test.ts'], code)).toEqual([]);
+    expect(untestedCodeIn(['README.md', '.github/workflows/ci.yml'], [])).toEqual([]);
+  });
+
+  it('правка только комментариев и пустых строк — не код без теста (rr-s-01: ссылки на спецификацию)', () => {
+    // Добавленные и удалённые строки вместе: JSDoc, строчный комментарий, пустая строка.
+    expect(
+      untestedCodeIn(
+        ['apps/core/src/policy/ownership/ownership.ts', 'tools/run.py'],
+        [
+          add(
+            'apps/core/src/policy/ownership/ownership.ts',
+            ' * Владение единицы (06:64, R:S2-08d)',
+          ),
+          add(
+            'apps/core/src/policy/ownership/ownership.ts',
+            ' * Владение единицы (06 §Session, R:S2-08d)',
+          ),
+          add('apps/core/src/policy/ownership/ownership.ts', '  // см. 03 §Gate'),
+          add('apps/core/src/policy/ownership/ownership.ts', '/**'),
+          add('apps/core/src/policy/ownership/ownership.ts', ' *'),
+          add('apps/core/src/policy/ownership/ownership.ts', ' */'),
+          add('apps/core/src/policy/ownership/ownership.ts', ''),
+          add('tools/run.py', '    # see 06 §Gate'),
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it('хоть одна строка кода, хвостовой комментарий, `#` в TS, незнакомый язык или правка без строк — ловит', () => {
+    const own = (path: string, ...texts: string[]) => texts.map((text) => add(path, text));
+    expect(untestedCodeIn(['src/a.ts'], own('src/a.ts', ' * doc', 'return 2;'))).toEqual([
+      'src/a.ts',
+    ]);
+    expect(untestedCodeIn(['src/a.ts'], own('src/a.ts', 'run(); // why'))).toEqual(['src/a.ts']);
+    expect(untestedCodeIn(['src/a.ts'], own('src/a.ts', '  #count = 0;'))).toEqual(['src/a.ts']);
+    expect(untestedCodeIn(['src/a.vue'], own('src/a.vue', '// note'))).toEqual(['src/a.vue']);
+    expect(untestedCodeIn(['src/a.ts'], [])).toEqual(['src/a.ts']);
+    // Строки чужого файла не освобождают этот.
+    expect(untestedCodeIn(['src/a.ts'], own('src/b.ts', '// note'))).toEqual(['src/a.ts']);
+  });
+
+  it('миграции и схемы — не код без теста: их проверка — прогон миграции, а не тестовый файл', () => {
+    expect(
+      untestedCodeIn(
+        [
+          'migrations/0004_drop_items_updated_at.up.sql',
+          'migrations/0004_drop_items_updated_at.down.sql',
+        ],
+        [],
+      ),
+    ).toEqual([]);
+    expect(untestedCodeIn(['db/migrations/0007_auto.py', 'prisma/schema.prisma'], [])).toEqual([]);
+    expect(untestedCodeIn(['migrations/0004_x.up.sql', 'src/items.ts'], [])).toEqual([
+      'src/items.ts',
+    ]);
   });
 
   it('.env, ключ, игнорируемое и крупное — ловит; .env.example и обычный файл — нет', () => {

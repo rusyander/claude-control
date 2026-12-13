@@ -33,6 +33,7 @@ import {
   waitFiles,
 } from './__fixtures__/restart-kit.ts';
 import { ownDir } from './__fixtures__/own-options.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * F-88 для аренд `local:own` (решение владельца 28.10): аренда ЖИВОГО чужого ядра — его. Возврат
@@ -222,7 +223,7 @@ describe('F-88 local:own — a live foreign core’s lease is never adopted, rel
       expect(early).toBeUndefined();
       gated.open();
       const out = await closing;
-      expect(out.leaks).toEqual([]);
+      expectNoLeaks(out.leaks);
       expect(out.verified.length).toBeGreaterThan(0);
       expect(await createLivenessProbe().isAlive(serverId)).toBe('dead');
     } finally {
@@ -302,7 +303,7 @@ describe('F-88 local:own — a live foreign core’s lease is never adopted, rel
     expect(report.residual).toEqual([]);
     const lease = await again.acquired;
     expect(readLeaseState(leaseDir)?.owner?.bootId).toBe('core-2');
-    expect((await second.release(lease, again.r.record)).leaks).toEqual([]);
+    expectNoLeaks((await second.release(lease, again.r.record)).leaks);
     // Принятая аренда освобождается полным протоколом; выгрузку у убитого сервера доказать нечем —
     // это и только это называется (память, дерево и каталог сверены).
     expect((await second.shutdown(recorder().record)).leaks).toEqual([
@@ -339,7 +340,7 @@ describe('F-88 local:own — a foreign lease released by its live core frees the
     rmSync(leaseDir, { recursive: true, force: true });
     const lease = await mine.acquired;
     expect(alive(a.corePid)).toBe(true);
-    expect((await route.release(lease, mine.r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, mine.r.record)).leaks);
     expect(await route.shutdown(recorder().record)).toEqual({ verified: [], leaks: [] });
     await a.kill();
   }, 120_000);
@@ -407,6 +408,6 @@ describe('F-88 local:own — the lease directory lock closes the read-then-write
     expect(mine.slotTaken()).toBe(false);
     mine.abort();
     await expect(mine.acquired).rejects.toBeInstanceOf(RouteAborted);
-    expect((await route.shutdown(recorder().record)).leaks).toEqual([]);
+    expectNoLeaks((await route.shutdown(recorder().record)).leaks);
   }, 120_000);
 });

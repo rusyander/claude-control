@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { serverFieldText } from '@shared/config/i18n';
 import type { TelegramEvent } from '@agentdeck/contracts';
 import { Card } from '@shared/ui/card';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { Badge } from '@shared/ui/badge';
 import { Button } from '@shared/ui/button';
@@ -26,6 +27,8 @@ import { isDraftDirty } from '../../model/isDraftDirty';
 import { missingFields } from '../../model/missingFields';
 import { eventsOf } from '../../lib/eventsOf';
 import { STATE_TONE } from './IntegrationCard.constants';
+import { extraKindOf, type ExtraRow } from '../../model/extraConnection';
+import { ExtraConnections } from '../ExtraConnections/ExtraConnections';
 
 /**
  * Карточка одного коннектора: настройки, токен, включение и живая проверка.
@@ -89,6 +92,9 @@ export function IntegrationCard({ id, status, settings }: IntegrationCardProps) 
   };
 
   const state = status?.state ?? 'unchecked';
+  // Второй сайт той же системы — у Jira, Confluence, GitLab и GitHub (P207).
+  const extraKind = extraKindOf(id);
+  const extraRows = ((saved as { extra?: ExtraRow[] }).extra ?? []) as readonly ExtraRow[];
 
   return (
     <Card padding="md">
@@ -145,7 +151,7 @@ export function IntegrationCard({ id, status, settings }: IntegrationCardProps) 
           allEvents={TELEGRAM_EVENTS}
         />
 
-        <Stack direction="row" align="end" gap="var(--spacing-xs)" wrap>
+        <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap>
           <Stack flex={1} minWidth="220px" data-agent-anchor={integrationSecretAnchor(id)}>
             <TextField
               label={t('integrations.card.token')}
@@ -166,44 +172,46 @@ export function IntegrationCard({ id, status, settings }: IntegrationCardProps) 
             />
           </Stack>
 
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon={<Icon name="check" size={18} />}
-            onClick={() => submit(saved.enabled)}
-            // Незаполненное обязательное поле гасит не только тумблер, но и
-            // сохранение УЖЕ включённой карточки: иначе включённый Zephyr,
-            // переключённый на Test IT, сохранялся включённым и без адреса —
-            // карточка горела зелёным, а первая же кнопка отвечала отказом.
-            // Выключенную карточку это не трогает: её заполняют в несколько
-            // заходов, и запрещать сохранять половину формы незачем.
-            disabled={!isDirty || (saved.enabled && missing.length > 0)}
-            isLoading={save.isPending}
-          >
-            {t('common.save')}
-          </Button>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<Icon name="refresh" size={18} />}
-            onClick={() => check.mutate(id)}
-            isLoading={check.isPending}
-          >
-            {t('integrations.card.check')}
-          </Button>
-
-          {status?.hasToken && (
+          <FieldAction>
             <Button
-              variant="ghost"
+              variant="primary"
               size="sm"
-              leftIcon={<Icon name="trash" size={18} />}
-              onClick={() => forget.mutate(id)}
-              isLoading={forget.isPending}
+              leftIcon={<Icon name="check" size={18} />}
+              onClick={() => submit(saved.enabled)}
+              // Незаполненное обязательное поле гасит не только тумблер, но и
+              // сохранение УЖЕ включённой карточки: иначе включённый Zephyr,
+              // переключённый на Test IT, сохранялся включённым и без адреса —
+              // карточка горела зелёным, а первая же кнопка отвечала отказом.
+              // Выключенную карточку это не трогает: её заполняют в несколько
+              // заходов, и запрещать сохранять половину формы незачем.
+              disabled={!isDirty || (saved.enabled && missing.length > 0)}
+              isLoading={save.isPending}
             >
-              {t('integrations.card.forget')}
+              {t('common.save')}
             </Button>
-          )}
+
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Icon name="refresh" size={18} />}
+              onClick={() => check.mutate(id)}
+              isLoading={check.isPending}
+            >
+              {t('integrations.card.check')}
+            </Button>
+
+            {status?.hasToken && (
+              <Button
+                variant="ghost"
+                size="sm"
+                leftIcon={<Icon name="trash" size={18} />}
+                onClick={() => forget.mutate(id)}
+                isLoading={forget.isPending}
+              >
+                {t('integrations.card.forget')}
+              </Button>
+            )}
+          </FieldAction>
         </Stack>
 
         {missing.length > 0 && (
@@ -234,6 +242,8 @@ export function IntegrationCard({ id, status, settings }: IntegrationCardProps) 
             })}
           </Typography>
         )}
+
+        {extraKind && <ExtraConnections kind={extraKind} rows={extraRows} />}
       </Stack>
     </Card>
   );

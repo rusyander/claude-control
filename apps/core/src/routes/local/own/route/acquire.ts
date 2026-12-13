@@ -1,9 +1,10 @@
 import { join } from 'node:path';
-import type {
-  RouteAcquireSpec,
-  RouteLease,
-  RouteRecorder,
-  RouteResource,
+import {
+  isCoreStop,
+  type RouteAcquireSpec,
+  type RouteLease,
+  type RouteRecorder,
+  type RouteResource,
 } from '@agentdeck/contracts/core/routes';
 import { newId } from '../../../../lib/ids/uuidv7.ts';
 import { ensureDir, pathExists } from '../../../../platform/safe-io/files.ts';
@@ -59,6 +60,13 @@ export function createAcquire(
     };
     // Вернулся ждущий прошлого ядра — на своё место (слот мог уже ждать его).
     const reserved = pending.get(`waiter:${spec.taskId}`);
+    // Сеанс делегата не ждёт карту (F-118): суд видел место свободным, занять его успели позже —
+    // отказ сразу, шаг уходит на провайдера по умолчанию. Свой возвращённый ждущий место уже имеет.
+    if (spec.noWait && !reserved?.reservation && slots.held(slotKey))
+      throw new RouteRefused(
+        'local_slot_busy',
+        'the GPU slot is busy (held by a lease of any task, this one included); a delegated session does not wait for it',
+      );
     if (reserved?.reservation) pending.delete(`waiter:${spec.taskId}`);
     // Ждать придётся — место пишется файлом (или берётся записанное прошлым ядром). Держимое
     // место прошлого ядра всегда значит «слот занят» (им самим или теми, кто впереди).
@@ -69,13 +77,20 @@ export function createAcquire(
       live.add(waiter);
       for (const item of [...pending.values()]) await waiters.raise(item, waiter);
     }
+    let granted = false;
     try {
-      return reserved?.reservation
+      const hold = reserved?.reservation
         ? await reserved.reservation.claim(spec.signal)
         : await slots.acquire(slotKey, spec.signal, rank);
+      granted = true;
+      return hold;
     } finally {
       if (waiter) live.delete(waiter);
-      if (rank !== undefined) dropWait(options.workRoot, slotKey, spec.taskId);
+      // Снятие остановкой ядра — не отказ от ожидания: задача жива, место держится файлом, и
+      // следующее ядро ставит её на прежний ранг (`restoreWaits`). Иначе после чистого перезапуска
+      // задача вставала бы в очередь заново, за пришедшими позже.
+      const keepPlace = !granted && isCoreStop(spec.signal);
+      if (rank !== undefined && !keepPlace) dropWait(options.workRoot, slotKey, spec.taskId);
     }
   }
 
@@ -118,6 +133,14 @@ export function createAcquire(
           ? {}
           : { baselineUsedBytes: entry.vram.baselineUsedBytes }),
         ...(entry.vram?.baselineDevices ? { baselineDevices: entry.vram.baselineDevices } : {}),
+        // След загрузки — тоже на диск: возвращённая аренда сверяется тем же правилом (ревью 1h, R3).
+        ...(entry.vram?.loadedUsedBytes === undefined
+          ? {}
+          : { loadedUsedBytes: entry.vram.loadedUsedBytes }),
+        ...(entry.vram?.loadedDevices ? { loadedDevices: entry.vram.loadedDevices } : {}),
+        ...(entry.vram?.footprintCapBytes === undefined
+          ? {}
+          : { footprintCapBytes: entry.vram.footprintCapBytes }),
         ...(entry.router
           ? {
               server: {
@@ -133,6 +156,7 @@ export function createAcquire(
     try {
       resources.push(await createResource(record, 'model-slot', `slot:${slotKey}`, releaseSpec));
       const memory = await ctx.readGpu();
+      const overheadBytes = options.overheadBytes ?? 1024 * MIB;
       const fit = decideFit({
         model: {
           id: model.id,
@@ -141,7 +165,7 @@ export function createAcquire(
         },
         gpu: memory,
         ram: ctx.ram(),
-        overheadBytes: options.overheadBytes ?? 1024 * MIB,
+        overheadBytes,
       });
       await record.decision({
         class: 'fit',
@@ -183,6 +207,8 @@ export function createAcquire(
       });
       entry.vram = {
         baselineUsedBytes: fit.baselineUsedBytes,
+        // Потолок следа — оценка подбора; «0» (сервер раскладывает слои сам) оценкой не является.
+        footprintCapBytes: fit.needBytes > 0 ? fit.needBytes : model.sizeBytes + overheadBytes,
         ...('value' in memory
           ? {
               baselineDevices: Object.fromEntries(
@@ -211,6 +237,15 @@ export function createAcquire(
       persist();
       // Снятая задача не держит слот до конца срока загрузки (F-65).
       await entry.router.client.load(model.id, options.loadTimeoutMs ?? 180_000, spec.signal);
+      // След модели на карте — для освобождения: излишек над базой меньше половины следа при
+      // доказанно снятом дереве — дрейф чужих программ, а не утечка аренды (`driftVerdict`).
+      const loaded = await ctx.readGpu();
+      if ('value' in loaded && entry.vram)
+        Object.assign(entry.vram, {
+          loadedUsedBytes: loaded.value.devices.reduce((sum, d) => sum + d.usedBytes, 0),
+          loadedDevices: Object.fromEntries(loaded.value.devices.map((d) => [d.id, d.usedBytes])),
+        });
+      persist();
       return lease;
     } catch (error) {
       // Отказ или сбой на полпути — всё уже заведённое освобождается тем же протоколом.

@@ -46,9 +46,9 @@ export async function openReviewLink(
   body: ReviewLinkBody,
   deps: ReviewLinkOpenDeps,
   // Этап 12: старт записи доски — факт `task.created.boardEntry` (запускатель доски).
-  extra: { boardEntry?: ReviewTaskInput['boardEntry'] } = {},
+  extra: { boardEntry?: ReviewTaskInput['boardEntry']; groupId?: string } = {},
 ): Promise<ReviewLinkOpenOutcome> {
-  const { url, repo, lang } = body.fields;
+  const { url, repo, lang, mode } = body.fields;
   const link = parseMrLink(url);
   if (!link) return refused('review_link_unparsed', `not a GitLab MR or GitHub PR link: ${url}`);
   const server = await repoServerOf(repo, '', deps.git ?? {});
@@ -83,9 +83,11 @@ export async function openReviewLink(
       repo,
       remote: server.value.remote,
       forge: link.forge,
-      mr: { ...mr.value, title: `${mr.value.sourceBranch} → ${mr.value.targetBranch}` },
+      mr: mr.value,
       ...(lang ? { lang } : {}),
+      ...(mode ? { mode } : {}),
       ...(extra.boardEntry ? { boardEntry: extra.boardEntry } : {}),
+      ...(extra.groupId ? { groupId: extra.groupId } : {}),
     },
     deps.registry,
     deps.env,

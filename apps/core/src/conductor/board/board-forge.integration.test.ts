@@ -11,6 +11,7 @@ import {
   world,
   type World,
 } from '../../bootstrap/forge-wiring/__fixtures__/answer-world.ts';
+import { REAL_PUBLISH_TIMEOUT_MS } from '../../bootstrap/guard-wiring/__fixtures__/guard-stand.ts';
 import { createReviewLinkWiring } from '../../bootstrap/review-link-wiring/index.ts';
 import { WindowBook } from '../../economy/window/index.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
@@ -76,7 +77,8 @@ async function entryOf(wiring: BoardWiring, id: string): Promise<BoardEntry> {
   return e;
 }
 
-describe('board start by MR link (B3, P156)', () => {
+// Каждый тест открывает мир ответов настоящей публикацией — предел стенда публикаций, не 20 с.
+describe('board start by MR link (B3, P156)', { timeout: REAL_PUBLISH_TIMEOUT_MS }, () => {
   it('a queued link starts review-link through the real review-by-link path; task.created carries boardEntry', async () => {
     const w = await world();
     const wiring = boardOver(w);
@@ -102,6 +104,45 @@ describe('board start by MR link (B3, P156)', () => {
     expect(created.origin).toEqual({ cmdId: e.cmdId });
   });
 
+  it('P231: a link entry grouped from the inbox starts review-link with the entry group as task.created.groupId', async () => {
+    const w = await world();
+    const wiring = boardOver(w);
+    const url = await mrUrl(w);
+    const draft = (title: string): BoardEntryDraft => ({
+      preset: 'review-link',
+      source: { kind: 'manual', title },
+      launch: { kind: 'link', mrUrl: url, repo: w.st.main },
+    });
+    const port = wiring.port()!;
+    const made = await port.entries({
+      cmdId: newId(),
+      to: 'inbox',
+      entries: [draft('Review one'), draft('Review two')],
+    });
+    if (!made.ok) throw new Error(made.problems.join('; '));
+    const [one, two] = made.reply.created as [string, string];
+    const grouped = await port.move({
+      cmdId: newId(),
+      entryId: one,
+      to: 'group',
+      entryIds: [two],
+    });
+    expect(grouped.ok).toBe(true);
+    const group = (await entryOf(wiring, one)).group;
+    expect(group).toMatch(/^group-/);
+    expect((await entryOf(wiring, two)).group).toBe(group);
+    await port.move({ cmdId: newId(), entryId: one, to: 'queue' });
+    await wiring.idle();
+    await wiring.idle();
+    const e = await entryOf(wiring, one);
+    expect([e.state, e.reason]).toEqual(['started', undefined]);
+    const created = readJournalLines(join(w.layout.tasks, e.taskId!), e.taskId!).lines.find(
+      (l) => l.kind === 'task.created',
+    )!.data as Record<string, unknown>;
+    expect(created.groupId).toBe(group);
+    expect(created.boardEntry).toMatchObject({ entryId: one });
+  });
+
   it('a link with no local repository goes back to the inbox with the reason; no task opened', async () => {
     const w = await world();
     const wiring = boardOver(w);
@@ -118,7 +159,7 @@ describe('board start by MR link (B3, P156)', () => {
   });
 });
 
-describe('MR title on publish.mr (B10a)', () => {
+describe('MR title on publish.mr (B10a)', { timeout: REAL_PUBLISH_TIMEOUT_MS }, () => {
   it('publish.mr carries the title the publisher opened the MR with at the forge', async () => {
     const w = await world();
     const [line] = linesOf(w.source, 'publish.mr');

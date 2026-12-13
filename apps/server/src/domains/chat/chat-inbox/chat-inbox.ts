@@ -72,6 +72,8 @@ export interface OutsidePermission {
   toolName: string;
   input?: unknown;
   askedAt: string;
+  /** Вызов субагента: вопрос — из ввода хука, в транскрипте родителя его нет. */
+  agentId?: string;
 }
 
 export interface InboxSources {
@@ -193,6 +195,16 @@ export function buildInbox(sources: InboxSources): ChatInbox {
     const draft = drafts.get(permission.sessionId) ?? (summary ? fromSummary(summary) : undefined);
     if (!draft) continue;
     drafts.set(permission.sessionId, draft);
+    const agent = permission.agentId ? { agentId: permission.agentId } : {};
+    if (permission.toolName === 'AskUserQuestion') {
+      const asks = questionAsks({
+        toolUseId: permission.toolUseId,
+        input: permission.input,
+        askedAt: permission.askedAt,
+      });
+      draft.asks.push(...asks.map((ask) => ({ ...ask, relay: true, ...agent })));
+      continue;
+    }
     draft.asks.push({
       kind: 'permission',
       key: `r:${permission.toolUseId}`,
@@ -201,6 +213,7 @@ export function buildInbox(sources: InboxSources): ChatInbox {
       input: permission.input,
       askedAt: permission.askedAt,
       relay: true,
+      ...agent,
     });
   }
 

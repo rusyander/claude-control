@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Строку инструмента Bash у Claude судья читает как bash, а входы cmd, до которых bash доходит, остаются под замком",
+    "en": "A Claude Bash line is judged as bash, while the cmd entry points bash really reaches stay locked"
+  },
+  "summary": {
+    "ru": "Инструмент Bash у Claude исполняет Git Bash, но судья читал его строку ещё и как cmd и PowerShell. Чтение cmd режет слово в одинарных кавычках по пробелу, и голый «/» из текста вроде 'r.inflow / 1, r.outflow' считался корнем диска: шаг останавливался отказом platform-path на обычной команде. Теперь строка с доказанной оболочкой читается ею одной, а запросы остальных CLI по-прежнему читаются всеми оболочками. Одновременно закрыты входы cmd, до которых bash доходит на самом деле.",
+    "en": "The Bash tool of Claude runs Git Bash, but the judge also read its line as cmd and PowerShell. The cmd reading splits a single-quoted word on a space, so a bare «/» from text such as 'r.inflow / 1, r.outflow' was taken for a drive root and an ordinary command stopped the step with platform-path. A line whose shell is proven is now read by that shell alone, while requests from the other CLIs are still read as every shell. The cmd entry points that bash really reaches are closed at the same time."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Команда Bash у Claude с «/» внутри слова в кавычках (python-скрипт с мутацией, sed с «s/x, //») больше не отказывается как путь платформы: строка читается как bash и bash с путями Windows, без чтений cmd и PowerShell. Запросы CLI без доказанной оболочки и инструмент PowerShell читаются как раньше, всеми оболочками.",
+        "en": "A Claude Bash command with «/» inside a quoted word (a python script with a mutation, sed with «s/x, //») is no longer refused as a platform path: the line is read as bash and bash with Windows paths, without the cmd and PowerShell readings. Requests from CLIs without a proven shell and the PowerShell tool are read as before, as every shell."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Замок публикации и записи теперь видит команду за входами cmd: «cmd //c» (так пишут в Git Bash), командный файл .bat/.cmd с аргументами, слово-переменная вроде $COMSPEC или $SHELL с «/c» и «-c», «--%» в PowerShell, заголовок и опции команды start, аргументы Start-Process (массив и строка, /c в ArgumentList) и тела if и for в строке cmd, включая «for /f … in ('git push')». Аргумент командного файла с кавычкой отказывается как нечитаемый.",
+        "en": "The publish and write lock now sees the command behind cmd entry points: «cmd //c» (as written in Git Bash), a .bat/.cmd file with arguments, a variable word such as $COMSPEC or $SHELL with «/c» and «-c», «--%» in PowerShell, the title and options of start, Start-Process arguments (an array and a string, /c in ArgumentList) and the bodies of if and for in a cmd line, including «for /f … in ('git push')». A batch file argument with a quote is refused as unreadable."
+      }
+    }
+  ]
+}

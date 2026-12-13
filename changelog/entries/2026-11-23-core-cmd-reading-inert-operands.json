@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Поиск с исключением .git после cd или echo через «;» больше не отказывается как запись в закрытый путь",
+    "en": "A search excluding .git after cd or echo chained with «;» is no longer refused as a write to a closed path"
+  },
+  "summary": {
+    "ru": "Строка cd x; grep -rn --exclude-dir=.git y . отказывалась с кодом denied-path, если cd стоял не в начале цепочки после других команд: чтения bash и PowerShell режут строку по «;» и видят образец, а чтение cmd не режет, считает голову всей строки cd и принимало «--exclude-dir=.git» за путь записи. Теперь операнды встроенных команд cmd, которые ничего не пишут по аргументам, судом записи пропускаются.",
+    "en": "A line like cd x; grep -rn --exclude-dir=.git y . was refused with denied-path: the bash and PowerShell readings split the line on «;» and see a pattern, while the cmd reading does not split, takes cd for the head of the whole line and treated «--exclude-dir=.git» as a write path. Operands of cmd built-ins that write nothing from their arguments are now skipped by the write judge."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Операнды cd, chdir, pushd, popd, echo и rem в чтении cmd не считаются целью записи: образец исключения или поиска (--exclude-dir=.git, find -path ./.git, Get-ChildItem -Exclude .git) за такой командой через «;» проходит. Перенаправление, копирование и переход в закрытый каталог по-прежнему отказываются, как и образцы, стоящие за любой другой командой (copy, git status, программа cd.bat).",
+        "en": "Operands of cd, chdir, pushd, popd, echo and rem in the cmd reading are not write targets: an exclude or search pattern (--exclude-dir=.git, find -path ./.git, Get-ChildItem -Exclude .git) behind such a command chained with «;» passes. A redirect, a copy and a change into a closed directory are still refused, as are patterns behind any other command (copy, git status, a cd.bat program)."
+      }
+    }
+  ]
+}

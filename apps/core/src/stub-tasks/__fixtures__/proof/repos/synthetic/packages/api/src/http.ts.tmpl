@@ -1,0 +1,29 @@
+/** Transport-free request: the node adapter and the tests both build it. */
+export interface ApiRequest {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: unknown;
+}
+
+export interface ApiResponse {
+  status: number;
+  body: unknown;
+}
+
+export function ok(body: unknown): ApiResponse {
+  return { status: 200, body };
+}
+
+export function created(body: unknown): ApiResponse {
+  return { status: 201, body };
+}
+
+// TODO(proof:api-error-shape): return errors as RFC 9457 problem details with `type` and `title`.
+export function fail(status: number, message: string, details?: unknown): ApiResponse {
+  return { status, body: details === undefined ? { error: message } : { error: message, details } };
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

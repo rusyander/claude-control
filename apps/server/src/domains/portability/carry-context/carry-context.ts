@@ -90,7 +90,8 @@ export interface CarryPlanDeps {
  * и отказ ядра известен только после ответа на оценку и запуск (этап 10, F2c).
  */
 export type CarryOpened =
-  { ok: true; key: string; chatId: string } | { ok: false; failure: CarryTargetFailure };
+  | { ok: true; key: string; chatId: string }
+  | { ok: false; failure: CarryTargetFailure };
 
 /** Что переносу нужно, чтобы его ВЫПОЛНИТЬ. */
 export interface CarryDeps extends CarryPlanDeps {

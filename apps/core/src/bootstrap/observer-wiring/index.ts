@@ -60,6 +60,8 @@ export interface ObserverWiringDeps {
   toolP95?: () => Readonly<Record<string, number>> | null;
   /** Вопрос о праве сессии ждёт решения ядра вне потока (`SessionRuntime.permitPending`). */
   permitPending?: (sessionId: string) => boolean;
+  /** CLI переходника возвращает отправку эхом (`CliAdapter.echoesBrief`); нет — немой старт не судится. */
+  echoesBrief?: (adapterId: string) => boolean;
   /** Шаг тика сторожа тишины; `0` — без таймера (проверки зовут `tick`). */
   tickEveryMs?: number;
 }
@@ -107,8 +109,10 @@ export function createObserverWiring(deps: ObserverWiringDeps): ObserverWiring {
       ...(options.silentAfterMs === undefined ? {} : { silentAfterMs: options.silentAfterMs }),
       ...(options.stallDefaultMs === undefined ? {} : { stallDefaultMs: options.stallDefaultMs }),
       ...(options.hostCheckMs === undefined ? {} : { hostCheckMs: options.hostCheckMs }),
+      ...(options.muteStartMs === undefined ? {} : { muteStartMs: options.muteStartMs }),
     },
     ...(deps.permitPending ? { permitPending: deps.permitPending } : {}),
+    ...(deps.echoesBrief ? { echoesBrief: deps.echoesBrief } : {}),
   });
   const attached = new Map<string, { task: LiveTask; observer: ObserverAttachment }>();
   const rejected = createRejectedSink({

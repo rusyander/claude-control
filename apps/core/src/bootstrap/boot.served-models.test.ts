@@ -25,9 +25,13 @@ const STUB = 'stub:served';
 async function settledList(
   read: (id: string) => readonly string[] | null,
   id: string,
+  /** Срок ожидания: ответ, которого нет (вход CLI), ждёт недолго — он не придёт ни при каком сроке. */
+  waitMs = 20_000,
 ): Promise<readonly string[] | null> {
   // Проход суда уже начал чтение: ждём его итог, перечитывая книгу (она отвечает прочитанным).
-  for (let i = 0; i < 50 && read(id) === null; i += 1) await new Promise((r) => setTimeout(r, 10));
+  // По сроку, а не по числу кругов: нагруженная машина не должна краснить верный код (F-195).
+  const end = Date.now() + waitMs;
+  while (Date.now() < end && read(id) === null) await new Promise((r) => setTimeout(r, 10));
   return read(id);
 }
 
@@ -51,7 +55,8 @@ describe('boot: the model list of a route reaches the tier judge', () => {
     const served = core.economy.routingEnv!(task).tier?.servedModels;
     expect(served, 'routingEnv carries servedModels').toBeTypeOf('function');
     expect(await settledList(served!, STUB)).toEqual(['stub-model']);
-    expect(await settledList(served!, login)).toBeNull();
+    // Список стенда уже прочитан — тот же проход суда успел бы и читать вход CLI; ему хватает полсекунды.
+    expect(await settledList(served!, login, 500)).toBeNull();
     expect(served!('no-such-route')).toBeNull();
   });
 });

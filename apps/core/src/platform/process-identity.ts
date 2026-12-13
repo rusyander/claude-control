@@ -45,6 +45,9 @@ export function livenessIn(rows: readonly ProcessRow[], id: ProcessIdentity): Li
   return row.start === id.start ? 'alive' : 'dead';
 }
 
+/** Предел памяти о доказанно мёртвых личностях; переполнилась — начинается заново. */
+const PROVEN_DEAD_MAX = 4096;
+
 /**
  * Кэш тика отвечает «жив» и «личность» сразу, но «мёртв» и «нет такого» — только по снимку,
  * начатому ПОСЛЕ вопроса (F-30): процесс, родившийся после снимка тика (соседнее ядро на
@@ -58,14 +61,25 @@ export function createLivenessProbe(
   now: () => number = Date.now,
 ): LivenessProbe {
   let reads = 0;
-  let cached: { at: number; seq: number; fact: Promise<Fact<ProcessRow[]>> } | undefined;
+  let cached:
+    | { at: number; seq: number; fact: Promise<Fact<ProcessRow[]>>; pending: boolean }
+    | undefined;
   const refresh = (): { seq: number; fact: Promise<Fact<ProcessRow[]>> } => {
     reads += 1;
-    cached = { at: now(), seq: reads, fact: source.read() };
-    return cached;
+    const entry = { at: now(), seq: reads, fact: source.read(), pending: true };
+    const settled = (): void => {
+      entry.pending = false;
+    };
+    entry.fact.then(settled, settled);
+    cached = entry;
+    return entry;
   };
   const current = (): { seq: number; fact: Promise<Fact<ProcessRow[]>> } => {
     const at = now();
+    // Снимок, который ещё читается, делят все вопросы такта, сколько бы он ни шёл: на
+    // перегруженной машине чтение дольше такта, и новое поверх него лишь множит нагрузку, от
+    // которой первое и медленно (ядро ставило по чтению в секунду на каждую пробу).
+    if (cached?.pending && ttlMs > 0) return cached;
     if (!cached || at - cached.at >= ttlMs) return refresh();
     return cached;
   };
@@ -73,20 +87,34 @@ export function createLivenessProbe(
   const freshSince = (mark: number): Promise<Fact<ProcessRow[]>> =>
     cached && cached.seq > mark ? cached.fact : refresh().fact;
   const snapshot = (): Promise<Fact<ProcessRow[]>> => current().fact;
+  // Смерть, доказанная снимком после вопроса, окончательна: номер вместе со стартом не оживает.
+  // Без памяти о ней каждый вопрос о той же мёртвой личности платил своим чтением таблицы —
+  // загрузка ядра, где аренды всех задач держит прежнее ядро, шла по чтению (~1 с) на задачу.
+  const provenDead = new Set<string>();
+  const keyOf = (id: ProcessIdentity): string => `${id.pid}:${id.start}`;
+  const proven = (verdict: Liveness, id: ProcessIdentity): Liveness => {
+    if (verdict === 'dead') {
+      if (provenDead.size >= PROVEN_DEAD_MAX) provenDead.clear();
+      provenDead.add(keyOf(id));
+    }
+    return verdict;
+  };
   return {
     snapshot,
     async isAlive(id, question) {
+      if (provenDead.has(keyOf(id))) return 'dead';
       const mark = reads;
       if (question?.fresh) {
         const fresh = await freshSince(mark);
-        return hasValue(fresh) ? livenessIn(fresh.value, id) : 'unknown';
+        return hasValue(fresh) ? proven(livenessIn(fresh.value, id), id) : 'unknown';
       }
       const tick = current();
       const fact = await tick.fact;
       const verdict = hasValue(fact) ? livenessIn(fact.value, id) : 'unknown';
-      if (verdict !== 'dead' || tick.seq > mark) return verdict;
+      if (verdict !== 'dead') return verdict;
+      if (tick.seq > mark) return proven(verdict, id);
       const fresh = await freshSince(mark);
-      return hasValue(fresh) ? livenessIn(fresh.value, id) : 'unknown';
+      return hasValue(fresh) ? proven(livenessIn(fresh.value, id), id) : 'unknown';
     },
     async identityOf(pid) {
       const mark = reads;

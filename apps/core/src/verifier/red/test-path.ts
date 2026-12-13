@@ -28,6 +28,22 @@ export function sameFileTail(a: string, b: string): boolean {
   return x === y || x.endsWith(`/${y}`) || y.endsWith(`/${x}`);
 }
 
+/**
+ * Красный файла целиком, не теста (F11): vitest `FAIL f [ f ]` — импорт или хук файла упал. По имени
+ * его не выбрать (`-t` не совпал бы ни с чем): повтор по имени его не берёт, доказывает его только
+ * повтор, что прогнал этот файл и не нашёл в нём красного файла.
+ */
+export function fileLevel(t: Named): boolean {
+  return t.file !== undefined && /^\[ \S+ \]$/.test(t.name);
+}
+
+/**
+ * База и финал — один раннер: файл сверяется строкой; другая форма (база в другом каталоге) — другой
+ * тест (fail-closed). «Красный и на базе» решает только это сравнение, не хвост пути.
+ */
+export const sameRun = (a: Named, b: Named): boolean =>
+  a.name === b.name && (a.file === undefined || b.file === undefined || a.file === b.file);
+
 /** Файл не назван хоть с одной стороны — решает имя; назван с обеих — должен совпасть. */
 export function sameTest(a: Named, b: Named): boolean {
   if (a.name !== b.name) return false;

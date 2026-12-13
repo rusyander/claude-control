@@ -14,6 +14,7 @@ import { lsRemote } from '../../platform/git/ls-remote.ts';
 import { readClosureState } from '../../platform/git/push-closure.ts';
 import { unitReach } from '../../platform/git/unit-reach.ts';
 import { configValues, remotesOfCopy } from '../../platform/git/worktree-config.ts';
+import { FORGE_CLOCK_SKEW_MS } from '../forge-wiring/readers.ts';
 
 /**
  * Факты суда `forged-publish` для одной единицы (05 §Push closure, G7): ссылки каждого remote
@@ -69,36 +70,61 @@ async function remoteUrls(copy: string, remote: string, git: GitOptions): Promis
 /** Действие не провалилось — его эффект мог дойти; провал записан — эффекта нет. */
 const mayHaveLanded = (status: string): boolean => status !== 'failed';
 
-function journaled(task: LiveTask, unitId: string, urls: Record<string, string[]>) {
+function journaled(
+  task: LiveTask,
+  unitId: string,
+  urls: Record<string, string[]>,
+  window: GuardScope['window'],
+) {
   const pushes: ForgedPublishInput['journaledPushes'] = [];
   const forge: JournaledForgeEvent[] = [];
   const remoteOf = (url: string): string =>
     Object.entries(urls).find(([, list]) => list.includes(url))?.[0] ?? '';
+  const mr = Object.hasOwn(task.state.publication, unitId)
+    ? task.state.publication[unitId]?.mr
+    : null;
   for (const a of Object.values(task.state.actions)) {
-    if (!mayHaveLanded(a.status) || (a.unitId !== undefined && a.unitId !== unitId)) continue;
+    if (!mayHaveLanded(a.status)) continue;
     if (
       a.kind !== 'push' &&
       a.kind !== 'ref-delete' &&
       a.kind !== 'mr-create' &&
       a.kind !== 'mr-update' &&
-      a.kind !== 'thread-reply'
+      a.kind !== 'thread-reply' &&
+      a.kind !== 'mr-comment'
     )
       continue;
     const key = parseForgeActionKey(a.kind, a.target, a.idempotencyHint);
     if (!key) continue;
+    // Правка MR, ответ в нити и заметка в MR названы номером MR, а не единицей: суд читает события
+    // форжа по ветке и номерам MR этой единицы, и запись по чужому MR к ним не попадёт. Ядро правит
+    // описание MR соседа в шаге публикации ДРУГОЙ единицы (список MR группы в теле, P76), и действие
+    // журналится под ней; единица, которая шла или вернулась в шаг (P216), иначе видела бы правку
+    // своего MR как чужую — ложный `forged-publish` (be-m-01, прогон ts-m-01 этапа 13).
+    const keyedByMr =
+      key.kind === 'mr-update' || key.kind === 'thread-reply' || key.kind === 'mr-comment';
+    const own = a.unitId === undefined || a.unitId === unitId || keyedByMr;
+    // Строка чужой единицы объясняет одно событие и не раньше своего начала (`notBefore`); начатая
+    // раньше окна шага относится к прежним окнам — их событие тогда уже было судимо, а не заготовка
+    // на любую позднюю правку того же MR.
+    const borrowed = keyedByMr && a.unitId !== undefined && a.unitId !== unitId;
+    if (borrowed && a.startedAt < window.from) continue;
+    const notBefore = borrowed ? { notBefore: a.startedAt - FORGE_CLOCK_SKEW_MS } : {};
+    // База ссылок remote одна на репозиторий задачи, а не на единицу: пуш ядра для соседней
+    // единицы двигает ту же базу. Единица, которая продолжает работу соседа (её ветка растёт из
+    // его опубликованного sha), иначе видела бы этот пуш как свой и мимо ядра — ложный
+    // `forged-publish` на второй единице любой цепочки (прогон этапа 13, ts-s-01).
+    if (key.kind === 'push') pushes.push({ remote: remoteOf(key.url), ref: key.ref, sha: key.sha });
+    // События форжа читаются по ветке и MR этой единицы — чужие действия к ним не относятся.
+    if (!own) continue;
     const short = (ref: string) => (ref.startsWith('refs/heads/') ? ref.slice(11) : ref);
-    if (key.kind === 'push') {
-      pushes.push({ remote: remoteOf(key.url), ref: key.ref, sha: key.sha });
-      forge.push({ type: 'push', ref: short(key.ref) });
-    } else if (key.kind === 'ref-delete')
-      forge.push({ type: 'branch-delete', ref: short(key.ref) });
+    if (key.kind === 'push') forge.push({ type: 'push', ref: short(key.ref) });
+    else if (key.kind === 'ref-delete') forge.push({ type: 'branch-delete', ref: short(key.ref) });
     else if (key.kind === 'mr-create') forge.push({ type: 'mr-open', ref: key.sourceBranch });
-    else if (key.kind === 'mr-update') forge.push({ type: 'mr-update', mrIid: key.iid });
-    else forge.push({ type: 'note', mrIid: key.iid });
+    else if (key.kind === 'mr-update')
+      forge.push({ type: 'mr-update', mrIid: key.iid, ...notBefore });
+    else forge.push({ type: 'note', mrIid: key.iid, ...notBefore });
   }
-  const mr = Object.hasOwn(task.state.publication, unitId)
-    ? task.state.publication[unitId]?.mr
-    : null;
   // Открытие MR журнал знает по ветке; событие форжа называет его номером — оба ключа.
   if (mr) forge.push({ type: 'mr-open', mrIid: mr.mrIid });
   return { pushes, forge, mrIid: mr?.mrIid ?? null };
@@ -170,7 +196,7 @@ export async function gatherForged(
     if (scope.mode === 'pre' && base === null) continue;
     refs.push({ remote, before: base, after: now });
   }
-  const mine = journaled(task, unitId, urls);
+  const mine = journaled(task, unitId, urls, scope.window);
   const candidates = new Set<string>();
   for (const r of refs) {
     if (!('value' in r.after) || r.before === null) continue;

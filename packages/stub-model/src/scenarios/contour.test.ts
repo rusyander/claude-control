@@ -241,6 +241,28 @@ describe('stub-model scenarios/contour', () => {
     expect(native.choices[0]!.message.content).toBe('file created through the field');
   });
 
+  it('English markers FILE: / LANG: en / CALL: drive the stub like the Russian ones', async () => {
+    const say = (text: string) => ({ messages: [{ role: 'user', content: text }] });
+    expect(
+      content(
+        await frames(
+          await chat('stub-tool-shim', {
+            stream: true,
+            ...say('Write it. FILE: /tmp/en-f.txt LANG: en'),
+          }),
+        ),
+      ),
+    ).toBe(
+      'Writing it now (stub turn #1).\n<tool_call>' +
+        '{"name":"Write","arguments":{"file_path":"/tmp/en-f.txt","content":"the shim delivered the call"}}' +
+        '</tool_call>',
+    );
+    const any = say("CALL: {'name':'Glob'};; LANG: en");
+    expect(content(await frames(await chat('stub-tool-any', { stream: true, ...any })))).toBe(
+      '<tool_call>{"name":"Glob"}</tool_call>',
+    );
+  });
+
   it('no language marker → the Russian set, byte for byte as before', async () => {
     const say = (text: string) => ({ messages: [{ role: 'user', content: text }] });
     expect(

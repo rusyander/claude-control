@@ -27,6 +27,11 @@
 // A scratch clone or worktree the session made itself (`git worktree add`, `git clone` in the
 // transcript, `scratch-zone.mjs`) is an agent zone like a temp dir: deletes, `git clean` and discards
 // inside it need no yes. Never the cwd, its ancestors, the main repo, home or a drive root.
+//
+// Outside a split group: a named delete inside the session's own repository that loses nothing —
+// tracked and clean against HEAD (files or whole dirs), written by this session, or git-ignored build
+// output — passes; see `projectDelete`. Untracked hand-made data, dirty files, another repo and the
+// CLI config homes still ask.
 import { consentGate, ASK_THE_USER } from './consent.mjs';
 import { commandText, executedText } from './shell-text.mjs';
 import { shellWords, gitCall, ownSplitAt, slash } from './split-worktree.mjs';
@@ -37,8 +42,10 @@ import { spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 
 // A resolved target path inside one of these is agent litter.
+// `agentdeck-live/<run>`: one named live-test run folder of the core. The root, a glob
+// (`agentdeck-live/*`, `vl-*`) and a `*-keep` folder still ask.
 const AGENT_ZONE =
-  /(?:scratchpad|AppData[\\/]Local[\\/]Temp(?:[\\/]|$)|^\/tmp(?:\/|$)|[\\/]tmp[\\/]|^\$\{?(?:TEMP|TMP|TMPDIR)\b|^\$\{?LOCALAPPDATA\}?[\\/]Temp(?:[\\/]|$)|^%(?:TEMP|TMP)%|^\$env:(?:TEMP|TMP)\b|tmpdir\(\)|gettempdir\(\)|mkdtemp|mktemp|(?:^|[\\/])\.agent(?:[\\/]|$)|agentdeck-kit-state(?:[\\/]|$))/i;
+  /(?:scratchpad|AppData[\\/]Local[\\/]Temp(?:[\\/]|$)|^\/tmp(?:\/|$)|[\\/]tmp[\\/]|^\$\{?(?:TEMP|TMP|TMPDIR)\b|^\$\{?LOCALAPPDATA\}?[\\/]Temp(?:[\\/]|$)|^%(?:TEMP|TMP)%|^\$env:(?:TEMP|TMP)\b|tmpdir\(\)|gettempdir\(\)|mkdtemp|mktemp|(?:^|[\\/])\.agent(?:[\\/]|$)|agentdeck-kit-state(?:[\\/]|$)|[\\/]agentdeck-live[\\/](?![^\\/\s]*(?:-keep(?![^\\/\s"'])|[*?[]))[^\\/\s*?"'])/i;
 // Inline code and Remove-Item are judged on the whole command: their targets are expressions.
 const TEMP_TEXT =
   /(scratchpad|AppData[\\/]Local[\\/]Temp|[\\/]tmp[\\/]|\$\{?(?:TEMP|TMP|TMPDIR)\b|\$\{?LOCALAPPDATA\}?[\\/]Temp|%(?:TEMP|TMP)%|\$env:(?:TEMP|TMP)\b|process\.env\.(?:TEMP|TMP|TMPDIR)\b|tmpdir\(\)|gettempdir\(\)|tempfile\.|mkdtemp|[\\/]\.agent[\\/]tmp[\\/])/i;
@@ -207,7 +214,8 @@ export default function destructiveGuard(input) {
             inAgentZone(t) ||
             ownScratch(t, input, before) ||
             inScratchZone(t, input) ||
-            (targets === rmTargets && cleanTracked(t, input, call)),
+            (targets === rmTargets &&
+              (cleanTracked(t, input, call) || projectDelete(t, input, before))),
         );
       });
       if (!hit) continue;
@@ -226,7 +234,7 @@ export default function destructiveGuard(input) {
       intent,
       asked,
       reconfirm,
-      reason: `${why}. The user has not authorised it in this turn. ${ASK_THE_USER}${id === 'rm' ? ' Probes and scratch files belong in the session scratchpad or <repo>/.agent/tmp/ — deletes there need no answer.' + (ownSplitAt(input?.cwd, input?.cwd) ? ' Split group (no human watching): untracked probe-named or self-made files pass, and so do NAMED tracked files clean against HEAD (no -r; HEAD keeps them); a dirty tracked file or anything else — leave it and name it in the stage report.' : '') : ''}`,
+      reason: `${why}. The user has not authorised it in this turn. ${ASK_THE_USER}${id === 'rm' ? ' Probes and scratch files belong in the session scratchpad or <repo>/.agent/tmp/ — deletes there need no answer.' + (ownSplitAt(input?.cwd, input?.cwd) ? '' : " Inside the session's own repo `rm`/`git rm` of NAMED paths pass when nothing is lost: tracked files or dirs clean against HEAD with nothing untracked under them, files this session wrote, git-ignored build output (no glob, no variable).") + (ownSplitAt(input?.cwd, input?.cwd) ? ' Split group (no human watching): untracked probe-named or self-made files pass, and so do NAMED tracked files clean against HEAD (no -r; HEAD keeps them); a dirty tracked file or anything else — leave it and name it in the stage report.' : '') : ''}`,
     });
   }
   return null;
@@ -704,6 +712,89 @@ function cleanTracked(target, input, call) {
       git('ls-files', '--error-unmatch') === 0 &&
       git('diff', '--quiet', 'HEAD') === 0 &&
       git('diff', '--quiet', '--cached', 'HEAD') === 0
+    );
+  } catch {
+    return false;
+  }
+}
+
+// --- Routine deletes in the session's own repository ------------------------------------------------
+
+// Build output by its directory name — passes only where git also calls it ignored, so a tracked
+// `build/` holding scripts, or one in a repo that never ignores it, keeps asking.
+const BUILD_DIR =
+  /^(?:build|dist|out|target|\.dart_tool|\.next|\.nuxt|\.turbo|\.svelte-kit|\.angular|\.parcel-cache|\.pytest_cache|\.mypy_cache|\.ruff_cache)$/;
+// A CLI's config home kept under git is configuration with its own rules, never routine cleanup.
+const CONFIG_HOMES = [
+  '.claude',
+  '.qwen',
+  '.codex',
+  '.gemini',
+  '.kimi-code',
+  '.config/goose',
+  '.config/opencode',
+].map((dir) => same(path.join(homedir(), dir)));
+const MOVED = /(?<![\w-])(?:mv|Move-Item|move)\s/i;
+
+/**
+ * Tests, junk and files nobody uses get deleted without a question; only data that would be lost
+ * asks. A NAMED target (no glob, no unknown variable) inside the git repository the session works in
+ * — the cwd's repo or one of its linked worktrees — passes when the delete loses nothing: a tracked
+ * file or a directory whose every byte HEAD holds (nothing untracked or ignored under it, no diff to
+ * HEAD in the tree or the index); a file this session wrote; a path the same command created first;
+ * git-ignored build output. Still asks: the repo root, `.git`, dirty or untracked hand-made files,
+ * another repository, a CLI config home, and every split group context, which keeps the narrower
+ * doors above.
+ */
+function projectDelete(target, input, before = '') {
+  try {
+    const cwd = input?.cwd;
+    if (!target || !cwd || /[$`*?[]/.test(target)) return false;
+    if (ownSplitAt(cwd, cwd)) return false;
+    const abs = path.resolve(slash(target));
+    const git = (dir, ...args) =>
+      spawnSync('git', ['-C', dir, ...args], {
+        encoding: 'utf8',
+        timeout: 5000,
+        windowsHide: true,
+      });
+    const dir = existingDir(path.dirname(abs));
+    const top = git(dir, 'rev-parse', '--show-toplevel');
+    if (top.status !== 0) return false;
+    const root = path.resolve(slash(top.stdout.trim()));
+    if (CONFIG_HOMES.includes(same(root))) return false;
+    const common = (d) => {
+      const r = git(d, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+      return r.status === 0 ? same(path.resolve(slash(r.stdout.trim()))) : null;
+    };
+    const mine = common(slash(cwd));
+    if (!mine || mine !== common(dir)) return false;
+    const rel = path.relative(root, abs);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+    const parts = rel.split(/[\\/]/);
+    if (parts[0] === '.git') return false;
+    let st;
+    try {
+      st = statSync(abs);
+    } catch {
+      return before.includes(path.basename(abs)) && !MOVED.test(before);
+    }
+    const at = (...args) => git(root, ...args, '--', slash(rel));
+    const build = parts.findIndex((p) => BUILD_DIR.test(p));
+    if (
+      build >= 0 &&
+      git(root, 'check-ignore', '-q', '--', parts.slice(0, build + 1).join('/')).status === 0
+    )
+      return true;
+    if (st.isDirectory()) {
+      const others = at('ls-files', '--others');
+      if (others.status !== 0 || others.stdout.trim()) return false;
+    } else if (at('ls-files', '--error-unmatch').status !== 0) {
+      return madeThisSession(input, abs);
+    }
+    return (
+      at('diff', '--quiet', 'HEAD').status === 0 &&
+      at('diff', '--quiet', '--cached', 'HEAD').status === 0
     );
   } catch {
     return false;

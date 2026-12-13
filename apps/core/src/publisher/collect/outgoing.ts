@@ -1,6 +1,7 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import { envReadsIn, type OutgoingScanInput } from '@agentdeck/sieves';
 import { readFact } from '../../lib/facts/read-fact.ts';
+import { unquoteGitPath } from '../../lib/git-path/git-path.ts';
 import { matchesGlob } from '../../lib/glob/glob.ts';
 import type { GitOptions } from '../../platform/git/git.types.ts';
 import { git } from '../../platform/git/run.ts';
@@ -25,7 +26,17 @@ export function parseNameStatus(stdout: string): { status: string; path: string 
   return out;
 }
 
-/** `diff -U0`: строки `+`/`-` с файлом (`+++ b/<path>`), без заголовков. */
+/**
+ * Имя из строки `---`/`+++`: к имени с пробелом (и к имени в кавычках) git дописывает TAB — без него
+ * имя не раскрывается и не совпадает с именем из `--name-status` (F-84).
+ */
+const headerName = (rest: string): string => unquoteGitPath(rest.replace(/\t$/, ''));
+
+/**
+ * `diff -U0`: строки `+`/`-` с файлом (`+++ b/<path>`), без заголовков. Строки `---`/`+++` —
+ * заголовок только между `diff --git` и первым `@@` файла; внутри куска это удалённая `-- …` или
+ * добавленная `++ …` строка файла (F-155).
+ */
 export function parseDiffLines(stdout: string): {
   additions: { path: string; text: string }[];
   removals: { path: string; text: string }[];
@@ -34,16 +45,25 @@ export function parseDiffLines(stdout: string): {
   const removals: { path: string; text: string }[] = [];
   let path = '';
   let from = '';
+  let inHunk = false;
   for (const line of stdout.split('\n')) {
-    if (line.startsWith('--- ')) {
-      from = line.startsWith('--- a/') ? line.slice(6) : '';
+    if (line.startsWith('diff --git ')) {
+      inHunk = false;
+      path = '';
+      from = '';
       continue;
     }
-    if (line.startsWith('+++ ')) {
-      path = line.startsWith('+++ b/') ? line.slice(6) : from;
+    if (!inHunk) {
+      if (line.startsWith('--- ')) {
+        const name = headerName(line.slice(4));
+        from = name.startsWith('a/') ? name.slice(2) : '';
+      } else if (line.startsWith('+++ ')) {
+        const name = headerName(line.slice(4));
+        path = name.startsWith('b/') ? name.slice(2) : from;
+      } else if (line.startsWith('@@')) inHunk = true;
       continue;
     }
-    if (line.startsWith('diff --git ') || line.startsWith('@@')) continue;
+    if (line.startsWith('@@')) continue;
     if (line.startsWith('+')) additions.push({ path, text: line.slice(1).replace(/\r$/, '') });
     else if (line.startsWith('-')) removals.push({ path, text: line.slice(1).replace(/\r$/, '') });
   }

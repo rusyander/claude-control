@@ -158,7 +158,7 @@
       "file": "04-remove-confirm.png",
       "masked": 0,
       "width": 1132,
-      "height": 432,
+      "height": 420,
       "shotAt": "2026-11-03T17:00:01.657Z",
       "text": "Папка автотестов Папка e2e/ — заведена панелью Playwright · 1 файл тестов · скрыта от git Обновить из папки В папке 1 чужой файл (тест агента или ваша правка). Убрать вместе с ним? Убрать вместе с ними Отмена Задать свою команду Прогнать автотесты Только «Корзина» Упало 1 из 2, прошло 1. Открыть прогон в истории Вывод команды Проверка набора поломкой Поймают ли кейсы регрессию: в отдельной копии репозитория файл ломается, привязанные к нему автоматические кейсы прогоняются, и видно, какие покраснели. Ваша рабочая копия, библиотека и история не меняются. Ломать нечего: ни у одного автоматического кейса нет codePaths на файл проекта.",
       "en": {
@@ -189,7 +189,7 @@
         "file": "04-remove-confirm.dark.png",
         "masked": 0,
         "width": 1132,
-        "height": 432,
+        "height": 420,
         "shotAt": "2026-11-03T17:10:30.564Z",
         "text": "Папка автотестов Папка e2e/ — заведена панелью Playwright · 1 файл тестов · скрыта от git Обновить из папки В папке 1 чужой файл (тест агента или ваша правка). Убрать вместе с ним? Убрать вместе с ними Отмена Задать свою команду Прогнать автотесты Только «Корзина» Упало 1 из 2, прошло 1. Открыть прогон в истории Вывод команды Проверка набора поломкой Поймают ли кейсы регрессию: в отдельной копии репозитория файл ломается, привязанные к нему автоматические кейсы прогоняются, и видно, какие покраснели. Ваша рабочая копия, библиотека и история не меняются. Ломать нечего: ни у одного автоматического кейса нет codePaths на файл проекта.",
         "seal": {
@@ -358,14 +358,14 @@
       "file": "10-pyramid.png",
       "masked": 0,
       "width": 1132,
-      "height": 277,
+      "height": 276,
       "shotAt": "2026-11-03T16:59:56.018Z",
       "text": "Пирамида тестов Пересчитать Считается по файлам проекта, без запуска. Слой известен, только если его каркас назван самим проектом — конфигом, зависимостью или go.mod. E2E 2 теста в 1 файле e2e Интеграционные 2 теста в 1 файле Модульные 9 тестов в 3 файлах Каркасы: vitest (package.json)",
       "en": {
         "file": "10-pyramid.en.png",
         "masked": 0,
         "width": 1132,
-        "height": 277,
+        "height": 276,
         "shotAt": "2026-11-03T17:02:52.927Z",
         "text": "Test pyramid Recount Counted from the project files, without running anything. A layer is known only when the project itself names its framework — a config, a dependency or go.mod. E2E 2 tests in 1 file e2e Integration 2 tests in 1 file Unit 9 tests in 3 files Frameworks: vitest (package.json)",
         "seal": {
@@ -377,7 +377,7 @@
         "file": "10-pyramid.dark.en.png",
         "masked": 0,
         "width": 1132,
-        "height": 277,
+        "height": 276,
         "shotAt": "2026-11-03T17:07:12.634Z",
         "text": "Test pyramid Recount Counted from the project files, without running anything. A layer is known only when the project itself names its framework — a config, a dependency or go.mod. E2E 2 tests in 1 file e2e Integration 2 tests in 1 file Unit 9 tests in 3 files Frameworks: vitest (package.json)",
         "seal": {
@@ -389,7 +389,7 @@
         "file": "10-pyramid.dark.png",
         "masked": 0,
         "width": 1132,
-        "height": 277,
+        "height": 276,
         "shotAt": "2026-11-03T17:10:25.009Z",
         "text": "Пирамида тестов Пересчитать Считается по файлам проекта, без запуска. Слой известен, только если его каркас назван самим проектом — конфигом, зависимостью или go.mod. E2E 2 теста в 1 файле e2e Интеграционные 2 теста в 1 файле Модульные 9 тестов в 3 файлах Каркасы: vitest (package.json)",
         "seal": {
@@ -408,14 +408,14 @@
       "file": "11-mutation-result.png",
       "masked": 0,
       "width": 1108,
-      "height": 322,
+      "height": 321,
       "shotAt": "2026-11-03T17:00:09.840Z",
       "text": "Проверка набора поломкой Поймают ли кейсы регрессию: в отдельной копии репозитория файл ломается, привязанные к нему автоматические кейсы прогоняются, и видно, какие покраснели. Ваша рабочая копия, библиотека и история не меняются. Файл src/cart/index.js (2) Поломка Грубая — модуль падает при загрузке Тонкая — перевернуть первое сравнение Сломать и прогнать src/cart/index.js — Сломано: модуль падает при загрузке Поломку поймали 1 из 2 кейсов. cart-001 · товар добавляется в корзину — не заметил cart-002 · пустая корзина не пускает к оплате — поймал Вывод команды",
       "en": {
         "file": "11-mutation-result.en.png",
         "masked": 0,
         "width": 1108,
-        "height": 322,
+        "height": 321,
         "shotAt": "2026-11-03T17:03:06.596Z",
         "text": "Mutation check of the case set Will the cases catch a regression: in a separate copy of the repository the file is broken, the automated cases linked to it are run, and you see which went red. Your working copy, library and history do not change. File src/cart/index.js (2) Breakage Coarse — the module fails on load Subtle — flip the first comparison Break and run src/cart/index.js — Broken: the module throws on load The breakage was caught by 1 of 2 cases. cart-001 · товар добавляется в корзину — missed it cart-002 · пустая корзина не пускает к оплате — caught it Command output",
         "seal": {
@@ -427,7 +427,7 @@
         "file": "11-mutation-result.dark.en.png",
         "masked": 0,
         "width": 1108,
-        "height": 322,
+        "height": 321,
         "shotAt": "2026-11-03T17:07:26.289Z",
         "text": "Mutation check of the case set Will the cases catch a regression: in a separate copy of the repository the file is broken, the automated cases linked to it are run, and you see which went red. Your working copy, library and history do not change. File src/cart/index.js (2) Breakage Coarse — the module fails on load Subtle — flip the first comparison Break and run src/cart/index.js — Broken: the module throws on load The breakage was caught by 1 of 2 cases. cart-001 · товар добавляется в корзину — missed it cart-002 · пустая корзина не пускает к оплате — caught it Command output",
         "seal": {
@@ -439,7 +439,7 @@
         "file": "11-mutation-result.dark.png",
         "masked": 0,
         "width": 1108,
-        "height": 322,
+        "height": 321,
         "shotAt": "2026-11-03T17:10:38.694Z",
         "text": "Проверка набора поломкой Поймают ли кейсы регрессию: в отдельной копии репозитория файл ломается, привязанные к нему автоматические кейсы прогоняются, и видно, какие покраснели. Ваша рабочая копия, библиотека и история не меняются. Файл src/cart/index.js (2) Поломка Грубая — модуль падает при загрузке Тонкая — перевернуть первое сравнение Сломать и прогнать src/cart/index.js — Сломано: модуль падает при загрузке Поломку поймали 1 из 2 кейсов. cart-001 · товар добавляется в корзину — не заметил cart-002 · пустая корзина не пускает к оплате — поймал Вывод команды",
         "seal": {

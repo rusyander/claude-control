@@ -31,6 +31,15 @@ const SCRIPTED_ID = 'scripted';
 const FRAMES = (process.env.FRAMES ?? '').split(',').filter(Boolean);
 const CHAT_FRAMES_ONLY =
   FRAMES.length > 0 && FRAMES.every((id) => id === '01-shim-call' || id === '02-shim-quote');
+/** Кадры 01–05 снимаются на одной заглушке контура; с 06 путь ведёт на живой стенд. */
+const STUB_FRAMES = [
+  '01-shim-call',
+  '02-shim-quote',
+  '03-shim-card',
+  '04-image-menu',
+  '05-image-card',
+];
+const STUB_FRAMES_ONLY = FRAMES.length > 0 && FRAMES.every((id) => STUB_FRAMES.includes(id));
 /** Порт постоянный: продолжение отладочной съёмки находит контур на том же адресе. */
 const STUB_PORT = Number(process.env.GUIDE_STUB_PORT ?? 5199);
 const SMOKE_OK = new RegExp(L('Пробный запрос прошёл', 'Test request went through'));
@@ -141,11 +150,22 @@ async function runChat(page, web, folder, text) {
   });
   const input = page.locator('textarea[data-chat-input]');
   await input.waitFor({ timeout: 90_000 });
-  await page
-    .getByRole('button', { name: exact('Новый чат', 'New chat') })
-    .first()
-    .click();
-  await pause(1000);
+  // Вкладка проекта с прошлым чатом открывает его сама, и открытие могло прийти ПОСЛЕ щелчка
+  // «Новый чат»: второй ход (10.11) ушёл в первый чат, и в ленте стало две реплики человека.
+  // Новый чат начат, когда лента пуста и остаётся пустой; иначе — щелчок ещё раз.
+  const feed = page.locator('[data-feed-message]');
+  for (let attempt = 0; ; attempt += 1) {
+    await page
+      .getByRole('button', { name: exact('Новый чат', 'New chat') })
+      .first()
+      .click();
+    await pause(1500);
+    if ((await feed.count()) === 0) {
+      await pause(1500);
+      if ((await feed.count()) === 0) break;
+    }
+    if (attempt === 5) throw new Error('«Новый чат» не очистил ленту за 6 щелчков');
+  }
   // Ответы панели на ход — причина отказа: экран мог назвать лишь код статуса.
   const answers = [];
   const listen = async (response) => {
@@ -239,8 +259,9 @@ export async function shootScripted({ page, web, shots, leftovers = [] }) {
       page,
       web,
       folder,
-      // «ЯЗЫК: en» — метка стаба-контура: без неё английский кадр показывал русский ответ модели.
-      L(`Запиши файл. ФАЙЛ: ${done}`, `Write the file. ФАЙЛ: ${done} ЯЗЫК: en`),
+      // «LANG: en» — метка стаба-контура: без неё английский кадр показывал русский ответ модели;
+      // английские синонимы меток (FILE:, LANG:) — чтобы в английском кадре не было русского задания.
+      L(`Запиши файл. ФАЙЛ: ${done}`, `Write the file. FILE: ${done} LANG: en`),
     );
     if (!existsSync(done))
       throw new Error(`вызов через прослойку не создал ${done} — кадр был бы неправдой`);
@@ -256,7 +277,7 @@ export async function shootScripted({ page, web, shots, leftovers = [] }) {
       folder,
       L(
         `Покажи, как выглядит вызов. ФАЙЛ: ${quoted}`,
-        `Show what a call looks like. ФАЙЛ: ${quoted} ЯЗЫК: en`,
+        `Show what a call looks like. FILE: ${quoted} LANG: en`,
       ),
     );
     if (existsSync(quoted))
@@ -305,6 +326,9 @@ export async function shootScripted({ page, web, shots, leftovers = [] }) {
       throw new Error('картинка не нарисовалась — кадр отказа здесь не нужен');
     await pause(1500);
     await scripted.shot(page, '05-image-card');
+    // `FRAMES=01-shim-call,…,05-image-card` — переснять кадры заглушки без живого стенда: печати
+    // пишет только доснятая до конца съёмка, а кадры 06–07 без карточки стенда не снимутся.
+    if (STUB_FRAMES_ONLY) return;
 
     // ── Переключение обратно на стенд: кнопка второго контура ───────────────
     await page.setViewportSize({ width: 1280, height: 1400 });

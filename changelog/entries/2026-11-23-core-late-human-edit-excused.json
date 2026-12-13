@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Правка навыка или правила в последние секунды шага больше не останавливает задачу",
+    "en": "Editing a skill or rule in the last seconds of a step no longer stops the task"
+  },
+  "summary": {
+    "ru": "Когда человек правил навык или правило своего Claude Code в последние секунды шага, страж защищённых корней останавливал шаг: Claude Code записывает результат правки в разговор с задержкой, и на конце шага доказательства ещё не было. Теперь ядро до 15 секунд перепроверяет разговоры человека, прежде чем остановить шаг.",
+    "en": "When the human edited a skill or a rule of their own Claude Code in the last seconds of a step, the protected-roots guard stopped the step: Claude Code writes the edit result into the conversation with a delay, so no proof existed yet at the end of the step. The core now re-checks the human's conversations for up to 15 seconds before stopping the step."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Если на конце шага правка слоя Claude Code не подтверждена разговором человека, ядро повторяет поиск раз в секунду, до 15 секунд, только по недоказанным файлам. Правка доказывается строкой результата со штампом внутри окна шага: запись позже конца шага и записи самого шага правку не оправдывают. Нет хранилища разговоров человека или оно не читается — ожидания нет, шаг останавливается сразу, как раньше. Остановка по правке, которую никто не доказал, теперь приходит на 15 секунд позже.",
+        "en": "If at the end of a step an edit of the Claude Code layer is not confirmed by the human's conversation, the core repeats the search every second for up to 15 seconds, only for the unproven files. An edit is proven by a result row stamped inside the step window: a write after the end of the step and the step's own writes do not excuse it. With no store of the human's conversations, or an unreadable one, there is no wait and the step stops at once, as before. A stop for an edit nobody proved now arrives 15 seconds later."
+      }
+    }
+  ]
+}

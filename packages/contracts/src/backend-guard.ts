@@ -55,8 +55,25 @@ export interface BackendGuardCheck {
   hit?: { rule: BackendGuardRule; match: string };
 }
 
+/**
+ * Попадание защиты в чате: правило классификатора или `guard-config` — вызов называет сам файл
+ * настроек защиты (`backend-guard.json`); такой вызов решает человек, иначе модель снимала бы
+ * правила одной командой.
+ */
+export type PermissionGuardRule = BackendGuardRule | 'guard-config';
+
 /** Причина вопроса в карточке прав чата: защита бэкенда узнала команду. */
 export interface PermissionGuardReason {
-  rule: BackendGuardRule;
+  /** Первое попадание. */
+  rule: PermissionGuardRule;
   match: string;
+  /** Каждое попадание по порядку (первое — `rule`/`match`); нет — известно только первое. */
+  hits?: { rule: PermissionGuardRule; match: string }[];
+  /**
+   * Вызов целиком, как его исполнит CLI (команда; для MCP — инструмент и все аргументы).
+   * Сверх предела строки журнала — начало и конец с названным пропуском.
+   */
+  call?: string;
+  /** Папка, где вызов исполнится, если CLI её назвал. */
+  cwd?: string;
 }

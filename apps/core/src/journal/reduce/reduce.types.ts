@@ -43,7 +43,9 @@ import type {
 //     (снимок v12 держит такое деление в `accepted`).
 // 14: этап 12 (доска): действие по умолчанию вопроса (`AskRecord.defaultAction`, «ждёт вас»),
 //     остановка задачи, перехват и возврат, потеря входа маршрута, конец MR единицы.
-export const REDUCER_VERSION = 14;
+// 15: этап 13 (прогон ts-s-01): ожидание окна на оценке (`estimateWindow`) — не рабочее время.
+// 16: этап 13 (real6 G): причина вердикта требования (RequirementFold.reason).
+export const REDUCER_VERSION = 16;
 
 /**
  * Состояния задачи, в которых идёт работа (паузы, ожидание человека и окна не считаются). Здесь,
@@ -51,6 +53,11 @@ export const REDUCER_VERSION = 14;
  * свёртку импортирует только `resume()`.
  */
 export const WORKING: readonly TaskMachineState[] = ['estimating', 'running', 'publishing'];
+
+/** Идёт ли рабочее время: состояние из `WORKING`, и оценка не ждёт окна (01:119). */
+export function isWorking(state: Pick<TaskFoldState, 'task' | 'estimateWindow'>): boolean {
+  return WORKING.includes(state.task) && state.estimateWindow !== true;
+}
 
 /**
  * Прогон проверки в свёртке (G24): после краха возобновить или снять его можно, только зная, что
@@ -125,6 +132,8 @@ export interface StepExtra {
   outcome?: JournalDataV1['step.ended']['outcome'];
   basis?: (typeof STEP_END_BASES)[number];
   reason?: string;
+  /** `step.ended`: шаг остановил человек своим ответом; нет поля — старый журнал или остановка не человеком. */
+  byHuman?: boolean;
   /** Сигналы `stop` по шагу (защищённые корни, F-061): шаг останавливается, не повторяется. */
   stops: string[];
 }
@@ -141,6 +150,11 @@ export interface UnitRecord {
   createdSeq: number;
   /** Этап 11 (P137, W3-18b): роль куска плана (`unit.created.role`); `integrate` — единица интеграции. */
   role?: JournalDataV1['unit.created']['role'];
+  /**
+   * Пути соседей по делению, переданные единице (`unit.owned`): правятся ею как свои. Хранятся
+   * отдельно от `ownedPaths` — по плановым путям судятся требования и находки (`gates/siblings.ts`).
+   */
+  handedOver?: { path: string; from: string[]; seq: number }[];
 }
 
 export interface AskRecord {
@@ -233,12 +247,40 @@ export interface TaskFoldState extends TaskFoldStage4, TaskFoldStage5, TaskFoldP
    * необязательные: `initialState` их не заводит, свёртки до v14 их не знают.
    */
   stop?: { stop: BoardStop; seq: number };
+  /**
+   * Этап 13 (свёртка v15): оценка ждёт окна маршрута (`window-wait` в `estimating`, состояние то
+   * же). Снимает `window-reset` и любой другой переход задачи. Нет поля — не ждала.
+   */
+  estimateWindow?: boolean;
   /** Открытый перехват (`task.takeover`); `null` — закрыт возвратом. Нет поля — не было ни одного. */
   takeover?: { unitId: string; copy: string; seq: number; chatTaskId?: string } | null;
   /** Последний возврат ядру (`task.handback`): заметка человека уходит в бриф следующего шага. */
   handback?: { note: string | null; seq: number };
   /** Потеря входа маршрута по шагу (`route.login-lost`). */
   loginLost?: Record<string, { routeId: string; seq: number }>;
+  /**
+   * Этап 18 (P228, `stage18.ts`): передачи кусков из сессий по `handOffId`. Нет поля — передач не
+   * было; `initialState` его не заводит.
+   */
+  handOffs?: Record<string, HandOffFold>;
+}
+
+/** Передача куска (`handoff.requested`) и её закрытие (`handoff.settled`); `settled: null` — открыта. */
+export interface HandOffFold {
+  parentStepId: string;
+  unitId: string;
+  /** Id определения дочернего шага (`hand-off-<n>`) — шаги передачи ищутся по нему. */
+  defId: string;
+  what: string;
+  paths: string[];
+  check: string;
+  seq: number;
+  settled: {
+    outcome: JournalDataV1['handoff.settled']['outcome'];
+    childStepId: string | null;
+    reason: string;
+    seq: number;
+  } | null;
 }
 
 /** Требование в свёртке (CD§10): вердикт выносит только `conductor/requirements` (02:57). */
@@ -248,6 +290,12 @@ export interface RequirementFold {
   source: (typeof REQUIREMENT_SOURCES)[number];
   verdict: RequirementVerdict;
   evidence: string[];
+  /**
+   * Причина последнего вердикта из его строки (`requirement.verdict.reason`): у `open` доказательств
+   * нет (`evidence` пуст), текст опровержения ревью лежит только здесь. Нет у требования без
+   * вердикта и в свёртке старого журнала — поле необязательное.
+   */
+  reason?: string;
 }
 
 /**

@@ -17,7 +17,8 @@ export interface RestartSessionBody {
  * обычным сообщением, теми же моделью и правами.
  */
 export type RestartOutcome =
-  ({ mode: 'started' } & HandoffStarted) | { mode: 'requested'; prompt: string };
+  | ({ mode: 'started' } & HandoffStarted)
+  | { mode: 'requested'; prompt: string };
 
 /** «Перезапустить сессию» из меню шапки; 409 — прогон ещё идёт. */
 export async function restartSession(

@@ -24,6 +24,9 @@
  *   B  — последний элемент прокрученной до конца страницы ближе порога к нижнему
  *        краю окна (bug 10); то же для прокручиваемого тела окна-диалога.
  *   S  — выпадающий список без своей стрелки или без правого отступа под неё (bug 8).
+ *   A  — кнопка не на одной линии (ни центр, ни верх, ни низ) с полем или соседней
+ *        кнопкой своей flex-строки: поле с подсказкой под ним тянет низ обёртки,
+ *        и кнопка с `align-items: flex-end` висит ниже самого поля.
  *   X  — горизонтальная прокрутка документа / элемент за правым краем.
  *   T  — слишком широкая строка переносимого текста.
  *
@@ -631,6 +634,62 @@ export function measureLayout(opts = {}) {
         );
       }
       body.scrollTop = saved;
+    }
+  }
+
+  // ── A: кнопка не на одной линии с полем или соседней кнопкой своей строки ─
+  // Строка — flex-контейнер в ряд; опорные коробки — сами поля ввода/списки/
+  // соседние кнопки, а не обёртки: у обёртки с подсказкой или ошибкой под полем
+  // низ ниже самого поля, и кнопка с `align-items: flex-end` «висела» ниже него.
+  // Выровненной считается кнопка, у которой совпали центр, верх или низ (допуск
+  // 3px на разницу 34/36/40 в высоте); строка, где кнопка перенеслась на свою
+  // линию (нет пересечения по вертикали), не мерится.
+  const alignTol = opts.alignTolerance ?? 3;
+  const fieldSel =
+    'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea';
+  const buttonSel = 'button, a[role="button"]';
+  const isFlexRow = (el) => {
+    const style = getComputedStyle(el);
+    return style.display.includes('flex') && style.flexDirection.startsWith('row');
+  };
+  const seenA = new Set();
+  for (const button of document.querySelectorAll(buttonSel)) {
+    if (!isShown(button) || button.closest('[role="tooltip"]')) continue;
+    // Кнопка может сидеть в обёртке-одиночке (подсказка, popover-якорь): поднимаемся
+    // до ребёнка flex-строки.
+    let item = button;
+    while (item.parentElement && !isFlexRow(item.parentElement)) {
+      const parent = item.parentElement;
+      if (parent === main || parent.children.length > 1) {
+        item = null;
+        break;
+      }
+      item = parent;
+    }
+    const row = item?.parentElement;
+    if (!item || !row || row === main || seenA.has(button)) continue;
+    const bRect = button.getBoundingClientRect();
+    for (const sibling of row.children) {
+      if (sibling === item || !isShown(sibling)) continue;
+      const refs = sibling.matches(buttonSel)
+        ? [sibling]
+        : [...sibling.querySelectorAll(fieldSel)].filter(isShown).slice(0, 1);
+      for (const ref of refs) {
+        const rRect = ref.getBoundingClientRect();
+        const overlap = Math.min(bRect.bottom, rRect.bottom) - Math.max(bRect.top, rRect.top);
+        if (overlap <= 0) continue;
+        const dCenter = bRect.top + bRect.height / 2 - (rRect.top + rRect.height / 2);
+        const dTop = bRect.top - rRect.top;
+        const dBottom = bRect.bottom - rRect.bottom;
+        if (Math.abs(dCenter) <= alignTol || Math.abs(dTop) <= 1.5 || Math.abs(dBottom) <= 1.5) {
+          continue;
+        }
+        seenA.add(button);
+        add(
+          'A',
+          `${inDialog(button) ? 'в теле окна: ' : ''}кнопка ${describe(button)} не на одной линии с ${describe(ref)}: центр ${dCenter > 0 ? '+' : ''}${round(dCenter)}px, низ ${dBottom > 0 ? '+' : ''}${round(dBottom)}px (${trail(row)})`,
+        );
+      }
     }
   }
 

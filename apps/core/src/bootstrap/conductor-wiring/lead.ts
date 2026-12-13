@@ -1,4 +1,5 @@
 import type { ReconMap, TaskClass } from '@agentdeck/contracts/core/lead';
+import type { EscalationCause } from '../../economy/tier.types.ts';
 import type { StepDoneCall } from '@agentdeck/contracts/core/model-tools';
 import type { CheckRegistry } from '@agentdeck/contracts/core/records';
 import {
@@ -32,12 +33,22 @@ import type {
   HookVerdict,
   StepCtx,
 } from '../../conductor/run/run.types.ts';
-import { previousAttemptPart, reconMapPart } from '../../context/brief/index.ts';
+import {
+  fusionPart,
+  planHandoffPart,
+  previousAttemptPart,
+  reconMapPart,
+  type FusionBriefRef,
+} from '../../context/brief/index.ts';
+import { fusionCandidatesOf, fusionPinned, isFusionDefId } from '../../conductor/fusion/index.ts';
+import { maskSink } from '../../context/sinks/index.ts';
 import type { TaskFoldState } from '../../journal/reduce/reduce.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { ConductorWiringDeps } from './conductor-wiring.types.ts';
 import type { SplitEnv } from '../../conductor/estimate/index.ts';
-import { splitEnvFor } from './split.ts';
+import { commandOfRegistry, fixBriefText, gateRefusalOf, type CommandOf } from './fix-brief.ts';
+import { PLAN_HANDOFF_KINDS, planHandoffOf } from './plan-handoff.ts';
+import { registryChecksOf, splitEnvFor } from './split.ts';
 
 /**
  * Зона F этапа 11 — ведущий: приём (W2-6), карта разведки (W2-7), класс и форма (W2-8). Крючки
@@ -45,7 +56,9 @@ import { splitEnvFor } from './split.ts';
  * шага разбора уже записаны, когда собирается карточка).
  *
  * - `preStep` — карта разведки в бриф плана (и работы, если плана не было), прошлая попытка шага,
- *   поднятого после провала (W2-10: запись провала по id, не пересказ).
+ *   поднятого после провала (W2-10: запись провала по id, не пересказ), передача плана в бриф
+ *   шага работы (D7: `handoff` шага плана и кусок единицы — `plan-handoff.ts`), замечания ревью
+ *   и отказ публикации в бриф правки (`fix-brief.ts`) — любой задаче, ревью по ссылке тоже.
  * - `postStep` разведки — признаки по карте и реестру профиля → суд класса (`classify`), вопрос
  *   класса при `classify` в `alwaysAsk`, деление «одна единица», если класс снял план.
  * - `postStep` разбора — карточка из заявления → суд приёма (`intake`): сама или ОДИН вопрос.
@@ -56,6 +69,18 @@ import { splitEnvFor } from './split.ts';
 
 const ok: HookVerdict = { ok: true };
 const SHAPED_KINDS = new Set(['plan', 'work']);
+const FIX_FROM = 'conductor-wiring/fix-brief';
+
+/**
+ * Почему прошлая попытка провалилась — строка вводной. Возврат от делегата (этап 18): вводная — требования и
+ * красный вывод, а не разговор делегата.
+ */
+const WHY_TEXT: Record<EscalationCause['why'], string> = {
+  'red-check': 'a check went red',
+  'lowered-failure': 'a lowered tier failed this step',
+  'delegated-failure':
+    'a delegate failed a verification rung of this step; the redo runs on the default provider',
+};
 
 function mapOf(state: TaskFoldState): { map: ReconMap; stepId: string } | null {
   let best: { seq: number; map: ReconMap; stepId: string } | null = null;
@@ -81,14 +106,66 @@ async function registryOf(
   return 'value' in profile ? profile.value.registry : null;
 }
 
+/**
+ * Команды проверок для брифа правки после красной финальной проверки: реестр профиля репозитория
+ * единицы. Верификатора нет (сборка в тестах) или профиль не прочитан — `undefined`: строки брифа
+ * называют проверку по id и говорят, что команды нет.
+ */
+async function gateCommandsOf(
+  deps: ConductorWiringDeps,
+  task: LiveTask,
+  unitId: string,
+): Promise<CommandOf | undefined> {
+  const repos = task.state.created?.repos ?? [];
+  const key = task.state.units[unitId]?.repoKey;
+  const repo = repos.find((r) => r.repoKey === key) ?? repos[0];
+  if (!repo) return undefined;
+  const checks = await registryChecksOf(deps, repo);
+  return 'value' in checks ? commandOfRegistry(checks.value) : undefined;
+}
+
 function rowsOf(state: TaskFoldState): AcceptanceRow[] {
   return Object.entries(state.requirements)
     .sort((a, b) => a[1].ordinal - b[1].ordinal)
     .map(([id, r]) => ({ id, text: r.text, source: r.source }));
 }
 
-/** Карта и прошлая попытка в бриф шага. */
-function briefSections(task: LiveTask, s: StepCtx): BriefSection[] {
+/**
+ * Планы-кандидаты для судьи (P229b): шаг плана единицы задачи с закреплённым слиянием, не сам
+ * кандидат и не план куска деления — тот же признак, что у суда `step_done` (`fusionJudgementOf`),
+ * и тот же сбор (`fusionCandidatesOf`), так что бриф, проверка вердикта и `fusion.judged` согласны.
+ */
+function fusionRefOf(state: TaskFoldState, s: StepCtx): FusionBriefRef | null {
+  if (s.def.kind !== 'plan' || !fusionPinned(state) || isFusionDefId(s.def.id)) return null;
+  if ((state.units[s.unitId]?.splitId ?? null) !== null) return null;
+  const found = fusionCandidatesOf(state);
+  return {
+    candidates: found.proposed.map((c) => ({
+      label: c.label,
+      adapter: c.adapter,
+      routeId: c.route.id,
+      model: c.model,
+      units: c.units.map((u) => ({
+        name: u.name,
+        role: u.role,
+        ownedPaths: u.ownedPaths,
+        deps: u.deps,
+        check: u.check,
+        acRefs: u.acRefs,
+        interface: u.spec?.interface,
+      })),
+    })),
+    failed: found.failed.map((f) => ({ label: f.label, reason: f.reason })),
+  };
+}
+
+/** Карта, прошлая попытка, передача плана, планы-кандидаты и бриф правки в бриф шага. */
+function briefSections(
+  deps: ConductorWiringDeps,
+  task: LiveTask,
+  s: StepCtx,
+  commandOf?: CommandOf,
+): BriefSection[] {
   const out: BriefSection[] = [];
   const found = mapOf(task.state);
   if (found && SHAPED_KINDS.has(s.def.kind) && (s.def.kind === 'plan' || !planRan(task.state))) {
@@ -101,10 +178,34 @@ function briefSections(task: LiveTask, s: StepCtx): BriefSection[] {
     const part = previousAttemptPart({
       stepId: cause.stepId,
       recordId: cause.recordId,
-      why: cause.why === 'red-check' ? 'a check went red' : 'a lowered tier failed this step',
+      why: WHY_TEXT[cause.why],
       tier: [tier.model, tier.effort].filter((x) => x !== null).join(' ') || null,
     });
     if (part) out.push(part);
+  }
+  if (PLAN_HANDOFF_KINDS.has(s.def.kind)) {
+    const ref = planHandoffOf(task.state, s.unitId);
+    const part = ref ? planHandoffPart(ref) : null;
+    if (part) out.push(part);
+  }
+  const fusion = fusionRefOf(task.state, s);
+  const fusionBrief = fusion ? fusionPart(fusion) : null;
+  if (fusionBrief) out.push(fusionBrief);
+  if (s.def.kind === 'fix') {
+    // Строки мерятся под той же маской, что наложит бриф (`renderPart` с секретами окружения
+    // сессии): короткий секрет маска удлиняет, и меренные до неё замечания у предела пробивали
+    // корзину `unit-state`. Одна маска — и для меры, и для текста секции; она идемпотентна —
+    // `renderPart` уже замаскированное не удлиняет.
+    // Запас (`briefReserve`, короткие значения пина) только мерится: ключ маршрута бриф сессии
+    // замаскирует, а маскировать им здесь нельзя — под несекретным именем и обычные слова.
+    const known = deps.economy?.briefKnown?.(task, s) ?? [];
+    // Страж среза (`briefGuard`, все значения пина) — тоже не маска: срез лишь не оставляет их начало.
+    const reserve = deps.economy?.briefReserve?.(task, s) ?? [];
+    const guard = deps.economy?.briefGuard?.(task, s) ?? [];
+    const mask = (line: string): string =>
+      maskSink(deps.registry.mask(line).text, 'brief', known).text;
+    const text = fixBriefText(task.state, s.unitId, s.stepId, commandOf, mask, reserve, guard);
+    if (text) out.push({ id: 'findings', text: mask(text), from: FIX_FROM });
   }
   return out;
 }
@@ -220,8 +321,12 @@ export function leadHooksWith(deps: ConductorWiringDeps, env: () => SplitEnv): C
     async preStep(s) {
       const task = deps.registry.live(s.taskId);
       if (!task) return { verdict: ok, sections: [] };
-      // Прошлая попытка — любой задаче; карта — только задаче ведущего (её нет у прочих).
-      return { verdict: ok, sections: briefSections(task, s) };
+      // Прошлая попытка и бриф правки — любой задаче; карта — только задаче ведущего.
+      const commandOf =
+        s.def.kind === 'fix' && gateRefusalOf(task.state, s.unitId)
+          ? await gateCommandsOf(deps, task, s.unitId)
+          : undefined;
+      return { verdict: ok, sections: briefSections(deps, task, s, commandOf) };
     },
     async postStep(s, claim) {
       const task = deps.registry.live(s.taskId);
@@ -231,6 +336,14 @@ export function leadHooksWith(deps: ConductorWiringDeps, env: () => SplitEnv): C
       if (s.def.kind === 'intake' && claim && !task.state.lead?.card)
         return afterIntake(task, deps, env, s, claim);
       return { verdict: ok, facts: {} };
+    },
+    // Ядро снято между пропуском плана и делением (D6): после подъёма задача стоит на ожидании
+    // деления, которого нет, — проверка «пора ли соло» идёт снова.
+    async onEstimateWait(taskId) {
+      const task = deps.registry.live(taskId);
+      if (!isLedTask(task) || task.state.task !== 'estimating') return;
+      if (Object.keys(task.state.splits).length > 0) return;
+      await proposeSoloIfDue(task, env(), { stepId: null, defId: null });
     },
   };
 }

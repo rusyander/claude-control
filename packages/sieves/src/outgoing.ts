@@ -98,7 +98,7 @@ export function scanOutgoing(input: OutgoingScanInput): SieveFinding[] {
     })),
     ...findings(
       'untested-code',
-      untestedCodeIn(input.changed),
+      untestedCodeIn(input.changed, [...input.additions, ...input.removals]),
       'код изменён, ни один тест не изменён',
     ),
     ...findings('unowned-removal', unowned, 'удалён файл, которым единица не владеет'),

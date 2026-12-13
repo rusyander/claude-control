@@ -1,0 +1,37 @@
+[
+  {
+    "name": "catalog link points at a missing file",
+    "rule": "link-broken",
+    "file": "docs/architecture.md",
+    "find": "](../packages/web/src/i18n/en.ts)",
+    "replace": "](../packages/web/i18n/en.ts)"
+  },
+  {
+    "name": "README anchor misspelt",
+    "rule": "anchor-broken",
+    "file": "README.md",
+    "find": "#languages)",
+    "replace": "#language)"
+  },
+  {
+    "name": "catalog link left empty",
+    "rule": "link-empty",
+    "file": "docs/architecture.md",
+    "find": "](../packages/web/src/i18n/en.ts)",
+    "replace": "]()"
+  },
+  {
+    "name": "section heading skips levels",
+    "rule": "heading-skip",
+    "file": "docs/architecture.md",
+    "find": "\n## Languages\n",
+    "replace": "\n#### Languages\n"
+  },
+  {
+    "name": "code block opened and never closed",
+    "rule": "fence-unclosed",
+    "file": "docs/architecture.md",
+    "find": "\n## Languages\n",
+    "replace": "\n```text\n## Languages\n"
+  }
+]

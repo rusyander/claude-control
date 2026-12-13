@@ -1,0 +1,38 @@
+{
+  "title": {
+    "ru": "Доска ядра: строка «Настройка ядра не читается» уходит сама, когда ядро снова отвечает",
+    "en": "Core board: the «Core settings are unreadable» line clears on its own once the core answers again"
+  },
+  "summary": {
+    "ru": "Если ядро один раз не успевало ответить, например под нагрузкой, блок «Входящие из трекера» показывал красную строку до перезагрузки страницы, хотя ядро уже работало. Теперь сбой сразу повторяется, а пока ошибка видна, настройка перечитывается каждые 10 секунд.",
+    "en": "When the core failed to answer once, for example under load, the «Inbox from the tracker» block kept a red line until the page was reloaded, even though the core was already working. Now a failure is retried at once, and while the error is shown the settings are reread every 10 seconds."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Одиночный сбой чтения настройки повторяется один раз, примерно через секунду, и не показывается. Если ядро не ответило и на повтор, строка «Настройка ядра не читается» видна, пока ядро молчит, и уходит сама в течение 10 секунд после того, как оно снова отвечает. Нажимать F5 больше не нужно. Успешный ответ по таймеру не перечитывается.",
+        "en": "A single failed settings read is retried once, after about a second, and is not shown. If the retry fails too, the «Core settings are unreadable» line stays while the core is silent and clears on its own within 10 seconds after it answers again. Pressing F5 is no longer needed. A successful answer is not reread on a timer."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "inbox-config-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: ядро уже отвечает, а красная строка осталась",
+        "en": "Before: the core already answers, but the red line stays"
+      }
+    },
+    {
+      "file": "inbox-config-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: через 10 секунд настройка перечитана, строка ушла",
+        "en": "After: the settings are reread within 10 seconds and the line is gone"
+      }
+    }
+  ]
+}

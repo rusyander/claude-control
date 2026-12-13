@@ -2,11 +2,12 @@ import type { BoardEntry } from '@agentdeck/contracts/core/board';
 import { parseEstimateBody, type EstimateFields } from '@agentdeck/contracts/core/estimate';
 import type { JournalDataV1 } from '@agentdeck/contracts/core/journal';
 import type { ReviewLinkBody } from '@agentdeck/contracts/core/review-link';
+import { recogniseReviewMode } from '@agentdeck/contracts/review-mode';
 import { leadConfigOf } from '../classify/flow.ts';
 import { estimateTask, scenarioRefOf } from '../estimate/estimate.ts';
 import type { CreateSeed, SplitEnv } from '../estimate/estimate.types.ts';
 import { isLeadScenario, leadEstimate, type LeadEstimate } from '../intake/estimate-seed.ts';
-import { estimateGroup, groupItemsOf, groupMixProblem } from '../intake/group.ts';
+import { estimateGroup, groupItemsOf, groupMixProblem, seedWithGroup } from '../intake/group.ts';
 import type { TaskRegistry } from '../tasks.ts';
 import type { CoreHomeLayout } from '../../platform/core-home.ts';
 import type { StartOutcome } from './launch.types.ts';
@@ -28,7 +29,7 @@ export interface StartDeps {
   openLink?(
     body: ReviewLinkBody,
     env: SplitEnv,
-    extra: { boardEntry: TaskBoardEntry },
+    extra: { boardEntry: TaskBoardEntry; groupId?: string },
   ): Promise<{ status: number; reply?: { taskId: string }; problems?: string[] }>;
 }
 
@@ -74,6 +75,18 @@ export function roadFields(fields: EstimateFields, entry: BoardEntry): EstimateF
   return rest;
 }
 
+/**
+ * Запись из Telegram — слова самого владельца (D2): слово режима ревью в её тексте на старте
+ * закрепляет режим. Тикет и пункт группы — нет (R2): их текст пишет не владелец. Читается текст
+ * на момент старта — правка записи на доске не оставляет устаревшего слова.
+ */
+export function withTelegramWords(fields: EstimateFields, entry: BoardEntry): EstimateFields {
+  if (entry.source.kind !== 'telegram' || fields.reviewMode) return fields;
+  const found = recogniseReviewMode(fields.request);
+  if (!found) return fields;
+  return { ...fields, reviewMode: { mode: found.mode, source: 'words', word: found.word } };
+}
+
 export async function startEntry(entry: BoardEntry, deps: StartDeps): Promise<StartOutcome> {
   const cmdId = entry.cmdId;
   if (!cmdId) return { refused: 'start without a replay key' };
@@ -87,7 +100,7 @@ export async function startEntry(entry: BoardEntry, deps: StartDeps): Promise<St
     const opened = await deps.openLink(
       { cmdId, fields: { url: entry.launch.mrUrl, repo: entry.launch.repo }, proof: {} },
       env,
-      { boardEntry },
+      { boardEntry, ...(entry.group ? { groupId: entry.group } : {}) },
     );
     if (opened.reply && (opened.status === 200 || opened.status === 202))
       return { taskId: opened.reply.taskId };
@@ -98,7 +111,7 @@ export async function startEntry(entry: BoardEntry, deps: StartDeps): Promise<St
     return {
       refused: `launch fields: ${parsed.issues.map((i) => `${i.path} ${i.message}`).join('; ')}`,
     };
-  const fields = roadFields(parsed.body.fields, entry);
+  const fields = withTelegramWords(roadFields(parsed.body.fields, entry), entry);
   const body = { ...parsed.body, fields };
   // Приём ведущего — как у ручки оценки: источники под маской, профиль, критерии.
   const leadOf = (f: EstimateFields): LeadEstimate =>
@@ -111,8 +124,9 @@ export async function startEntry(entry: BoardEntry, deps: StartDeps): Promise<St
   // Каждая задача записи (одна или N задач группы) несёт запись доски и её остановку.
   const withEntry = (base: CreateSeed): CreateSeed => ({
     ...base,
-    created: (pinned) => ({
-      ...base.created?.(pinned),
+    // Набор задачи едет дальше (F-63): посев приёма закрепляет слияние по нему.
+    created: (pinned, set) => ({
+      ...base.created?.(pinned, set),
       boardEntry,
       ...(entry.paidOnRefusal ? { paidOnRefusal: true } : {}),
       ...(entry.stop === 'plan' ? { launchPolicy: 'confirm' as const } : {}),
@@ -129,7 +143,9 @@ export async function startEntry(entry: BoardEntry, deps: StartDeps): Promise<St
   }
   const lead = leadOf(fields);
   if (lead.kind === 'refused') return { refused: lead.problem };
-  const seed = withEntry(lead.kind === 'lead' ? lead.seed : {});
+  // Запись, связанная ходом `group` (P231), стартует задачу с общим `groupId` — как пункт группы.
+  const named = withEntry(lead.kind === 'lead' ? lead.seed : {});
+  const seed = entry.group ? seedWithGroup(named, entry.group) : named;
   const outcome = await estimateTask(body, deps.registry, env, seed);
   if (outcome.status === 422) return { refused: outcome.problems.join('; ') };
   return { taskId: outcome.reply.taskId };

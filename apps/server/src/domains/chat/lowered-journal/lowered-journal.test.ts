@@ -20,7 +20,7 @@ import {
 
 const record = (patch: Partial<LoweredRunRecord> = {}): LoweredRunRecord => ({
   chatId: 'c1',
-  model: 'claude-sonnet-5',
+  model: 'claude-sonnet-5-5',
   effort: 'high',
   startedAt: 1_000,
   finishedAt: 2_000,

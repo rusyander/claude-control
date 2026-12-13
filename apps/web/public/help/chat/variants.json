@@ -92,23 +92,23 @@
     "basics/02-composer": {
       "light-ru": {
         "file": "02-composer.png",
-        "width": 896,
-        "height": 276
+        "width": 888,
+        "height": 268
       },
       "light-en": {
         "file": "02-composer.en.png",
-        "width": 896,
-        "height": 276
+        "width": 888,
+        "height": 268
       },
       "dark-ru": {
         "file": "02-composer.dark.png",
-        "width": 896,
-        "height": 276
+        "width": 888,
+        "height": 268
       },
       "dark-en": {
         "file": "02-composer.dark.en.png",
-        "width": 896,
-        "height": 276
+        "width": 888,
+        "height": 268
       }
     },
     "basics/03-answer": {
@@ -158,23 +158,23 @@
     "basics/05-question": {
       "light-ru": {
         "file": "05-question.png",
-        "width": 905,
-        "height": 706
+        "width": 904,
+        "height": 705
       },
       "light-en": {
         "file": "05-question.en.png",
-        "width": 905,
-        "height": 706
+        "width": 904,
+        "height": 705
       },
       "dark-ru": {
         "file": "05-question.dark.png",
-        "width": 905,
-        "height": 706
+        "width": 904,
+        "height": 705
       },
       "dark-en": {
         "file": "05-question.dark.en.png",
-        "width": 905,
-        "height": 706
+        "width": 904,
+        "height": 705
       }
     },
     "basics/06-branch": {
@@ -207,7 +207,7 @@
       },
       "light-en": {
         "file": "07-menu.en.png",
-        "width": 800,
+        "width": 680,
         "height": 710
       },
       "dark-ru": {
@@ -217,7 +217,7 @@
       },
       "dark-en": {
         "file": "07-menu.dark.en.png",
-        "width": 800,
+        "width": 680,
         "height": 710
       }
     },
@@ -291,22 +291,22 @@
       "light-ru": {
         "file": "01-limit-card.png",
         "width": 808,
-        "height": 246
+        "height": 245
       },
       "light-en": {
         "file": "01-limit-card.en.png",
         "width": 808,
-        "height": 228
+        "height": 227
       },
       "dark-ru": {
         "file": "01-limit-card.dark.png",
         "width": 808,
-        "height": 246
+        "height": 245
       },
       "dark-en": {
         "file": "01-limit-card.dark.en.png",
         "width": 808,
-        "height": 228
+        "height": 227
       }
     },
     "limit/02-board-button": {
@@ -379,22 +379,22 @@
       "light-ru": {
         "file": "02-chip.png",
         "width": 452,
-        "height": 276
+        "height": 268
       },
       "light-en": {
         "file": "02-chip.en.png",
         "width": 452,
-        "height": 276
+        "height": 268
       },
       "dark-ru": {
         "file": "02-chip.dark.png",
         "width": 452,
-        "height": 276
+        "height": 268
       },
       "dark-en": {
         "file": "02-chip.dark.en.png",
         "width": 452,
-        "height": 276
+        "height": 268
       }
     }
   }

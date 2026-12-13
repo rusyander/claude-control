@@ -11,7 +11,7 @@ import { judgeTests } from './tests-gate.ts';
 
 /**
  * Правило «красное не из-за ветки» (решение владельца 23.10): живая группа
- * встала на inst-api-014 (красный только на Windows и до неё) и inst-docs-ui-003
+ * встала на svc-api-014 (красный только на Windows и до неё) и inst-docs-ui-003
  * (таймауты), хотя её дифф не задевал ни один из них. Такое — заметка на
  * карточку и в описание MR; красное, задетое диффом, держит по-прежнему.
  */
@@ -58,7 +58,7 @@ const run = (id: string, startedAt: string, rows: Row[]): ProjectTestRunRecord =
   }) as ProjectTestRunRecord;
 
 const users = testCase('inst-users-001', { codePaths: ['src/users'] });
-const api = testCase('inst-api-014', { codePaths: ['src/api'] });
+const api = testCase('svc-api-014', { codePaths: ['src/api'] });
 const docs = testCase('inst-docs-ui-003', { codePaths: ['docs'] });
 
 describe('красное не из-за ветки — заметка, а не пробел', () => {
@@ -66,10 +66,10 @@ describe('красное не из-за ветки — заметка, а не �
     const verdict = judgeTests({
       groups: groups([users, api]),
       runs: [
-        run('base', BEFORE, [['inst-api-014', 'failed']]),
+        run('base', BEFORE, [['svc-api-014', 'failed']]),
         run('own', AFTER, [
           ['inst-users-001', 'passed'],
-          ['inst-api-014', 'failed'],
+          ['svc-api-014', 'failed'],
         ]),
       ],
       paths: ['src/users/list.ts'],
@@ -77,9 +77,9 @@ describe('красное не из-за ветки — заметка, а не �
       command: COMMAND,
     });
     expect(verdict.missing).toEqual([]);
-    expect(verdict.notes).toEqual([expect.stringContaining('inst-api-014')]);
+    expect(verdict.notes).toEqual([expect.stringContaining('svc-api-014')]);
     expect(verdict.notes?.[0]).toContain('до старта группы');
-    expect(verdict.noted).toEqual(['inst-api-014']);
+    expect(verdict.noted).toEqual(['svc-api-014']);
   });
 
   it('упал по таймауту, дифф его не задел — заметка «окружение»', () => {
@@ -145,17 +145,17 @@ describe('красное не из-за ветки — заметка, а не �
     const verdict = judgeTests({
       groups: groups([users, api]),
       runs: [
-        run('base', BEFORE, [['inst-api-014', 'failed']]),
+        run('base', BEFORE, [['svc-api-014', 'failed']]),
         run('own', AFTER, [
           ['inst-users-001', 'passed'],
-          ['inst-api-014', 'failed', { note: 'Timeout' }],
+          ['svc-api-014', 'failed', { note: 'Timeout' }],
         ]),
       ],
       paths: ['src/users/list.ts', 'src/api/handler.ts'],
       startedAt: STARTED,
       command: COMMAND,
     });
-    expect(verdict.missing).toEqual([expect.stringContaining('inst-api-014')]);
+    expect(verdict.missing).toEqual([expect.stringContaining('svc-api-014')]);
     expect(verdict.notes).toBeUndefined();
   });
 
@@ -166,7 +166,7 @@ describe('красное не из-за ветки — заметка, а не �
     run('own', AFTER, [
       ['inst-users-001', 'passed'],
       [
-        'inst-api-014',
+        'svc-api-014',
         'failed',
         { note: `✗ ${failed}/${total} · ${first}\n2026/10/25 INFO loaded` },
       ],
@@ -176,7 +176,7 @@ describe('красное не из-за ветки — заметка, а не �
       groups: groups([users, api]),
       runs: [
         run('base', BEFORE, [
-          ['inst-api-014', 'failed', { note: `✗ 2/59 · ${FIRST}\n2026/10/21 INFO loaded` }],
+          ['svc-api-014', 'failed', { note: `✗ 2/59 · ${FIRST}\n2026/10/21 INFO loaded` }],
         ]),
         own,
       ],
@@ -188,13 +188,13 @@ describe('красное не из-за ветки — заметка, а не �
   it('задетый набор красный слово в слово как до старта (счёт без общего числа) — заметка «на основной»', () => {
     const verdict = judgeSuite(suiteRed(61));
     expect(verdict.missing).toEqual([]);
-    expect(verdict.noted).toEqual(['inst-api-014']);
+    expect(verdict.noted).toEqual(['svc-api-014']);
   });
 
   it('задетый набор: упавших больше или первый упавший другой — держит, как раньше', () => {
-    expect(judgeSuite(suiteRed(59, 3)).missing).toEqual([expect.stringContaining('inst-api-014')]);
+    expect(judgeSuite(suiteRed(59, 3)).missing).toEqual([expect.stringContaining('svc-api-014')]);
     const other = judgeSuite(suiteRed(59, 2, 'TestSave: store_test.go:40: partial file'));
-    expect(other.missing).toEqual([expect.stringContaining('inst-api-014')]);
+    expect(other.missing).toEqual([expect.stringContaining('svc-api-014')]);
   });
 
   it('дифф изменил файл автотеста кейса — держит, даже по таймауту', () => {
@@ -219,26 +219,26 @@ describe('красное не из-за ветки — заметка, а не �
       runs: [
         run('own', AFTER, [
           ['inst-users-001', 'passed'],
-          ['inst-api-014', 'failed', { note: 'expected 200, got 500' }],
+          ['svc-api-014', 'failed', { note: 'expected 200, got 500' }],
         ]),
       ],
       paths: ['src/users/list.ts'],
       startedAt: STARTED,
       command: COMMAND,
     });
-    expect(verdict.missing).toEqual([expect.stringContaining('inst-api-014')]);
+    expect(verdict.missing).toEqual([expect.stringContaining('svc-api-014')]);
   });
 
   // F-22: слово агента (`tests-cli record … =blocked`) после исполненного
   // красного снимало пробел — ветка с красным тестом уезжала в MR.
   it('исполненный красный не перекрывается поздней записью словом blocked', () => {
-    const word = run('word', '2026-10-23T10:40:00.000Z', [['inst-api-014', 'blocked']]);
+    const word = run('word', '2026-10-23T10:40:00.000Z', [['svc-api-014', 'blocked']]);
     const verdict = judgeTests({
       groups: groups([users, api]),
       runs: [
         run('own', AFTER, [
           ['inst-users-001', 'passed'],
-          ['inst-api-014', 'failed', { note: 'expected 200, got 500' }],
+          ['svc-api-014', 'failed', { note: 'expected 200, got 500' }],
         ]),
         { ...word, attested: true },
       ],
@@ -246,7 +246,7 @@ describe('красное не из-за ветки — заметка, а не �
       startedAt: STARTED,
       command: COMMAND,
     });
-    expect(verdict.missing).toEqual([expect.stringContaining('inst-api-014')]);
+    expect(verdict.missing).toEqual([expect.stringContaining('svc-api-014')]);
     expect(verdict.noted).toBeUndefined();
   });
 

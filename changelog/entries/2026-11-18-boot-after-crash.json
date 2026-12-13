@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро быстрее поднимается после сбоя, прогон кейсов называет таймаут таймаутом",
+    "en": "The core starts faster after a crash, and a case run calls a timeout a timeout"
+  },
+  "summary": {
+    "ru": "После сбоя ядро перехватывает аренды всех незаконченных задач у своего прежнего, уже мёртвого процесса. Раньше оно спрашивало ОС о смерти этого процесса заново для каждой задачи, и на Windows каждый такой вопрос стоил запуска PowerShell: 13 задач поднимались 11–14 с, под нагрузкой около 47 с. Теперь смерть, доказанная один раз, запоминается: 13 вопросов стоят одного чтения таблицы процессов и полсекунды. Отдельно исправлен запуск vitest в прогоне кейсов: прогон, упёршийся в предел времени, записывается с причиной «Таймаут», а его процессы снимаются целиком.",
+    "en": "After a crash the core takes over the leases of all unfinished tasks from its previous, already dead process. It used to ask the OS about that process's death again for every task, and on Windows each such question cost a PowerShell launch: 13 tasks took 11–14 s to come up, about 47 s under load. Death proven once is now remembered: 13 questions cost one process-table read and half a second. Separately, the vitest launch in case runs is fixed: a run that hits its time limit is recorded with the reason «Timeout», and its processes are removed entirely."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Загрузка ядра после сбоя больше не тратит по чтению таблицы процессов на каждую незаконченную задачу: 13 задач — одно чтение вместо тринадцати.",
+        "en": "Core boot after a crash no longer spends a process-table read on every unfinished task: 13 tasks take one read instead of thirteen."
+      },
+      "how": {
+        "ru": "Проверка живости помнит личности (номер процесса и время его старта), смерть которых доказал снимок, снятый после вопроса. Такая смерть окончательна: процесс с тем же номером и другим временем старта — уже другой процесс, и его живость проверяется как обычно. Живые процессы не запоминаются и перечитываются каждый такт.",
+        "en": "The liveness check remembers identities (process number plus start time) whose death a snapshot taken after the question proved. Such a death is final: a process with the same number and another start time is a different process, and its liveness is checked as usual. Alive processes are not remembered and are re-read every tick."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Прогон vitest, упёршийся в предел времени, записывается провалом с причиной «Таймаут» и временем, а не «в отчёте нет ни одного теста каталога»; npx и vitest снимаются вместе с оболочкой и не остаются висеть.",
+        "en": "A vitest run that hits its time limit is recorded as a failure with the reason «Timeout» and its duration, not «the report has no tests of the directory»; npx and vitest are removed together with the shell and are not left hanging."
+      },
+      "how": {
+        "ru": "Пустой файл отчёта, который JUnit-репортёр vitest открывает на старте, больше не читается как результат: прогон, снятый по пределу, не засчитывается. vitest запускается с закрытым stdin, как и прежде.",
+        "en": "The empty report file the vitest JUnit reporter opens at start is no longer read as a result: a run stopped by the limit is not counted. vitest is launched with a closed stdin, as before."
+      }
+    }
+  ]
+}

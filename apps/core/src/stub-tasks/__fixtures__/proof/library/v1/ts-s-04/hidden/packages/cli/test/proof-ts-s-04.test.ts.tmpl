@@ -1,0 +1,85 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import { renderJson } from '../src/format.ts';
+
+const cliDir = fileURLToPath(new URL('..', import.meta.url));
+const work = mkdtempSync(join(tmpdir(), 'ledgerly-json-'));
+const data = join(work, 'ledger.json');
+writeFileSync(
+  data,
+  JSON.stringify({
+    accounts: [
+      { id: 'cash', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+      { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+    ],
+    entries: [
+      { id: 'tx-0001', accountId: 'cash', amount: { amountMinor: -1250, currency: 'EUR' }, bookedOn: '2026-02-10', memo: '' },
+      { id: 'tx-0002', accountId: 'card', amount: { amountMinor: 1250, currency: 'EUR' }, bookedOn: '2026-02-10', memo: '' },
+    ],
+  }),
+);
+
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+function cli(...args: string[]): string {
+  const run = spawnSync(process.execPath, ['--experimental-strip-types', 'src/index.ts', ...args], {
+    cwd: cliDir,
+    encoding: 'utf8',
+  });
+  expect(run.status, run.stderr).toBe(0);
+  return run.stdout;
+}
+
+describe('stable --json output', () => {
+  it('sorts keys at every depth, keeps array order, indents by two', () => {
+    // The final newline is pinned end to end below: a valid renderJson may leave it to console.log.
+    expect(renderJson({ z: 1, a: { y: [{ b: 2, a: 1 }, 3], x: null } }).replace(/\n$/, '')).toBe(
+      [
+        '{',
+        '  "a": {',
+        '    "x": null,',
+        '    "y": [',
+        '      {',
+        '        "a": 1,',
+        '        "b": 2',
+        '      },',
+        '      3',
+        '    ]',
+        '  },',
+        '  "z": 1',
+        '}',
+      ].join('\n'),
+    );
+  });
+
+  it('balance --json prints exactly that, with a single trailing newline', { timeout: 30_000 }, () => {
+    const out = cli('balance', '--json', '--data', data);
+    expect(out).toBe(
+      `${JSON.stringify(
+        [
+          { balance: { amountMinor: -1250, currency: 'EUR' }, id: 'cash' },
+          { balance: { amountMinor: 1250, currency: 'EUR' }, id: 'card' },
+        ],
+        null,
+        2,
+      )}\n`,
+    );
+  });
+
+  it('report --json follows the same format', { timeout: 30_000 }, () => {
+    const out = cli('report', '--json', '--data', data);
+    expect(out).toBe(
+      `${JSON.stringify({ '2026-02 card': { amountMinor: 1250, currency: 'EUR' } }, null, 2)}\n`,
+    );
+  });
+
+  it('text output still ends with one newline', { timeout: 30_000 }, () => {
+    const out = cli('balance', '--data', data);
+    expect(out.endsWith('\n')).toBe(true);
+    expect(out.endsWith('\n\n')).toBe(false);
+  });
+});

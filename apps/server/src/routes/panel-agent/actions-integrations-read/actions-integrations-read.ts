@@ -20,6 +20,10 @@ import { dataField, textField } from '../texts/texts.ts';
 import { maskResult } from '../result-net/result-net.ts';
 import { assertRegistered, registeredOnly } from '../registered-folder/registered-folder.ts';
 import { unifiedDiff } from '../../../domains/config-preview/unified-diff.ts';
+import {
+  connectionArg,
+  withConnection,
+} from '../actions-integration-connections/actions-integration-connections.ts';
 
 /**
  * Интеграции сверх настройки подключений (`actions-app.ts`): ЧТЕНИЕ Jira и
@@ -55,8 +59,8 @@ const jiraProjects = definePanelAction({
   section: 'integrations',
   risk: 'read',
   description: 'Jira projects visible to the saved connection: key and name. Read-only.',
-  input: z.object({}),
-  route: () => ({ method: 'GET', url: `${JIRA}/projects` }),
+  input: z.object({ connection: connectionArg }),
+  route: (input) => ({ method: 'GET', url: withConnection(`${JIRA}/projects`, input.connection) }),
   shape: (_input, body) =>
     maskResult({
       projects: (body as JiraProject[]).map((project) => ({
@@ -79,13 +83,17 @@ const jiraSearch = definePanelAction({
       q: z.string().trim().min(1).optional().describe('Free text'),
       jql: z.string().trim().min(1).optional().describe('JQL query'),
       limit: limitSchema,
+      connection: connectionArg,
     })
     .refine((input) => Boolean(input.q || input.jql), { message: 'Give q or jql' }),
   route: (input) => {
     const query = new URLSearchParams({ limit: String(input.limit) });
     if (input.q) query.set('q', input.q);
     if (input.jql) query.set('jql', input.jql);
-    return { method: 'GET', url: `${JIRA}/search?${query.toString()}` };
+    return {
+      method: 'GET',
+      url: withConnection(`${JIRA}/search?${query.toString()}`, input.connection),
+    };
   },
   shape: (_input, body) => maskResult({ issues: (body as JiraIssue[]).map(issueRow) }),
   summary: 'journal-jira-search',
@@ -101,8 +109,12 @@ const jiraIssue = definePanelAction({
   input: z.object({
     key: z.string().trim().min(1).max(64).describe('Issue key, e.g. PROJ-123'),
     offset: z.number().int().min(0).default(0),
+    connection: connectionArg,
   }),
-  route: (input) => ({ method: 'GET', url: `${JIRA}/issue/${encode(input.key)}` }),
+  route: (input) => ({
+    method: 'GET',
+    url: withConnection(`${JIRA}/issue/${encode(input.key)}`, input.connection),
+  }),
   shape: (input, body) => {
     const issue = body as JiraIssue;
     return maskResult({
@@ -118,8 +130,11 @@ const confluenceSpaces = definePanelAction({
   section: 'integrations',
   risk: 'read',
   description: 'Confluence spaces visible to the saved connection: key and name. Read-only.',
-  input: z.object({}),
-  route: () => ({ method: 'GET', url: `${CONFLUENCE}/spaces` }),
+  input: z.object({ connection: connectionArg }),
+  route: (input) => ({
+    method: 'GET',
+    url: withConnection(`${CONFLUENCE}/spaces`, input.connection),
+  }),
   shape: (_input, body) =>
     maskResult({
       spaces: (body as ConfluenceSpace[]).map((space) => ({ key: space.key, name: space.name })),
@@ -140,10 +155,17 @@ const confluenceSearch = definePanelAction({
   section: 'integrations',
   risk: 'read',
   description: 'Search Confluence pages by text: id, title, space, url. Read-only.',
-  input: z.object({ q: z.string().trim().min(1).describe('Text to find'), limit: limitSchema }),
+  input: z.object({
+    q: z.string().trim().min(1).describe('Text to find'),
+    limit: limitSchema,
+    connection: connectionArg,
+  }),
   route: (input) => ({
     method: 'GET',
-    url: `${CONFLUENCE}/search?${new URLSearchParams({ q: input.q, limit: String(input.limit) }).toString()}`,
+    url: withConnection(
+      `${CONFLUENCE}/search?${new URLSearchParams({ q: input.q, limit: String(input.limit) }).toString()}`,
+      input.connection,
+    ),
   }),
   shape: (_input, body) => maskResult({ pages: (body as ConfluencePage[]).map(pageRow) }),
   summary: 'journal-confluence-search',
@@ -159,8 +181,12 @@ const confluencePage = definePanelAction({
   input: z.object({
     id: z.string().trim().min(1).max(64).describe('Page id from confluence_search'),
     offset: z.number().int().min(0).default(0),
+    connection: connectionArg,
   }),
-  route: (input) => ({ method: 'GET', url: `${CONFLUENCE}/page/${encode(input.id)}` }),
+  route: (input) => ({
+    method: 'GET',
+    url: withConnection(`${CONFLUENCE}/page/${encode(input.id)}`, input.connection),
+  }),
   shape: (input, body) => {
     const page = body as ConfluencePage;
     return maskResult({ ...pageRow(page), body: textWindow(page.body ?? '', input.offset) });
@@ -212,6 +238,9 @@ const linkInput = z.object({
   confluencePageId: linkField.describe('Page with requirements / for the report'),
   confluencePageTitle: linkField,
   forgeRepo: linkField.describe('Forge repository when origin does not name it'),
+  jiraConnection: connectionArg.describe('Pin: Jira connection id the link reads from'),
+  confluenceConnection: connectionArg.describe('Pin: Confluence connection id'),
+  forgeConnection: connectionArg.describe('Pin: GitLab/GitHub connection id'),
   note: z.string().trim().min(1).max(500).optional(),
 });
 type LinkInput = z.infer<typeof linkInput>;

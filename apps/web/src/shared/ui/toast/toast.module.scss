@@ -36,9 +36,6 @@
 .toast {
   pointer-events: auto;
 
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-xs);
   padding: var(--spacing-sm) var(--spacing-sm) var(--spacing-sm) var(--spacing-md);
 
   background: var(--color-surface-raised);
@@ -47,6 +44,14 @@
   border-left: 3px solid var(--tone-color, var(--color-border));
   border-radius: 10px;
   box-shadow: var(--shadow-lg);
+}
+
+// Строка карточки и живая область для скринридера. Роль висит здесь, а не на li: li с ролью
+// перестаёт быть пунктом списка, и стопка уведомлений проваливала axe (`list`).
+.content {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
 }
 
 .icon {

@@ -174,6 +174,39 @@ describe('tests-hook: проверка конца хода', () => {
     expect(verdict.reason).not.toContain('not run after the last edit');
   });
 
+  /**
+   * Правка самого автотеста кейса (20.11): скрипт живой проверки, привязанный к кейсу
+   * через `automation.file`, но не названный в его `codePaths`, звался «ничьим», и ход
+   * требовал завести на него новый кейс. Прогон кейса и есть проверка такой правки.
+   */
+  it('правка автотеста кейса: файл покрыт его кейсом, требуется прогон этого кейса', () => {
+    createGroup(project, 'auth', 'Auth');
+    upsertCase(
+      project,
+      'auth',
+      {
+        title: 'Вход',
+        steps: ['войти'],
+        codePaths: ['src/login.ts'],
+        automation: { status: 'automated', file: 'tools/qa/check-login.mjs' },
+      },
+      start,
+    );
+    turn([{ name: 'Edit', input: { file_path: join(project, 'tools', 'qa', 'check-login.mjs') } }]);
+    const chat = JSON.parse(stop().out) as { decision: string; reason: string };
+    expect(chat.decision).toBe('block');
+    expect(chat.reason).not.toContain('no case covers');
+    expect(chat.reason).toContain('not run after the last edit (auth-001)');
+    expect(chat.reason).toContain(`run --project "${project}" --case auth:auth-001`);
+    const group = hook(
+      'stop',
+      { transcript_path: transcript, cwd: project },
+      { AGENTDECK_TESTS_RUNS_AT_DELIVERY: '1' },
+    );
+    expect(group.code, group.err).toBe(0);
+    expect(group.out).toBe('');
+  });
+
   it('начало сессии: строка о блоке; в чате панели (строка уже в промпте) — тишина', () => {
     const line = hook('session', { cwd: project });
     expect(line.out).toContain('AgentDeck Tests block is on');

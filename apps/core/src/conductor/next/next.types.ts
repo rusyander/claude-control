@@ -1,5 +1,5 @@
 import type { WindowDecision } from '@agentdeck/contracts/core/economy';
-import type { Scenario } from '@agentdeck/contracts/core/scenario';
+import type { Scenario, StepDef } from '@agentdeck/contracts/core/scenario';
 import type { StepRecord, TaskFoldState } from '../../journal/reduce/reduce.types.ts';
 import type { ContourPolicy } from '../../policy/resolve/resolve.types.ts';
 import type { XlChildren } from '../split/xl-wait.ts';
@@ -39,7 +39,12 @@ export const PUBLISH_NEXT = [
 export type PublishNext = (typeof PUBLISH_NEXT)[number];
 
 export type UnitEndEvent =
-  'ready' | 'close' | 'published' | 'threads-found' | 'no-threads' | 'answered';
+  | 'ready'
+  | 'close'
+  | 'published'
+  | 'threads-found'
+  | 'no-threads'
+  | 'answered';
 
 /** Пункты точки человека, которые называет сам дирижёр (G15). */
 export type ConductorPoint = 6 | 7 | 8;
@@ -58,9 +63,16 @@ export type NextAction =
   /** Заявление принято (`checking`): факты после шага и ворота — крючки `postStep`. */
   | { kind: 'post-step'; stepId: string }
   | { kind: 'remind'; stepId: string; sessionId: string; turnSeq: number; count: number }
+  /**
+   * Ход кончился ошибкой маршрута (API/транспорт, не ответ модели): напоминание туда не идёт —
+   * маршрут спрашивается заново (своя модель перезагружается на аренде) и та же сессия
+   * продолжается; предел повторов — шаг кончается `no-route`, круг не тратится.
+   */
+  | { kind: 'route-retry'; stepId: string; sessionId: string; turnSeq: number; error: string }
   /** Ни `step_done`, ни `blocker` после напоминаний: исход по git и записям (02:47). */
   | { kind: 'derive-outcome'; stepId: string }
-  | { kind: 'stop-step'; stepId: string; reason: string }
+  /** `byHuman` — шаг остановил ответ человека (срок, токены, маршрут, вход): признак идёт в `step.ended`. */
+  | { kind: 'stop-step'; stepId: string; reason: string; byHuman?: boolean }
   /**
    * Пауза или срок: сессия снимается в безопасной точке (`soft`) или сразу (`tree`, G10).
    * `observer` — сессия просила паузу сигналом наблюдателя (`SessionRecord.parkAsked`, этап 8).
@@ -116,6 +128,17 @@ export type NextAction =
    * `answered` — хвост после публикации сдан.
    */
   | { kind: 'end-unit'; unitId: string; event: UnitEndEvent; reason: string }
+  /**
+   * Передача куска из сессии закрыта (этап 18, P228): строка `handoff.settled` с исходом последней
+   * попытки дочернего шага; `cancelled` — шаг-родитель кончился до старта дочернего.
+   */
+  | {
+      kind: 'settle-hand-off';
+      handOffId: string;
+      outcome: 'done' | 'failed' | 'cancelled';
+      childStepId: string | null;
+      reason: string;
+    }
   /** Родитель XL: части, чьи зависимости сданы, становятся дочерними задачами (Q-2 s11). */
   | { kind: 'launch-children'; names: string[] }
   | { kind: 'finish-task' }
@@ -141,8 +164,11 @@ export type NextAction =
 /** Факты живой сессии шага в этом процессе — их нет в журнале (конец хода не журналится, F08). */
 export interface LiveStepFact {
   sessionId: string;
-  /** Конец хода по нашей отправке, ещё не отвеченный дирижёром; `seq` — журнал в тот миг. */
-  turnEnd: { seq: number } | null;
+  /**
+   * Конец хода по нашей отправке, ещё не отвеченный дирижёром; `seq` — журнал в тот миг.
+   * `routeError` — ход кончился ошибкой API/транспорта (сбой маршрута, не ответ модели), её текст.
+   */
+  turnEnd: { seq: number; routeError?: string } | null;
   /** Процесс сессии кончился (поток закрыт). */
   ended: boolean;
   /** Итог `decideSafepoint` для этой сессии сейчас. */
@@ -180,7 +206,28 @@ export interface NextInput {
    * же, что суд `tier` шага (W3-D). Нет — без контура.
    */
   contour?: ContourPolicy;
+  /**
+   * Открытые требования зоны рабочей единицы деления, уже сдавшей MR (`published`/`answering`), по
+   * `unitId` (остаток D5, `next/after-publish.ts`): исполнитель считает их по журналу. Нет —
+   * открытых нет.
+   */
+  openAfterPublish?: Readonly<Record<string, OpenAfterPublish>>;
+  /**
+   * Пол класса второго ревью (этап 18, P196): причина, по которой ревьюер другого CLI не достаёт
+   * класса способности автора (отказ суда `tier` с `reviewerClass`), или `null`. Второе ревью по
+   * ней пропускается с причиной `cross-review: …`, а не падает в суде `tier`. Нет — без пола.
+   */
+  crossFloor?: CrossFloor;
 }
+
+/** Открытые требования единицы после публикации: «R<n>» и строка, последней открывшая одно из них. */
+export interface OpenAfterPublish {
+  labels: readonly string[];
+  sinceSeq: number;
+}
+
+/** Порт пола класса второго ревью: шаг сценария и единица → причина отказа или `null`. */
+export type CrossFloor = (def: StepDef, unitId: string | null) => string | null;
 
 /**
  * Окно маршрута, куда идёт попытка шага модели (этап 5, W): вердикты судьи `economy/window`
@@ -196,6 +243,11 @@ export interface StepWindow {
    * Окно её маршрут не двигает — точка 7 при исчерпании предлагает их. Нет — пусто.
    */
   offers?: readonly string[];
+  /**
+   * Суд `tier` уже назначил шагу ступень ниже из-за длинного окна на 99 % (P214): такое окно
+   * его не держит. Нет — держит, как обычно.
+   */
+  steppedDown?: boolean;
 }
 
 /** Попытка шага сценария: одна строка `step.started` и её свёртка. */
@@ -212,10 +264,24 @@ export interface UnitView {
   active: Attempt | null;
 }
 
+/** Одно невыполненное условие отказа финальной проверки: код `Unmet` состава и его предмет. */
+export interface GateUnmet {
+  code: string;
+  subject: string;
+}
+
+/**
+ * Ожидание оценки «точка деления пройдена, деления нет» (D6 после перезапуска): решить его может
+ * только деление, а не `next` — исполнитель на нём спрашивает крючки (`onEstimateWait`).
+ */
+export const ESTIMATE_SPLIT_WAIT = 'estimate: split point done, awaiting the split decision';
+
 /** Коды причины `step.ended` (`<code>: подробности`): по ним `next` отличает повтор от провала. */
 export const END_REASON = {
   noOutcome: 'no-outcome',
   superseded: 'superseded',
+  /** Круг, пойманный растяжкой (P226): `tripwire: <причина> (superseded: …)`; пишет `reenter-step`. */
+  tripwire: 'tripwire',
   budget: 'budget',
   stopped: 'stopped',
   hook: 'hook',
@@ -225,6 +291,11 @@ export const END_REASON = {
   publishRefused: 'publish-refused',
   /** Нет крючка публикатора: шаг не может сдаться «да» — публикации не было. */
   publisherUnwired: 'publisher-unwired',
+  /**
+   * Финальная проверка красная тем, что чинит правка кода (`gate-red: <код крючка>: <условия>`,
+   * `final-gate-red.ts`): шаг ядра без модели код не поменяет — дальше правка, потом проверка снова.
+   */
+  gateRed: 'gate-red',
   /** Ответ ревьюерам без открытых нитей и конфликта (05 §After publish). */
   noThreads: 'no-threads',
   human: 'human',

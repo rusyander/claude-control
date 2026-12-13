@@ -82,3 +82,56 @@ describe('CoreLaunchScreen — группа и ведение', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * Этап 13: оценка ждёт окна маршрута — задача остаётся `estimating`, ожидание видно по
+ * `view.windowWait`. Карточку рисует страница через `windowSlot`; без ожидания слот не зовётся.
+ */
+describe('CoreLaunchScreen — оценка ждёт окна', () => {
+  const base = (view: unknown): Partial<LaunchFlow> => ({
+    reply: {
+      taskId: 't-est',
+      preflight: [],
+      grants: [],
+      overlay: { rejected: [] },
+      userLayer: null,
+    } as never,
+    fold: { split: null, grantsGiven: [], state: 'estimating', repoKeys: [], lastSeq: 2 },
+    view: view as never,
+    blockers: [],
+    closed: false,
+    canLaunch: false,
+    busy: null,
+    launched: false,
+    groupSize: 0,
+    groupRows: [],
+    intake: { pending: 0, classWaiting: 0, rows: null, busy: false, confirm } as never,
+    failure: null,
+    commandFailure: null,
+  });
+  const marker = <i data-window-slot />;
+
+  it('ожидание окна → слот получает задачу оценки и её вид, карточка — сразу под оценкой', () => {
+    const view = { state: 'estimating', windowWait: { routeId: 'claude-login', offers: [] } };
+    flow = base(view);
+    const slot = vi.fn(() => marker);
+    const tree = CoreLaunchScreen({ windowSlot: slot }) as ReactElement<{ children: ReactNode }>;
+
+    expect(slot).toHaveBeenCalledExactlyOnceWith('t-est', view);
+    const reply = (tree.props.children as ReactNode[])[3] as ReactElement<{
+      children: ReactNode[];
+    }>;
+    const kids = reply.props.children;
+    expect((kids[0] as ReactElement).type).toBe(EstimateCard);
+    expect(kids[1]).toBe(marker);
+  });
+
+  it('вид без ожидания (или ещё не прочитан) → слот не зовётся', () => {
+    for (const view of [{ state: 'estimating', windowWait: null }, undefined]) {
+      flow = base(view);
+      const slot = vi.fn(() => marker);
+      CoreLaunchScreen({ windowSlot: slot });
+      expect(slot).not.toHaveBeenCalled();
+    }
+  });
+});

@@ -39,6 +39,37 @@ describe('stream view — window (pass 8)', () => {
   });
 });
 
+describe('stream view — usage', () => {
+  const usage = (extra: object) =>
+    viewOf({
+      type: 'usage',
+      messageId: 'm1',
+      input: 3,
+      output: 2,
+      cacheRead: 1,
+      cacheWrite: 0,
+      ...extra,
+    });
+
+  // Ре-ревью раунда 2 (🟡-R2): модель ответа — та, что назвал поток; после `set_model` сеанс
+  // называется новой, а цена прежних ответов в истории идёт по их собственной модели.
+  it('the model the stream named for the main context rides along; a subagent turn and an unnamed one carry none', () => {
+    expect(usage({ model: 'claude-sonnet-5-5' })).toEqual({
+      kind: 'usage',
+      data: {
+        messageId: 'm1',
+        input: 3,
+        output: 2,
+        cacheRead: 1,
+        cacheWrite: 0,
+        model: 'claude-sonnet-5-5',
+      },
+    });
+    expect(usage({ model: 'claude-haiku-5-5', subagent: true })?.data).not.toHaveProperty('model');
+    expect(usage({})?.data).not.toHaveProperty('model');
+  });
+});
+
 describe('stream view — turn-end', () => {
   it('an error turn carries the CLI words about the error', () => {
     expect(ended(true, 'API Error: 400 qa-model: request refused by the stub')).toEqual({

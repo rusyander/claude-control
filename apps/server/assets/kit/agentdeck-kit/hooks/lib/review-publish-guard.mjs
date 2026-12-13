@@ -7,7 +7,9 @@
 //
 // So the re-read is a gate, not a habit: a write into an MR requires a discussions read of THAT MR
 // within FRESH_MS, and a positional (inline) note additionally requires the version shas, since a
-// position built on remembered shas lands on the wrong line or is rejected outright.
+// position built on remembered shas lands on the wrong line or is rejected outright. A publish in progress
+// keeps its read: each write within FRESH_MS of the last, for PUBLISH_MAX_MS from the read. A 50-thread MR
+// outlasts 15 minutes, and a refusal mid-batch re-emits every card.
 //
 // No repeat hatch. The convention of the other guards — repeat the identical call
 // and it goes through — turned this one into a formality: the second attempt passed with nothing
@@ -25,11 +27,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { stateDir } from './kit-paths.mjs';
+import { rulePointer, skillRef, stateDir } from './kit-paths.mjs';
 import { readTail } from './transcript.mjs';
 
 const CACHE = stateDir('review') ?? '';
 const FRESH_MS = 15 * 60 * 1000;
+const PUBLISH_MAX_MS = 60 * 60 * 1000;
 
 // Writes that publish review content into a merge request. `update_*` is deliberately absent: editing
 // your own note back is not a new claim against the thread list.
@@ -275,7 +278,8 @@ function shapeRefusal(tool, input, cli) {
       reason:
         `Published text names ${stray.map((s) => `«${s}»`).join(', ')}, which no MR/PR data read in this session contains. ` +
         'A person is named only as the API gives it (author.name / username from the reads), else by username, else the sentence goes ' +
-        'impersonal. Never infer a first name, never @-mention a handle that was not read. Rule: skill agentdeck-kit:situational-rules → published-text.',
+        'impersonal. Never infer a first name, never @-mention a handle that was not read.' +
+        rulePointer('Rule', 'published-text'),
     };
   }
   if (!cli && isReply(tool, i)) return null;
@@ -287,7 +291,7 @@ function shapeRefusal(tool, input, cli) {
     return {
       decision: 'deny',
       reason:
-        'Review write blocked: skill `agentdeck-kit:deep-review` was not loaded in this session. A review ' +
+        `Review write blocked: skill \`${skillRef('deep-review') ?? 'deep-review'}\` was not loaded in this session. A review ` +
         'published into an MR/PR goes through the skill — its depth may be quick, its presence is not ' +
         'optional. Load it, run it, then publish.',
     };
@@ -380,8 +384,24 @@ function judgePayload(p, projected) {
             why: `returned items: [] with ${total === null ? 'no pagination.x_total' : `x_total ${total}`} — empty is proved only by x_total: 0`,
           };
     }
-    if ('pagination' in p || 'meta' in p)
-      return { ok: false, why: 'returned pagination without items' };
+    if ('pagination' in p || 'meta' in p) {
+      // `{others:items[?…],pagination:pagination}`: the list under another key. Only a projection can do
+      // that, and null in every other key is the wrong path again; the pages rule still counts this read.
+      const listed =
+        projected &&
+        Object.entries(p).some(([k, v]) => k !== 'pagination' && k !== 'meta' && v !== null);
+      if (listed) {
+        return {
+          ok: true,
+          total,
+          pages: asNumber(pg.x_total_pages ?? pg.total_pages ?? pg.pages),
+          page: asNumber(pg.x_page ?? pg.page),
+        };
+      }
+      return projected && total === 0
+        ? { ok: true, total }
+        : { ok: false, why: 'returned pagination without items' };
+    }
     if (!Object.keys(p).length) return { ok: false, why: 'returned an empty object' };
     return { ok: true }; // a single discussion or a shape we do not know: not ours to judge
   }
@@ -550,7 +570,12 @@ export default function reviewPublishGuard(input) {
 
   // Line 1 — the exact key.
   const exactD = Number(state.discussions ?? 0);
-  let discussionsOk = exactD > now - FRESH_MS;
+  const lastWrite = Number(state.lastWrite ?? 0);
+  const publishing =
+    lastWrite > now - FRESH_MS &&
+    exactD > now - PUBLISH_MAX_MS &&
+    !(Number(state.bad?.at ?? 0) > exactD);
+  let discussionsOk = exactD > now - FRESH_MS || publishing;
   let versionsOk = !positional || Boolean(state.versions);
 
   // Line 2 — after a refusal only: evidence that FOLLOWED it, matched by iid or not keyed at all.
@@ -565,7 +590,10 @@ export default function reviewPublishGuard(input) {
     discussionsOk ||= after(sess.d, sess.dAny) > now - FRESH_MS;
     versionsOk ||= after(sess.v, sess.vAny) > 0;
   }
-  if (discussionsOk && versionsOk) return null;
+  if (discussionsOk && versionsOk) {
+    save(path, { lastWrite: now });
+    return null;
+  }
 
   const missing = [];
   let why = '';
@@ -611,6 +639,7 @@ export default function reviewPublishGuard(input) {
       `Review write blocked: ${missing.join(' + ')} not read for this MR in this session. ` +
       'Threads arrive while a review is being written — re-read the list, drop anything a human already ' +
       'raised, check the head sha has not moved, then send the write. A list that cannot be read at all → ' +
-      `stop and tell the user, never publish blind.${why} Rule: skill agentdeck-kit:situational-rules → review-depth.`,
+      `stop and tell the user, never publish blind.${why}` +
+      rulePointer('Rule', 'review-depth'),
   };
 }

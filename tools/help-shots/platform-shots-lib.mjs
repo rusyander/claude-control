@@ -48,7 +48,19 @@ export function standKey() {
  *             родителей вверх от узла с текстом.
  */
 export async function mark(page, text, name, mode = 'card') {
-  const found = await page.evaluate(
+  // Раздел грузится заготовками, и медленный прогон (10.11, тёмная тема) застал вместо карточки
+  // модели одни серые полосы: текст ищется до 20 с, а не один раз после паузы.
+  for (let waited = 0; ; waited += 500) {
+    const found = await markOnce(page, text, name, mode);
+    if (found) return `[data-shot="${name}"]`;
+    if (waited >= 20_000)
+      throw new Error(`область «${name}»: текст «${text}» на странице не найден`);
+    await pause(500);
+  }
+}
+
+async function markOnce(page, text, name, mode) {
+  return page.evaluate(
     ([wanted, attr, how]) => {
       const leaves = [...document.querySelectorAll('main *, [role="dialog"] *')].filter(
         (node) =>
@@ -71,8 +83,6 @@ export async function mark(page, text, name, mode = 'card') {
     },
     [text, name, mode],
   );
-  if (!found) throw new Error(`область «${name}»: текст «${text}» на странице не найден`);
-  return `[data-shot="${name}"]`;
 }
 
 /**

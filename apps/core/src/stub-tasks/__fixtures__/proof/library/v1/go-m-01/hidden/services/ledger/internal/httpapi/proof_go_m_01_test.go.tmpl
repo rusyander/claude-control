@@ -1,0 +1,58 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"example.com/ledgerly/ledger/internal/ledger"
+)
+
+// Own request helper: the base test helpers may be renamed or removed by a valid solution.
+func proofGoM01Get(t *testing.T, h http.Handler, path string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("%s: body is not JSON: %v", path, err)
+	}
+	return rec, body
+}
+
+func proofGoM01Entries() []ledger.Entry {
+	return []ledger.Entry{
+		{ID: "1", AccountID: "card", Amount: ledger.Money{AmountMinor: -4000, Currency: "EUR"}, BookedOn: "2026-03-01"},
+		{ID: "2", AccountID: "cash", Amount: ledger.Money{AmountMinor: -100, Currency: "EUR"}, BookedOn: "2026-03-01"},
+		{ID: "3", AccountID: "save", Amount: ledger.Money{AmountMinor: 4100, Currency: "EUR"}, BookedOn: "2026-03-01"},
+	}
+}
+
+func proofGoM01Overdrawn(t *testing.T, limits map[string]int64) []any {
+	t.Helper()
+	rec, body := proofGoM01Get(t, New(proofGoM01Entries(), limits), "/balances")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	over, _ := body["overdrawn"].([]any)
+	return over
+}
+
+func TestProofGoM01BalancesUseLimits(t *testing.T) {
+	over := proofGoM01Overdrawn(t, map[string]int64{"card": 5000})
+	if len(over) != 1 || over[0] != "cash" {
+		t.Fatalf("card is inside its limit, cash has none; overdrawn = %v", over)
+	}
+	over = proofGoM01Overdrawn(t, map[string]int64{"card": 3999, "cash": 100})
+	if len(over) != 1 || over[0] != "card" {
+		t.Fatalf("card is past its limit, cash sits on it; overdrawn = %v", over)
+	}
+}
+
+func TestProofGoM01BalancesWithoutLimits(t *testing.T) {
+	over := proofGoM01Overdrawn(t, nil)
+	if len(over) != 2 || over[0] != "card" || over[1] != "cash" {
+		t.Fatalf("overdrawn = %v", over)
+	}
+}

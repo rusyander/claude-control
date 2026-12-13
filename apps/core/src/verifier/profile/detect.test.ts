@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectProfile, inputsFingerprint } from './detect.ts';
+import { profileSchema } from './schema.ts';
 import { JS_WITH_CI, REPOS, viewOf, type RepoFiles } from './__fixtures__/repos.ts';
 
 /**
@@ -239,5 +240,78 @@ describe('profile detection: publish set', () => {
     expect(
       inputsFingerprint(viewOf({ ...(REPOS.go as RepoFiles), 'go.mod': 'module x\n\ngo 1.24\n' })),
     ).not.toBe(base);
+  });
+
+  it('formatter and linter configs of the oxc tools are inputs: adding or editing one moves the fingerprint', () => {
+    const js = (extra: RepoFiles) =>
+      inputsFingerprint(viewOf({ ...(REPOS.pnpm as RepoFiles), ...extra }));
+    const base = js({});
+    for (const name of ['.oxfmtrc.jsonc', '.oxfmtrc.json', '.oxlintrc.json']) {
+      const added = js({ [name]: '{}' });
+      expect(added, name).not.toBe(base);
+      expect(js({ [name]: '{"semi":false}' }), name).not.toBe(added);
+    }
+    // В корне пространства пакетов такой конфиг — общая механика, а не файл одного пакета.
+    const p = detect({
+      ...(REPOS.pnpm as RepoFiles),
+      '.oxfmtrc.jsonc': '{}',
+      '.oxlintrc.json': '{}',
+    });
+    expect(p.registry.machinery).toEqual(
+      expect.arrayContaining(['.oxfmtrc.jsonc', '.oxlintrc.json']),
+    );
+  });
+});
+
+describe('profile detection: root script linked to its per-package form (s13 unitForm)', () => {
+  const ws = (memberTypecheck: boolean): RepoFiles => ({
+    'package.json': JSON.stringify({
+      name: 'mono',
+      private: true,
+      scripts: { typecheck: 'pnpm -r typecheck', test: 'pnpm -r test', lint: 'eslint .' },
+    }),
+    'pnpm-workspace.yaml': "packages:\n  - 'packages/*'\n",
+    'pnpm-lock.yaml': 'lockfileVersion: 9\n',
+    'packages/core-lib/package.json': JSON.stringify({
+      name: 'core-lib',
+      scripts: { test: 'vitest run', ...(memberTypecheck ? { typecheck: 'tsc --noEmit' } : {}) },
+    }),
+    'packages/api/package.json': JSON.stringify({
+      name: 'api',
+      scripts: { test: 'vitest run', ...(memberTypecheck ? { typecheck: 'tsc --noEmit' } : {}) },
+    }),
+  });
+  const formOf = (files: RepoFiles, id: string) =>
+    detect(files).registry.checks.find((c) => c.id === id)?.unitForm;
+
+  it('a root script with a same-named member script names the package check; a root-only script names none', () => {
+    expect(formOf(ws(true), 'js:typecheck')).toBe('pkg:typecheck');
+    expect(formOf(ws(true), 'js:test')).toBe('pkg:test');
+    expect(formOf(ws(true), 'js:lint')).toBeUndefined();
+    expect(formOf(ws(false), 'js:typecheck')).toBeUndefined();
+    // Пакетная форма сама формы не несёт.
+    expect(formOf(ws(true), 'pkg:typecheck')).toBeUndefined();
+  });
+
+  it('a nested workspace root links within its own root only (suffix kept)', () => {
+    const nested: RepoFiles = {};
+    for (const [p, t] of Object.entries(ws(true))) nested[`web/${p}`] = t;
+    expect(formOf(nested, 'js:typecheck@web')).toBe('pkg:typecheck@web');
+  });
+
+  it('a detected js-workspace profile round-trips through the stored profile schema (unitForm, filesFrom)', () => {
+    const d = detect(ws(true));
+    const stored = {
+      v: 1,
+      repoKey: 'r',
+      inputsFp: 'a'.repeat(64),
+      ...d,
+      userEdits: {},
+      detectedAt: 1,
+    };
+    const parsed = profileSchema.safeParse(JSON.parse(JSON.stringify(stored)));
+    expect(parsed.success, parsed.success ? '' : parsed.error.message).toBe(true);
+    const pkgTest = d.registry.checks.find((c) => c.id === 'pkg:test');
+    expect(pkgTest?.filter?.filesFrom).toBe('unit');
   });
 });

@@ -88,8 +88,8 @@ export default function docBloatGuard(input) {
       msgs.push(
         `${closed.length} closed-looking entr${closed.length === 1 ? 'y' : 'ies'} (DONE/merged/…) — move to ARCHIVE.md now`,
       );
-    if (entries.length > 60)
-      msgs.push(`${entries.length} entries (soft cap 60) — archive or merge`);
+    if (entries.length > 90)
+      msgs.push(`${entries.length} entries (soft cap 90) — archive or merge`);
     if (!msgs.length) return null;
     return (
       `[doc-bloat-guard] MEMORY.md loads EVERY session: ${msgs.join('; ')}. ` +

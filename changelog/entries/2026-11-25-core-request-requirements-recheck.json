@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Требования запроса перепроверяются, когда другая часть меняет их код, и закрываются подтверждением ревью",
+    "en": "Request requirements are re-checked when another part changes their code, and closed by a review confirmation"
+  },
+  "summary": {
+    "ru": "В задаче с делением ревью первой части подтверждало требования по её коду, затем следующая часть переименовывала этот код, а требование оставалось закрытым: задача кончалась «готово» с кодами и полями, которых запрос не называл. В другом случае договор плана расходился с запросом, и часть исполняла план. Теперь такое требование переходит к части, изменившей код держателя, и проверяется заново на новом коде, а при параллельной правке его проверяет интеграция. Строку из запроса закрывает только подтверждение ревью с причиной, запись проверки её не закрывает, а передача плана начинается с правила «запрос главнее плана».",
+    "en": "In a split task the review of the first part confirmed requirements against its code, then the next part renamed that code while the requirement stayed closed: the task ended «done» with codes and fields the request never named. In another case the plan’s contract differed from the request and a part executed the plan. Now such a requirement moves to the part that changed the holder’s code and is checked again on the new code, and for a parallel edit the integration checks it. A row taken from the request is closed only by a review confirmation with a reason, a check record does not close it, and the plan handoff starts with the rule «the request outranks the plan»."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Требование с вердиктом «выполнено» или «не применимо» переходит к части, которая позже изменила файлы его держателя, и остаётся открытым, пока эта часть сама его не подтвердит; подтверждение прежнего держателя не в счёт. При параллельной правке требование ничьё и открыто для интеграции. Единица сборки переходов не вызывает, снятое человеком требование не переходит.",
+        "en": "A requirement with a «done» or «not applicable» verdict moves to the part that later changed the files of its holder and stays open until that part confirms it itself; the former holder’s confirmation does not count. For a parallel edit the requirement belongs to nobody and stays open for the integration. The integration unit causes no moves, and a requirement waived by a human does not move."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "В разбитой задаче строку из запроса закрывает только подтверждение ревью с причиной: запись проверки её не закрывает, а ревью, не ответившее на каждую такую строку, отклоняется. Кусок плана с ролью сборки или ревью в рабочей единице держит строки, но не забирает общие у исполнителя.",
+        "en": "In a split task a row taken from the request is closed only by a review confirmation with a reason: a check record does not close it, and a review that does not answer every such row is rejected. A plan piece with the integrate or review role inside a work unit holds rows but does not take shared ones from the executor."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Передача плана начинается строкой «запрос главнее плана», а контракт плана требует дословно переносить в интерфейс имена, коды, сигнатуры и наборы полей из требований.",
+        "en": "The plan handoff starts with the line «the request outranks the plan», and the plan contract requires names, codes, signatures and field sets from the requirements to be carried into the interface verbatim."
+      }
+    }
+  ]
+}

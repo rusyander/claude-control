@@ -28,7 +28,8 @@ import { replaceSecrets } from '@agentdeck/dlp/secret-mask';
  */
 
 export type MaskedMessages =
-  { ok: true; messages: PanelAgentMessage[]; masked: number } | { ok: false; message: string };
+  | { ok: true; messages: PanelAgentMessage[]; masked: number }
+  | { ok: false; message: string };
 
 /** Что маскируется всегда: ключи, токены и логин с паролем в адресе. */
 export const AGENT_ALWAYS_MASKED: readonly DlpBuiltinId[] = [

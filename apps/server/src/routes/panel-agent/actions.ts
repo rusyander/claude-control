@@ -26,6 +26,7 @@ import { SIEVE_ACTIONS } from './actions-sieves/actions-sieves.ts';
 import { DLP_EXTRA_ACTIONS } from './actions-dlp-extra/actions-dlp-extra.ts';
 import { CONTOUR_MANAGE_ACTIONS } from './actions-contour-manage/actions-contour-manage.ts';
 import { INTEGRATIONS_READ_ACTIONS } from './actions-integrations-read/actions-integrations-read.ts';
+import { INTEGRATION_CONNECTION_ACTIONS } from './actions-integration-connections/actions-integration-connections.ts';
 import { PORTABILITY_ACTIONS } from './actions-portability/actions-portability.ts';
 import { MISC_EXTRA_ACTIONS } from './actions-misc-extra/actions-misc-extra.ts';
 import { CHAT_EXTRA_ACTIONS } from './actions-chat-extra/actions-chat-extra.ts';
@@ -262,6 +263,7 @@ export const PANEL_ACTIONS: readonly AnyPanelAction[] = [
   ...DLP_EXTRA_ACTIONS,
   ...CONTOUR_MANAGE_ACTIONS,
   ...INTEGRATIONS_READ_ACTIONS,
+  ...INTEGRATION_CONNECTION_ACTIONS,
   ...PORTABILITY_ACTIONS,
   ...MISC_EXTRA_ACTIONS,
   ...CHAT_EXTRA_ACTIONS,

@@ -8,7 +8,7 @@ import { getChangelog, resetChangelogMemo } from './changelog.ts';
 /**
  * Лента «Что нового» поверх НАСТОЯЩЕГО git: свой репозиторий во временном
  * каталоге, коммиты с кириллицей в сообщениях и путях, двоичный файл, описание,
- * правленное в двух коммитах, уборка двух описаний разом, запись без коммита и
+ * правленное в двух коммитах, уборка пяти описаний разом, запись без коммита и
  * битый файл. Git здесь не подменён: вопрос именно в том, что он отдаёт.
  */
 
@@ -62,6 +62,9 @@ describe('getChangelog на настоящем репозитории', () => {
 
     put('changelog/entries/2026-10-02-one.json', entry('Первое'));
     put('changelog/entries/2026-10-02-two.json', entry('Второе'));
+    for (const n of ['three', 'four', 'five']) {
+      put(`changelog/entries/2026-10-02-${n}.json`, entry(n));
+    }
     put('apps/web/b.ts', '1\n2\n');
     commit('feat: вторая\n\n- пункт А,\n  продолжение\n- пункт Б', '2026-10-02T10:00:00+05:00');
 
@@ -69,9 +72,11 @@ describe('getChangelog на настоящем репозитории', () => {
     put('apps/server/s.ts', 's\n');
     commit('fix: доработка', '2026-10-03T10:00:00+05:00');
 
-    // Уборка: правка двух описаний разом ничего не привязывает.
-    put('changelog/entries/2026-10-02-one.json', `${entry('Первое, правка')}\n`);
-    put('changelog/entries/2026-10-02-two.json', `${entry('Второе')}\n`);
+    // Уборка: правка пяти описаний разом ничего не привязывает.
+    for (const n of ['one', 'two', 'three', 'four', 'five']) {
+      const title = n === 'one' ? 'Первое, правка' : n === 'two' ? 'Второе' : n;
+      put(`changelog/entries/2026-10-02-${n}.json`, `${entry(title)}\n`);
+    }
     commit('chore: формат описаний', '2026-10-04T10:00:00+05:00');
 
     // Запись без коммита и правка рабочей копии.
@@ -122,11 +127,33 @@ describe('getChangelog на настоящем репозитории', () => {
     expect(first.totals).toEqual({ files: 3, insertions: 3 + 1 + 0, deletions: 0 });
     expect(first.areas.map((a) => a.area).sort()).toEqual(['docs', 'other', 'web']);
 
-    // Все четыре коммита на ленте; единственный повтор — коммит, добавивший ДВА
-    // описания разом: он принадлежит обоим.
+    // Все четыре коммита на ленте; единственный повтор — коммит, добавивший ПЯТЬ
+    // описаний разом: он принадлежит всем пяти.
     const hashes = response.entries.flatMap((e) => e.commits.map((c) => c.hash));
     expect(new Set(hashes).size).toBe(4);
-    expect(hashes).toHaveLength(5);
+    expect(hashes).toHaveLength(8);
+  });
+
+  it('поправка по ревью, правящая две темы вместе с кодом, входит в обе карточки', async () => {
+    put('changelog/entries/2026-11-22-a.json', entry('А'));
+    commit('feat: тема а', '2026-11-22T10:00:00+05:00');
+    put('changelog/entries/2026-11-22-b.json', entry('Б'));
+    commit('feat: тема б', '2026-11-22T11:00:00+05:00');
+    put('changelog/entries/2026-11-22-a.json', entry('А, поправка'));
+    put('changelog/entries/2026-11-22-b.json', entry('Б, поправка'));
+    put('apps/core/x.ts', 'x\n');
+    commit('fix: поправка по ревью', '2026-11-22T12:00:00+05:00');
+
+    const { entries } = await getChangelog(root);
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    const subjects = (id: string): string[] => byId.get(id)!.commits.map((c) => c.subject);
+    expect(subjects('2026-11-22-a')).toEqual(['fix: поправка по ревью', 'feat: тема а']);
+    expect(subjects('2026-11-22-b')).toEqual(['fix: поправка по ревью', 'feat: тема б']);
+    expect(Date.parse(byId.get('2026-11-22-a')!.date)).toBe(
+      Date.parse('2026-11-22T12:00:00+05:00'),
+    );
+    // Своей карточкой из git поправка не выходит.
+    expect(entries.filter((e) => e.source === 'git')).toEqual([]);
   });
 
   it('пункты автозаписи берутся из тела настоящего коммита вместе с продолжением', async () => {

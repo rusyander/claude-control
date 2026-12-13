@@ -77,7 +77,12 @@ export interface ProviderInstructionsTarget {
 
 /** Почему запись списка нельзя открыть на правку. */
 export type ListedFileRefusal =
-  'missing' | 'binary' | 'too_large' | 'directory' | 'unlisted' | 'unsafe_path';
+  | 'missing'
+  | 'binary'
+  | 'too_large'
+  | 'directory'
+  | 'unlisted'
+  | 'unsafe_path';
 
 /**
  * Запись списка есть в конфиге, но открыть/записать её файл нельзя.

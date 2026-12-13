@@ -14,6 +14,7 @@ import { GIT_NETWORK_TIMEOUT_MS } from './constants.ts';
 import { copyProjectAccess, dropProjectAccess } from './copy-access.ts';
 import { checkCopyReady, describeGaps } from './copy-readiness.ts';
 import { GitError, git, gitOutput, type GitOutput } from './exec/exec.ts';
+import { parallelCheckoutArgs } from './exec/parallel-checkout.ts';
 import {
   LINK_DIRS,
   describeMirror,
@@ -27,6 +28,7 @@ import { isGitRepo, requireRepo } from './read.ts';
 import { assertBranchName } from './write.ts';
 import { coded } from '../../lib/server-text/server-text.ts';
 import { carryCopyRuns } from '../project-tests/runs-store/carry-runs.ts';
+import { workVolumeView } from '../work-volume/work-volume.ts';
 
 /**
  * Параллельные рабочие копии (`git worktree`) — то, чем несколько агентов
@@ -105,10 +107,18 @@ export function worktreeDirName(name: string): string {
  */
 export const WORKTREES_DIR_SUFFIX = '-worktrees';
 
-/** Куда ляжет копия ветки: соседний каталог `<репозиторий>-worktrees`. */
-export function worktreeDirFor(mainPath: string, name: string): string {
+/**
+ * Куда ляжет копия ветки: соседний каталог `<репозиторий>-worktrees` или, если рабочий том
+ * включён и годен, его зеркало под корнем тома (`holder`, S6) — по умолчанию решает общий вид тома.
+ */
+export function worktreeDirFor(
+  mainPath: string,
+  name: string,
+  holder: string | undefined = workVolumeView().copyHolder(resolve(mainPath)),
+): string {
   const main = resolve(mainPath);
-  return join(dirname(main), `${basename(main)}${WORKTREES_DIR_SUFFIX}`, worktreeDirName(name));
+  const dir = holder ?? join(dirname(main), `${basename(main)}${WORKTREES_DIR_SUFFIX}`);
+  return join(dir, worktreeDirName(name));
 }
 
 /**
@@ -251,6 +261,8 @@ export async function addWorktree(
   options?: { detachAt?: string; dirName?: string },
 ): Promise<{ path: string; output: string; mirror?: WorktreeMirrorReport }> {
   const info = await requireRepo(projectDir);
+  // Настройка тома — свежая до выбора каталога: копия ложится туда, где том сейчас годен.
+  await workVolumeView().ready();
   if (info.unborn) {
     throw coded(
       new GitError('В репозитории ещё нет коммитов — сначала сделайте первый коммит'),
@@ -297,7 +309,7 @@ export async function addWorktree(
   }
 
   const existed = Boolean(detachAt) || info.branches.includes(value);
-  const args = detachAt
+  const add = detachAt
     ? ['worktree', 'add', '--detach', target, detachAt]
     : existed
       ? ['worktree', 'add', target, value]
@@ -308,6 +320,7 @@ export async function addWorktree(
             // отслеживание main — и `git push` из копии целил бы в main.
             ['worktree', 'add', '--no-track', '-b', value, target, base.trim()]
           : ['worktree', 'add', '-b', value, target];
+  const args = [...parallelCheckoutArgs(), ...add];
 
   let out: string;
   try {

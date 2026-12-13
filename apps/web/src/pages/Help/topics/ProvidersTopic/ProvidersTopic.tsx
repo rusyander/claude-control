@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Stack } from '@shared/ui/stack';
 import { PriorityLadder } from '@shared/ui/diagram';
-import { HelpSection, StorageCard, FieldTable, Callout, OptionCards } from '../../ui';
+import { HelpSection, StorageCard, FieldTable, Callout, OptionCards, TopicCard } from '../../ui';
 import { ProvidersGuideSections } from '../ProvidersGuideSections/ProvidersGuideSections';
 import { ProvidersLimitsSections } from '../ProvidersLimitsSections/ProvidersLimitsSections';
 
@@ -251,6 +251,18 @@ export function ProvidersTopic() {
         <Callout tone="info" title={tr('runnerKeyTitle')}>
           {tr('runnerKeyText')}
         </Callout>
+      </HelpSection>
+
+      {/* Делегирование между провайдерами описано в документе ядра; подпись называет только, что
+          оно есть, и ведёт туда. Подписи экрана, которые она называет, наблюдает sources.json:
+          их правка краснит `pnpm shots`, а не устаревает молча. */}
+      <HelpSection title={tr('coreLinkTitle')} caption={tr('coreLinkCaption')}>
+        <TopicCard
+          topicId="core"
+          icon="layers"
+          title={t('help.topics.core.title')}
+          summary={t('help.topics.core.summary')}
+        />
       </HelpSection>
 
       <HelpSection title={tr('notesTitle')}>

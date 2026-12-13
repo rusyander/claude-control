@@ -27,8 +27,11 @@ export function ModelsTab({ settings, patch }: SettingsTabProps) {
   // Алиасы CLI плюс конкретные модели из каталога провайдера: зашитый список
   // устаревал молча, а каталог знает и о вышедших вчера.
   const modelOptions = withCurrentValue(
-    modelSelectOptions(modelCatalog?.models ?? [], MODEL_OPTIONS, (value) =>
-      value ? modelLabel(value) : t('settings.chatModelAuto'),
+    modelSelectOptions(
+      modelCatalog?.models ?? [],
+      MODEL_OPTIONS,
+      (value) => (value ? modelLabel(value) : t('settings.chatModelAuto')),
+      settings.chatModel,
     ),
     settings.chatModel,
   );

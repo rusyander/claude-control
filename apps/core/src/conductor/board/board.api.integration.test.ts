@@ -67,7 +67,15 @@ describe('board API: human moves and entries (B1, P152, P181, P183)', () => {
     expect(made.body.created).toHaveLength(2);
     const inbox = made.body.cards.filter((c) => c.column === 'inbox');
     expect(inbox.map((c) => c.title)).toEqual(['Export button', 'Second']);
-    expect(inbox[0]!.moves).toEqual(['queue', 'work', 'rejected', 'inbox', 'set-preset', 'merge']);
+    expect(inbox[0]!.moves).toEqual([
+      'queue',
+      'work',
+      'rejected',
+      'inbox',
+      'set-preset',
+      'merge',
+      'group',
+    ]);
     // Во входящих доказательства старта нет: старт разрешит только следующий ход человека.
     expect(entryOf(made.body.entries, made.body.created[0]!).proof).toBeUndefined();
     const again = await b.entries('inbox', [draft], cmdId);
@@ -176,6 +184,7 @@ describe('board API: human moves and entries (B1, P152, P181, P183)', () => {
       'inbox',
       'set-preset',
       'merge',
+      'group',
     ]);
     const rejected = await b.move({ entryId: id, to: 'rejected' });
     expect(rejected.status).toBe(200);
@@ -400,6 +409,44 @@ describe('board launcher (B3, P154, P155, P156)', () => {
     }
     // Записи-карточки больше нет: запись рисуют её задачи.
     expect(board.cards.some((c) => c.kind === 'entry' && c.entryId === entryId)).toBe(false);
+  });
+
+  it('P231 group move: separate entries share one group, every started task carries that groupId, an ungrouped one carries none', async () => {
+    const b = await stand();
+    await b.setBoard({ paused: true, inWork: 4 });
+    const made = await b.entries(
+      'inbox',
+      ['A', 'B', 'C', 'D'].map((t) => fieldsDraft(b.repo, t)),
+    );
+    const [a, bb, c, d] = made.body.created as [string, string, string, string];
+    const grouped = await b.move({ entryId: a, to: 'group', entryIds: [bb, c] });
+    expect(grouped.status).toBe(200);
+    const inboxCards = grouped.body.cards.filter((x) => x.kind === 'entry');
+    const groupOf = (id: string) => inboxCards.find((x) => x.entryId === id)?.groupId;
+    expect(groupOf(a)).toMatch(/^group-/);
+    expect(groupOf(bb)).toBe(groupOf(a));
+    expect(groupOf(c)).toBe(groupOf(a));
+    expect(groupOf(d)).toBeUndefined();
+    // «Убрать из группы» — ход одной записи; B ушла, A и C остались вместе.
+    expect((await b.move({ entryId: bb, to: 'ungroup' })).status).toBe(200);
+    const again = await b.move({ entryId: a, to: 'group', entryIds: [bb] });
+    expect(again.status).toBe(200);
+    for (const id of [a, bb, c, d]) await b.move({ entryId: id, to: 'queue' });
+    await b.setBoard({ paused: false });
+    await b.settle();
+    const board = await b.board();
+    const groupIds = new Map<string, unknown>();
+    for (const id of [a, bb, c, d]) {
+      const e = entryOf(board.entries, id);
+      expect(e.state).toBe('started');
+      groupIds.set(id, createdOf(b, e.taskId!).groupId);
+    }
+    expect(groupIds.get(a)).toMatch(/^group-/);
+    expect(groupIds.get(bb)).toBe(groupIds.get(a));
+    expect(groupIds.get(c)).toBe(groupIds.get(a));
+    expect(groupIds.get(d)).toBeUndefined();
+    // Три отдельные задачи, не одна: у каждой своя запись доски.
+    expect(new Set([a, bb, c].map((id) => entryOf(board.entries, id).taskId)).size).toBe(3);
   });
 
   it('a refused estimate (no repo) returns the entry to the inbox with the reason; the slot and the day are not spent', async () => {

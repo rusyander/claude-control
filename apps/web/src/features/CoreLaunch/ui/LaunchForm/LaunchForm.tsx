@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EstimateFields } from '@agentdeck/contracts/core/estimate';
+import { REVIEW_MODES } from '@agentdeck/contracts/review-mode';
 import { Button } from '@shared/ui/button';
 import { Icon } from '@shared/ui/icon';
 import { SelectField } from '@shared/ui/select-field';
@@ -14,12 +15,18 @@ import {
   emptyDraft,
   fieldsOf,
   REPOS_MAX,
+  reviewWordsOf,
   scenarioOptions,
   scenarioValue,
 } from '../../model/launchDraft';
 import { sourceFieldsOf } from '../../model/launchSource';
 import { useQueueEntry } from '../../model/useQueueEntry';
-import type { DraftProblem, LaunchDraft, RepoDraft } from '../../model/launch.types';
+import type {
+  DraftProblem,
+  LaunchDraft,
+  RepoDraft,
+  ReviewModeChoice,
+} from '../../model/launch.types';
 import { LaunchSection } from '../LaunchSection/LaunchSection';
 import { SourcePicker } from '../SourcePicker/SourcePicker';
 import { QueueRow } from './QueueRow';
@@ -45,6 +52,13 @@ export function LaunchForm({ pending, retrying, onEstimate, initial }: LaunchFor
   const [problems, setProblems] = useState<DraftProblem[]>([]);
   const queue = useQueueEntry();
   const P = 'coreLaunch.form';
+  const reviewChoice = draft.reviewMode ?? 'setting';
+  // Слово режима видно сразу, пока человек набирает; выбор в форме его перекрывает.
+  const words = reviewChoice === 'setting' ? reviewWordsOf(draft.request.trim()) : null;
+  const reviewOptions = (['setting', ...REVIEW_MODES] as const).map((value) => ({
+    value,
+    label: t(`${P}.reviewModeOptions.${value}`),
+  }));
 
   const set = <K extends keyof LaunchDraft>(key: K, value: LaunchDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
@@ -111,6 +125,14 @@ export function LaunchForm({ pending, retrying, onEstimate, initial }: LaunchFor
           rows={5}
           error={problemOf('request')}
         />
+        {words && (
+          <Typography variant="caption" color="accent" as="p" data-review-mode-chip={words.mode}>
+            {t(`${P}.reviewModeChip`, {
+              mode: t(`${P}.reviewModeNames.${words.mode}`),
+              word: words.word,
+            })}
+          </Typography>
+        )}
         <Stack gap="var(--spacing-xs)" data-launch-repos>
           <Typography variant="body-sm" weight="medium" as="span">
             {t(`${P}.repos`)}
@@ -183,6 +205,15 @@ export function LaunchForm({ pending, retrying, onEstimate, initial }: LaunchFor
             {problemOf('scenario')}
           </Typography>
         )}
+        <div data-launch-review-mode={reviewChoice}>
+          <SelectField
+            label={t(`${P}.reviewMode`)}
+            hint={t(`${P}.reviewModeHint`)}
+            value={reviewChoice}
+            options={reviewOptions}
+            onChange={(v) => set('reviewMode', v as ReviewModeChoice)}
+          />
+        </div>
         <Stack
           direction="row"
           gap="var(--spacing-sm)"

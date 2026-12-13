@@ -341,7 +341,7 @@ describe('domains/platform/store: контуры и ключи', () => {
     writeToken(dir, PLATFORM.id, SECRET);
     await checkPlatform(store, dir, PLATFORM.id, () =>
       Promise.resolve(
-        new Response(JSON.stringify({ data: [{ id: 'gpt-4o', kind: 'chat' }] }), {
+        new Response(JSON.stringify({ data: [{ id: 'gpt-6.1-sol', kind: 'chat' }] }), {
           headers: { 'content-type': 'application/json' },
         }),
       ),
@@ -429,7 +429,7 @@ describe('уборка сирот: секрет без владельца не �
     writeToken(dir, PLATFORM.id, SECRET);
     await checkPlatform(store, dir, PLATFORM.id, () =>
       Promise.resolve(
-        new Response(JSON.stringify({ data: [{ id: 'gpt-4o', kind: 'chat' }] }), {
+        new Response(JSON.stringify({ data: [{ id: 'gpt-6.1-sol', kind: 'chat' }] }), {
           headers: { 'content-type': 'application/json' },
         }),
       ),
@@ -508,7 +508,7 @@ describe('уборка сирот: секрет без владельца не �
 describe('domains/platform/check: проба запоминается, но ничего не стирает', () => {
   const okFetch = () =>
     Promise.resolve(
-      new Response(JSON.stringify({ data: [{ id: 'gpt-4o', kind: 'chat' }] }), {
+      new Response(JSON.stringify({ data: [{ id: 'gpt-6.1-sol', kind: 'chat' }] }), {
         headers: { 'content-type': 'application/json' },
       }),
     );
@@ -571,7 +571,7 @@ describe('инвариант 1: ключ контура не покидает п
     writeToken(dir, PLATFORM.id, SECRET);
     await checkPlatform(store, dir, PLATFORM.id, () =>
       Promise.resolve(
-        new Response(JSON.stringify({ data: [{ id: 'gpt-4o', kind: 'chat' }] }), {
+        new Response(JSON.stringify({ data: [{ id: 'gpt-6.1-sol', kind: 'chat' }] }), {
           headers: { 'content-type': 'application/json' },
         }),
       ),

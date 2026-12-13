@@ -5,7 +5,15 @@
  * GitLab: переходник ядра разбирает здесь ровно то, что разберёт у настоящего сервера.
  */
 
-import { globalIssues, hasLabels, issueRoutes, newestFirst } from './gitlab-inbox.mjs';
+import {
+  globalIssues,
+  hasLabels,
+  issueRoutes,
+  newestFirst,
+  projectLabels,
+  projectList,
+} from './gitlab-inbox.mjs';
+import { headPipelineOf, milestoneView, pageHeaders, uploadRoute } from './gitlab-ticket.mjs';
 import { pageOf } from './paging.mjs';
 
 const iso = (ms) => new Date(ms).toISOString();
@@ -38,6 +46,9 @@ export function gitlabMr(state, baseUrl, mr) {
     labels: [...(mr.labels ?? [])],
     reviewers: (mr.reviewerIds ?? []).map((id) => author(state, id)),
     references: { short: `!${mr.iid}`, relative: `!${mr.iid}`, full: `${project.path}!${mr.iid}` },
+    assignees: (mr.assigneeIds ?? []).map((id) => author(state, id)),
+    milestone: milestoneView(mr.milestone),
+    head_pipeline: headPipelineOf(state, baseUrl, mr),
   };
 }
 
@@ -205,7 +216,10 @@ function discussionRoutes(ctx, mr, rest) {
   const mine = state.discussions.filter((d) => d.projectId === mr.projectId && d.mrIid === mr.iid);
   // Как у GitLab: страница `page` по `per_page` (по умолчанию 20, не больше 100), старые первыми.
   if (rest.length === 0 && method === 'GET')
-    return ok(pageOf(mine, query, 20).map((d) => gitlabDiscussion(state, d)));
+    return {
+      ...ok(pageOf(mine, query, 20).map((d) => gitlabDiscussion(state, d))),
+      headers: pageHeaders(mine, query, 20),
+    };
   if (rest.length === 0 && method === 'POST')
     return created(gitlabDiscussion(state, state.addDiscussion(mr, actor.id, String(body.body))));
   const discussion = mine.find((d) => d.id === rest[0]);
@@ -265,6 +279,7 @@ export function handleGitlab(ctx, path) {
     return ok({ id: ctx.actor.id, username: ctx.actor.username, name: ctx.actor.username });
   if (path.length === 1 && method === 'GET' && path[0] === 'issues') return globalIssues(ctx);
   if (path.length === 1 && method === 'GET' && path[0] === 'merge_requests') return globalMrs(ctx);
+  if (path.length === 1 && method === 'GET' && path[0] === 'projects') return projectList(ctx);
   if (path[0] !== 'projects' || path.length < 2) return undefined;
   const project = state.project(path[1]);
   if (!project) return notFound('Project');
@@ -279,6 +294,9 @@ export function handleGitlab(ctx, path) {
   }
   if (rest[0] === 'merge_requests') return mrRoutes(ctx, project, rest.slice(1));
   if (rest[0] === 'issues') return issueRoutes(ctx, project, rest.slice(1));
+  if (rest[0] === 'labels' && rest.length === 1 && method === 'GET')
+    return projectLabels(ctx, project);
+  if (rest[0] === 'uploads') return uploadRoute(ctx, project, rest.slice(1));
   if (rest[0] === 'pipelines' || rest[0] === 'jobs')
     return ciRoutes(ctx, project, rest[0], rest.slice(1));
   if (rest[0] === 'events' && rest.length === 1 && method === 'GET') {

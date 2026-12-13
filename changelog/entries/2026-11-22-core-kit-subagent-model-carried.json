@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: субагенты набора панели идут на Sonnet и в ходах через ядро",
+    "en": "Core: panel kit subagents run on Sonnet in turns through the core too"
+  },
+  "summary": {
+    "ru": "В режимах «Только набор панели» и «Ваши и набор панели» набор задаёт субагентам модель Sonnet. Ход чата через ядро и агент блока «Тесты» эту настройку теряли, и субагенты шли на модели сессии. Теперь она доходит до сессии ядра.",
+    "en": "In the «Panel kit only» and «Yours and the panel kit» modes the kit sets Sonnet as the subagent model. A chat turn through the core and the Tests block agent lost that setting, and subagents ran on the session model. It now reaches the core session."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "CLAUDE_CODE_SUBAGENT_MODEL и CLAUDE_CODE_SUBAGENT_MODEL_FORCE из окружения набора передаются в сессию ядра. Проверка модели субагента против потолка задачи видит их как окружение запуска.",
+        "en": "CLAUDE_CODE_SUBAGENT_MODEL and CLAUDE_CODE_SUBAGENT_MODEL_FORCE from the kit environment are passed to the core session. The subagent model check against the task ceiling sees them as the launch environment."
+      }
+    }
+  ]
+}

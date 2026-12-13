@@ -1,0 +1,60 @@
+{
+  "title": {
+    "ru": "Ядро задач: переводы, документы и настройка проверяются своим классом",
+    "en": "Core tasks: translations, documents and configuration are checked by their own class"
+  },
+  "summary": {
+    "ru": "Кусок механики, который правит только каталоги перевода или документы, раньше требовал от плана интерфейса, хотя интерфейса у такой работы нет. Теперь у таких видов работы есть детерминированные проверки, и план принимает кусок без интерфейса, если проверка его вида существует.",
+    "en": "A mechanical piece that edits only translation catalogs or documents used to need an interface in the plan, although such work has none. These kinds of work now have deterministic checks, and the plan accepts the piece without an interface when a check for its kind exists."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка перевода сверяет каталоги локалей: недостающие ключи, переименованные подстановки, аргументы ICU и printf, пустые переводы. Проверка документов ищет битые ссылки и якоря, незакрытые блоки кода, пропуски уровня заголовка и слишком большие файлы. Проверка настройки разбирает JSON, JSONC и YAML и сверяет форму package.json и tsconfig. Файл, который проверка разобрать не может, получает вердикт «не судилось», а не «зелёный».",
+        "en": "The translation check compares locale catalogs: missing keys, renamed placeholders, ICU and printf arguments, empty translations. The docs check finds broken links and anchors, unclosed code blocks, skipped heading levels and oversized files. The configuration check parses JSON, JSONC and YAML and checks the shape of package.json and tsconfig. A file a check cannot read gets \"not judged\", never \"green\"."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "После шага правки кусок механики целиком одного вида проходит проверку своего класса. Находка делает шаг красным с правилом и файлом в причине, и следующая попытка видит её в брифе.",
+        "en": "After an edit step, a mechanical piece of a single kind runs its class check. A finding turns the step red with the rule and file in the reason, and the next attempt sees it in its brief."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверки по виду файлов стали точнее и не зависают на длинных строках. Документы: заголовок из тысяч пробелов и строка из одних «[» больше не растягивают проверку на минуты; сноски, подчёркнутые заголовки, значки и якоря HTML разбираются как в обычной разметке; правка судится по тому, что она внесла, а давняя битая ссылка не краснит чужой шаг. Переводы: слова веток множественного числа не считаются подстановками, экранирование строк раскрывается, вспомогательный модуль рядом с каталогами не считается языком, слишком глубокий каталог и каталог с большим числом пропусков дают понятный итог. Ссылки документов разбираются за линейное время, а строка printf из длинной серии нулей и YAML с глубокой вложенностью скобок проверку не вешают. Переводы и настройка тоже сверяются с основой: пропуск, который был до шага, шаг не краснит. Файл Markdown основы с необычным именем или двоичным содержимым читается, а не считается пустым, а каталог, переписанный так, что значения перестали быть литералами, даёт находку разбора.",
+        "en": "The file-kind checks became more precise and no longer hang on long lines. Documents: a heading of thousands of spaces and a line of nothing but «[» no longer stretch the check to minutes; footnotes, underlined headings, badges and HTML anchors are parsed as in ordinary markup; an edit is judged by what it introduced, and a long-standing broken link does not turn another step red. Translations: plural-branch words are not counted as placeholders, string escapes are expanded, a helper module beside the catalogs is not taken for a language, and a catalog that is too deep or has many gaps gives a clear result. Document links are parsed in linear time, and a printf string with a long run of zeros or YAML with deeply nested brackets no longer hangs the check. Translations and config are compared with the base too: a gap that existed before the step does not turn it red. A base Markdown file with an unusual name or binary content is read, not taken as empty, and a catalog rewritten so its values are no longer literals gives a parse finding."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Настройка проверяется, но не понижает кусок работы: интерфейс кода снимается только для переводов и документов.",
+        "en": "A config is checked but does not lower a piece of work: the code interface is lifted only for translations and documents."
+      }
+    },
+    {
+      "kind": "internal",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Библиотека доказательства получила задачи перевода и документов со скрытыми тестами и набором порч. Вид работы можно понижать, только если его проверка ловит не меньше 70 % порч.",
+        "en": "The proof library gained translation and docs tasks with hidden tests and a set of sabotage edits. A kind of work may be lowered only if its check catches at least 70% of them."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка документов сравнивает правку со всеми файлами Markdown основы, а не с первыми тремястами. В большом репозитории ссылка на якорь, сломанный ещё до шага, больше не краснит шаг, который её не трогал.",
+        "en": "The docs check compares an edit with every Markdown file of the base, not the first three hundred. In a large repository a link to an anchor broken before the step no longer fails a step that did not touch it."
+      }
+    }
+  ]
+}

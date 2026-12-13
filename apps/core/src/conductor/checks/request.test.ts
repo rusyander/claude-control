@@ -147,6 +147,7 @@ describe('conductor/checks requestCheck', () => {
         registryUnits: ['app', 'admin', 'shared'],
         changedUnits: ['app'],
         packageChecks: ['tests', 'lint'],
+        registryChecks: ['tests', 'lint', 'whole'],
       },
       30_000,
     );
@@ -235,6 +236,42 @@ describe('conductor/checks requestCheck', () => {
     expect(outputs).toContain('wait');
   });
 
+  it('P68 late scan: a run of the same key finishing while the second request scans is replayed, not run again', async () => {
+    // Вид хранилища как у копии с ожиданием git: сырые записи читаются сразу, ответ — позже
+    // (пока не кончится прогон A). Без чтения «в полёте» до скана B видел старые записи без
+    // держателя и запускал проверку второй раз.
+    let hold: Promise<unknown> | null = null;
+    const h = await harness({
+      storeView: (store) => ({
+        ...store,
+        scanAsync: async (key) => {
+          const got = store.scan(key);
+          if (hold) await hold;
+          return got;
+        },
+      }),
+    });
+    h.mode('slow', 600);
+    const a = h.service.requestCheck(h.req());
+    const started = Date.now();
+    while (h.spawns().length === 0 && Date.now() - started < 10_000)
+      await new Promise((r) => setTimeout(r, 20));
+    expect(h.spawns()).toHaveLength(1);
+    hold = a;
+    const b = await h.service.requestCheck(h.req({ road: 'model-tool' }));
+    const first = await a;
+    expect(h.spawns()).toHaveLength(1);
+    expect(first.kind).toBe('ran');
+    expect(b).toMatchObject({
+      kind: 'replay',
+      recordId: 'recordId' in first ? first.recordId : '',
+    });
+    const outputs = h.journal
+      .filter((j) => j.kind === 'decision')
+      .map((j) => (j.data as unknown as { output: { kind: string } }).output.kind);
+    expect(outputs).toEqual(['run', 'wait', 'replay']);
+  });
+
   it('P68 answer budget: a wait longer than the budget answers running with the holder run id', async () => {
     const h = await harness({ answerBudgetMs: 300 });
     const key = h.keyFor('tests', 'app');
@@ -248,8 +285,9 @@ describe('conductor/checks requestCheck', () => {
     expect(h.spawns()).toEqual([]);
   });
 
-  it('lock-timeout: a holder past max(2x learned, 10 min) is waited out, the run goes ahead and the journal names lock-timeout', async () => {
-    const h = await harness({ shiftMs: 11 * 60_000 });
+  it('lock-timeout: a holder past max(2x learned, 10 min, its own run deadline) is waited out, the run goes ahead and the journal names lock-timeout', async () => {
+    // Срок держателя без истории — умолчание 30 мин (f): пол в 10 мин его не перебивает.
+    const h = await harness({ shiftMs: 31 * 60_000 });
     h.mode('pass');
     const key = h.keyFor('tests', 'app');
     const claim = await h.queue.claimInflight('p', key, '0192f000-0000-7000-8000-0000000000dd');

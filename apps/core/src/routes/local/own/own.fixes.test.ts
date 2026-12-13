@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type {
   RouteDecisionRecord,
@@ -17,6 +17,7 @@ import { ownDir, ownOptions, realStartToken } from './__fixtures__/own-options.t
 import { createOwnRoute } from './own.ts';
 import { presetIni } from './server.ts';
 import { createSlotQueue } from './slot.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * Исправления стадии 2 по `local:own` (core-s2: F-63, F-65, F-67, F-69, F-70, F-116, F-117 и
@@ -241,12 +242,21 @@ describe('core-s2 local:own acquire and release edges (F-63, F-65, F-69, F-70)',
 
   it('local:own availability: a relative server path found from the core cwd is not startable — the server starts in a fresh lease dir where it never resolves', async () => {
     const layout = ownDir(mkdtempSync(join(base, 'relcmd-')));
-    // Путь существует от cwd процесса тестов, но не от каталога аренды, где сервер запускается.
-    const command = relative(process.cwd(), process.execPath);
-    expect(isAbsolute(command)).toBe(false);
+    // Путь существует от cwd процесса, но не от каталога аренды, где сервер запускается. `relative`
+    // между дисками (репозиторий на V:, node.exe на C:) вернул бы абсолютный путь, поэтому cwd
+    // ставится в каталог исполняемого файла и путь пишется от него — на любом диске.
+    const start = process.cwd();
+    const command = `.${sep}${basename(process.execPath)}`;
     const options = ownOptions(layout);
-    const route = createOwnRoute({ ...options, server: { ...options.server, command } });
-    expect(await route.read.availability()).toEqual({ absent: true });
+    try {
+      process.chdir(dirname(process.execPath));
+      expect(isAbsolute(command)).toBe(false);
+      expect(existsSync(resolve(command))).toBe(true);
+      const route = createOwnRoute({ ...options, server: { ...options.server, command } });
+      expect(await route.read.availability()).toEqual({ absent: true });
+    } finally {
+      process.chdir(start);
+    }
     const bare = createOwnRoute(options);
     expect(await bare.read.availability()).toEqual({ value: { state: 'startable' } });
   });
@@ -436,7 +446,7 @@ describe('core-s2 local:own card memory read-back (F-117, decision: per-lease at
     expect(slots.held('gpu')).toBe(false);
     const other = await slots.acquire('gpu');
     const attributed = await route.release(first, rec().record);
-    expect(attributed.leaks).toEqual([]);
+    expectNoLeaks(attributed.leaks);
     expect(attributed.verified.find((v) => v.rid === 'L1-slot')?.fact).toMatch(
       /^slot returned at restore: model server dead by identity; vram read-back not attributable: slot gpu now held by another lease$/,
     );

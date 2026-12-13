@@ -31,7 +31,8 @@ export function hasAutomationMarker(command: string): boolean {
 }
 
 export type CompiledHookOrigin =
-  { kind: 'scenario'; groupId: string } | { kind: 'automation'; automationId: string };
+  | { kind: 'scenario'; groupId: string }
+  | { kind: 'automation'; automationId: string };
 
 const ORIGIN = new RegExp(`# (?:${BRAND_SLUG}|${LEGACY_BRAND_SLUG}):(scenario|automation):(\\S+)`);
 

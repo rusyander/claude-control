@@ -11,6 +11,8 @@ export interface TranscriptToolUse {
   input?: unknown;
 }
 
+export function transcriptsOf(input: { transcript_path?: string; agent_id?: string }): string[];
+
 export function scanTranscript(text: string): {
   uses: TranscriptToolUse[];
   results: Set<string>;
@@ -28,7 +30,12 @@ export interface PermissionHookOutput {
 }
 
 export function permissionOutput(
-  result: { state: string; answers?: { [question: string]: string }; behavior?: string },
+  result: {
+    state: string;
+    answers?: { [question: string]: string };
+    behavior?: string;
+    message?: string;
+  },
   toolInput: object,
 ): PermissionHookOutput | undefined;
 

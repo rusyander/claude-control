@@ -1,0 +1,17 @@
+import { en, type MessageKey } from './en.ts';
+import { ru } from './ru.ts';
+
+export type Locale = 'en' | 'ru';
+export type { MessageKey };
+
+const CATALOGS: Record<Locale, Record<MessageKey, string>> = { en, ru };
+
+// TODO(proof:i18n-sweep): move the hard-coded component strings (empty list, form errors) into the catalogs.
+export function translate(locale: Locale, key: MessageKey): string {
+  return CATALOGS[locale][key];
+}
+
+/** Browser language → supported locale; anything that is not Russian gets English. */
+export function detectLocale(languages: readonly string[]): Locale {
+  return languages.some((l) => l.toLowerCase().startsWith('ru')) ? 'ru' : 'en';
+}

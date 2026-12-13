@@ -4,18 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { psQuote } from '../hidden-launch.ts';
+import { shortNameRoot } from './short-name-root.ts';
 
 /**
  * Каталоги, на которых ломались файловые операции (F13, P26, P78): кириллица + CJK, короткое
- * имя 8.3 (только Windows) и путь длиннее 260 символов. Корень — в песочнице прогона и уходит
- * в конце теста, который его взял (F-123): вызывать только внутри `it`.
+ * имя 8.3 (только Windows) и путь длиннее 260 символов. Корень — в песочнице прогона (нелатинский
+ * дом на Windows — под `shortNameRoot()`: temp на томе без 8.3 его не даст) и уходит в конце
+ * теста, который его взял (F-123): вызывать только внутри `it`.
  */
 export function hostileHomes(): { name: string; dir: string }[] {
-  const base = mkdtempSync(join(tmpdir(), 'hostile-'));
-  onTestFinished(() =>
-    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
+  const base = hostileBase(tmpdir());
+  // Нелатинский дом даёт и короткое имя: на Windows он там, где 8.3 есть (temp бывает на ReFS).
+  const nonLatin = join(
+    process.platform === 'win32' ? hostileBase(shortNameRoot()) : base,
+    'задача 汉字 ü',
   );
-  const nonLatin = join(base, 'задача 汉字 ü');
   mkdirSync(nonLatin, { recursive: true });
   let long = join(base, 'long');
   while (long.length < 300) long = join(long, 'segment-абвгд-0123456789');
@@ -40,4 +43,13 @@ export function hostileHomes(): { name: string; dir: string }[] {
     homes.push({ name: 'short-8.3', dir: short });
   }
   return homes;
+}
+
+/** Свой каталог под `root`; уходит в конце теста, который его взял. */
+function hostileBase(root: string): string {
+  const base = mkdtempSync(join(root, 'hostile-'));
+  onTestFinished(() =>
+    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
+  );
+  return base;
 }

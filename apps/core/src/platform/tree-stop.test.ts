@@ -55,6 +55,43 @@ describe('P53 tree stop — pure tree walk', () => {
     expect(report).toMatchObject({ unknown: 'helper blocked', residual: [{ pid: 5, start: 's' }] });
   });
 
+  it('P53 a snapshot that fails once (helper timed out under load) is read again: a dead tree is proven stopped; failing on every read stays unknown with the root as residual', async () => {
+    // Каждое нечётное чтение — сбой, чётное — таблица без корня (дерево уже мертво).
+    const flaky = () => {
+      const source = {
+        reads: 0,
+        read: async () => {
+          source.reads += 1;
+          return source.reads % 2 === 1
+            ? { unknown: 'process snapshot: timed out after 20000 ms' }
+            : { value: [{ pid: 1, ppid: 0, start: 'init', startMs: 1 }] };
+        },
+      };
+      return source;
+    };
+    const tree = flaky();
+    const report = await stopTree({ pid: 5, start: 's' }, {}, { source: tree });
+    expect(report.unknown).toBeUndefined();
+    expect(report.residual).toEqual([]);
+    expect(tree.reads).toBe(4);
+    // Снятие по личности (сироты разницы портов): снятие подменено, чтение назад — то же.
+    const gone = await stopProcesses(
+      [{ pid: 5, start: 's' }],
+      {},
+      { source: flaky(), os: 'win32', terminate: async () => new Map([[5, 'gone']]) },
+    );
+    expect(gone).toEqual({ residual: [] });
+
+    const table = fakeProcessTable();
+    table.fail('process snapshot: timed out after 20000 ms');
+    const never = await stopTree({ pid: 5, start: 's' }, {}, { source: table });
+    expect(never).toMatchObject({
+      unknown: 'process snapshot: timed out after 20000 ms',
+      residual: [{ pid: 5, start: 's' }],
+    });
+    expect(table.reads()).toBe(2);
+  });
+
   it('P53 marker parsers: /proc environ entry and ps -E word match exactly', () => {
     expect(environHas('A=1\0AGENTDECK_TREE=t1\0B=2\0', 'AGENTDECK_TREE', 't1')).toBe(true);
     expect(environHas('AGENTDECK_TREE=t10\0', 'AGENTDECK_TREE', 't1')).toBe(false);

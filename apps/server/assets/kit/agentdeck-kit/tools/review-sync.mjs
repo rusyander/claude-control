@@ -33,9 +33,9 @@
 //   … --offline   no forge call: commit verdicts from local git, reply verdicts as recorded
 //   … --head <sha> / --ref <ref> / --repo <dir>   single report: override the reviewed head, the branch tip, the repo
 //
-// Without --write nothing changes on disk. MR iid: --mr, else `MR !N` in the H1, else `mr-N` in the file
-// name; a file with no `## F-NN` finding is not a review and is skipped. Project: --project, else the
-// `origin` remote of the repo holding the report. Transport: the user's own `glab` login (GET only,
+// Without --write nothing changes on disk. MR iid: --mr, else `MR !N` / `MR N` in the H1, else `mr-N` /
+// `mrN` in the file name; a file with no `## F-NN` finding is not a review and is skipped. Project:
+// --project, else the `origin` remote of the repo holding the report. Transport: the user's own `glab` login (GET only,
 // lib/gitlab.mjs) — no token is read or held here. Exit: 0 ok · 1 a report skipped on an
 // HTTP/network failure · 2 forge not connected / no user.
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
@@ -75,8 +75,8 @@ const norm = (s) =>
 function mrIid(text, file) {
   return (
     opt('--mr') ||
-    text.match(/^#\s.*?\bMR\s*!(\d+)/m)?.[1] ||
-    path.basename(file).match(/\bmr-(\d+)/i)?.[1] ||
+    text.match(/^#\s.*?\bMR\s*!?(\d+)/m)?.[1] ||
+    path.basename(file).match(/\bmr-?(\d+)/i)?.[1] ||
     null
   );
 }
@@ -88,15 +88,20 @@ function projectOf(file) {
 // ---------- matching ----------
 const ID = /(?<![\w-])F-\d+(?!\d)/g;
 const idsIn = (body) => [...new Set([...String(body).matchAll(ID)].map((m) => m[0]))];
-// The id a body LEADS with: `F-93 (see F-97, F-98): …`, `**F-131 🟡 …`, `🟡 **F-02** …`.
-const leadId = (body) => String(body).match(/^[^\p{L}\p{N}]*(F-\d+)(?!\d)/u)?.[1] ?? null;
+// The id a body LEADS with: `F-93 (see F-97, F-98): …`, `**F-131 🟡 …`, `🟡 **F-02** …`, and the card
+// review-publish writes, `🟡🔵 before merge F-17 **…`, whose severity word comes first. Missing that last one
+// left every card with a cross-reference to position ties, or unpaired.
+const leadId = (body) =>
+  String(body).match(/^[^\p{L}\p{N}]*(F-\d+)(?!\d)/u)?.[1] ??
+  String(body).match(/^\s*[🔴🟡🟢❓]🔵?\s+[^\n*]{0,30}?(?<![\w-])(F-\d+)(?!\d)/u)?.[1] ??
+  null;
 const leadSeverity = (body) =>
   String(body)
     .slice(0, 80)
     .match(/[🔴🟡🟢❓]/u)?.[0] ?? null;
 
 // A path as cited: `.../` or `…/` elides the head, `{a,b}` names alternatives. Compared on the last
-// 1-3 components, never on the literal — `inst-admin-ui/.../ChatTestPanel/x.tsx` hid a 🔴 blocker.
+// 1-3 components, never on the literal — `admin-ui/.../ChatTestPanel/x.tsx` hid a 🔴 blocker.
 const expand = (p) => {
   const m = p.match(/\{([^{}]*)\}/);
   return m ? m[1].split(',').flatMap((alt) => expand(p.replace(m[0], alt))) : [p];
@@ -538,8 +543,7 @@ function mapLine(x, hs, end) {
   let delta = 0;
   for (const h of hs) {
     if (h.oc === 0) {
-      if (h.os < x)
-        delta += h.nc; // inserted after line os, i.e. above x
+      if (h.os < x) delta += h.nc; // inserted after line os, i.e. above x
       else break;
       continue;
     }
@@ -720,7 +724,7 @@ async function syncOne(
   const findings = parsed.findings;
   if (!findings.length) return { file, skipped: 'no `## F-NN` finding — not a review report' };
   const iid = mrIid(text, file);
-  if (!iid) return { file, skipped: 'no MR iid (H1 `MR !N`, file `mr-N`, or --mr)' };
+  if (!iid) return { file, skipped: 'no MR iid (H1 `MR !N`, file `mr-N` / `mrN`, or --mr)' };
   const project = projectOf(file);
   if (!project) return { file, skipped: 'no project (--project, or an `origin` remote)' };
   const base = `${cred.api}/projects/${encodeURIComponent(project)}/merge_requests/${iid}`;
@@ -936,7 +940,7 @@ function syncOffline(file, text, { single = false, memo = new Map() } = {}) {
   const findings = parseReport(text).findings;
   if (!findings.length) return { file, skipped: 'no `## F-NN` finding — not a review report' };
   const iid = mrIid(text, file);
-  if (!iid) return { file, skipped: 'no MR iid (H1 `MR !N`, file `mr-N`, or --mr)' };
+  if (!iid) return { file, skipped: 'no MR iid (H1 `MR !N`, file `mr-N` / `mrN`, or --mr)' };
   const published = findings.filter((f) => f.thread);
   const iv = implicitVerdicts(file, text, published, { iid, single, memo });
   const lines = text.split(/\r?\n/);

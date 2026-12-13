@@ -32,6 +32,12 @@ const RULES: ReadonlyArray<{ test: (path: string) => boolean; domains: string[] 
   // Импорт снимка и смена каталога заменяют состояние целиком.
   { test: (path) => path === '/api/settings/import', domains: EVERYTHING },
   { test: (path) => path === '/api/location', domains: EVERYTHING },
+  // Подключения систем (P207): правка, удаление и проверка дополнительного — полоса подключений
+  // окна входящих и карточки настроек в соседней вкладке перечитываются без F5.
+  {
+    test: (path) => path.startsWith('/api/integrations/connections/'),
+    domains: [APP_STATE_DOMAINS.settings],
+  },
   // Защита бэкенда заводит и убирает свою проектную группу.
   {
     test: (path) => path === '/api/backend-guard/install' || path === '/api/backend-guard/remove',

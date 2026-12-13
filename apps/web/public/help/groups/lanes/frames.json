@@ -58,7 +58,7 @@
       "file": "02-closed.png",
       "masked": 1,
       "width": 1628,
-      "height": 307,
+      "height": 306,
       "shotAt": "2026-11-08T17:00:34.826Z",
       "text": "Скрыть закрытые Старая задача Прежние запуски групп Только для чтения. Ядро прежние запуски не подхватывает: недоведённый запуск остановлен для ядра, его копия, ветка и запрос в задачи ядра не переходят. Завершён 20.10.2026, 14:00:00 •••••••••••• Parser fix · feat/parser-fix · готово",
       "seal": {
@@ -69,7 +69,7 @@
         "file": "02-closed.en.png",
         "masked": 1,
         "width": 1628,
-        "height": 307,
+        "height": 306,
         "shotAt": "2026-11-08T17:01:16.529Z",
         "text": "Hide closed Old task Former group runs Read only. The core does not adopt former runs: an unfinished run is stopped for the core, its copy, branch and request do not move into core tasks. Finished 20.10.2026, 14:00:00 •••••••••••• Parser fix · feat/parser-fix · done",
         "seal": {
@@ -81,7 +81,7 @@
         "file": "02-closed.dark.png",
         "masked": 1,
         "width": 1628,
-        "height": 307,
+        "height": 306,
         "shotAt": "2026-11-08T17:01:57.863Z",
         "text": "Скрыть закрытые Старая задача Прежние запуски групп Только для чтения. Ядро прежние запуски не подхватывает: недоведённый запуск остановлен для ядра, его копия, ветка и запрос в задачи ядра не переходят. Завершён 20.10.2026, 14:00:00 •••••••••••• Parser fix · feat/parser-fix · готово",
         "seal": {
@@ -93,7 +93,7 @@
         "file": "02-closed.dark.en.png",
         "masked": 1,
         "width": 1628,
-        "height": 307,
+        "height": 306,
         "shotAt": "2026-11-08T17:02:39.209Z",
         "text": "Hide closed Old task Former group runs Read only. The core does not adopt former runs: an unfinished run is stopped for the core, its copy, branch and request do not move into core tasks. Finished 20.10.2026, 14:00:00 •••••••••••• Parser fix · feat/parser-fix · done",
         "seal": {

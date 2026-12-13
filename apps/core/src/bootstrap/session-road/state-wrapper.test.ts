@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { SessionStateDoc } from '@agentdeck/contracts/core/user-layer';
+import { deadPortUrl } from '../../__fixtures__/dead-port.ts';
 import { presetOf } from '../../conductor/scenario/presets.ts';
 import { tempDir } from '../../journal/__fixtures__/journal-harness.ts';
 import { startSessionStand, type SessionStand } from '../../mcp/__fixtures__/session-stand.ts';
@@ -118,10 +119,12 @@ describe('G8 agentdeck state from a real session shell (hook-file wrapper + mcp/
 
   it('core stopped → the launch snapshot with source snapshot, exit 0, reason on stderr; no snapshot either → exit 1', async () => {
     stand = await startSessionStand();
-    const url = stand.url;
     const token = stand.sessionToken;
     await stand.close();
     stand = undefined;
+    // Не бывший адрес стенда: освобождённый порт ОС отдаёт серверу соседнего файла, и обёртка
+    // получила бы его ответ (прогон 1eb96b12: `core answered 404`) вместо отказа соединения.
+    const url = await deadPortUrl();
     const dir = tempDir('sess-');
     expect(installStateWrapper({ dir, os: currentOs(), nodeArgv: DEFAULT_NODE_ARGV }).ok).toBe(
       true,

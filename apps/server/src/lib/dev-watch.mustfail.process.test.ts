@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contentSha, mutantFiles, pathKey } from './dev-watch.mjs';
+import { seedFsRepair } from './fs-repair/mini-root.fixture.ts';
 
 /**
  * Dev-сторож и проверка поломкой mustfail: настоящий `dev-watch.mjs` над крошечным «сервером» в
@@ -137,6 +138,7 @@ describe('dev-сторож и mustfail', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));

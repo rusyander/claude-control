@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Смена модели и усилия в Claude Code больше не останавливает шаги ядра",
+    "en": "Switching the model or effort in Claude Code no longer stops core steps"
+  },
+  "summary": {
+    "ru": "Когда человек менял модель или уровень усилия в интерфейсе своего Claude Code, пока шёл шаг, Claude Code переписывал settings.json, и страж защищённых корней останавливал все идущие шаги: файл учётных данных сравнивался по времени изменения. Теперь ключи model, effortLevel и modelSettings при сравнении не учитываются.",
+    "en": "When the human switched the model or the effort level in their own Claude Code while a step was running, Claude Code rewrote settings.json and the protected-roots guard stopped every running step: a credentials file was compared by its modification time. The model, effortLevel and modelSettings keys are now left out of the comparison."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Страж защищённых корней сравнивает settings.json слоя Claude Code по содержимому без ключей model, effortLevel и modelSettings, которые пишет выбор модели в интерфейсе самого CLI. Правка остальных ключей (env, разрешения, хуки) и повреждённый файл по-прежнему останавливают шаг. Шаг, начатый до обновления, может один раз остановиться на этом файле: прежний снимок хранит время изменения.",
+        "en": "The protected-roots guard compares the Claude Code layer's settings.json by its content without the model, effortLevel and modelSettings keys that the CLI's own model picker writes. Edits to the other keys (env, permissions, hooks) and a corrupted file still stop the step. A step started before the update may stop once on this file: the earlier snapshot keeps the modification time."
+      }
+    }
+  ]
+}

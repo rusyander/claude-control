@@ -34,6 +34,7 @@ const OPTION_KEYS = new Set([
   'scenario',
   'repo',
   'faults',
+  'uploads',
 ]);
 
 /** Звено пути слияния или одобрения — у обоих форжей (P63). `merge_requests` — существительное, не оно. */
@@ -52,12 +53,20 @@ function readBody(req) {
 
 function send(res, reply) {
   if (res.destroyed || res.writableEnded) return;
+  if ('file' in reply) {
+    res.writeHead(reply.status, {
+      'content-type': reply.file.mime,
+      'content-length': String(reply.file.bytes.length),
+    });
+    res.end(reply.file.bytes);
+    return;
+  }
   if ('text' in reply) {
     res.writeHead(reply.status, { 'content-type': 'text/plain' });
     res.end(reply.text);
     return;
   }
-  res.writeHead(reply.status, { 'content-type': 'application/json' });
+  res.writeHead(reply.status, { 'content-type': 'application/json', ...(reply.headers ?? {}) });
   res.end(JSON.stringify(reply.body));
 }
 
@@ -273,18 +282,6 @@ export async function startStubForge(options = {}) {
           return new Promise((done) => server.close(() => done()));
         },
       });
-    });
-  });
-}
-
-/** Адрес, на котором никто не слушает: отказ соединения для пробы сбоя (`refused`). */
-export function closedPortUrl() {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(`http://127.0.0.1:${port}`));
     });
   });
 }

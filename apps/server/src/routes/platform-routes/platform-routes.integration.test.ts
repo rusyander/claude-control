@@ -61,7 +61,7 @@ const PLATFORM: Platform = {
   transport: defaultPlatformTransport(),
 };
 
-const MODELS = JSON.stringify({ data: [{ id: 'gpt-4o', kind: 'chat' }] });
+const MODELS = JSON.stringify({ data: [{ id: 'gpt-6.1-sol', kind: 'chat' }] });
 
 let root: string;
 let appData: string;

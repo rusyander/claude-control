@@ -271,6 +271,8 @@ describe('session road probes', () => {
           },
         ],
         level: 2,
+        // Этап 18: вход единственного настроенного CLI — провайдер по умолчанию задачи.
+        defaultAdapter: 'claude',
       });
       expect(splitEnvFor(base).allowedRoutes()).toEqual({ routes: [], level: 2 });
     } finally {

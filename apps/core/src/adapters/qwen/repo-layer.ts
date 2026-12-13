@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { own } from '../../lib/own.ts';
 import { homeDir } from '../../platform/os-kind.ts';
 import { readBytesSync } from '../../platform/safe-io/files.ts';
 import { readSettingsObject } from '../sdk-stream/repo-deny.ts';
@@ -71,7 +72,7 @@ function settingsKeys(value: Record<string, unknown>): { held: string[]; unheld:
   const held: string[] = [];
   const unheld: string[] = [];
   for (const [key, inner] of Object.entries(value)) {
-    const allowed = HELD[key];
+    const allowed = own(HELD, key);
     if (allowed === '*') held.push(key);
     else if (allowed === undefined || !isRecord(inner)) unheld.push(key);
     else {

@@ -42,13 +42,18 @@ export const claudeRunFacts: CliRunFacts = {
   // model (e.g. 'fable', 'opus', or 'sonnet') or a model's full name»), порядок силы — тот же,
   // что у подбора панели (`MODEL_RANK` контрактов). Полное имя (`claude-opus-5-5`) — та же ступень.
   modelRungs: [
-    { model: 'haiku', ids: ['claude-haiku'] },
-    { model: 'sonnet', ids: ['claude-sonnet'] },
-    { model: 'opus', ids: ['claude-opus'] },
-    { model: 'fable', ids: ['claude-fable'] },
+    // Классы способности (этап 18) — априорные значения плана, человек их правит настройкой.
+    { model: 'haiku', ids: ['claude-haiku'], capability: 'standard' },
+    { model: 'sonnet', ids: ['claude-sonnet'], capability: 'strong' },
+    { model: 'opus', ids: ['claude-opus'], capability: 'frontier' },
+    { model: 'fable', ids: ['claude-fable'], capability: 'frontier' },
   ],
+  // Модель вне ступеней (полное имя другой линейки) — класс по умолчанию CLI.
+  defaultCapability: 'strong',
   // Ядро само поднимает шаг не выше Opus (F1, D7): Fable — только явный выбор человека.
   autoCeiling: 'opus',
+  // План ядра идёт не ниже Opus на xhigh; Fable — по настройке ведущего «Сильнейший».
+  planFloor: { standard: 'opus', strongest: 'fable' },
   // Окно и сроки локальной модели — окружением прогона (бинарь 2.1.286, разбор 13.10 и L4b):
   // без них Claude Code считает окно облачным и рвёт законный разбор длинного промпта.
   // Порядок — порядок записи в `localRunEnv`.

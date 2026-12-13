@@ -31,7 +31,8 @@ const DRIVER_PREFIX = 'driver:';
 
 export function unknownFeatures(features: readonly string[]): string[] {
   return features.filter((id) => {
-    if (id.startsWith(DRIVER_PREFIX)) return !(id.slice(DRIVER_PREFIX.length) in DRIVERS);
+    if (id.startsWith(DRIVER_PREFIX))
+      return !Object.hasOwn(DRIVERS, id.slice(DRIVER_PREFIX.length));
     return !(HOP_FEATURES as readonly string[]).includes(id);
   });
 }

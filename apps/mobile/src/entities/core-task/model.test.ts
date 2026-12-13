@@ -4,6 +4,7 @@ import {
   askCardOf,
   commandsForChoice,
   coreAskTarget,
+  corePermitQuestion,
   openAskCards,
   takeSseFrames,
   uuidv7,
@@ -137,5 +138,43 @@ describe('core task model (mobile)', () => {
     expect(id).toMatch(UUIDV7_PATTERN);
     expect(uuidv7(new Uint8Array(10), 1)).toMatch(UUIDV7_PATTERN);
     expect(uuidv7(new Uint8Array(10), 2) > uuidv7(new Uint8Array(10), 1)).toBe(true);
+  });
+
+  it('N3 core permit question: bidi, zero-width and C0/C1 controls shown as ⟨U+XXXX⟩ labels; newlines, tabs and CRLF kept', () => {
+    const cp = (n: number) => String.fromCodePoint(n);
+    const head =
+      'Backend guard — sql-drop: drop table. Allow ONE run of exactly this call? Bash:\n';
+    const question =
+      head +
+      `psql -c "select 1" ${cp(0x202e)}"sresu elbat pord"${cp(0x2066)}\t#${cp(0x200b)}\r\nx\ry${cp(0x1b)}[2K${cp(0x85)}`;
+    expect(corePermitQuestion({ question })).toBe(
+      head +
+        'psql -c "select 1" ⟨U+202E⟩"sresu elbat pord"⟨U+2066⟩\t#⟨U+200B⟩\r\nx⟨U+000D⟩y⟨U+001B⟩[2K⟨U+0085⟩',
+    );
+    expect(corePermitQuestion({ question: 'plain' })).toBe('plain');
+    expect(corePermitQuestion({})).toBe('');
+  });
+
+  describe('M2 core permit question: blank-looking characters', () => {
+    it.each([
+      ['soft hyphen', [0xad]],
+      ['combining grapheme joiner', [0x34f]],
+      ['Hangul fillers', [0x115f, 0x1160, 0x3164, 0xffa0]],
+      ['variation selectors', [0xfe00, 0xfe0f]],
+      ['astral variation selectors', [0xe0100, 0xe01ef]],
+      ['Tag characters', [0xe0000, 0xe0041, 0xe007f]],
+    ])('%s are shown as ⟨U+XXXX⟩ labels', (_name, points) => {
+      for (const n of points) {
+        const hex = n.toString(16).toUpperCase().padStart(4, '0');
+        expect(corePermitQuestion({ question: `rm a${String.fromCodePoint(n)}b` })).toBe(
+          `rm a⟨U+${hex}⟩b`,
+        );
+      }
+    });
+
+    it('a lone surrogate is labelled, a paired one (emoji) stays as is', () => {
+      expect(corePermitQuestion({ question: 'a\uD800b\uDFFFc' })).toBe('a⟨U+D800⟩b⟨U+DFFF⟩c');
+      expect(corePermitQuestion({ question: 'ok 😀' })).toBe('ok 😀');
+    });
   });
 });

@@ -84,7 +84,8 @@ export const phoneEn: typeof phoneRu = {
       'steps appear in the chat by themselves. With «The agent on the computer» on in Settings ' +
       'and the panel hooks in the Claude Code settings, you control it from here: a question or ' +
       'a permission request stands both on the phone and in the window on the computer, and the ' +
-      'first decision wins; what you write in the chat the agent reads after its next step, ' +
+      'first decision wins, a question of that session’s subagent included; what you write in ' +
+      'the chat the agent reads after its next step, ' +
       'without waiting for the turn to end, and under the field you see whether a message still ' +
       'waits for a step or has been passed on. A session started before the hooks were added ' +
       'does not see them: once the agent finishes a step and the message is still waiting, the ' +

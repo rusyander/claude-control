@@ -262,3 +262,25 @@ describe('GET /v1/routes carries no credential value (F8, P111)', () => {
     expect((await stand.get('/v1/routes', '')).status).toBe(401);
   });
 });
+
+describe('GET /v1/routes names the default provider D (stage 18 F-377)', () => {
+  const routesOf = async (deps: Parameters<typeof startStand>[1]) => {
+    stand = await startStand(undefined, deps);
+    const body = (await (await stand.get('/v1/routes')).json()) as Record<string, unknown>;
+    await stand.close();
+    stand = undefined;
+    return body;
+  };
+
+  it('D from the boot port, null when no CLI has a login, no field without the port', async () => {
+    expect(
+      (await routesOf({ routes: () => [], defaultAdapter: () => 'qwen' })).defaultAdapter,
+    ).toBe('qwen');
+    expect(await routesOf({ routes: () => [], defaultAdapter: () => null })).toHaveProperty(
+      'defaultAdapter',
+      null,
+    );
+    // Порта нет (ядро без реестра переходников) — поля нет: панель не угадывает Claude.
+    expect(await routesOf({ routes: () => [] })).not.toHaveProperty('defaultAdapter');
+  });
+});

@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Задача ядра больше не встаёт на мёртвой блокировке индекса git, оставленной читающей командой",
+    "en": "A core task no longer stops on a stale git index lock left by a read-only command"
+  },
+  "summary": {
+    "ru": "Сеанс CLI в рабочей копии задачи запускался без запрета необязательных блокировок git. Поэтому даже `git status` модели или хука пользовательского слоя брал `index.lock` на всё время сбора статуса. Если такую команду убивал срок хука, файл блокировки оставался навсегда: на Windows убитый процесс не убирает за собой. После этого коммит модели и итоговая сборка ядра падали с «index.lock: File exists», и задача кончалась отказом. Теперь сеанс получает `GIT_OPTIONAL_LOCKS=0` верхним слоем окружения, и читающий git индекс не блокирует. Запись (`add`, `commit`) берёт блокировку как прежде.",
+    "en": "A CLI session in the task worktree ran without disabling git's optional locks. So even a `git status` by the model or by a user-layer hook took `index.lock` for the whole status scan. When a hook timeout killed such a command, the lock file stayed for good: on Windows a killed process does not clean up. The model's commit and the core's final compose then failed with «index.lock: File exists», and the task ended failed. Now the session gets `GIT_OPTIONAL_LOCKS=0` as the top environment layer, and a read-only git does not lock the index. Writes (`add`, `commit`) take the lock as before."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Читающий git в сеансе задачи (`git status` модели и хуков) не берёт блокировку индекса рабочей копии, поэтому убитая под нагрузкой команда не оставляет `index.lock`, на котором падали коммит модели и итоговая сборка.",
+        "en": "A read-only git in a task session (`git status` of the model and of hooks) takes no lock on the worktree index, so a command killed under load leaves no `index.lock` for the model's commit and the final compose to fail on."
+      }
+    }
+  ]
+}

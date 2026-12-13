@@ -6,7 +6,11 @@ import { createTaskRegistry } from '../../conductor/tasks.ts';
 import { CREATED, deps, tempDir } from '../../journal/__fixtures__/journal-harness.ts';
 import type { GoldenIds } from '../../journal/reduce/__fixtures__/agents-golden.ts';
 import { ensureCoreHome } from '../../platform/core-home.ts';
-import { identityOfPid, type ProcessIdentity } from '../../platform/process-identity.ts';
+import {
+  createLivenessProbe,
+  identityOfPid,
+  type ProcessIdentity,
+} from '../../platform/process-identity.ts';
 import { listenersOfTree } from '../../platform/resource-scan.ts';
 import { bootCore, type BootedCore } from '../boot.ts';
 import { seedLiveSession } from './__fixtures__/seed.ts';
@@ -142,9 +146,10 @@ describe('stage 11 background watch on real processes (P148)', () => {
         (l.data.output as { key?: string }).key === 'bg-orphan:bash_srv',
     );
     expect(decision).toBeDefined();
-    // Процесса нет: таблица ОС его больше не знает (или под этим pid уже другой).
-    const after = await identityOfPid(childId.pid);
-    expect('value' in after && after.value.start === childId.start).toBe(false);
+    // Процесса нет: таблица ОС его больше не знает, под этим pid уже другой или он зомби. Зомби —
+    // забота родителя, а родитель здесь сам тест: на Linux под нагрузкой воркер подбирает его позже
+    // этой строки, и строка с тем же временем старта ещё висит. Мёртвым его считает и ядро (livenessIn).
+    expect(await createLivenessProbe(undefined, 0).isAlive(childId)).toBe('dead');
     // Повторный обход второго решения не пишет.
     await new Promise((r) => setTimeout(r, 800));
     expect(signalsOf(journal(core, ids.taskId), 'bg-orphan')).toHaveLength(1);

@@ -27,7 +27,13 @@ export type HumanReason =
 
 /** Служебные маршруты: их зовёт само окно, поток или процесс, а не человек кнопкой. */
 export type InternalKind =
-  'agent' | 'stream' | 'preview' | 'assistant' | 'callback' | 'media' | 'ui-state';
+  | 'agent'
+  | 'stream'
+  | 'preview'
+  | 'assistant'
+  | 'callback'
+  | 'media'
+  | 'ui-state';
 
 /** Дорожка, которая закроет пробел действием (U-plan §1); `P3` — по запросу владельца. */
 export type GapLane = 'U1' | 'U4a' | 'U4b' | 'U5a' | 'U5b' | 'P3';

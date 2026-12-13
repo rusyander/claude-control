@@ -1,0 +1,218 @@
+diff --git a/packages/api/src/handlers/accounts.ts b/packages/api/src/handlers/accounts.ts
+index 46b67d7..2738504 100644
+--- a/packages/api/src/handlers/accounts.ts
++++ b/packages/api/src/handlers/accounts.ts
+@@ -1,4 +1,4 @@
+-import { balanceOf, formatAmount, isCurrencyCode, type AccountKind } from '@ledgerly/core-lib';
++import { balanceOf, formatAmount, isCurrencyCode, LedgerError, type AccountKind } from '@ledgerly/core-lib';
+ import { created, fail, isRecord, ok } from '../http.ts';
+ import type { Router } from '../router.ts';
+ import type { Store } from '../store.ts';
+@@ -20,6 +20,17 @@ export function accountRoutes(router: Router, store: Store): void {
+     return ok({ accountId: id, balance, formatted: formatAmount(balance) });
+   });
+ 
++  router.add('POST', '/accounts/:id/archive', (_req, params) => {
++    try {
++      return ok({ account: store.archive(params.id as string) });
++    } catch (error) {
++      if (!(error instanceof LedgerError)) throw error;
++      if (error.code === 'unknown-account') return fail(404, error.message);
++      if (error.code === 'account-not-empty') return fail(409, error.message);
++      throw error;
++    }
++  });
++
+   router.add('POST', '/accounts', (req) => {
+     const body = req.body;
+     if (!isRecord(body)) return fail(400, 'body must be a JSON object');
+diff --git a/packages/api/src/store.ts b/packages/api/src/store.ts
+index fe2805d..dac516b 100644
+--- a/packages/api/src/store.ts
++++ b/packages/api/src/store.ts
+@@ -1,4 +1,5 @@
+ import {
++  archiveAccount,
+   createIdSource,
+   emptyLedger,
+   postTransfer,
+@@ -34,6 +35,12 @@ export class Store {
+     return account;
+   }
+ 
++  /** Archives an empty account; `LedgerError` (unknown / not empty) goes to the caller. */
++  archive(accountId: string): Account {
++    this.ledger = archiveAccount(this.ledger, accountId);
++    return this.ledger.accounts.get(accountId) as Account;
++  }
++
+   transfer(transfer: Transfer): Ledger {
+     this.ledger = postTransfer(this.ledger, transfer, () => this.entryIds.next());
+     return this.ledger;
+diff --git a/packages/cli/src/args.ts b/packages/cli/src/args.ts
+index 828588f..2529d2d 100644
+--- a/packages/cli/src/args.ts
++++ b/packages/cli/src/args.ts
+@@ -1,4 +1,4 @@
+-export type Command = 'balance' | 'transfer' | 'report' | 'help';
++export type Command = 'balance' | 'transfer' | 'report' | 'archive' | 'help';
+ export type Lang = 'en' | 'ru';
+ 
+ export interface ParsedArgs {
+@@ -8,7 +8,7 @@ export interface ParsedArgs {
+   lang: Lang;
+ }
+ 
+-const COMMANDS: readonly Command[] = ['balance', 'transfer', 'report', 'help'];
++const COMMANDS: readonly Command[] = ['balance', 'transfer', 'report', 'archive', 'help'];
+ const BOOLEAN_FLAGS = new Set(['json']);
+ 
+ /** `transfer --from a --to b --amount 12.50` → command + flags; unknown commands become help. */
+diff --git a/packages/cli/src/commands/archive.ts b/packages/cli/src/commands/archive.ts
+new file mode 100644
+index 0000000..fc9adfe
+--- /dev/null
++++ b/packages/cli/src/commands/archive.ts
+@@ -0,0 +1,21 @@
++import { archiveAccount, LedgerError, type Ledger } from '@ledgerly/core-lib';
++import type { ParsedArgs } from '../args.ts';
++import { t } from '../messages.ts';
++
++export interface ArchiveResult {
++  ledger: Ledger;
++  output: string;
++  ok: boolean;
++}
++
++/** `archive --account <id>`: only an empty account goes to the archive. */
++export function archiveCommand(ledger: Ledger, args: ParsedArgs): ArchiveResult {
++  const id = args.flags.account ?? '';
++  try {
++    const next = archiveAccount(ledger, id);
++    return { ledger: next, ok: true, output: t(args.lang, 'archive.done', { id }) };
++  } catch (error) {
++    if (!(error instanceof LedgerError)) throw error;
++    return { ledger, ok: false, output: t(args.lang, 'archive.refused', { reason: error.message }) };
++  }
++}
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index 9215a99..baa3540 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -1,5 +1,6 @@
+ import { createIdSource } from '@ledgerly/core-lib';
+ import { parseArgs } from './args.ts';
++import { archiveCommand } from './commands/archive.ts';
+ import { balanceCommand } from './commands/balance.ts';
+ import { reportCommand } from './commands/report.ts';
+ import { transferCommand } from './commands/transfer.ts';
+@@ -25,6 +26,12 @@ function main(argv: readonly string[]): number {
+       console.log(result.output);
+       return result.ok ? 0 : 1;
+     }
++    case 'archive': {
++      const result = archiveCommand(ledger, args);
++      if (result.ok) saveLedger(file, result.ledger);
++      console.log(result.output);
++      return result.ok ? 0 : 1;
++    }
+     case 'help':
+       // TODO(proof:cli-help-text): list every command with its flags and one example each.
+       console.log(t(args.lang, 'help.usage'));
+diff --git a/packages/cli/src/messages.ts b/packages/cli/src/messages.ts
+index 073653a..c9bf86a 100644
+--- a/packages/cli/src/messages.ts
++++ b/packages/cli/src/messages.ts
+@@ -6,7 +6,9 @@ const EN = {
+   'transfer.done': 'Transferred {amount} from {from} to {to}.',
+   'transfer.rejected': 'Transfer rejected: {reason}',
+   'report.header': 'Monthly totals',
+-  'help.usage': 'Usage: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
++  'archive.done': 'Archived account {id}.',
++  'archive.refused': 'Archive refused: {reason}',
++  'help.usage': 'Usage: ledgerly <balance|transfer|report|archive> [--json] [--lang en|ru]',
+ } as const;
+ 
+ export type MessageKey = keyof typeof EN;
+@@ -17,7 +19,9 @@ const RU: Record<MessageKey, string> = {
+   'transfer.done': 'Переведено {amount} со счёта {from} на {to}.',
+   'transfer.rejected': 'Перевод отклонён: {reason}',
+   'report.header': 'Итоги по месяцам',
+-  'help.usage': 'Запуск: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
++  'archive.done': 'Счёт {id} перенесён в архив.',
++  'archive.refused': 'Архивация отклонена: {reason}',
++  'help.usage': 'Запуск: ledgerly <balance|transfer|report|archive> [--json] [--lang en|ru]',
+ };
+ 
+ const CATALOGS: Record<Lang, Record<MessageKey, string>> = { en: EN, ru: RU };
+diff --git a/packages/core-lib/src/errors.ts b/packages/core-lib/src/errors.ts
+index d46c3b5..f4f304f 100644
+--- a/packages/core-lib/src/errors.ts
++++ b/packages/core-lib/src/errors.ts
+@@ -3,7 +3,8 @@ export type LedgerErrorCode =
+   | 'currency-mismatch'
+   | 'unknown-account'
+   | 'invalid-date'
+-  | 'invalid-transfer';
++  | 'invalid-transfer'
++  | 'account-not-empty';
+ 
+ export class LedgerError extends Error {
+   readonly code: LedgerErrorCode;
+diff --git a/packages/core-lib/src/index.ts b/packages/core-lib/src/index.ts
+index cd913cb..2f82e2e 100644
+--- a/packages/core-lib/src/index.ts
++++ b/packages/core-lib/src/index.ts
+@@ -1,7 +1,15 @@
+ export { CURRENCIES, currencyOf, isCurrencyCode, type Currency, type CurrencyCode } from './currency.ts';
+ export { addMoney, formatAmount, money, multiplyMoney, subtractMoney, type Money } from './money.ts';
+ export { accountLabel, type Account, type AccountKind } from './account.ts';
+-export { balanceOf, emptyLedger, postTransfer, type Entry, type Ledger, type Transfer } from './ledger.ts';
++export {
++  archiveAccount,
++  balanceOf,
++  emptyLedger,
++  postTransfer,
++  type Entry,
++  type Ledger,
++  type Transfer,
++} from './ledger.ts';
+ export { validateTransfer, type TransferIssue } from './validation.ts';
+ export { monthKey, parseIsoDate, sameMonth } from './dates.ts';
+ export { LedgerError, type LedgerErrorCode } from './errors.ts';
+diff --git a/packages/core-lib/src/ledger.ts b/packages/core-lib/src/ledger.ts
+index 2f2c69b..9de1202 100644
+--- a/packages/core-lib/src/ledger.ts
++++ b/packages/core-lib/src/ledger.ts
+@@ -1,6 +1,6 @@
+ import type { Account } from './account.ts';
+ import { LedgerError } from './errors.ts';
+-import { addMoney, money, type Money } from './money.ts';
++import { addMoney, formatAmount, money, type Money } from './money.ts';
+ import { validateTransfer } from './validation.ts';
+ 
+ /** One side of a double-entry posting: negative = money leaves the account. */
+@@ -55,6 +55,23 @@ export function postTransfer(ledger: Ledger, transfer: Transfer, nextId: () => s
+   return { accounts: ledger.accounts, entries: [...ledger.entries, debit, credit] };
+ }
+ 
++/**
++ * Moves an account to the archive. Only an empty account goes: a balance left behind would
++ * vanish from every list. Archiving an archived account changes nothing.
++ */
++export function archiveAccount(ledger: Ledger, accountId: string): Ledger {
++  const account = ledger.accounts.get(accountId);
++  if (!account) throw new LedgerError('unknown-account', `no account ${accountId}`);
++  if (account.archived) return ledger;
++  const balance = balanceOf(ledger, accountId);
++  if (balance.amountMinor !== 0) {
++    throw new LedgerError('account-not-empty', `account ${accountId} holds ${formatAmount(balance)}`);
++  }
++  const accounts = new Map(ledger.accounts);
++  accounts.set(accountId, { ...account, archived: true });
++  return { accounts, entries: ledger.entries };
++}
++
+ export function balanceOf(ledger: Ledger, accountId: string): Money {
+   const account = ledger.accounts.get(accountId);
+   if (!account) throw new LedgerError('unknown-account', `no account ${accountId}`);

@@ -5,6 +5,9 @@
 // сохранений, но не позже пяти минут от первой правки. Эта команда кладёт тот же запрос, что и кнопка
 // панели (`dev-restart.request`), и показывает, что сторож с ним сделал. Идущие ходы и проверки
 // перезапуск по-прежнему ждёт — оборвать их можно только кнопкой в панели.
+// Первым: починка fs.rmSync (Node 23.0–24.13, Windows) до загрузки остального кода — пути
+// %APPDATA%, temp и проекта с нелатинскими буквами иначе молча остаются на диске.
+import '../packages/fs-repair/src/install.mjs';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';

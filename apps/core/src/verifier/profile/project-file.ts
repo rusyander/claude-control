@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CheckEntry, CheckRegistry } from '@agentdeck/contracts/core/records';
+import { hasOwnKey, own } from '../../lib/own.ts';
 import { isShellInvocation } from './ci.ts';
 import { resolveRel } from './view.ts';
 
@@ -43,6 +44,7 @@ const FILTER_KIND = z.enum([
   'vitest',
   'jest',
   'pytest',
+  'unittest',
   'go',
   'playwright',
   'gradle',
@@ -241,15 +243,16 @@ export function applyProjectFile(detected: CheckRegistry, text: string | undefin
     });
   const units = { ...detected.units };
   for (const [name, u] of Object.entries(file.units ?? {})) {
-    const base = units[name] ?? { paths: [], consumes: [] };
+    const base = own(units, name) ?? { paths: [], consumes: [] };
     units[name] = { paths: union(base.paths, u.paths), consumes: union(base.consumes, u.consumes) };
   }
   // Ссылка на несуществующую единицу снимается: замыкание по ней не построить.
   for (const [name, u] of Object.entries(units)) {
-    const missing = u.consumes.filter((c) => !units[c]);
+    const missing = u.consumes.filter((c) => !hasOwnKey(units, c));
     for (const c of missing)
       rejected.push({ path: PROJECT_FILE, field: `units.${name}.consumes`, why: `no unit ${c}` });
-    if (missing.length > 0) units[name] = { ...u, consumes: u.consumes.filter((c) => units[c]) };
+    if (missing.length > 0)
+      units[name] = { ...u, consumes: u.consumes.filter((c) => hasOwnKey(units, c)) };
   }
   return {
     units,

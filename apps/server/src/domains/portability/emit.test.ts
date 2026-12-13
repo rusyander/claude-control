@@ -238,7 +238,9 @@ function writeForeignNeighbours(root: string): void {
   put(join(root, '.codex', 'AGENTS.md'), `${HUMAN_TEXT}\n`);
   put(
     join(root, '.codex', 'config.toml'),
-    ['model = "o3"', '', '[mcp_servers.neighbour]', 'command = "мой-сервер"', ''].join('\n'),
+    ['model = "gpt-6.1-sol"', '', '[mcp_servers.neighbour]', 'command = "мой-сервер"', ''].join(
+      '\n',
+    ),
   );
   // Файл человека с меткой порядка байтов и окончаниями Windows: так его
   // оставляют Блокнот и git с `core.autocrlf`. Перенос обязан вернуть файл в
@@ -571,7 +573,7 @@ describe('перенос в чужие CLI', () => {
   it('соседние записи и чужие ключи целевого файла остаются по значению', () => {
     emitAndApply('codex');
     const toml = readFileSync(join(home, '.codex', 'config.toml'), 'utf8');
-    expect(toml).toContain('model = "o3"');
+    expect(toml).toContain('model = "gpt-6.1-sol"');
     expect(toml).toContain('мой-сервер');
 
     emitAndApply('gemini');

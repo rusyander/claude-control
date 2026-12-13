@@ -198,8 +198,9 @@ export const BUILTIN_SIEVES: readonly SieveDef[] = [
     text:
       'Changed behaviour ships with an automated test in this branch — a new or updated unit, ' +
       'integration or e2e test that fails without the change. The panel flags code changed with ' +
-      'no test file changed; clear it with the test file, test name and the command that ran it, ' +
-      'or n/a with why no behaviour changed (pure refactor, rename, comment).',
+      'no test file changed (migrations and schemas excluded: a migration run up and down is ' +
+      'their test, migration-safety judges them); clear it with the test file, test name and the ' +
+      'command that ran it, or n/a with why no behaviour changed (pure refactor, rename, comment).',
   },
   {
     id: 'lockfile-sync',

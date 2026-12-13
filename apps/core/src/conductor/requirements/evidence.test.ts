@@ -90,4 +90,17 @@ describe('evidenceProblem — P92 relevance', () => {
     ];
     for (const [name, f, expected] of rows) expect(code(f), name).toBe(expected);
   });
+
+  // Настоящий прогон be-m-01g: часть-сверка после четырёх частей ничего не правила, отказ «covers none
+  // of the files this unit changed» не говорил, что изменённых файлов ноль, — правкой ради записи его
+  // не снять; выход — «не применимо» с причиной, которое подтверждает ревью.
+  it('nothing changed: the refusal says the unit changed no files and names the n/a road', () => {
+    const detail = evidenceProblem(facts({ changed: [] }), TASK)?.detail ?? '';
+    expect(detail).toMatch(/changed no files/);
+    expect(detail).toMatch(/state "n\/a"/);
+    expect(detail).not.toMatch(/covers none/);
+    expect(evidenceProblem(facts({ closure: ['packages/ui/'] }), TASK)?.detail).toMatch(
+      /covers none of the files this unit changed/,
+    );
+  });
 });

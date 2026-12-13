@@ -1,4 +1,4 @@
-import type { BuiltinGroupsRecord } from '@agentdeck/contracts/groups';
+import { keepLocalConnectionExtras } from './connection-extras.ts';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -345,7 +345,9 @@ export class AppStore {
    * не должна на нём падать.
    */
   importState(raw: unknown): void {
-    this.state = mergeState((raw ?? {}) as Partial<AppState>);
+    const next = mergeState((raw ?? {}) as Partial<AppState>);
+    keepLocalConnectionExtras(this.state, raw, next);
+    this.state = next;
     this.persist();
   }
 
@@ -368,6 +370,7 @@ export class AppStore {
     const brought = (next.disabledRules ?? []).filter((rule) => !taken.has(titleKey(rule.title)));
     if (own.length > 0 || brought.length > 0) next.disabledRules = [...own, ...brought];
     else delete next.disabledRules;
+    keepLocalConnectionExtras(local, raw, next);
     this.state = next;
     this.persist();
   }
@@ -567,16 +570,6 @@ export class AppStore {
 
   deleteGroup(id: string): void {
     deleteGroupRecord(this.state, id);
-    this.persist();
-  }
-
-  /** Запись о встроенных группах; нет — ещё не засевали. */
-  getBuiltinGroups(): BuiltinGroupsRecord {
-    return this.state.builtinGroups ?? { seeded: {}, removed: [] };
-  }
-
-  setBuiltinGroups(record: BuiltinGroupsRecord): void {
-    this.state.builtinGroups = record;
     this.persist();
   }
 

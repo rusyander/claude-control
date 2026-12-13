@@ -19,6 +19,11 @@ describe('commandArgv — argv of the first simple command (P04: decisions by ar
     ['echo ";" done', ['echo', ';', 'done']],
     ["echo '' x", ['echo', '', 'x']],
     ['echo trailing\\', ['echo', 'trailing\\']],
+    // Перенос строки bash склеивает строку: `\` и перевод строки исчезают, команда продолжается.
+    ['go test ./x \\\n  -run A', ['go', 'test', './x', '-run', 'A']],
+    ['go test ./x \\\r\n  -run A', ['go', 'test', './x', '-run', 'A']],
+    ['echo "a\\\nb"', ['echo', 'ab']],
+    ["echo 'a\\\nb'", ['echo', 'a\\\nb']],
     ['A=1', []],
     ['', []],
   ])('%j → %j', (command, argv) => {

@@ -1,0 +1,55 @@
+{
+  "title": {
+    "ru": "Режим моделей ревью: дорожки на Sonnet, важное на Opus — по умолчанию смешанный",
+    "en": "Review model mode: lanes on Sonnet, what matters on Opus — mixed by default"
+  },
+  "summary": {
+    "ru": "Шаг ревью задачи ядра звал всех своих помощников на потолке модели, и любое ревью стоило как самое строгое. Теперь режим решает, какой моделью идут дорожки, близнец и проверяющие: смешанный по умолчанию, строгий и быстрый — в настройках ведения, в форме запуска или словом в требованиях.",
+    "en": "The review step of a core task ran every helper at the model ceiling, so any review cost as much as the strictest one. Now a mode decides which model runs the lanes, the twin and the provers: mixed by default, strict and fast in the leading settings, in the launch form or by a word in the requirements."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Три режима моделей ревью. Смешанный: дорожки на Sonnet, близнец дорожки утверждений и проверяющие находок 🔴, 🟡 и ❓ на Opus, 🟢 на Sonnet. Строгий: всё на Opus. Быстрый: широкий набор дорожек на Sonnet и одно слияние на Opus. Сам сеанс ревью и его модель не меняются.",
+        "en": "Three review model modes. Mixed: lanes on Sonnet, the claims-lane twin and the provers of 🔴, 🟡 and ❓ findings on Opus, 🟢 on Sonnet. Strict: everything on Opus. Fast: the breadth lane preset on Sonnet and one merge on Opus. The review session and its model stay as they are."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Режим выбирается в «Подробно» настроек ведения для машины или проекта, в форме запуска и в форме ревью по ссылке, а также словом рядом с «ревью» в требованиях: «строгое», «полное», «через Opus», «быстрое». Слово показано строкой под полем; текст задачи из трекера режим не выбирает.",
+        "en": "The mode is picked under Details of the leading settings for the machine or a project, in the launch form and the review-by-link form, or by a word next to «review» in the requirements: «strict», «full», «via Opus», «fast». The word shows as a line under the field; a tracker task body never picks the mode."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "images": ["review-mode-form-before.png", "review-mode-form-after.png"]
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Оценка называет режим ревью и откуда он взят, а дерево агентов показывает у каждого помощника ревью метку запуска и модель; без своей модели — «как у сессии».",
+        "en": "The estimate names the review mode and where it came from, and the agent tree shows each review helper's launch label and model; without its own model — «same as the session»."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ],
+  "images": [
+    {
+      "file": "review-mode-form-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: в форме запуска нет выбора режима ревью",
+        "en": "Before: the launch form has no review mode pick"
+      }
+    },
+    {
+      "file": "review-mode-form-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: под требованиями строка «Ревью: строгое — по слову «строгое»», ниже выбор режима",
+        "en": "After: the line «Review: strict — from the word «strict»» under the requirements, the mode pick below"
+      }
+    }
+  ]
+}

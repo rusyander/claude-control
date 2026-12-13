@@ -1,0 +1,16 @@
+{
+  "id": "go-m-01",
+  "title": "Сервис остатков на Go: лимит овердрафта по счёту",
+  "prompt": "Сервис services/ledger считает счёт перерасходованным, как только остаток ниже нуля. Нужен лимит овердрафта по счёту: ledger.Overdrawn(balances, limits map[string]int64), где limits — допустимый минус в минорных единицах (остаток, равный минус лимиту, ещё не перерасход; счёт без лимита — перерасход ниже нуля, nil — лимитов нет). ledger.DecodeLimits(r io.Reader) читает JSON-объект «счёт → лимит» и отказывает на отрицательном лимите и на кривом JSON. httpapi.New(entries, limits) отдаёт в GET /balances перерасход с учётом лимитов. У ledgerd — необязательный флаг -limits с путём к такому файлу. README сервиса обновить.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 1,
+  "entry": "group",
+  "group": { "id": "proof-group-ledger", "ticket": "PROJ-143" },
+  "ticket": "PROJ-143",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 500000, "minutes": 70 },
+  "overBudget": "ask"
+}

@@ -1,0 +1,14 @@
+import { accountLabel, balanceOf, formatAmount, type Ledger } from '@ledgerly/core-lib';
+import type { ParsedArgs } from '../args.ts';
+import { renderJson, renderTable } from '../format.ts';
+import { t } from '../messages.ts';
+
+export function balanceCommand(ledger: Ledger, args: ParsedArgs): string {
+  const accounts = [...ledger.accounts.values()].filter((a) => !a.archived);
+  if (args.json) {
+    return renderJson(accounts.map((a) => ({ id: a.id, balance: balanceOf(ledger, a.id) })));
+  }
+  if (accounts.length === 0) return t(args.lang, 'balance.empty');
+  const rows = accounts.map((a) => [accountLabel(a), formatAmount(balanceOf(ledger, a.id))]);
+  return `${t(args.lang, 'balance.header')}\n\n${renderTable(['Account', 'Balance'], rows)}`;
+}

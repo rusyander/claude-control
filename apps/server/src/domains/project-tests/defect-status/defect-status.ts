@@ -3,7 +3,13 @@ import type { AppStore } from '../../../lib/app-store/app-store.ts';
 import { toAccess } from '../../integrations/atlassian/client.ts';
 import { readIssue } from '../../integrations/atlassian/jira.ts';
 import { readForgeIssue, toForgeAccess } from '../../integrations/forge.ts';
-import { pickForge, readIntegrations, readToken } from '../../integrations/store/store.ts';
+import { pinsForCwd } from '../../integrations/links.ts';
+import { hostOfUrl } from '@agentdeck/contracts/integration-connections';
+import {
+  findConnection,
+  pickForge,
+  type PickedForge,
+} from '../../integrations/connections/connections.ts';
 import { applyDefectStates, type DefectStatePatch } from '../store/store.ts';
 
 /**
@@ -20,7 +26,9 @@ import { applyDefectStates, type DefectStatePatch } from '../store/store.ts';
 
 /** Что панель поняла из адреса дефекта: где спрашивать и о чём. */
 export type DefectRef =
-  { kind: 'jira'; key: string } | { kind: 'forge'; number: number } | undefined;
+  | { kind: 'jira'; key: string }
+  | { kind: 'forge'; number: number }
+  | undefined;
 
 /**
  * Опознать дефект по его адресу.
@@ -100,7 +108,9 @@ export async function refreshDefectStates(
         }
 
         const answer =
-          ref.kind === 'jira' ? await jira(ref.key) : await forge(ref.number, defect.url);
+          ref.kind === 'jira'
+            ? await jira(ref.key, defect.url)
+            : await forge(ref.number, defect.url);
         if (!answer) continue;
 
         patches.push({
@@ -150,29 +160,32 @@ interface Answer {
 function lazyJira(
   deps: DefectStatusDeps,
   skipped: Set<string>,
-): (key: string) => Promise<Answer | undefined> {
-  let access: ReturnType<typeof toAccess> | undefined;
-  let refused = false;
+): (key: string, url: string) => Promise<Answer | undefined> {
+  // По подключению (P207): дефекты двух сайтов Jira читаются каждый своим ключом на своём хосте.
+  // `undefined` в кэше — отказ этого подключения, спрашивать его снова незачем.
+  const accesses = new Map<string, ReturnType<typeof toAccess> | undefined>();
 
-  return async (key) => {
-    if (refused) return undefined;
-    if (!access) {
-      const settings = readIntegrations(deps.store).jira;
-      const token = readToken(deps.appDataDir, 'jira');
-      if (!settings.enabled || !token) {
-        refused = true;
-        skipped.add('Jira не подключена — статусы задач не спрашивали.');
-        return undefined;
-      }
+  return async (key, url) => {
+    const picked = findConnection(deps.store, deps.appDataDir, 'jira', {
+      url,
+      pin: pinsForCwd(deps.store, deps.root).jira,
+    });
+    if (!picked) {
+      skipped.add('Jira не подключена — статусы задач не спрашивали.');
+      return undefined;
+    }
+    const id = picked.connection.id;
+    if (!accesses.has(id)) {
       try {
-        access = toAccess(settings, token);
+        accesses.set(id, toAccess(picked.connection, picked.token));
       } catch (error) {
         // Адрес Jira не заполнен: подключение есть, спрашивать некуда.
-        refused = true;
+        accesses.set(id, undefined);
         skipped.add(`Адрес Jira не задан: ${reasonOf(error)}`);
-        return undefined;
       }
     }
+    const access = accesses.get(id);
+    if (!access) return undefined;
 
     try {
       const issue = await readIssue(access, key);
@@ -195,28 +208,33 @@ function lazyForge(
   deps: DefectStatusDeps,
   skipped: Set<string>,
 ): (issueNumber: number, url: string) => Promise<Answer | undefined> {
-  let access: ReturnType<typeof toForgeAccess> | undefined;
-  let refused = false;
+  // Доступ — по подключению КАЖДОЙ ссылки (дефект 10.11.2026: прежде первый дефект решал за все,
+  // и issue второго хоста уходило ключом первого на чужой адрес). Ключ кэша — подключение и
+  // проект: два проекта одного GitLab — два доступа, ключ один.
+  const accesses = new Map<string, ReturnType<typeof toForgeAccess> | undefined>();
 
   return async (issueNumber, url) => {
-    if (refused) return undefined;
-    if (!access) {
-      // Фордж — по ссылке первого дефекта: при двух подключённых GitHub-issue
-      // читается GitHub-ом, даже если origin проекта смотрит в GitLab.
-      const forge = pickForge(deps.store, deps.appDataDir, { root: deps.root, url });
-      if (!forge) {
-        refused = true;
-        skipped.add('GitLab и GitHub не подключены по токену — статусы issue не спрашивали.');
-        return undefined;
-      }
+    const forge = pickForge(deps.store, deps.appDataDir, {
+      root: deps.root,
+      url,
+      pin: pinsForCwd(deps.store, deps.root).forge,
+    });
+    if (!forge) {
+      skipped.add('GitLab и GitHub не подключены по токену — статусы issue не спрашивали.');
+      return undefined;
+    }
+    const repo = forge.settings.repo.trim() || repoOfIssueUrl(url, forge);
+    const cacheKey = `${forge.kind}:${forge.connection}:${repo}`;
+    if (!accesses.has(cacheKey)) {
       try {
-        access = toForgeAccess(forge.settings, forge.token, deps.root);
+        accesses.set(cacheKey, toForgeAccess({ ...forge.settings, repo }, forge.token, deps.root));
       } catch (error) {
-        refused = true;
+        accesses.set(cacheKey, undefined);
         skipped.add(`Репозиторий форджа не определён: ${reasonOf(error)}`);
-        return undefined;
       }
     }
+    const access = accesses.get(cacheKey);
+    if (!access) return undefined;
 
     try {
       const issue = await readForgeIssue(access, issueNumber);
@@ -230,6 +248,28 @@ function lazyForge(
       return undefined;
     }
   };
+}
+
+/**
+ * Проект issue из его ссылки, когда ссылка — на хост выбранного подключения: `group/sub/app` из
+ * `…/group/sub/app/-/issues/7`, `owner/repo` из `…/owner/repo/issues/7`. Иначе пусто — репозиторий
+ * выводится из origin, как раньше.
+ */
+function repoOfIssueUrl(url: string, forge: PickedForge): string {
+  const site =
+    forge.settings.baseUrl.trim().replace(/\/+$/, '') ||
+    (forge.kind === 'github' ? 'https://github.com' : 'https://gitlab.com');
+  if (hostOfUrl(url) !== hostOfUrl(site)) return '';
+  const path = url.match(/^https?:\/\/[^/]+(\/[^?#]*)/i)?.[1] ?? '';
+  const sitePath = site.replace(/^https?:\/\/[^/]+/i, '');
+  const rel = sitePath && path.startsWith(`${sitePath}/`) ? path.slice(sitePath.length) : path;
+  return (
+    rel
+      .match(/^\/(.+?)\/(?:-\/)?issues\/\d+/)?.[1]
+      ?.split('/')
+      .map(decodeURIComponent)
+      .join('/') ?? ''
+  );
 }
 
 function reasonOf(error: unknown): string {

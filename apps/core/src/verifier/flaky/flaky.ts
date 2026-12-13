@@ -1,5 +1,5 @@
 import type { CheckEntry, CheckRecord, QuarantineEntry } from '@agentdeck/contracts/core/records';
-import { sameTest } from '../red/test-path.ts';
+import { fileLevel, sameTest } from '../red/test-path.ts';
 import type { FlakyPlan } from './flaky.types.ts';
 
 /**
@@ -14,9 +14,50 @@ export const MAX_RETRIES = 2;
 /** Зелёных подряд, после которых тест из карантина предлагается вернуть (P75; решает человек). */
 export const UNQUARANTINE_GREENS = 3;
 
-/** Можно ли повторять проверку вообще: только раннер тестов с узким фильтром, не зависящий от базы. */
+/**
+ * Можно ли повторять проверку вообще: только раннер тестов, не зависящий от базы, с узким фильтром
+ * или шаблоном повтора по имени (`retry` команды CI не в штатной форме, F9).
+ */
 export function retryable(entry: CheckEntry): boolean {
-  return entry.class === 'test-runner' && !entry.baseDependent && entry.filter !== undefined;
+  return (
+    entry.class === 'test-runner' &&
+    !entry.baseDependent &&
+    (entry.filter !== undefined || entry.retry !== undefined)
+  );
+}
+
+/**
+ * Запись реестра, которой идёт прогон повтора: у проверки без узкого прогона шаблон повтора встаёт
+ * на место фильтра — сужение argv, разбор вывода, итог раннера и «0 тестов ≠ зелёный» идут тем же
+ * путём, что у узкой проверки. Основной прогон берёт запись как есть: ровно argv CI.
+ */
+export function retryEntry(entry: CheckEntry): CheckEntry {
+  return entry.filter === undefined && entry.retry !== undefined
+    ? { ...entry, filter: entry.retry }
+    : entry;
+}
+
+/** Флаг перед `{tests}`, что выбирает тесты по имени (`-t`, `-g`, `-k`, `-run`), — уходит вместе с ним. */
+const NAME_FLAG = /^(?:-t|--testNamePattern|--test-name-pattern|-g|--grep|-k|-run|--run)$/;
+
+/**
+ * Прогон файлов теста без фильтра имён (F12, повтор на базе): шаблон повтора без `{tests}` и его
+ * флага — файл целиком, в условиях записи базы (тест, красный только в одиночку, — не нестабилен).
+ * Шаблон без `{files}` (pytest по id узла, go, unittest) файл не выбирает — `null`, повтора на базе нет.
+ */
+export function fileRunEntry(entry: CheckEntry): CheckEntry | null {
+  const run = retryEntry(entry);
+  const filter = run.filter;
+  if (!filter || !filter.argv.includes('{files}')) return null;
+  const argv: string[] = [];
+  for (const part of filter.argv) {
+    if (!part.includes('{tests}')) {
+      argv.push(part);
+      continue;
+    }
+    if (part === '{tests}' && NAME_FLAG.test(argv.at(-1) ?? '')) argv.pop();
+  }
+  return { ...run, argv, filter: { ...filter, argv } };
 }
 
 /**
@@ -53,6 +94,9 @@ export function afterRecord(
     // Неразобранный красный повторять нечем — фильтр без имён прогнал бы всю единицу.
     if (rec.failing.length === 0) return null;
     if (!fullyNamed(rec)) return null;
+    // Красный файла целиком (импорт, хук файла, F11) по имени не выбрать: `-t` с ним прогнал бы
+    // всё, а доказать переход файла повтор по именам не может — красный стоит.
+    if (rec.failing.some(fileLevel)) return null;
     return { kind: 'retry', of: rec.id, tests: rec.failing, attempt: 1 };
   }
   const original = history[0];
@@ -81,7 +125,12 @@ export function afterRecord(
   }
   // Повтор без вердикта (прерван, стенд) — не красный и не переход: решает вызывающий.
   if (rec.verdict.kind !== 'fail') return null;
-  if (retries.length < MAX_RETRIES && rec.failing.length > 0 && fullyNamed(rec))
+  if (
+    retries.length < MAX_RETRIES &&
+    rec.failing.length > 0 &&
+    fullyNamed(rec) &&
+    !rec.failing.some(fileLevel)
+  )
     return { kind: 'retry', of: original.id, tests: rec.failing, attempt: 2 };
   return { kind: 'red', of: original.id, retries };
 }

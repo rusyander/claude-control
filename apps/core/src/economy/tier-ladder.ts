@@ -73,6 +73,16 @@ export function modelRank(ladder: TierLadder | undefined, model: string | null):
   return rank;
 }
 
+/**
+ * Приставки полных id ступени, если `model` — ровно имя ступени (`opus` → `['claude-opus']`):
+ * алиас разворачивает CLI, вендор называет модель семейства. Не имя ступени — пусто.
+ */
+export function rungIdsOf(ladder: TierLadder | undefined, model: string | null): readonly string[] {
+  if (!ladder || model === null) return [];
+  const i = ladder.models.indexOf(model);
+  return i < 0 ? [] : (ladder.aliases?.[i] ?? []);
+}
+
 export function effortRank(ladder: TierLadder | undefined, effort: string | null): number | null {
   if (!ladder || effort === null) return null;
   const rank = ladder.efforts.indexOf(effort);

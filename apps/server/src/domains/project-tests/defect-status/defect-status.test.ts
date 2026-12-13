@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AppStore } from '../../../lib/app-store/app-store.ts';
 import { writeSettings, writeToken } from '../../integrations/store/store.ts';
+import { saveConnection } from '../../integrations/connections/connections.ts';
 import { readGroups } from '../store/store.ts';
 import { defectRef, refreshDefectStates, type DefectStatusDeps } from './defect-status.ts';
 
@@ -257,5 +258,88 @@ describe('project-tests/defect-status: фордж и отсутствие инт
       skipped: [],
     });
     expect(urls).toEqual([]);
+  });
+});
+
+// P207/P208, дефект 10.11.2026: доступ кэшировался по первому дефекту — issue второго хоста уходило
+// ключом первого на чужой адрес. Каждый дефект читается на СВОЁМ хосте СВОИМ ключом.
+describe('project-tests/defect-status: два подключения', () => {
+  function stubAuth(routes: [RegExp, unknown][]): { calls: { url: string; auth: string }[] } {
+    const calls: { url: string; auth: string }[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: { headers?: Record<string, string> }) => {
+      calls.push({ url: String(url), auth: JSON.stringify(init?.headers ?? {}) });
+      const found = routes.find(([pattern]) => pattern.test(String(url)));
+      return Promise.resolve(
+        new Response(found ? JSON.stringify(found[1]) : '{}', { status: found ? 200 : 404 }),
+      );
+    });
+    return { calls };
+  }
+
+  it('две Jira и два GitLab: каждый дефект — на своём хосте своим ключом', async () => {
+    connectJira();
+    saveConnection(
+      store,
+      dir,
+      'jira',
+      'ops',
+      {
+        label: '',
+        enabled: true,
+        baseUrl: 'https://ops.example.com',
+        email: '',
+        deployment: 'server',
+      },
+      'OPS-SECRET',
+    );
+    writeSettings(store, 'gitlab', {
+      enabled: true,
+      baseUrl: 'https://gl-a.example.com',
+      repo: '',
+    });
+    writeToken(dir, 'gitlab', 'GLA-SECRET');
+    saveConnection(
+      store,
+      dir,
+      'gitlab',
+      'b',
+      { label: '', enabled: true, baseUrl: 'https://gl-b.example.com', repo: '' },
+      'GLB-SECRET',
+    );
+    writeGroup('gui', [
+      testCase({
+        defects: [
+          { url: 'https://gl-a.example.com/acme/app/-/issues/1' },
+          { url: 'https://gl-b.example.com/team/svc/-/issues/2' },
+          { url: 'https://acme.atlassian.net/browse/QA-1' },
+          { url: 'https://ops.example.com/browse/OPS-2' },
+        ],
+      }),
+    ]);
+    const { calls } = stubAuth([
+      [/\/issue\/QA-1/, jiraIssue('QA-1', 'Готово', 'done')],
+      [/\/issue\/OPS-2/, jiraIssue('OPS-2', 'В работе', 'indeterminate')],
+      [/\/issues\/\d+$/, { iid: 1, state: 'closed', title: 'x', web_url: 'u' }],
+    ]);
+
+    const result = await refreshDefectStates(deps(), readGroups(root));
+
+    expect(result.skipped).toEqual([]);
+    expect(result.checked).toBe(4);
+    const secretOf: Record<string, string> = {
+      'gl-a.example.com': 'GLA-SECRET',
+      'gl-b.example.com': 'GLB-SECRET',
+      'acme.atlassian.net': 'ATL-SECRET',
+      'ops.example.com': 'OPS-SECRET',
+    };
+    expect(calls.map((c) => new URL(c.url).host).sort()).toEqual(Object.keys(secretOf).sort());
+    expect(calls.find((c) => c.url.includes('gl-b'))?.url).toContain('team%2Fsvc');
+    for (const call of calls) {
+      const host = new URL(call.url).host;
+      for (const [other, secret] of Object.entries(secretOf)) {
+        const sent = call.auth.includes(secret) || call.auth.includes(btoa(`:${secret}`));
+        if (other !== host) expect(sent, `${secret} ушёл на ${host}`).toBe(false);
+      }
+    }
   });
 });

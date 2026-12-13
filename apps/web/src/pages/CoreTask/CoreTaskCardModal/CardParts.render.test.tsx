@@ -11,7 +11,10 @@ import {
 import type { BoardCard } from '@agentdeck/contracts/core/board';
 import { useBoardMove } from '@entities/CoreTask';
 import { i18n } from '@shared/config/i18n';
+import { inbox25, JIRA_SOURCE } from '../model/__fixtures__/inboxCards';
+import { inboxTicketContextOf } from '../model/inboxTicket';
 import { CardFactsList } from './CardFactsList';
+import { CardTicketFacts } from './CardTicketFacts';
 import { CardMoves } from './CardMoves';
 
 /**
@@ -91,5 +94,26 @@ describe('core card modal parts', () => {
     const html = await render(<Moves card={entry} column={[entry]} stale />);
     expect(html).not.toContain('data-card-move=');
     expect(html).not.toContain('data-card-moves-none');
+  });
+
+  it('why a label is off the card is visible text beside it, not only a hover title', async () => {
+    // regress-run-07 — метка отбора источника, bug — метка ошибки: обе скрыты с плитки.
+    const cards = inbox25();
+    const ctx = inboxTicketContextOf(cards, [JIRA_SOURCE]);
+    const html = await render(<CardTicketFacts card={cards[4]!} ctx={ctx} />);
+    // Строка одной причины — от её маркера до маркера следующей (или конца разметки).
+    const row = (cls: string) =>
+      html.match(
+        new RegExp(`data-card-label-reason="${cls}"(.*?)(?=data-card-label-reason|$)`),
+      )?.[1] ?? '';
+    expect(row('selector')).toContain('regress-run-07');
+    expect(row('selector')).toMatch(
+      />не на карточке: метка отбора источника — есть у каждой его карточки</,
+    );
+    expect(row('bug')).toContain('>bug<');
+    expect(row('bug')).toMatch(/>не на карточке: метка ошибки — её уже учёл сценарий</);
+    // sprint-42 — на 15 из 25 карточек: правило — половина и больше, текст говорит то же.
+    expect(row('common')).toContain('>sprint-42<');
+    expect(row('common')).toMatch(/>не на карточке: есть на половине карточек входящих и больше/);
   });
 });

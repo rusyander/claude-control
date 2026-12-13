@@ -20,8 +20,7 @@ landed in that tree):
   `mkdir -p .agent/tmp/base && git archive $(git merge-base HEAD origin/<target>) | tar -x -C .agent/tmp/base`
   (or `git worktree add --detach .agent/tmp/base <merge-base>`), install and build its local packages
   there, run its dev server on another port, stop it by its PID when the shots are taken.
-- A blank or wrong shot of your own is retired, not deleted: `mv <shot> .agent/archive/<YYYY-MM-DD>-<task>/`
-  (archive instead of delete), never `rm`.
+- A blank or wrong shot of your own is retired, never `rm`: `mv <shot> .agent/archive/<YYYY-MM-DD>-<task>/`.
 
 **Shoot once, scoped to the change** (measured: 429 MR uploads in 3 days, one session 142):
 

@@ -110,16 +110,42 @@ describe('buildBrief', () => {
     expect(got.text).toContain(words);
   });
 
-  it('kind total: fix 6k exceeded by full bins fails as total; a kind without a total builds', () => {
+  it('kind total: fix 6k exceeded by parts that never yield fails as total; a kind without a total builds', () => {
     const full = (id: BriefPart['id'], n: number) => part(id, 'x'.repeat(n));
     // Заголовок `## <id>\n` входит в корзину — части чуть меньше бюджета, чтобы корзины прошли.
-    const parts = [full('step', 1900), full('requirements', 1900), full('handoff', 2900)];
+    // Шаг, замечания и владение не уступают места: итог не укладывается — отказ, ничего не срезано.
+    const parts = [full('step', 1900), full('findings', 2900), full('ownership', 1900)];
     const err = overOf(() => buildBrief(parts, 'fix'));
     expect(err.breaches).toEqual([
       { part: null, from: null, bin: 'total', bytes: expect.any(Number), budget: 6000 },
     ]);
     expect(buildBrief(parts, 'intake').total).toBeNull();
     expect(buildBrief(parts, 'work').bytes).toBeLessThanOrEqual(KIND_TOTAL.work!);
+  });
+
+  it('kind total: handoff yields by whole lines with a mark; the rest stays whole', () => {
+    const lines = (n: number, w: number) =>
+      Array.from({ length: n }, (_, i) => `${i} ${'x'.repeat(w)}`).join('\n');
+    const step = part('step', 'x'.repeat(1900));
+    const parts = [step, part('ownership', lines(19, 95)), part('handoff', lines(29, 95))];
+    const got = buildBrief(parts, 'fix');
+    expect(got.bytes).toBeLessThanOrEqual(KIND_TOTAL.fix!);
+    expect(got.text).toContain(`## step\n${step.text}`);
+    expect(got.text).toMatch(/## handoff\n0 x+\n[\s\S]*… \[\d+ more lines, \d+ bytes, cut to fit/);
+    // Не уложилось бы и срезом — отказ называет остаток лучшей укладки (handoff уже сжат до
+    // метки), а не неурезанные 9000+: человек видит, сколько не влезло на самом деле.
+    const fixed = [part('findings', 'f'.repeat(2900))];
+    const all = [...parts, ...fixed];
+    const err = overOf(() => buildBrief(all, 'fix'));
+    expect(err.breaches).toContainEqual(
+      expect.objectContaining({ bin: 'total', bytes: expect.any(Number) }),
+    );
+    const total = err.breaches.find((b) => b.bin === 'total')!.bytes;
+    const uncut = all.reduce((n, p) => n + Buffer.byteLength(`## ${p.id}\n${p.text}`), 0);
+    expect(uncut).toBeGreaterThan(9000);
+    expect(total).toBeGreaterThan(KIND_TOTAL.fix!);
+    expect(total).toBeLessThan(uncut - 2000);
+    expect(err.message).not.toContain('handoff');
   });
 });
 

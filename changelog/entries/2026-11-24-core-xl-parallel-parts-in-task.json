@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Параллельные части XL в одном репозитории остаются в одной задаче с этапом сборки",
+    "en": "Parallel XL parts in one repository stay in one task with the integration step"
+  },
+  "summary": {
+    "ru": "Цель класса XL делилась на дочерние задачи, даже когда части шли параллельно в одном репозитории. Каждая дочерняя задача судилась проверкой на весь репозиторий и отказывалась из-за красного, которое оставляли соседние части, а над детьми никто не собирал целое. Теперь такое деление идёт единицами одной задачи, как у класса L: часть судится по своим файлам, красное от соседей откладывается до единицы сборки. Дочерними задачами остаются цепочки частей и части по одной на репозиторий; единица такой задачи владеет файлами только своей части, и правки чужих файлов отмечаются сигналом.",
+    "en": "An XL-class goal was split into child tasks even when the parts ran in parallel in one repository. Each child task was judged by a check on the whole repository and was refused because of a red left by sibling parts, while nobody assembled the whole above the children. Now such a split runs as units of one task, as in class L: a part is judged on its own files, and a red caused by siblings is deferred to the integration unit. Chains of parts and parts one per repository stay child tasks; the unit of such a task owns only the files of its part, and edits to other files are flagged with a signal."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Деление XL, где в одном репозитории есть параллельные части, больше не раздаётся дочерним задачам: части становятся единицами одной задачи, после них идёт единица сборки, и итоговая проверка части не отказывает из-за красного в файлах соседей. Дочерняя задача владеет только путями своей части, поэтому суд владения и бриф видят правки в файлах соседних частей.",
+        "en": "An XL split with parallel parts in one repository is no longer handed to child tasks: the parts become units of one task, an integration unit follows them, and the final check of a part no longer refuses because of a red in sibling files. A child task owns only the paths of its part, so the ownership check and the brief see edits in files of neighboring parts."
+      }
+    }
+  ]
+}

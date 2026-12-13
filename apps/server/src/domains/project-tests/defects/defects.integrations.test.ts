@@ -6,6 +6,7 @@ import type { ProjectTestCase } from '@agentdeck/contracts';
 import { AppStore } from '../../../lib/app-store/app-store.ts';
 import { writeLink } from '../../integrations/links.ts';
 import { writeSettings, writeToken } from '../../integrations/store/store.ts';
+import { removeConnection, saveConnection } from '../../integrations/connections/connections.ts';
 import { availableTargets, buildDraft, createTokenDefect, type DefectDeps } from './defects.ts';
 
 /**
@@ -148,6 +149,40 @@ describe('project-tests/defects: заведение по токену', () => {
       fields: { project: { key: string } };
     };
     expect(body.fields.project.key).toBe('PRJ');
+  });
+
+  it('Jira pin of the project (P207): the defect goes to the pinned site with its own key; pinned and removed ⇒ refusal, nothing sent', async () => {
+    connectJira();
+    saveConnection(
+      store,
+      dir,
+      'jira',
+      'ops',
+      {
+        label: 'Ops',
+        enabled: true,
+        baseUrl: 'https://ops.example.com',
+        email: '',
+        deployment: 'server',
+      },
+      'OPS-SECRET',
+    );
+    writeLink(store, project(), undefined, { jiraProjectKey: 'OPS', jiraConnection: 'ops' });
+    const { calls } = stubApi([
+      [/rest\/api\/\d\/issue$/, { body: { key: 'OPS-7' } }],
+      [/issue\/OPS-7/, { body: { key: 'OPS-7', fields: { summary: 'Дефект' } } }],
+    ]);
+
+    await expect(createTokenDefect(deps(), 'jira', 'Падает вход', 'шаги')).resolves.toBe(
+      'https://ops.example.com/browse/OPS-7',
+    );
+    expect(calls.every((c) => c.url.startsWith('https://ops.example.com/'))).toBe(true);
+    expect(JSON.stringify(calls.map((c) => c.init.headers))).not.toContain('ATL-SECRET');
+
+    removeConnection(store, dir, 'jira', 'ops');
+    calls.length = 0;
+    await expect(createTokenDefect(deps(), 'jira', 'x', 'y')).rejects.toThrow(/«ops»/);
+    expect(calls).toHaveLength(0);
   });
 
   it('Jira без привязки — отказ, а не дефект в чужом проекте', async () => {

@@ -30,6 +30,11 @@ with the smallest config that keeps the shape of the bug, and say what the produ
 it. A promise stated AT a number (revocation within N s) is proved at that number — virtual time
 (`synctest`, fake timers) or a measured run.
 
+**A timing number needs a quiet machine.** An absolute time measured beside a running fleet is the
+fleet's load: re-measure idle, base and head on the same machine, before rating. A slow test reads its CI
+job's duration first (measured: two timing findings misread from a loaded fleet; a third fell from 🟡 to
+🟢 on the CI job).
+
 **Mutate the changed code, then ask the whole suite.** One mutant per promise the diff makes — the
 guard negated, the call deleted, an early return, the constant ±1 — with an identity control that must
 survive first. A survivor on a guard, auth, mask or limit line is 🟡 "no test holds this promise",

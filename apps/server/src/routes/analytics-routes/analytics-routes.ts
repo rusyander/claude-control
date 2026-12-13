@@ -1,14 +1,16 @@
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Analytics, AnalyticsLive, AnalyticsPricing } from '@agentdeck/contracts';
 import type { ServerContext } from '../../context.ts';
-import { scanAnalytics } from '../../domains/analytics/scanner.ts';
+import { scanAnalyticsOffThread } from '../../domains/analytics/scanner.ts';
 import { getRunningAgents, getSkillUsage } from '../../domains/analytics/runtime.ts';
 import { PRICING_URL } from '../../domains/analytics/pricing-source.ts';
 import { longCacheRate, withOwnLongCacheRate } from '../../domains/analytics/pricing.ts';
 import { foreignHomes } from '../../domains/analytics/scanner/foreign.ts';
 import type { ForeignSource } from '../../domains/analytics/scanner/types.ts';
 import { getActiveProvider } from '../../providers/registry.ts';
+import { brandEnv, panelHomeDir } from '../../lib/brand.mjs';
 import { serverText } from '../../lib/server-texts/server-texts.ts';
 
 /**
@@ -20,13 +22,72 @@ import { serverText } from '../../lib/server-texts/server-texts.ts';
  */
 const CACHE_TTL_MS = 60_000;
 
-interface CacheEntry {
-  key: string;
-  at: number;
-  data: Omit<Analytics, 'runningAgents' | 'topSkills'>;
+/** Сколько периодов держим сразу: хватает на «сегодня», неделю, месяц и пару диапазонов. */
+const CACHE_MAX_ENTRIES = 8;
+
+type ScanData = Omit<Analytics, 'runningAgents' | 'topSkills'>;
+
+/**
+ * Память разбора транскриптов (`scanner/memo.ts`) живёт в доме панели, не в
+ * `~/.claude`: это кэш панели, а не данные CLI, и его можно удалить без потерь.
+ * `AGENTDECK_ANALYTICS_MEMO_DIR` переносит её — тесты и проверки не трогают настоящую.
+ */
+function memoDir(): string {
+  return brandEnv('ANALYTICS_MEMO_DIR') ?? join(panelHomeDir(), 'analytics-memo');
 }
 
-let cache: CacheEntry | undefined;
+/**
+ * Потоков разбора для холодного обхода: половина ядер, не больше восьми — панель
+ * живёт на машине человека, и обход не должен занимать её целиком.
+ */
+const PARSE_THREADS = Math.min(8, Math.max(1, Math.floor(availableParallelism() / 2)));
+
+interface CacheEntry {
+  /** Момент, когда обход ЗАКОНЧИЛСЯ: срок жизни считается от готового отчёта, не от старта. */
+  at: number;
+  data: ScanData;
+}
+
+const cache = new Map<string, CacheEntry>();
+
+/** Идущие обходы по ключу: второй запрос того же периода ждёт первый, а не начинает свой. */
+const inFlight = new Map<string, Promise<ScanData>>();
+
+/**
+ * Отчёт по ключу: свежий из кэша, идущий обход или новый. Раньше метка времени
+ * ставилась ДО обхода: обход дольше минуты (на десятках гигабайт транскриптов —
+ * минуты) оказывался «просроченным» в момент готовности и кэш не срабатывал
+ * вовсе, а параллельные запросы (повторный опрос, вторая вкладка) запускали
+ * каждый свой полный обход.
+ */
+async function reportFor(
+  key: string,
+  forceRefresh: boolean,
+  scan: () => Promise<ScanData>,
+): Promise<ScanData> {
+  const hit = cache.get(key);
+  if (!forceRefresh && hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data;
+
+  const running = forceRefresh ? undefined : inFlight.get(key);
+  if (running) return running;
+
+  const started: Promise<ScanData> = scan()
+    .then((data) => {
+      // Вставка в конец порядка Map: самый давний ключ уходит первым.
+      cache.delete(key);
+      cache.set(key, { at: Date.now(), data });
+      for (const oldest of cache.keys()) {
+        if (cache.size <= CACHE_MAX_ENTRIES) break;
+        cache.delete(oldest);
+      }
+      return data;
+    })
+    .finally(() => {
+      if (inFlight.get(key) === started) inFlight.delete(key);
+    });
+  inFlight.set(key, started);
+  return started;
+}
 
 /**
  * Границы периода «сегодня» — ровно одни календарные сутки: от местной полуночи
@@ -178,28 +239,23 @@ export function registerAnalyticsRoutes(app: FastifyInstance, ctx: ServerContext
         JSON.stringify(ctx.store.getSettings().modelPricing),
         snapshot.fetchedAt,
       ].join('|');
-      const isFresh = cache && cache.key === key && Date.now() - cache.at < CACHE_TTL_MS;
-      const forceRefresh = request.query.refresh === 'true';
-
-      if (!isFresh || forceRefresh) {
-        cache = {
-          key,
-          at: Date.now(),
-          data: await scanAnalytics(projectsDir, {
-            days,
-            since,
-            until,
-            recentSessionsLimit: 25,
-            // Свои тарифы из настроек перебивают прайс: пользователь мог
-            // считать по своим условиям.
-            pricing: ctx.store.getSettings().modelPricing,
-            // Актуальный прайс Anthropic из кэша. В сеть здесь не ходим:
-            // аналитика и так тяжёлая, обновление живёт на своей точке.
-            pricingEntries: snapshot.entries,
-            ...(source ? { source, strictPricing: true } : {}),
-          }),
-        };
-      }
+      const data = await reportFor(key, request.query.refresh === 'true', () =>
+        scanAnalyticsOffThread(projectsDir, {
+          days,
+          since,
+          until,
+          recentSessionsLimit: 25,
+          memoDir: memoDir(),
+          parseThreads: PARSE_THREADS,
+          // Свои тарифы из настроек перебивают прайс: пользователь мог
+          // считать по своим условиям.
+          pricing: ctx.store.getSettings().modelPricing,
+          // Актуальный прайс Anthropic из кэша. В сеть здесь не ходим:
+          // аналитика и так тяжёлая, обновление живёт на своей точке.
+          pricingEntries: snapshot.entries,
+          ...(source ? { source, strictPricing: true } : {}),
+        }),
+      );
 
       // Процессы `claude` и счётчик скиллов из ~/.claude.json — данные Claude Code;
       // в отчёте чужого CLI они были бы чужими.
@@ -207,7 +263,7 @@ export function registerAnalyticsRoutes(app: FastifyInstance, ctx: ServerContext
         ? [[], []]
         : [await getRunningAgents(), getSkillUsage(ctx.location.paths.mcpConfig)];
 
-      return { ...cache!.data, runningAgents, topSkills };
+      return { ...data, runningAgents, topSkills };
     },
   );
 

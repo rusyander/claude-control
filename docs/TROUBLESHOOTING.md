@@ -29,6 +29,8 @@ Symptom → cause → what to do. Start with `pnpm run doctor`: it explains ever
   - [Analytics is empty or has gaps](#analytics-is-empty-or-has-gaps)
   - [Sandbox conversations behave oddly](#sandbox-conversations-behave-oddly)
   - [Parallel copies show files as deleted](#parallel-copies-show-files-as-deleted)
+  - [Creating a copy loads every core, or checkout behaves differently](#creating-a-copy-loads-every-core-or-checkout-behaves-differently)
+  - [Deleted files stay on disk](#deleted-files-stay-on-disk)
   - [A sandbox says "Not logged in"](#a-sandbox-says-not-logged-in)
 - [Changes do not take effect](#changes-do-not-take-effect)
   - [Claude Code ignores an edit made in the panel](#claude-code-ignores-an-edit-made-in-the-panel)
@@ -42,7 +44,9 @@ Symptom → cause → what to do. Start with `pnpm run doctor`: it explains ever
 
 ### The server exits with `bad option: --experimental-strip-types`
 
-Node is too old: the server runs TypeScript directly and needs **22.6+**.
+Node is too old: the server runs TypeScript directly and needs **22.6+**. The tests and the pre-commit
+check (vitest 5) need **22.12+** and do not support the odd 23 and 25 lines. `pnpm run doctor` reports
+an error below 22.12 and a warning on 23 and 25.
 
 ```bash
 node --version        # v20.x or v22.5 and below — that is the cause
@@ -91,6 +95,10 @@ npm install -g pnpm
 
 `npm install` is not a substitute: this is a pnpm workspace and npm links `packages/contracts`
 wrongly.
+
+If `pnpm` exists but every command dies right away (`pnpm run doctor` included), the global pnpm is
+too old to switch to the pinned pnpm 12: run `node tools/doctor.mjs` — it names the version — then
+`npm install -g pnpm@12.21.0`.
 
 ### Install fails on a lockfile mismatch
 
@@ -284,6 +292,44 @@ git worktree prune          # in a repository whose copies already broke
 The system-wide Windows setting (the "Enable Win32 long paths" policy, or `LongPathsEnabled = 1` in
 the registry) lifts the limit more broadly — not only for git. `pnpm run doctor` shows whether either of
 the two is on.
+
+### Creating a copy loads every core, or checkout behaves differently
+
+**Cause.** The panel and the core check out a new copy's files in parallel — git starts several
+`git checkout--worker` processes (the `checkout.workers` setting, eight processes per copy by
+default). A large repository is checked out
+several times faster this way, and the tree is the same. Files behind a filter (Git LFS, smudge) are
+still checked out one by one by git, and repositories under 100 files are checked out as before.
+
+**What to do.** The number of processes comes from `AGENTDECK_CHECKOUT_WORKERS` in the environment
+the panel and the core run in: `1` is the old single-process checkout, `4` caps a copy at four
+processes, `0` means one process per logical core, empty means the default (eight). Restart the panel
+after changing it.
+
+### Deleted files stay on disk
+
+**Symptom.** Windows, and the profile or project path contains Cyrillic or another non-ASCII letter.
+Files and directories stay in the temp directory after work, and after `pnpm keepalive:off` the
+watchdog still starts at Windows logon.
+
+**Cause.** Node 23.0 through 24.13 on Windows silently fails to delete such paths via `fs.rmSync`: the
+call returns without an error, and the file or directory stays. In the same versions a dangling link
+to a directory silently stays, and a live one without `recursive` fails with an error. Fixed in Node
+24.13.1 and 24.14.
+
+**What the panel does.** The server, the core and the `pnpm` commands in `tools/` (watchdog, tests,
+APK build and clean) check deletion once in the temp directory at start, and on a broken version they
+remove such paths themselves, piece by piece. Nothing changes on a healthy version. `pnpm run doctor` shows the verdict on its file-deletion line.
+
+**What to do yourself.** Install Node 22 LTS or 24.14 and newer — then the workaround is not needed:
+
+```bash
+node --version        # v23.x or v24.0–v24.13.0 — an affected version
+nvm install 22 && nvm use 22
+```
+
+The panel does not look for files left over from earlier runs on an affected version — they can be
+deleted by hand.
 
 ### A sandbox says "Not logged in"
 

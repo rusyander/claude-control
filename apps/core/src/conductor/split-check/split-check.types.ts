@@ -89,6 +89,8 @@ export const SPLIT_PROBLEM_CODES = [
   'unknown-check',
   'bad-role',
   'uncovered-requirement',
+  // D7: кусок работы без требования (обратная трассировка).
+  'untraced-piece',
   'input-not-dep',
   'no-skeleton',
 ] as const;

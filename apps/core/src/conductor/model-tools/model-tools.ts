@@ -9,10 +9,12 @@ import {
   type ModelToolReply,
   MODEL_TOOL_NAMES,
 } from '@agentdeck/contracts/core/model-tools';
+import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { RaiseInput } from '../human/human.types.ts';
 import { raiseHumanPoint } from '../human/raise.ts';
 import type { ModelToolDeps, SessionBinding } from './model-tools.types.ts';
+import { handOff, handOffsView, STEP_STOPPED } from './hand-off.ts';
 import { stepDone } from './step-done.ts';
 import { unitDiff } from './unit-diff.ts';
 import { handleWalkTool } from './walk-tools.ts';
@@ -41,7 +43,6 @@ export const CHECK_ABSENT = {
   reason: 'verifier-absent',
   recordId: null,
   excerpt: '',
-  logPath: null,
 } as const;
 
 /**
@@ -114,7 +115,8 @@ function askHuman(task: LiveTask, b: SessionBinding, call: AskHumanCall, deps: M
 /**
  * Помеха шага: в журнал сигналом всегда. Доступ — пункт 4 (06), его держит человек; остальное
  * (окружение, внешнее, конфликт требований) — не вопрос человеку: шаг кончается `step_done` с
- * исходом `blocked`, а помеха уходит в отчёт.
+ * исходом `blocked`, а помеха уходит в отчёт. Канонический исход конфликта требований — заявленное
+ * «не применимо» с причиной, которое судит ревью (03:77-78, 02:66-67), а не остановка круга.
  */
 function blocker(task: LiveTask, b: SessionBinding, call: BlockerCall, deps: ModelToolDeps) {
   task.append({
@@ -126,6 +128,9 @@ function blocker(task: LiveTask, b: SessionBinding, call: BlockerCall, deps: Mod
   });
   const unblock = 'unblock and continue';
   const finish = 'finish the step as blocked';
+  const naRoad =
+    'claim the conflicting requirement n/a in step_done with this reason (a review confirms or refutes it), then finish the step';
+  const conflict = call.kind === 'requirement-conflict';
   return humanPoint(
     task,
     b,
@@ -133,8 +138,8 @@ function blocker(task: LiveTask, b: SessionBinding, call: BlockerCall, deps: Mod
       source: 'blocker',
       action: call.kind === 'access' ? { kind: 'access-grant', target: call.kind } : null,
       question: `${call.kind}: ${call.detail}`,
-      options: [unblock, finish],
-      recommendation: finish,
+      options: conflict ? [naRoad, finish] : [unblock, finish],
+      recommendation: conflict ? naRoad : finish,
       blocking: call.kind === 'access',
     },
     deps,
@@ -148,8 +153,15 @@ export const STEP_NOT_RUNNING = 'step-not-running';
  * второй вопрос не принимает — иначе копились бы `human.asked` при застывшем шаге.
  */
 function notRunning(task: LiveTask, b: SessionBinding): ModelToolReply | undefined {
-  const state = task.state.steps[b.stepId]?.state;
-  if (state === 'running') return undefined;
+  const step = task.state.steps[b.stepId];
+  const state = step?.state;
+  if (state === 'running') {
+    // Шаг, остановленный сигналом, но ещё в `running`, вопроса не поднимает: так же, как `hand_off`
+    // и `step_done` (F-165), иначе человек получил бы блокирующий вопрос от уже снятого шага.
+    const stops = step?.stops ?? [];
+    if (stops.length === 0) return undefined;
+    return { ok: false, code: STEP_STOPPED, message: `step stopped: ${stops.join('; ')}` };
+  }
   return { ok: false, code: STEP_NOT_RUNNING, message: `step is ${state ?? 'unknown'}` };
 }
 
@@ -167,6 +179,8 @@ function coreState(task: LiveTask, b: SessionBinding): ModelToolReply {
       unit: { unitId: b.unitId, state: s.units[b.unitId]?.state ?? null },
       step: { stepId: b.stepId, kind: b.stepKind, state: step?.state ?? null },
       openAsks,
+      // Передачи кусков этого шага (P228): исход дочернего шага модель читает здесь.
+      handOffs: handOffsView(s, b.stepId, () => readJournalLines(task.dir, task.taskId).lines),
     },
   };
 }
@@ -254,6 +268,8 @@ export function handleModelTool(
       const parsed = parseModelCall('core_state', input);
       return parsed.ok ? coreState(task, b) : invalid(parsed.issues);
     }
+    case 'hand_off':
+      return handOff(task, b, input, deps);
     case 'unit_diff': {
       const parsed = parseModelCall('unit_diff', input);
       if (!parsed.ok) return invalid(parsed.issues);

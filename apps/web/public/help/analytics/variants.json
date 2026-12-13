@@ -203,44 +203,44 @@
       "light-ru": {
         "file": "08-session-stop.png",
         "width": 700,
-        "height": 504
+        "height": 503
       },
       "light-en": {
         "file": "08-session-stop.en.png",
         "width": 700,
-        "height": 504
+        "height": 503
       },
       "dark-ru": {
         "file": "08-session-stop.dark.png",
         "width": 700,
-        "height": 504
+        "height": 503
       },
       "dark-en": {
         "file": "08-session-stop.dark.en.png",
         "width": 700,
-        "height": 504
+        "height": 503
       }
     },
     "report/09-session-details": {
       "light-ru": {
         "file": "09-session-details.png",
         "width": 1094,
-        "height": 294
+        "height": 293
       },
       "light-en": {
         "file": "09-session-details.en.png",
         "width": 1094,
-        "height": 294
+        "height": 293
       },
       "dark-ru": {
         "file": "09-session-details.dark.png",
         "width": 1094,
-        "height": 294
+        "height": 293
       },
       "dark-en": {
         "file": "09-session-details.dark.en.png",
         "width": 1094,
-        "height": 294
+        "height": 293
       }
     }
   }

@@ -6,7 +6,9 @@ import {
   emptyItem,
   sourceDigest,
   sourceFieldsOf,
+  trackerRequest,
   withSnapshot,
+  withTrackerConnection,
   withTrackerKey,
 } from './launchSource';
 import type { LaunchDraft } from './launch.types';
@@ -87,6 +89,39 @@ describe('launch source (W3-16)', () => {
   it('a late answer for a key that is no longer in the field does not land', () => {
     const draft = tracker('PROJ-13', { title: 'T' });
     expect(withSnapshot(draft, SNAP, 'PROJ-12')).toBe(draft);
+  });
+
+  it('a pasted issue link gives the key and the link; a picked Jira site wins (P207)', () => {
+    const src = (trackerKey: string, trackerConnection = '') => ({
+      ...emptyDraft().source,
+      mode: 'tracker' as const,
+      trackerKey,
+      trackerConnection,
+    });
+    expect(trackerRequest(src(' PROJ-12 '))).toEqual({ key: 'PROJ-12' });
+    const link = 'https://second.example.com/browse/proj-7?focusedCommentId=1';
+    expect(trackerRequest(src(link))).toEqual({ key: 'PROJ-7', url: link });
+    expect(trackerRequest(src('https://jira.example.com/jira/browse/OPS-3'))).toEqual({
+      key: 'OPS-3',
+      url: 'https://jira.example.com/jira/browse/OPS-3',
+    });
+    // Не ссылка на задачу — набранное уходит как есть, без url.
+    expect(trackerRequest(src('https://jira.example.com/projects/OPS'))).toEqual({
+      key: 'https://jira.example.com/projects/OPS',
+    });
+    expect(trackerRequest(src('PROJ-12', 'second-example-com'))).toEqual({
+      key: 'PROJ-12',
+      connection: 'second-example-com',
+    });
+    // Другой сайт: снимок прежнего сайта уходит вместе с заполненным им текстом.
+    const read = withSnapshot(tracker('PROJ-12'), SNAP, 'PROJ-12');
+    const moved = withTrackerConnection(read, 'second-example-com');
+    expect(moved).toMatchObject({
+      title: '',
+      request: '',
+      source: { snapshot: null, trackerConnection: 'second-example-com' },
+    });
+    expect(withTrackerConnection(read, '')).toBe(read);
   });
 
   it('voice: the transcript is the source body; the same draft gives the same digest', async () => {

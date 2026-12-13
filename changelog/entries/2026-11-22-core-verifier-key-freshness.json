@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро: ключ проверки и очередь прогонов видят одни и те же файлы",
+    "en": "Core: the check key and the run queue see the same files"
+  },
+  "summary": {
+    "ru": "Разбор вывода красной проверки больше не замирает на длинных строках без точки, запись прогона без ядра не ложится под содержимое, на котором прогон не шёл, а скрытые от git зависимости не отнимают у проверки ключ.",
+    "en": "Parsing the output of a red check no longer stalls on long dotless lines, a run recorded without the core no longer lands under content the run did not use, and dependencies hidden from git no longer take a check's key away."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Ядро больше не замирает на секунды и минуты, когда красная проверка напечатала длинный токен без расширения (картинку в base64, длинную строку из дефисов): имена файлов в её выводе теперь ищутся за время, пропорциональное длине вывода.",
+        "en": "The core no longer freezes for seconds or minutes when a red check printed a long token with no extension (a base64 image, a long run of dashes): file names in its output are now found in time proportional to the output length."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Прогон проверки, выполненный без ядра и принятый из очереди позже, ложится записью только на том содержимом, на котором шёл. Правка или добавление файла, спрятанного только локально (`.git/info/exclude`), между прогоном и приёмом теперь отклоняют запись, как правка отслеживаемого файла; раньше красный старого содержимого оседал под ключом исправленного, и проверка гонялась на каждый вопрос.",
+        "en": "A check run executed without the core and accepted from the queue later is recorded only for the content it ran on. An edit or an added file hidden only locally (`.git/info/exclude`) between the run and the intake now rejects the record, like an edit of a tracked file; before, the red of the old content settled under the key of the fixed one, and the check re-ran on every question."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Каталог `node_modules`, скрытый только глобальным списком исключений git, больше не лишает проверку ключа: его файлы не входят в ключ (состав зависимостей задаёт отпечаток инструмента), поэтому потолок в 2000 локально скрытых файлов на нём не срабатывал. Содержимое локально скрытых файлов (например, `.env`) при расчёте ключа больше не записывается в хранилище объектов репозитория.",
+        "en": "A `node_modules` folder hidden only by git's global exclude list no longer takes a check's key away: its files are not part of the key (the tool fingerprint covers the dependency set), so the 2000-file ceiling for locally hidden files no longer trips on it. The contents of locally hidden files (for example `.env`) are no longer written into the repository's object store when the key is computed."
+      }
+    }
+  ]
+}

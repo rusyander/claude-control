@@ -7,6 +7,9 @@
  * - `server` (Server/DC): `Bearer токен`, только `/rest/api/2`, `/search/jql` нет; Basic — 401,
  *   `/rest/api/3` — 404.
  *
+ * Доски Jira Software — `/rest/agile/1.0/board` (постранично, `name`) и
+ * `/board/{id}/configuration` → `{ filter: { id } }`, та же авторизация; `agile: false` — 404.
+ *
  * Перепутанный диалект авторизации получает отказ — ровно то, на чём клиент ломался бы у
  * настоящего трекера. След — строка JSON на запрос, дописывается ДО ответа: метод, путь, JQL как
  * его понял сервер, схема авторизации и учётка по значению доступа (имя, никогда само значение),
@@ -17,7 +20,8 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname } from 'node:path';
 import { URL } from 'node:url';
-import { handleJira } from './jira.mjs';
+import { handleAgile, handleJira } from './jira.mjs';
+import { fileRoute, sendFile } from './rich.mjs';
 import { createState, sha256 } from './state.mjs';
 
 export const RESERVED_PORTS = Object.freeze({ from: 5170, to: 5180 });
@@ -31,6 +35,9 @@ const OPTION_KEYS = new Set([
   'projects',
   'issues',
   'faults',
+  'boards',
+  'filters',
+  'agile',
 ]);
 const FAULT_KINDS = new Set(['status', 'garbage', 'stall', 'reset']);
 
@@ -45,6 +52,10 @@ function readBody(req) {
 
 function send(res, reply) {
   if (res.destroyed || res.writableEnded) return;
+  if ('file' in reply) {
+    sendFile(res, reply);
+    return;
+  }
   if ('text' in reply) {
     res.writeHead(reply.status, reply.text ? { 'content-type': 'text/plain' } : {});
     res.end(reply.text);
@@ -101,6 +112,7 @@ export async function startStubTracker(options = {}) {
   for (const key of Object.keys(options))
     if (!OPTION_KEYS.has(key)) throw new TypeError(`stub-tracker: unknown option «${key}»`);
   const { port = 0, trace, deployment = 'cloud' } = options;
+  const agileOn = options.agile !== false;
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new RangeError(`stub-tracker: port ${port} is not a TCP port`);
   if (port >= RESERVED_PORTS.from && port <= RESERVED_PORTS.to)
@@ -201,8 +213,42 @@ export async function startStubTracker(options = {}) {
       else stalled.add(res);
       return;
     }
+    // Адрес загрузки облака (`/media/file/…`, куда ведёт 303) — без авторизации, как подписанная
+    // ссылка; `/secure/…` своей установки — с авторизацией её диалекта.
+    if (segments[0] === 'media' || segments[0] === 'secure') {
+      const scheme = deployment === 'cloud' ? 'basic' : 'bearer';
+      if (segments[0] === 'secure' && (!auth.user || auth.scheme !== scheme)) {
+        record({ ...entry, status: 401 });
+        send(res, { status: 401, body: { errorMessages: ['You are not authenticated.'] } });
+        return;
+      }
+      const reply = fileRoute(state, segments) ?? {
+        status: 404,
+        body: { errorMessages: ['Not Found'] },
+      };
+      record({ ...entry, status: reply.status });
+      send(res, reply);
+      return;
+    }
+    const agile = segments[0] === 'rest' && segments[1] === 'agile' && segments[2] === '1.0';
     const version = segments[0] === 'rest' && segments[1] === 'api' ? segments[2] : undefined;
     const known = version === '2' || (version === '3' && deployment === 'cloud');
+    // Jira без Software (`agile: false`) agile API не знает вовсе — 404, как у настоящей.
+    if (agile && agileOn) {
+      const scheme = deployment === 'cloud' ? 'basic' : 'bearer';
+      if (!auth.user || auth.scheme !== scheme) {
+        record({ ...entry, status: 401 });
+        send(res, { status: 401, body: { errorMessages: ['You are not authenticated.'] } });
+        return;
+      }
+      const reply = handleAgile({ state, method, query: url.searchParams }, segments.slice(3)) ?? {
+        status: 404,
+        body: { errorMessages: ['Not Found'] },
+      };
+      record({ ...entry, status: reply.status });
+      send(res, reply);
+      return;
+    }
     if (!known) {
       record({ ...entry, status: 404 });
       send(res, { status: 404, body: { errorMessages: ['Not Found'] } });

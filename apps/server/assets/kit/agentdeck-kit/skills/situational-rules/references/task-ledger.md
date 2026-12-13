@@ -18,7 +18,8 @@ ledger lags behind it.
 
 ## Where
 
-- Main checkout keeping a root `TASKS.md` → that file. Otherwise `.agent/TASKS.md` (local, out of git).
+- Untracked root `TASKS.md` → that file; else `.agent/TASKS.md` (local, out of git: a dirty tracked root file
+  blocks `git pull`)
 - Linked worktree (`.git` is a file) or a panel group copy → ALWAYS `.agent/TASKS.md`: the root file
   is tracked there and would ride into the MR; writes to it do not count.
 - One writer: the session that owns the ledger. A subagent's edit of any `TASKS.md` is denied once

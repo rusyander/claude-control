@@ -2,6 +2,7 @@ import type { CheckEntry } from '@agentdeck/contracts/core/records';
 import { buildWrapperFor, venvBinDir } from '../../platform/build-wrappers.ts';
 import type { DetectContext, DetectedCheck, StackFinding } from './profile.types.ts';
 import { matchWords } from './ci.ts';
+import { pytestDeclared } from './python-pytest.ts';
 import { baseName, dirName, joinRel, type ViewIndex } from './view.ts';
 
 /**
@@ -15,6 +16,8 @@ const CLASS_OF: Record<DetectedCheck['role'], CheckEntry['class']> = {
   test: 'test-runner',
   live: 'live',
   build: 'build',
+  migration: 'migration',
+  contract: 'contract',
 };
 
 function suffix(root: string): string {
@@ -138,18 +141,23 @@ export function detectPython(view: ViewIndex, ctx: DetectContext): StackFinding 
       out.checks.push(check('py:ruff', 'static', run('ruff', ['check', '.']), root, { tools }));
     if (/\[tool\.mypy\b/.test(pyproject) || view.has(joinRel(root, 'mypy.ini')))
       out.checks.push(check('py:mypy', 'static', run('mypy', ['.']), root, { tools }));
-    const tox = view.text(joinRel(root, 'tox.ini')) ?? '';
-    if (
-      /\[tool\.pytest\b/.test(pyproject) ||
-      view.has(joinRel(root, 'pytest.ini')) ||
-      view.has(joinRel(root, 'conftest.py')) ||
-      /\[pytest\]/.test(tox) ||
-      view.hasDir(joinRel(root, 'tests'))
-    )
+    if (pytestDeclared(view, root, pyproject))
       out.checks.push(
         check('py:pytest', 'test', run('pytest', []), root, {
           tools,
           filter: { kind: 'pytest', argv: [...run('pytest', []), '{tests}'] },
+        }),
+      );
+    else if (view.hasDir(joinRel(root, 'tests')))
+      // Каталог tests/ без объявленного pytest — штатный unittest: `python -m pytest` упал бы
+      // «No module named pytest». Узкий прогон — по id теста; `-v` называет прошедшие.
+      out.checks.push(
+        check('py:unittest', 'test', run('python', ['-m', 'unittest', 'discover']), root, {
+          tools,
+          filter: {
+            kind: 'unittest',
+            argv: [...run('python', ['-m', 'unittest', '-v']), '{tests}'],
+          },
         }),
       );
     out.pathEntries.push(joinRel(root, venvBinDir(ctx.os)));

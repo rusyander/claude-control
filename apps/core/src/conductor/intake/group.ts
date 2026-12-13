@@ -61,9 +61,13 @@ export function itemBody(body: EstimateBody, item: IntakeSource, index: number):
   };
 }
 
-/** Посев задачи группы: `groupId` в `task.created` поверх посева приёма. */
+/**
+ * Посев задачи группы: `groupId` в `task.created` поверх посева приёма. Набор задачи едет дальше
+ * (F-63): без него слияние закреплялось бы по записи настройки, а не по набору, и пункт группы нёс бы
+ * `lead.fusion` без планировщиков.
+ */
 export function seedWithGroup(seed: CreateSeed, groupId: string): CreateSeed {
-  return { ...seed, created: (pinned) => ({ ...seed.created?.(pinned), groupId }) };
+  return { ...seed, created: (pinned, set) => ({ ...seed.created?.(pinned, set), groupId }) };
 }
 
 /**

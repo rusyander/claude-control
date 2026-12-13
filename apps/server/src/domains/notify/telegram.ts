@@ -87,6 +87,17 @@ export interface TelegramAnswersCover {
    * тогда не шлёт их текстом. Не стоит — текст со ссылкой, как прежде.
    */
   coreButtons?: () => boolean;
+  /**
+   * Сверка ответов вне расписания: хук панели отпустил запрос, и сообщение о нём закрывается
+   * «Отвечено на компьютере» сразу. Маршруты ответов ставят его; не стоит — ждёт расписания.
+   */
+  kick?: () => void;
+  /**
+   * Ответы из Telegram включены в настройке (`telegram-answers.json`), даже если
+   * опрос сейчас стоит или отказал. Не стоит — неизвестно, и `/api/outside/relay`
+   * считает их включёнными: обещать чужому мосту доставку тогда можно только при `covers`.
+   */
+  wanted?: () => boolean;
 }
 
 /**
@@ -121,6 +132,13 @@ export interface TelegramDeps {
    * сообщение с кнопками, и второе, без кнопок, только дублировало бы его.
    */
   answersCover?: () => boolean;
+  /**
+   * Свой мост агента в Telegram (хук в настройках Claude Code, `foreign-bridge.ts`)
+   * уже написал владельцу о последнем ходе этой сессии вне панели
+   * (`stop-note-mirror.ts`): «Агент ждёт вас» о нём панель не шлёт. Мост стоит, но
+   * о ходе промолчал (правило уже) — карточку шлёт панель. Не задан — моста нет.
+   */
+  bridgeNoted?: (sessionId: string) => boolean;
   /** Итог каждой отправки — на карточку Telegram («Последняя отправка»). */
   onResult?: (result: TelegramLastSend) => void;
   /**
@@ -296,7 +314,8 @@ export function createTelegramNotifier(deps: TelegramDeps): (notice: TelegramNot
   return (notice) => {
     const settings = deps.settings();
     if (!settings.enabled || !settings.chatId) return;
-    if (!subscribed(settings, notice)) return;
+    const long = subscribed(settings, notice);
+    if (!long && !outsideMayWait(settings, notice)) return;
     if ((notice.kind === 'permission' || notice.kind === 'question') && deps.answersCover?.()) {
       return;
     }
@@ -307,7 +326,13 @@ export function createTelegramNotifier(deps: TelegramDeps): (notice: TelegramNot
     }
     const judge = (): void => {
       const turn = judgeTurn(deps, notice, cards);
-      if (turn) deliver(notice, turn);
+      if (!turn) return;
+      // «Ждёт ответа» о ходе сессии вне панели уже написал свой мост агента в
+      // Telegram (хук в настройках Claude Code): второе сообщение было бы дублем.
+      if (turn.kind === 'waiting' && notice.outside && bridgeNoted(deps, notice.chatId)) return;
+      // Короткий ход вне панели идёт сюда только ради «Агент ждёт вас»:
+      // «Задача закрыта» по-прежнему ждёт порога длительности.
+      if (long || turn.kind === 'waiting') deliver(notice, turn);
     };
     if (notice.outside) judge();
     else (deps.schedule ?? later)(judge, deps.settleMs ?? TURN_SETTLE_MS);
@@ -435,6 +460,26 @@ function noticeText(deps: TelegramDeps, notice: TelegramNotice, turn?: TurnEnd):
  * галочкой `runDone`: о каждом ходе — шум, о часовой работе — то, ради чего
  * уведомление и нужно.
  */
+/**
+ * Ход сессии вне панели (терминал, VS Code), который может кончиться
+ * ожиданием человека: «Агент ждёт вас» уходит при любой длине хода — агент
+ * стоит, а человек не у окна (так пишет о таких ходах мост агента в Telegram).
+ * Порог `doneAfterMinutes` 0 выключает и это: группа «Когда звать» выключена.
+ */
+function outsideMayWait(settings: TelegramSettings, notice: TelegramNotice): boolean {
+  if (notice.kind !== 'done' || !notice.outside) return false;
+  return (settings.doneAfterMinutes ?? TELEGRAM_DONE_AFTER_MINUTES) > 0;
+}
+
+/** Мост агента в Telegram уже написал о ходе сессии; сбой справки — «нет»: дубль, не потеря. */
+function bridgeNoted(deps: TelegramDeps, sessionId: string): boolean {
+  try {
+    return deps.bridgeNoted?.(sessionId) === true;
+  } catch {
+    return false;
+  }
+}
+
 function subscribed(settings: TelegramSettings, notice: TelegramNotice): boolean {
   if (notice.kind !== 'done') return settings.events.includes(noticeEvent(notice));
   const minutes = settings.doneAfterMinutes ?? TELEGRAM_DONE_AFTER_MINUTES;

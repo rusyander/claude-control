@@ -1,6 +1,6 @@
 import { isAbsolutePath, longForm } from '../../platform/paths.ts';
 import { canonicalTarget } from './target-path.ts';
-import type { PermitContext } from './permit.types.ts';
+import type { PermitContext, SessionSpill } from './permit.types.ts';
 
 /**
  * Пути контекста судьи в той же форме, что и цель (core-s2 H7). Цель read/edit/exec сводится
@@ -25,6 +25,7 @@ type Field =
   | 'humanRoots'
   | 'ownTemp'
   | 'attachments'
+  | 'spill'
   | 'credentials';
 
 export interface FoldedPaths {
@@ -39,6 +40,8 @@ export interface FoldedPaths {
   ownTemp: string | undefined;
   /** Каталог копий вложений задачи; нет — не задан или несводим. */
   attachments: string | undefined;
+  /** Сохранённый вывод CLI (хранилище сложено); нет — не задан или несводим. */
+  spill: SessionSpill | undefined;
   credentials: readonly string[];
   /** Первая несводимая запись каждого поля; пусто — всё сложено. */
   unfoldable: Partial<Record<Field, string>>;
@@ -62,6 +65,7 @@ const ABSOLUTE_ONLY: ReadonlySet<Field> = new Set([
   'humanRoots',
   'ownTemp',
   'attachments',
+  'spill',
   'credentials',
 ]);
 
@@ -97,6 +101,7 @@ export function foldedPaths(ctx: PermitContext): FoldedPaths {
     scope?.human,
     scope?.ownTemp,
     scope?.attachments,
+    scope?.spill,
     scope?.credentials,
   ];
   const hit = cache.get(ctx);
@@ -111,6 +116,8 @@ export function foldedPaths(ctx: PermitContext): FoldedPaths {
   if (scope?.attachments !== undefined && attachments === null) {
     unfoldable.attachments = scope.attachments;
   }
+  const spillStore = scope?.spill === undefined ? null : fold(scope.spill.store, 'spill');
+  if (scope?.spill !== undefined && spillStore === null) unfoldable.spill = scope.spill.store;
   const folded: FoldedPaths = {
     // Несводимый корень копии остаётся как написан только для текста отказа: судья с ним
     // ничего не сравнивает (`unfoldable.copyRoot` закрывает read/edit/exec раньше).
@@ -122,6 +129,10 @@ export function foldedPaths(ctx: PermitContext): FoldedPaths {
     humanRoots: foldList(scope?.human ?? [], 'humanRoots', unfoldable),
     ownTemp: ownTemp ?? undefined,
     attachments: attachments ?? undefined,
+    spill:
+      scope?.spill === undefined || spillStore === null
+        ? undefined
+        : { ...scope.spill, store: spillStore },
     credentials: foldList(scope?.credentials ?? [], 'credentials', unfoldable),
     unfoldable,
   };

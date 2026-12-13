@@ -296,18 +296,34 @@ check(
   it.slice(0, 300),
 );
 check(
-  'index: verdict and praise carried, outside and re-anchored sites listed',
+  'index: verdict and praise carried, the outside finding whole in <details>, the re-anchored one listed',
   /The stated change is done/.test(it) &&
     /A clean edit/.test(it) &&
-    /F-04 — `src\/a\.mjs:90`/.test(it) &&
-    /F-02 — root outside the shown lines/.test(it),
+    /\*\*Outside the diff\.\*\*/.test(it) &&
+    /<details><summary>❓ F-04 — Entirely outside the diff<\/summary>\n\n❓ question F-04 \*\*Entirely outside the diff\*\*\n[^]*?`src\/a\.mjs:90`[^]*?<\/details>/.test(
+      it,
+    ) &&
+    /\*\*Thread near the root\.\*\*/.test(it) &&
+    /F-02 — thread pinned to `src\/a\.mjs:48-53`/.test(it),
   it,
 );
 check(
   'index: findings linked to their thread URLs; one without a thread says so',
   /\(https:\/\/forge\.example\.com\/x\/-\/merge_requests\/1#note_1\)/.test(it) &&
-    /F-02 Root outside the diff \(no thread in the report/.test(it),
+    /^- F-02 — Root outside the diff \(no thread in the report/m.test(it),
   it,
+);
+check(
+  'index: a thread row is `- [F-NN](url) — thesis`, the outside finding says where it went',
+  /^- \[F-01\]\(https:\/\/forge\.example\.com\/x\/-\/merge_requests\/1#note_1\) 🔵 — The value `v50` breaks `X_\*` and the total$/m.test(
+    it,
+  ) && /^- F-04 — Entirely outside the diff \(outside the diff, in full above\)$/m.test(it),
+  it,
+);
+check(
+  '«other sites» keep a range only part of which the anchor shows',
+  /`src\/a\.mjs:10-12`, `:48-60`\)/.test(body('F-02')),
+  body('F-02').split('\n')[2],
 );
 check('index: the folded F-03 is not listed', !/F-03/.test(it));
 check(
@@ -315,6 +331,234 @@ check(
   ri.status === 4 && /index\.md:\d+ (probe file name|«clone»)/.test(ri.stdout),
   ri.stdout,
 );
+// ---- flags: what must and must not stop the publish ----------------------------------------------------
+const flagged = (id, line) =>
+  (P.flagsOf?.(id, line) ?? []).map((x) => x.split(' — ')[0].replace(/^\S+ /, ''));
+for (const [name, line, want] of [
+  [
+    'a drive path inside a code span',
+    'lies in `C:\\Users\\x\\a.txt`',
+    'local path or working file',
+  ],
+  ['a drive path with forward slashes', 'see c:/work/a.txt', 'local path or working file'],
+  ['a git-bash path', 'see /c/Users/x/a.txt', 'local path or working file'],
+  ['AppData', 'lies in AppData', 'local path or working file'],
+  ['.agent/ inside a code span', 'report `.agent/tmp/x.md`', 'local path or working file'],
+  ['a probe file with a dot in its name', 'ran `probe.check1.cjs`', 'probe file name'],
+  ['a probe file in go', 'ran probe_a.go', 'probe file name'],
+  ['a merge id', 'closes M14 entirely', 'merge id left'],
+  ['a split merge id', 'see M104.2', 'merge id left'],
+  ['a doubled citation', 'as (MR description) and as (MR description)', 'doubled citation'],
+])
+  check(
+    `flag fires: ${name}`,
+    flagged('F-01', line).some((f) => f.includes(want)),
+    JSON.stringify(flagged('F-01', line)),
+  );
+for (const [name, line] of [
+  ['a code span of plain code', 'value `M14` and `lane`'],
+  ['a line number after a letter', 'file a.go:12 and word GM14 and x-M14'],
+  ['a URL is not a drive path', 'see https://forge.example.com/x/-/merge_requests/1'],
+])
+  check(
+    `flag silent: ${name}`,
+    flagged('F-01', line).length === 0,
+    JSON.stringify(flagged('F-01', line)),
+  );
+check(
+  'flag: a fence keeps its words, a local path in it still leaks',
+  flagged('F-01', '```\nsame as lane, then me\n```').length === 0 &&
+    flagged('F-01', '```\nC:\\Users\\x\\out.txt\n```').some((x) => /local path/.test(x)),
+  JSON.stringify(flagged('F-01', '```\nC:\\Users\\x\\out.txt\n```')),
+);
+check(
+  "flag: another finding's number in a card, never its own, never in the index",
+  flagged('F-02', 'the same root as F-03').some((x) => /cross-reference F-03/.test(x)) &&
+    flagged('F-01', 'this F-01').length === 0 &&
+    flagged('index', 'see F-02').length === 0,
+  JSON.stringify(flagged('F-02', 'the same root as F-03')),
+);
+
+// ---- more 🟢 than threads: one folded list, a real coverage line, the guard's shape --------------------
+const long =
+  'A very long finding heading that used to be cut at the hundred-and-tenth character and so lost the last word of its tail';
+const prep = (name, rows) => {
+  const file = path.join(root, `${name}.agent.md`);
+  writeFileSync(file, rows.join('\n'));
+  const dir = path.join(root, `pub-${name}`);
+  const res = spawnSync(
+    process.execPath,
+    [
+      TOOL,
+      'prepare',
+      '--report',
+      file,
+      '--out',
+      dir,
+      '--repo',
+      repo,
+      '--base-sha',
+      base,
+      '--head-sha',
+      head,
+    ],
+    { encoding: 'utf8' },
+  );
+  const cards = existsSync(path.join(dir, 'manifest.json'))
+    ? JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')).cards
+    : [];
+  return { file, dir, res, cards, kind: (id) => cards.find((m) => m.id === id)?.kind };
+};
+const indexOf = ({ file, dir }, name) => {
+  const outFile = path.join(root, `index-${name}.md`);
+  const res = spawnSync(
+    process.execPath,
+    [
+      TOOL,
+      'index',
+      '--report',
+      file,
+      '--out',
+      outFile,
+      '--manifest',
+      path.join(dir, 'manifest.json'),
+    ],
+    { encoding: 'utf8' },
+  );
+  return { res, text: existsSync(outFile) ? readFileSync(outFile, 'utf8') : '' };
+};
+const nits = (withSecond) =>
+  ['F-02', 'F-03', 'F-04', 'F-05'].map(
+    (id, i) =>
+      `- ${id} 🟢 nit number ${i + 1}${withSecond ? `. What to do with it ${i + 1}` : ''} — **Where:** \`src/a.mjs:${50 + i}\` · **Axis:** style · **Status:** open`,
+  );
+const p2 = prep('r2', [
+  '# Review: test 2',
+  '**Ledger:** 3 of 3 zones read',
+  '**Coverage:** all 3 files read, radius full',
+  '',
+  '## Findings',
+  '',
+  `### F-01 🟡 ${long}`,
+  '',
+  '- **Where:** `src/a.mjs:50`',
+  '- **Thread:** https://forge.example.com/x/-/merge_requests/1#note_9',
+  '- **Status:** open',
+  '',
+  '### F-07 🟢🔵 A nit on the security axis',
+  '',
+  '- **Where:** `src/a.mjs:50`',
+  '- **Status:** open',
+  '',
+  '## Nits',
+  '',
+  ...nits(true),
+  '',
+]);
+check(
+  'prepare: past the threshold every plain 🟢 goes to the note and gets no position',
+  p2.res.status === 0 &&
+    ['F-02', 'F-03', 'F-04', 'F-05'].every(
+      (id) => p2.kind(id) === 'note' && !existsSync(path.join(p2.dir, `${id}.pos.json`)),
+    ) &&
+    /4 🟢 in the summary note/.test(p2.res.stdout),
+  p2.res.stdout + p2.res.stderr,
+);
+check(
+  'prepare: a 🟢 with 🔵 keeps its thread, a 🟡 too',
+  p2.kind('F-07') === 'thread' && p2.kind('F-01') === 'thread',
+  JSON.stringify(p2.cards),
+);
+const p3 = prep('r3', ['# Review: test 3', '', '## Nits', '', ...nits(false), '']);
+check(
+  'prepare: only 🟢 in the report, nothing to bury: each keeps its thread',
+  p3.cards.length === 4 && p3.cards.every((m) => m.kind === 'thread'),
+  JSON.stringify(p3.cards),
+);
+const p4 = prep('r4', [
+  '# Review: test 4',
+  '**Ledger:** 5/5 files · lanes 2 · rounds 1 of 1',
+  '',
+  '## Findings',
+  '',
+  '### F-01 🟡 Heading',
+  '',
+  '- **Where:** `src/a.mjs:10` (other sites: `:50`)',
+  '- **Status:** open',
+  '',
+]);
+check(
+  '«other sites» drop the exact place the thread is pinned to',
+  /\*\*Where:\*\* `src\/a\.mjs:50(-50)?` \(other sites: `src\/a\.mjs:10`\)$/m.test(
+    readFileSync(path.join(p4.dir, 'F-01.md'), 'utf8'),
+  ),
+  readFileSync(path.join(p4.dir, 'F-01.md'), 'utf8'),
+);
+const i4 = indexOf(p4, 'r4');
+check(
+  'index: with no **Coverage:** the **Ledger:** carries coverage, its lane count left out',
+  /^\*\*Ledger:\*\* 5\/5 files$/m.test(i4.text) && i4.res.status === 0,
+  i4.text + i4.res.stdout,
+);
+const i2 = indexOf(p2, 'r2');
+check(
+  'index: a report with zero 🔴 carries its coverage line next to «no blocking»',
+  /no blocking \(🔴\) findings/.test(i2.text) &&
+    /^\*\*Coverage:\*\* all 3 files read, radius full$/m.test(i2.text) &&
+    !/\*\*Ledger:\*\*/.test(i2.text),
+  i2.text,
+);
+check(
+  'index: the whole thesis, no cut, no bold',
+  i2.text.includes(`[F-01](https://forge.example.com/x/-/merge_requests/1#note_9) — ${long}`) &&
+    !/\*\*A very/.test(i2.text),
+  i2.text,
+);
+check(
+  'index: folded 🟢 in one <details>, each with its text and its place',
+  /<details><summary>🟢 nits, at the author's discretion — 4<\/summary>/.test(i2.text) &&
+    /^- F-02 — Nit number 1\. What to do with it 1 — `src\/a\.mjs:50`$/m.test(i2.text) &&
+    /^- F-05 — Nit number 4\. What to do with it 4 — `src\/a\.mjs:53`$/m.test(i2.text),
+  i2.text,
+);
+check('index: exit 0 on a clean report', i2.res.status === 0, i2.res.stdout + i2.res.stderr);
+
+// ---- the index body against review-publish-guard's own summary check ----------------------------------
+process.env.AGENTDECK_KIT_STATE = mkdtempSync(path.join(os.tmpdir(), 'review-publish-guard-'));
+delete process.env.AGENTDECK_KIT_REVIEW_GUARD;
+delete process.env.CLAUDE_REVIEW_GUARD;
+const G = await import(pathToFileURL(GUARD).href);
+const MR = { project_id: 'team/app', merge_request_iid: '42' };
+let seq = 0;
+const asNote = (text) => {
+  const session = `rp${seq++}x${process.pid}`;
+  for (const tool of ['mcp__gitlab__mr_discussions', 'mcp__gitlab__list_merge_request_versions'])
+    G.recordReviewRead({ tool_name: tool, session_id: session, tool_input: MR });
+  G.recordReviewRead({
+    tool_name: 'Skill',
+    session_id: session,
+    tool_input: { skill: 'agentdeck-kit:deep-review' },
+  });
+  return G.default({
+    tool_name: 'mcp__gitlab__create_merge_request_note',
+    session_id: session,
+    tool_input: { ...MR, body: text },
+  });
+};
+const v2 = asNote(i2.text);
+const v4 = asNote(i4.text);
+check(
+  'guard: the index of a zero-🔴 report with a coverage line passes the summary check',
+  i2.text !== '' && v2 === null && i4.text !== '' && v4 === null,
+  JSON.stringify({ v2, v4 }),
+);
+const v1 = asNote(it);
+check(
+  'guard: the index of a report with no coverage line is refused (the check can go red)',
+  v1?.decision === 'deny' && /coverage line/.test(v1.reason),
+  JSON.stringify(v1),
+);
+
 const clean = spawnSync(process.execPath, [TOOL, 'nope'], { encoding: 'utf8' });
 check(
   'unknown command → usage, exit 2',

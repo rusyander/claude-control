@@ -2,7 +2,7 @@
 /**
  * Переходник MCP: Jira и Confluence глазами АГЕНТА.
  *
- * Это НЕ второй клиент Atlassian. Все девять инструментов — по одному запросу к
+ * Это НЕ второй клиент Atlassian. Все десять инструментов — по одному запросу к
  * API самой панели, той же ручке, которой пользуется человек в интерфейсе.
  * Отсюда главное свойство: токен Atlassian в процесс CLI не попадает вообще —
  * его знает только панель, а сюда уезжает один адрес.
@@ -107,11 +107,31 @@ function render(result, empty) {
   return say(JSON.stringify(data, null, 2));
 }
 
+/**
+ * Подключение (P207): у человека бывает два сайта Jira или Confluence. Параметр необязателен —
+ * без него панель берёт первое подключённое; id берётся из jira_connections или из закрепления в
+ * qa_links. Названное и не найденное — отказ панели, соседний сайт не подставляется.
+ */
+const connectionArg = z
+  .string()
+  .optional()
+  .describe(
+    'Id подключения (сайта) из jira_connections или из jiraConnection/confluenceConnection в qa_links. Пусто — первое подключённое.',
+  );
+
+/** Добавить `connection` к пути запроса панели, если он назван. */
+function withConnection(path, connection) {
+  const id = typeof connection === 'string' ? connection.trim() : '';
+  if (!id) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}connection=${encodeURIComponent(id)}`;
+}
+
 const server = new McpServer(
   { name: 'agentdeck-atlassian', version: '1.0.0' },
   {
     instructions:
-      'Jira и Confluence через панель AgentDeck. Читать можно свободно. Из записи разрешено ' +
+      'Jira и Confluence через панель AgentDeck. Читать можно свободно. Сайтов несколько — id ' +
+      'подключения в jira_connections, закреплённое за проектом — в qa_links. Из записи разрешено ' +
       'заводить дефект и писать комментарии; создавать и править страницы Confluence — только по ' +
       'прямой просьбе человека, правку — после того, как прочитал страницу. Куда именно писать, смотри в qa_links.',
   },
@@ -128,15 +148,19 @@ server.registerTool(
       query: z.string().describe('Слова для поиска. Игнорируется, если задан jql.'),
       jql: z.string().optional().describe('Готовый JQL — сильнее свободного текста.'),
       limit: z.number().int().min(1).max(100).optional(),
+      connection: connectionArg,
     },
   },
-  async ({ query, jql, limit }) => {
+  async ({ query, jql, limit, connection }) => {
     const params = new URLSearchParams();
     if (jql) params.set('jql', jql);
     else params.set('q', query ?? '');
     if (limit) params.set('limit', String(limit));
     return render(
-      await call('GET', `/api/integrations/jira/search?${params.toString()}`),
+      await call(
+        'GET',
+        withConnection(`/api/integrations/jira/search?${params.toString()}`, connection),
+      ),
       'По этому запросу в Jira ничего не нашлось.',
     );
   },
@@ -147,10 +171,18 @@ server.registerTool(
   {
     title: 'Задача Jira',
     description: 'Прочитать задачу целиком по ключу (например ABC-123): описание, статус, тип.',
-    inputSchema: { key: z.string().describe('Ключ задачи, например ABC-123.') },
+    inputSchema: {
+      key: z.string().describe('Ключ задачи, например ABC-123.'),
+      connection: connectionArg,
+    },
   },
-  async ({ key }) =>
-    render(await call('GET', `/api/integrations/jira/issue/${encodeURIComponent(key)}`)),
+  async ({ key, connection }) =>
+    render(
+      await call(
+        'GET',
+        withConnection(`/api/integrations/jira/issue/${encodeURIComponent(key)}`, connection),
+      ),
+    ),
 );
 
 server.registerTool(
@@ -166,9 +198,11 @@ server.registerTool(
       description: z.string().describe('Шаги, ожидание и что получилось на самом деле.'),
       issueType: z.string().optional(),
       labels: z.array(z.string()).optional(),
+      connection: connectionArg,
     },
   },
-  async (input) => render(await call('POST', '/api/integrations/jira/issue', input)),
+  async ({ connection, ...input }) =>
+    render(await call('POST', withConnection('/api/integrations/jira/issue', connection), input)),
 );
 
 server.registerTool(
@@ -176,13 +210,18 @@ server.registerTool(
   {
     title: 'Комментарий к задаче Jira',
     description: 'Дописать комментарий к существующей задаче. Ничего не удаляет и не правит.',
-    inputSchema: { key: z.string(), body: z.string() },
+    inputSchema: { key: z.string(), body: z.string(), connection: connectionArg },
   },
-  async ({ key, body }) =>
+  async ({ key, body, connection }) =>
     render(
-      await call('POST', `/api/integrations/jira/issue/${encodeURIComponent(key)}/comment`, {
-        body,
-      }),
+      await call(
+        'POST',
+        withConnection(
+          `/api/integrations/jira/issue/${encodeURIComponent(key)}/comment`,
+          connection,
+        ),
+        { body },
+      ),
     ),
 );
 
@@ -194,13 +233,17 @@ server.registerTool(
     inputSchema: {
       query: z.string(),
       limit: z.number().int().min(1).max(100).optional(),
+      connection: connectionArg,
     },
   },
-  async ({ query, limit }) => {
+  async ({ query, limit, connection }) => {
     const params = new URLSearchParams({ q: query });
     if (limit) params.set('limit', String(limit));
     return render(
-      await call('GET', `/api/integrations/confluence/search?${params.toString()}`),
+      await call(
+        'GET',
+        withConnection(`/api/integrations/confluence/search?${params.toString()}`, connection),
+      ),
       'По этому запросу в Confluence ничего не нашлось.',
     );
   },
@@ -211,10 +254,15 @@ server.registerTool(
   {
     title: 'Страница Confluence',
     description: 'Прочитать страницу по id. Тело приходит текстом, без разметки.',
-    inputSchema: { id: z.string() },
+    inputSchema: { id: z.string(), connection: connectionArg },
   },
-  async ({ id }) =>
-    render(await call('GET', `/api/integrations/confluence/page/${encodeURIComponent(id)}`)),
+  async ({ id, connection }) =>
+    render(
+      await call(
+        'GET',
+        withConnection(`/api/integrations/confluence/page/${encodeURIComponent(id)}`, connection),
+      ),
+    ),
 );
 
 server.registerTool(
@@ -229,9 +277,13 @@ server.registerTool(
       title: z.string(),
       body: z.string().describe('Обычный текст; разметку соберёт панель.'),
       parentId: z.string().optional(),
+      connection: connectionArg,
     },
   },
-  async (input) => render(await call('POST', '/api/integrations/confluence/page', input)),
+  async ({ connection, ...input }) =>
+    render(
+      await call('POST', withConnection('/api/integrations/confluence/page', connection), input),
+    ),
 );
 
 server.registerTool(
@@ -241,15 +293,55 @@ server.registerTool(
     description:
       'Перезаписать тело страницы. ОПАСНО: страница требований — общий документ команды. ' +
       'Только по прямой просьбе человека и только после того, как прочитал её этим же набором.',
-    inputSchema: { id: z.string(), title: z.string().optional(), body: z.string() },
+    inputSchema: {
+      id: z.string(),
+      title: z.string().optional(),
+      body: z.string(),
+      connection: connectionArg,
+    },
   },
-  async ({ id, title, body }) =>
+  async ({ id, title, body, connection }) =>
     render(
-      await call('PUT', `/api/integrations/confluence/page/${encodeURIComponent(id)}`, {
-        title,
-        body,
-      }),
+      await call(
+        'PUT',
+        withConnection(`/api/integrations/confluence/page/${encodeURIComponent(id)}`, connection),
+        { title, body },
+      ),
     ),
+);
+
+server.registerTool(
+  'jira_connections',
+  {
+    title: 'Подключения Jira и Confluence',
+    description:
+      'Какие сайты Jira и Confluence подключены в панели: id, название, хост, основное ли, ' +
+      'состояние. Id передавай в connection остальных инструментов, когда сайтов больше одного. ' +
+      'Токенов здесь нет.',
+    inputSchema: {},
+  },
+  async () => {
+    const result = await call('GET', '/api/integrations/connections');
+    if (!result.ok) return refuse(result.message);
+    // Только то, что нужно выбрать сайт: маска токена и его наличие модели ни к чему.
+    const sites = (Array.isArray(result.data) ? result.data : [])
+      .filter((c) => c && (c.kind === 'jira' || c.kind === 'confluence'))
+      .map(({ kind, id, label, host, primary, enabled, state }) => ({
+        kind,
+        id,
+        label,
+        host,
+        primary,
+        enabled,
+        state,
+      }));
+    if (sites.length === 0) {
+      return say(
+        'Ни Jira, ни Confluence в панели не подключены — подключает человек в «Интеграциях».',
+      );
+    }
+    return say(JSON.stringify(sites, null, 2));
+  },
 );
 
 server.registerTool(
@@ -258,7 +350,9 @@ server.registerTool(
     title: 'Что привязано к проекту',
     description:
       'Задача Jira, проект для дефектов и страница требований, привязанные человеком к этому ' +
-      'каталогу. Начинай с этого инструмента: сам ты этих связей знать не можешь.',
+      'каталогу. Начинай с этого инструмента: сам ты этих связей знать не можешь. ' +
+      'Поля jiraConnection, confluenceConnection и forgeConnection — закреплённое человеком ' +
+      'подключение: передавай его в connection инструментов Jira и Confluence для этого проекта.',
     inputSchema: { path: z.string().describe('Абсолютный путь к каталогу проекта.') },
   },
   async ({ path }) => {

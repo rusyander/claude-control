@@ -1,8 +1,11 @@
 /**
- * Подмножество JQL заглушки: условия через AND (без OR и скобок условий) и хвост ORDER BY.
+ * Подмножество JQL заглушки: условия через AND и OR, скобки условий, хвост ORDER BY. Чисто
+ * AND-запрос разбирается в плоский `clauses`; OR — в условие-группу `{ any: [[…], […]] }`
+ * (альтернативы, каждая — AND-список).
  *
  *   project | key | labels | assignee | reporter | status | statusCategory | type | issuetype |
- *   priority | parent   =  !=  in (…)  not in (…)  is EMPTY  is not EMPTY
+ *   priority | parent | filter   =  !=  in (…)  not in (…)  is EMPTY  is not EMPTY
+ *   (`filter = <id>` — выдача сохранённого фильтра заглушки, его JQL в `state.filters`)
  *   text | summary | description   ~   "…"
  *   значения: "строка в кавычках" с \" и \\, слово, currentUser()
  *
@@ -64,6 +67,7 @@ const FIELDS = new Set([
   'text',
   'summary',
   'description',
+  'filter',
 ]);
 const TEXT_FIELDS = new Set(['text', 'summary', 'description']);
 const ORDER_FIELDS = new Set(['key', 'created', 'updated', 'priority']);
@@ -124,29 +128,53 @@ export function parseJql(source) {
     return { field, op: op.value, values: [value()] };
   }
 
-  const clauses = [];
+  const atOrder = () => peek()?.kind === 'word' && peek().value.toLowerCase() === 'order';
+
+  // term := '(' expr ')' | clause ; and := term (AND term)* ; expr := and (OR and)*
+  // Альтернативы — массив AND-списков; одна альтернатива растворяется в родителе.
+  function term() {
+    if (peek()?.kind === '(') {
+      pos += 1;
+      const alternatives = expr();
+      if (tokens[pos++]?.kind !== ')') throw new JqlError(') expected');
+      return alternatives.length === 1 ? alternatives[0] : [{ any: alternatives }];
+    }
+    return [clause()];
+  }
+
+  function andList() {
+    const out = [...term()];
+    while (word('and')) out.push(...term());
+    return out;
+  }
+
+  function expr() {
+    const alternatives = [andList()];
+    while (word('or')) alternatives.push(andList());
+    return alternatives;
+  }
+
+  let clauses = [];
+  if (pos < tokens.length && !atOrder()) {
+    const alternatives = expr();
+    clauses = alternatives.length === 1 ? alternatives[0] : [{ any: alternatives }];
+  }
   const order = [];
-  while (pos < tokens.length) {
-    if (word('order')) {
-      if (!word('by')) throw new JqlError('BY expected');
-      for (;;) {
-        const field = tokens[pos++];
-        if (field?.kind !== 'word' || !ORDER_FIELDS.has(field.value.toLowerCase()))
-          throw new JqlError('order field expected');
-        const desc = word('desc');
-        if (!desc) word('asc');
-        order.push({ field: field.value.toLowerCase(), desc });
-        if (peek()?.kind !== ',') break;
-        pos += 1;
-      }
-      if (pos < tokens.length) throw new JqlError('unexpected tail after ORDER BY');
-      break;
+  if (word('order')) {
+    if (!word('by')) throw new JqlError('BY expected');
+    for (;;) {
+      const field = tokens[pos++];
+      if (field?.kind !== 'word' || !ORDER_FIELDS.has(field.value.toLowerCase()))
+        throw new JqlError('order field expected');
+      const desc = word('desc');
+      if (!desc) word('asc');
+      order.push({ field: field.value.toLowerCase(), desc });
+      if (peek()?.kind !== ',') break;
+      pos += 1;
     }
-    clauses.push(clause());
-    if (pos < tokens.length && !word('and')) {
-      if (peek()?.kind === 'word' && peek().value.toLowerCase() === 'order') continue;
-      throw new JqlError('AND expected');
-    }
+  }
+  if (pos < tokens.length) {
+    throw new JqlError(order.length > 0 ? 'unexpected tail after ORDER BY' : 'AND expected');
   }
   return { clauses, order };
 }
@@ -156,7 +184,7 @@ function fieldValues(issue, field) {
   if (field === 'key') return [issue.key];
   if (field === 'labels') return issue.labels;
   if (field === 'assignee') return issue.assignee ? [issue.assignee] : [];
-  if (field === 'reporter') return [];
+  if (field === 'reporter') return issue.reporter ? [issue.reporter] : [];
   if (field === 'status') return [issue.status];
   if (field === 'statuscategory') return [issue.statusCategory];
   if (field === 'type' || field === 'issuetype') return [issue.type];
@@ -171,7 +199,27 @@ function resolve(value, actor) {
   return typeof value === 'object' ? (actor?.name ?? '') : String(value);
 }
 
-function matches(issue, clause, actor) {
+/**
+ * `filter = <id>` / `filter in (…)`: задача входит в выдачу сохранённого фильтра (`state.filters`,
+ * id → JQL). Неизвестный фильтр — ни одной задачи (Jira ответила бы 400; заглушке важнее, чтобы
+ * тест увидел пустую выдачу, а не выдуманную). Фильтр внутри фильтра — до глубины 3.
+ */
+function inFilter(issue, clause, ctx) {
+  const depth = (ctx.depth ?? 0) + 1;
+  if (depth > 3) return false;
+  const hit = clause.values.some((id) => {
+    const filter = ctx.filters?.get?.(String(id));
+    if (!filter) return false;
+    const parsed = parseJql(filter.jql);
+    return parsed.clauses.every((c) => matches(issue, c, { ...ctx, depth }));
+  });
+  return clause.op === '=' || clause.op === 'in' ? hit : !hit;
+}
+
+function matches(issue, clause, ctx) {
+  if (clause.any) return clause.any.some((group) => group.every((c) => matches(issue, c, ctx)));
+  if (clause.field === 'filter') return inFilter(issue, clause, ctx);
+  const actor = ctx.actor;
   const have = fieldValues(issue, clause.field);
   if (clause.op === 'empty') return have.length === 0;
   if (clause.op === 'not-empty') return have.length > 0;
@@ -185,8 +233,9 @@ function matches(issue, clause, actor) {
 const keyNumber = (key) => Number(key.split('-').pop());
 
 /** Задачи по разобранному JQL; порядок по умолчанию — свежие правки первыми. */
-export function runJql(issues, parsed, actor) {
-  const found = issues.filter((issue) => parsed.clauses.every((c) => matches(issue, c, actor)));
+export function runJql(issues, parsed, actor, filters) {
+  const ctx = { actor, filters };
+  const found = issues.filter((issue) => parsed.clauses.every((c) => matches(issue, c, ctx)));
   const order = parsed.order.length > 0 ? parsed.order : [{ field: 'updated', desc: true }];
   return found.sort((a, b) => {
     for (const { field, desc } of order) {

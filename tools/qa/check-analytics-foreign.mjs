@@ -143,7 +143,7 @@ const claudeRows = [
     requestId: 'req-1',
     message: {
       id: 'msg-1',
-      model: 'claude-sonnet-5',
+      model: 'claude-sonnet-5-5',
       usage: { input_tokens: CLAUDE_INPUT, output_tokens: 3 },
     },
   },
@@ -299,7 +299,7 @@ await runOnStand(
       `${live.status} ${live.text.slice(0, 300)}`,
     );
     const leaked = [refused.text, live.text].filter(
-      (text) => text.includes(String(CLAUDE_INPUT)) || text.includes('claude-sonnet-5'),
+      (text) => text.includes(String(CLAUDE_INPUT)) || text.includes('claude-sonnet-5-5'),
     );
     check('сумма и модель Claude не появились ни в одном ответе', leaked.length === 0, leaked[0]);
 
@@ -311,7 +311,7 @@ await runOnStand(
       const text = await page.locator('body').innerText();
       check(
         'страница Goose — заглушка, без проекта и модели Claude',
-        !text.includes('claude-demo') && !text.includes('claude-sonnet-5'),
+        !text.includes('claude-demo') && !text.includes('claude-sonnet-5-5'),
         text.slice(0, 300),
       );
       await page.screenshot({ path: join(SHOTS, 'goose.png'), fullPage: true });

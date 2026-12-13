@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: механический кусок идёт на ступень ниже и тогда, когда модель при запуске не выбрана",
+    "en": "Task core: a mechanical piece runs one rung lower even when no model was chosen at launch"
+  },
+  "summary": {
+    "ru": "Задача, запущенная без выбранной модели, держала механические куски плана на модели CLI по умолчанию: у неё не было места на лестнице моделей, и понижать было не от чего. Теперь такой кусок, как и при выбранной модели, идёт на ступень ниже потолка автоматики — под теми же проверками, с повтором на потолке при провале.",
+    "en": "A task launched without a chosen model kept the plan's mechanical pieces on the CLI's default model: that model had no place on the model ladder, so there was nothing to lower from. Now such a piece, as with a chosen model, runs one rung below the automation ceiling — under the same checks, redone at the ceiling if it fails."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Механический кусок задачи без выбранной модели идёт на ступень ниже потолка автоматики CLI (у Claude — Sonnet вместо Opus); обычные шаги остаются на модели CLI по умолчанию.",
+        "en": "A mechanical piece of a task with no chosen model runs one rung below the CLI's automation ceiling (for Claude, Sonnet instead of Opus); ordinary steps stay on the CLI's default model."
+      },
+      "how": {
+        "ru": "Понижение по-прежнему только для куска с полной спецификацией и промежуточными проверками; ревьюер не понижается никогда, провал на нижней ступени повторяется на потолке.",
+        "en": "Lowering still applies only to a piece with a full spec and mid checks; a reviewer is never lowered, and a failure on the lower rung is redone at the ceiling."
+      }
+    }
+  ]
+}

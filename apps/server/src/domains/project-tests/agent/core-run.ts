@@ -240,7 +240,18 @@ export class TestsCoreRun {
       return null;
     }
     const commands: Array<[Parameters<CoreChatPort['command']>[1], Record<string, unknown>]> = [
-      ['set-cli', { scope: 'task', scopeId: taskId, adapter: options.adapter, timing: 'now' }],
+      // CLI прогона — провайдер по умолчанию, не закрепление (как у чата, этап 18 G8): чужие тройки с
+      // ролями (делегат механики, второе ревью) остаются кандидатами своих ролей.
+      [
+        'set-cli',
+        {
+          scope: 'task',
+          scopeId: taskId,
+          adapter: options.adapter,
+          mode: 'default',
+          timing: 'now',
+        },
+      ],
       // Маршрут контура (галочка потребителя): тем же ходом человека, что и смена маршрута в чате.
       ...(options.routes?.length
         ? [

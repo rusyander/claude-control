@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { CheckRecord } from '@agentdeck/contracts/core/records';
 import type { ModelCheckReply } from '../../conductor/checks/index.ts';
+import { pagedLog } from '../../conductor/checks/__fixtures__/read-log.ts';
 import type { RecordStore } from '../../verifier/store/index.ts';
 import {
   installer,
@@ -71,10 +71,11 @@ afterAll(async () => {
     rmSync(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-const logOf = (reply: ModelCheckReply): string =>
-  reply.logPath
-    ? gunzipSync(readFileSync(reply.logPath)).toString('utf8')
-    : `(no log) ${reply.excerpt}`;
+/** Журнал записи — страницами через `check {recordId, from}`, как его читает модель. */
+const logOfVia =
+  (w: ReturnType<typeof queueWiring>, task: LiveTask, b: ReturnType<typeof bind>) =>
+  (reply: ModelCheckReply): Promise<string> =>
+    pagedLog((call) => w.check(task, b, call), reply.recordId);
 
 /**
  * Итог класса — из подписанной записи хранилища (`CheckRecord.classOutcome`), а не из лога: тот же
@@ -127,6 +128,7 @@ describe('class runners of zone F through the check queue', () => {
       layout: ensureCoreHome(join(root, 'home')),
     });
     const check = async () => (await w.check(task, b, { checkId: 'api' })) as ModelCheckReply;
+    const logOf = logOfVia(w, task, b);
 
     const same = await check();
     expect(same.units).toMatchObject([{ unit: '.', verdict: 'pass' }]);
@@ -134,11 +136,11 @@ describe('class runners of zone F through the check queue', () => {
     copyFileSync(join(FIX, 'pets.copy.yaml'), join(copy, 'api', 'pets.yaml'));
     const breaking = await check();
     expect(breaking.verdict).toBe('fail');
-    expect(logOf(breaking)).toMatch(
+    expect(await logOf(breaking)).toMatch(
       /\nBREAKING changed paths\.\/pets\.get\.parameters\.query:limit\.required: false -> true\n/,
     );
     // Машинного итога в логе нет — он в записи, под подписью.
-    expect(logOf(breaking)).not.toMatch(/^outcome: /m);
+    expect(await logOf(breaking)).not.toMatch(/^outcome: /m);
     const red = await recordOf(w, copy, breaking);
     expect(red.rec.classOutcome?.class).toBe('contract');
     const redChanges = red.rec.classOutcome?.class === 'contract' ? red.rec.classOutcome.value : [];
@@ -153,14 +155,34 @@ describe('class runners of zone F through the check queue', () => {
     writeFileSync(join(copy, 'api', 'pets.yaml'), base.replace('title: Pets', 'title: Pets API'));
     expect((await check()).verdict).toBe('pass');
 
+    // Прогон этапа 13 (be-m-01): задача требует ломающее удаление поля с мажорной версией
+    // контракта, проверка краснела на любой ломающей разнице. Мажор вверх — ломающее принято,
+    // каждая разница по-прежнему названа BREAKING; минор (1.0.0 → 1.1.0 выше) — красный.
+    const copyText = readFileSync(join(FIX, 'pets.copy.yaml'), 'utf8');
+    writeFileSync(
+      join(copy, 'api', 'pets.yaml'),
+      copyText.replace('version: 1.1.0', 'version: 2.0.0'),
+    );
+    const major = await check();
+    expect(major.verdict).toBe('pass');
+    expect(await logOf(major)).toMatch(/\nBREAKING removed paths\.\/pets\/\{id\}: /);
+    expect(await logOf(major)).toMatch(
+      /\nbreaking accepted: info\.version major 1\.0\.0 -> 2\.0\.0\n/,
+    );
+    const accepted = await recordOf(w, copy, major);
+    expect(accepted.rec.classOutcome).toMatchObject({
+      class: 'contract',
+      value: [{ file: 'api/pets.yaml', breakingAccepted: { from: '1.0.0', to: '2.0.0' } }],
+    });
+
     // Новая схема: на базе файла нет — всё «добавлено», ничего не сломано.
     const fresh = { ...checks, checks: [{ ...checks.checks[0]!, argv: ['api/new.yaml'] }] };
     writeFileSync(join(copy, '.agentdeck', 'checks.json'), `${JSON.stringify(fresh)}\n`);
     copyFileSync(join(FIX, 'pets.base.yaml'), join(copy, 'api', 'new.yaml'));
     const added = await check();
     expect(added.verdict).toBe('pass');
-    expect(logOf(added)).toMatch(/^api\/new\.yaml \(openapi\)/);
-    expect(logOf(added)).not.toMatch(/BREAKING/);
+    expect(await logOf(added)).toMatch(/^api\/new\.yaml \(openapi\)/);
+    expect(await logOf(added)).not.toMatch(/BREAKING/);
     const fresh1 = await recordOf(w, copy, added);
     expect(fresh1.rec.classOutcome).toMatchObject({
       class: 'contract',
@@ -260,24 +282,26 @@ describe('class runners of zone F through the check queue', () => {
           reply = (await w.check(task, b, { checkId: 'mig' })) as ModelCheckReply;
         return reply;
       };
+      const logOf = logOfVia(w, task, b);
 
       const green = await check();
       // Ответ целиком — в сообщение: «no-verdict» без причины не разобрать (g13 p10, полный прогон).
       expect(green.units, JSON.stringify(green)).toMatchObject([{ unit: '.', verdict: 'pass' }]);
-      expect(logOf(green)).toMatch(/^applied: 001_pets\.up\.sql\ndown: reverted\n/);
+      // Путь файла — от корня репозитория (`cwd` записи + имя), как в диффе (этап 13, be-m-01).
+      expect(await logOf(green)).toMatch(/^applied: db\/001_pets\.up\.sql\ndown: reverted\n/);
       expect((await recordOf(w, copy, green)).rec.classOutcome).toMatchObject({
         class: 'migration',
-        value: { applied: ['001_pets.up.sql'], down: 'reverted', failed: null },
+        value: { applied: ['db/001_pets.up.sql'], down: 'reverted', failed: null },
       });
 
       writeFileSync(join(copy, 'db', '001_pets.down.sql'), 'SELECT 1;\n');
       const red = await check();
       expect(red.verdict, JSON.stringify(red)).toBe('fail');
-      expect(logOf(red)).toMatch(/\ndown: differs\n/);
+      expect(await logOf(red)).toMatch(/\ndown: differs\n/);
       const redRec = await recordOf(w, copy, red);
       expect(redRec.rec.classOutcome).toMatchObject({
         class: 'migration',
-        value: { applied: ['001_pets.up.sql'], down: 'differs', failed: null },
+        value: { applied: ['db/001_pets.up.sql'], down: 'differs', failed: null },
       });
       // Подмена итога миграции (differs → reverted) ломает подпись, как подмена вердикта.
       const recFile = join(

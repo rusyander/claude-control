@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { forgeActionKey, parseForgeActionKey, type ForgeActionKey } from './action-keys.ts';
 import { hostOf, projectPathOf, selectForge } from '@agentdeck/contracts/core/forge';
+import { connectionsOf, type Connection } from '@agentdeck/contracts/integration-connections';
 
 /**
  * Выбор форжа по адресу remote и формат цели/подсказки outbox: читатель сверки находит факт
@@ -25,41 +26,79 @@ describe('selectForge: host match only, no guessing by name', () => {
   });
 
   it('an enabled site with the same host picks its kind; the configured repo wins', () => {
-    const got = selectForge('https://git.example.com/acme/app.git', {
-      gitlab: { enabled: true, baseUrl: 'https://git.example.com/', repo: '' },
-    });
+    const got = selectForge(
+      'https://git.example.com/acme/app.git',
+      sites({ gitlab: { enabled: true, baseUrl: 'https://git.example.com/', repo: '' } }),
+    );
     expect(got).toEqual({
       kind: 'gitlab',
       ref: 'acme/app',
       baseUrl: 'https://git.example.com',
       pushUrl: 'https://git.example.com/acme/app.git',
+      connection: 'gitlab',
     });
-    const pinned = selectForge('git@github.com:acme/app.git', {
-      github: { enabled: true, baseUrl: '', repo: 'acme/other' },
-    });
+    const pinned = selectForge(
+      'git@github.com:acme/app.git',
+      sites({ github: { enabled: true, baseUrl: '', repo: 'acme/other' } }),
+    );
     expect(pinned).toMatchObject({
       kind: 'github',
       ref: 'acme/other',
       baseUrl: 'https://github.com',
+      connection: 'github',
     });
   });
 
   it('a disabled site, another host or a host merely named like a forge is generic', () => {
     const site = { enabled: false, baseUrl: 'https://git.example.com', repo: '' };
-    expect(selectForge('https://git.example.com/a/b.git', { gitlab: site }).kind).toBe('generic');
+    expect(selectForge('https://git.example.com/a/b.git', sites({ gitlab: site })).kind).toBe(
+      'generic',
+    );
     expect(
-      selectForge('https://gitlab.internal.example/a/b.git', {
-        gitlab: { ...site, enabled: true },
-      }).kind,
+      selectForge(
+        'https://gitlab.internal.example/a/b.git',
+        sites({ gitlab: { ...site, enabled: true } }),
+      ).kind,
     ).toBe('generic');
-    expect(selectForge('https://gitlab.com/a/b.git', {})).toEqual({
+    expect(selectForge('https://gitlab.com/a/b.git', [])).toEqual({
       kind: 'generic',
       ref: 'a/b',
       baseUrl: '',
       pushUrl: 'https://gitlab.com/a/b.git',
     });
   });
+
+  // P207/P208: адрес пуша выбирает подключение по СВОЕМУ хосту (порт значим у http), ключ — его.
+  it('several GitLab connections: the push host picks the extra one, port included', () => {
+    const all = sites({
+      gitlab: {
+        enabled: true,
+        baseUrl: 'https://git.example.com',
+        repo: '',
+        extra: [
+          { id: 'ops', enabled: true, baseUrl: 'http://127.0.0.1:7001', repo: '' },
+          { id: 'lab', enabled: true, baseUrl: 'http://127.0.0.1:7002/gl', repo: '' },
+        ],
+      },
+    });
+    expect(selectForge('http://127.0.0.1:7002/gl/acme/app.git', all)).toEqual({
+      kind: 'gitlab',
+      ref: 'acme/app',
+      baseUrl: 'http://127.0.0.1:7002/gl',
+      pushUrl: 'http://127.0.0.1:7002/gl/acme/app.git',
+      connection: 'lab',
+    });
+    expect(selectForge('http://127.0.0.1:7001/a/b.git', all).connection).toBe('ops');
+    expect(selectForge('https://git.example.com/a/b.git', all).connection).toBe('gitlab');
+    expect(selectForge('http://127.0.0.1:7003/a/b.git', all).kind).toBe('generic');
+    // ssh-адрес: порт — порт ssh, сверка по имени хоста.
+    expect(selectForge('ssh://git@git.example.com:2222/a/b.git', all).connection).toBe('gitlab');
+  });
 });
+
+function sites(integrations: Record<string, unknown>): Connection[] {
+  return [...connectionsOf(integrations, 'gitlab'), ...connectionsOf(integrations, 'github')];
+}
 
 describe('forge action key codec (outbox target / idempotencyHint)', () => {
   const url = 'https://git.example.com/acme/app.git';

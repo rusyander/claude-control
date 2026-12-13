@@ -7,6 +7,7 @@ import {
   readdir,
   realpath,
   rm,
+  stat,
   symlink,
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -258,12 +259,44 @@ async function drain(jobs: Job[]): Promise<void> {
   await Promise.all(Array.from({ length: SEED_CONCURRENCY }, worker));
 }
 
+/** Номер тома ближайшего существующего предка пути; `undefined` — ни один не прочитался. */
+async function volumeOf(path: string): Promise<number | undefined> {
+  let at = resolve(path);
+  for (;;) {
+    try {
+      return (await stat(at)).dev;
+    } catch {
+      const up = dirname(at);
+      if (up === at) return undefined;
+      at = up;
+    }
+  }
+}
+
+/**
+ * Один ли том у двух путей (`stat().dev`; на Windows — серийный номер тома). Не прочиталось —
+ * считаем одним: тогда решает сама попытка ссылки, как раньше.
+ */
+export async function sameVolume(a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([volumeOf(a), volumeOf(b)]);
+  return x === undefined || y === undefined || x === y;
+}
+
 /**
  * Посеять `to` из `from`. Отказ ссылки на другой том (EXDEV) или любой другой
  * сбой — исключение, и вызывающий ставит пакеты как раньше; недосеянный
  * каталог при этом убран, чтобы `npm ci` начал с чистого места.
+ *
+ * Разные тома видны заранее (копия на рабочем томе, оригинал на системном, S6): жёсткая
+ * ссылка между томами невозможна, и обход тысяч каталогов ради первого EXDEV — пустая трата.
+ * Тогда отказ сразу, ничего не создано.
  */
 export async function seedNodeModules(from: string, to: string): Promise<SeedReport> {
+  if (!(await sameVolume(from, dirname(to)))) {
+    throw Object.assign(new Error(`${from} and ${to} are on different volumes`), {
+      code: 'EXDEV',
+    });
+  }
   const report: SeedReport = { linked: 0, copied: 0, skipped: [] };
 
   // Сначала каталоги (обход), потом все файлы одной очередью: в `node_modules`

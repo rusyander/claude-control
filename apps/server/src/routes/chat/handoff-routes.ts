@@ -204,7 +204,9 @@ export function createHandoffPlanner({
         // CLI и системные дописки — всё от закрытого прогона. Меняются ровно
         // три вещи: текст, отсутствие сессии (это и есть чистый лист) и адрес
         // запросов прав, привязанный к новому ключу.
-        const options = { ...finished.options, prompt };
+        // Текст продолжения повторяет исходное задание человека — не его слова этого хода: модель
+        // из него не выбирается, шапку, выбранную с тех пор, старое «возьми Sonnet» не перебьёт.
+        const options = { ...finished.options, prompt, handoff: true };
         delete options.sessionId;
         delete options.fork;
         delete options.name;
@@ -562,6 +564,9 @@ export function continuationStarter(
           : 'default',
         permissionPrompt: { runId: nextId, baseUrl: selfBaseUrl, tokenFile: apiTokenPath() },
         ...(initiative && !foreign ? { appendSystemPrompt: initiative } : {}),
+        // Текст продолжения пишут панель и прошлая сессия (задание группы — планировщик), не человек:
+        // модель словами из него не берётся (⚪-4).
+        handoff: true,
       },
       { projectPath: cwd, ...(origin ? { origin } : {}) },
     );

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { createConnection, createServer } from 'node:net';
+import { createConnection } from 'node:net';
+import { stablePort } from '../../lib/__fixtures__/stable-port.ts';
 
 /**
  * Держатели портов для проверок `free_port` (U4a). Сирота — процесс, чей
@@ -8,12 +9,14 @@ import { createConnection, createServer } from 'node:net';
  * часть дерева панели, и отказ обязателен.
  */
 
-export async function freeTcpPort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
-  const port = (probe.address() as { port: number }).port;
-  await new Promise((done) => probe.close(done));
-  return port;
+/**
+ * Порт для держателя, которого запускают отдельным процессом на ЗАРАНЕЕ названном номере (и
+ * снова на том же после гибели первого): вне эфемерного диапазона. «Занять порт 0 и отпустить»
+ * отдавало номер ОС, и до привязки слушателя его брал соседний воркер — слушатель падал, а
+ * `waitListening` видел «занят» у чужого или «свободен» не там.
+ */
+export function freeTcpPort(): Promise<number> {
+  return stablePort();
 }
 
 const listenCode = (port: number) =>

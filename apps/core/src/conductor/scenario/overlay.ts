@@ -1,6 +1,5 @@
 import type { PrecedenceDecision } from '@agentdeck/contracts/core/decisions';
 import {
-  scenarioProblems,
   type Gate,
   type OverlayEntry,
   type Scenario,
@@ -8,6 +7,7 @@ import {
   type StepNarrowing,
 } from '@agentdeck/contracts/core/scenario';
 import { resolveKey, type PrecedenceKey } from '../../policy/resolve/precedence.ts';
+import { scenarioProblemsOf } from './problems.ts';
 import type { NarrowLevel, OverlayLayer, OverlayResult } from './scenario.types.ts';
 
 /**
@@ -114,7 +114,7 @@ function insertStep(steps: StepDef[], added: StepDef): StepDef[] {
 }
 
 export function overlayScenario(base: Scenario, layers: readonly OverlayLayer[]): OverlayResult {
-  const platform = scenarioProblems(base);
+  const platform = scenarioProblemsOf(base);
   if (platform.length > 0) {
     return {
       scenario: base,
@@ -183,8 +183,8 @@ export function overlayScenario(base: Scenario, layers: readonly OverlayLayer[])
         continue;
       }
       const next = insertStep(steps, added);
-      const before = new Set(scenarioProblems({ ...base, steps }));
-      const fresh = scenarioProblems({ ...base, steps: next }).filter((p) => !before.has(p));
+      const before = new Set(scenarioProblemsOf({ ...base, steps }));
+      const fresh = scenarioProblemsOf({ ...base, steps: next }).filter((p) => !before.has(p));
       if (fresh.length > 0) {
         rejected.push(entry(level, path, added, `${source}: ${fresh.join('; ')}`));
         continue;

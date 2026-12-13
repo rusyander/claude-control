@@ -827,16 +827,19 @@ export function openScenario(topic, scenario, lang = shotLanguage(), theme = sho
         await page.waitForTimeout(500);
       }
 
+      // Размер в описи — из заголовка PNG, который лёг на диск: Хромиум отбрасывает дробную часть области
+      // вниз (100.6×50.6 даёт PNG 100×50), а `Math.round` описи при дробной от .5 давал на пиксель больше.
+      const bytes = readFileSync(join(dir, file));
       const taken = {
         file,
         masked: maskedCount,
-        width: Math.round(area?.width ?? page.viewportSize()?.width ?? 0),
-        height: Math.round(area?.height ?? page.viewportSize()?.height ?? 0),
+        width: bytes.readUInt32BE(16),
+        height: bytes.readUInt32BE(20),
         shotAt: new Date().toISOString(),
         text: text.replace(/\s+/g, ' ').trim(),
       };
       // Печать — от байтов, которые легли на диск, и текста, который уходит в опись.
-      taken.seal = frameSeal(readFileSync(join(dir, file)), taken.text);
+      taken.seal = frameSeal(bytes, taken.text);
 
       thisRun.side = side;
       thisRun.ids.add(id);

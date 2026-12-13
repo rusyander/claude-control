@@ -94,17 +94,40 @@ function hashSegment(segment: string): string | null {
 }
 
 /**
- * Хвосты, терпимые к 8.3: все сегменты терпимы, и по одному сегменту — в хэш-форме. Два хэш-имени
- * в одном пути (два каталога по пять имён с общим префиксом на одной дороге) — остаток: его
- * стережёт судья (`platform-path`), а произведение форм раздуло бы правила в разы.
+ * Короткое имя `~N` последнего сегмента — отдельной формой (`.git` → `GIT~*`, `core-token.txt` →
+ * `CORE-T~*`). Терпимая форма с `*` между знаками в последнем сегменте ловила бы соседей по
+ * каталогу: `*[Gg]*[Ii]*[Tt]*` от `.git` запрещал `.agent-lint.log`, `registry.json` и `.github/…`
+ * в корне копии (ts-l-03, 25.11). Короткое (8.3 само) — `null`.
+ */
+function shortSegment(segment: string): string | null {
+  if (DOS_NAME.test(segment)) return null;
+  const stem = dosStem(segment).slice(0, STEM);
+  if (stem.length === 0) return null;
+  return `${stem.map(dosChar).join('')}~*`;
+}
+
+/**
+ * Хвосты, терпимые к 8.3. Сегменты над последним терпимы (за ними идёт точное имя, оно и держит
+ * шаблон), по одному из них — в хэш-форме. Последний сегмент — длинным именем любого регистра или
+ * коротким `~N`, а в хэш-форме — при терпимых верхних. Два хэш-имени в одном пути (два каталога по
+ * пять имён с общим префиксом на одной дороге) — остаток: его стережёт судья (`platform-path`), а
+ * произведение форм раздуло бы правила в разы.
  */
 function tolerantTails(rest: readonly string[]): string[] {
-  const tolerant = rest.map(tolerantSegment);
-  const tails = [tolerant.join('/')];
-  rest.forEach((segment, i) => {
+  if (rest.length === 0) return [''];
+  const head = rest.slice(0, -1);
+  const leaf = rest[rest.length - 1] as string;
+  const tolerant = head.map(tolerantSegment);
+  const heads = [tolerant];
+  head.forEach((segment, i) => {
     const hash = hashSegment(segment);
-    if (hash !== null) tails.push(tolerant.map((t, j) => (j === i ? hash : t)).join('/'));
+    if (hash !== null) heads.push(tolerant.map((t, j) => (j === i ? hash : t)));
   });
+  const short = shortSegment(leaf);
+  const leaves = short === null ? [caseless(leaf)] : [caseless(leaf), short];
+  const tails = heads.flatMap((upper) => leaves.map((name) => [...upper, name].join('/')));
+  const leafHash = hashSegment(leaf);
+  if (leafHash !== null) tails.push([...tolerant, leafHash].join('/'));
   return tails;
 }
 
@@ -150,7 +173,7 @@ function rooted(canonical: string): Rooted | null {
 
 /**
  * Все формы пути для правил запрета. Путь POSIX — одна форма. Путь диска или доли: точная; любой
- * регистр; терпимая к `~N` и к хэш-форме по одному сегменту — у буквы диска, у административной
+ * регистр; терпимые к `~N` и к хэш-форме по одному сегменту — у буквы диска, у административной
  * доли каждого имени этой машины и у неё же за `\\?\UNC\`; у доли `\\сервер\доля` — у неё и за
  * `\\?\UNC\`.
  */

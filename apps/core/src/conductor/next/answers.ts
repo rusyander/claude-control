@@ -110,8 +110,21 @@ export function switchAnswerOf(
   return { field: head === 'cli' ? 'adapter' : 'model', value };
 }
 
+/** Требований в вопросе точки 6 и длина текста каждого: вопрос читают с телефона. */
+const OPEN_ROWS_MAX = 5;
+const OPEN_TEXT_MAX = 120;
 const RU_QUOTE = (t: string): string => `«${t}»`;
 const EN_QUOTE = (t: string): string => `“${t}”`;
+/**
+ * Двойные кавычки в тексте требования, заменяемые прямой: ёлочки, лапки, нижние, угловые одинарные,
+ * полноширинная, декоративные ❝❞, CJK 〝〞〟, двойные штрихи ″‶ (F-94 r3: набор назван целиком —
+ * справка называет его же).
+ */
+const DOUBLE_QUOTES = /[«»“”„‟‹›＂❝❞〝〞〟″‶]/g;
+/** Одинарные кавычки, заменяемые апострофом: лапки, нижняя, декоративные ❛❜, полноширинная, штрихи. */
+const SINGLE_QUOTES = /[‘’‚‛❛❜＇′‵]/g;
+/** Границы графем: обрезка требования не режет букву с диакритикой и эмодзи-последовательность. */
+const GRAPHEMES = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
 /** Шаг вопроса: заголовок пресета называется на языке задачи (`scenario/titles.ts`). */
 type AskStep = Pick<StepDef, 'id' | 'title'>;
@@ -123,6 +136,45 @@ export const CONDUCTOR_QUESTIONS = {
     return lang === 'en'
       ? `Step ${EN_QUOTE(title)} used up its rounds (${cap}). What next?`
       : `Шаг ${RU_QUOTE(title)} исчерпал круги (${cap}). Что дальше?`;
+  },
+  /**
+   * Хвост вопроса точки 6: открытые требования зоны единицы «R<n> текст» — как их называют красный
+   * сигнал шага и отказ публикации (D5: человек видел «исчерпал круги» без того, что держит).
+   */
+  openRequirements: (lang: AskLang, rows: readonly { ordinal: number; text: string }[]): string => {
+    if (rows.length === 0) return '';
+    const quote = lang === 'en' ? EN_QUOTE : RU_QUOTE;
+    // Текст требования пишет модель: переводы строк и кавычки-ограничители вопросу не нужны —
+    // одна строка; двойные кавычки (`DOUBLE_QUOTES`) заменены прямыми, одинарные (`SINGLE_QUOTES`) —
+    // апострофом. Невидимые символы формата (направление текста, нулевой ширины) убираются: вопрос
+    // человеку не должен переворачивать или прятать часть текста. Соединители ZWJ/ZWNJ остаются —
+    // без них распадаются эмодзи-последовательности и ломается письмо (персидское, индийские), а
+    // спрятать или перевернуть текст они не могут (F-50 r3). Длина — в кодовых точках, но рез идёт
+    // по границе графемы: суррогатная пара, эмодзи-последовательность и буква с диакритикой не
+    // режутся; хвост перед «…» без пробела.
+    const clip = (raw: string): string => {
+      const t = raw
+        .replace(DOUBLE_QUOTES, '"')
+        .replace(SINGLE_QUOTES, "'")
+        .replace(/(?![\u{200C}\u{200D}])\p{Cf}/gu, '')
+        .replace(/[\s\p{Cc}]+/gu, ' ')
+        .trim();
+      if ([...t].length <= OPEN_TEXT_MAX) return t;
+      let kept = '';
+      let points = 0;
+      for (const { segment } of GRAPHEMES.segment(t)) {
+        const size = [...segment].length;
+        if (points + size > OPEN_TEXT_MAX - 1) break;
+        kept += segment;
+        points += size;
+      }
+      return `${kept.trimEnd()}…`;
+    };
+    const shown = rows.slice(0, OPEN_ROWS_MAX).map((r) => `R${r.ordinal} ${quote(clip(r.text))}`);
+    const more = rows.length - shown.length;
+    return lang === 'en'
+      ? ` Open requirements: ${shown.join('; ')}${more > 0 ? ` and ${more} more` : ''}.`
+      : ` Открытые требования: ${shown.join('; ')}${more > 0 ? ` и ещё ${more}` : ''}.`;
   },
   budgetTime: (lang: AskLang, step: AskStep, minutes: number): string => {
     const title = stepTitleIn(step, lang);

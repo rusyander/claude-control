@@ -160,7 +160,8 @@ export async function modelLayerOf(
   tag: string,
 ): Promise<{ blob: string; sizeBytes: number } | undefined> {
   const manifest = (await readManifest(manifestPathOf(modelsDir, tag))) as
-    { layers?: (ManifestLayer & { mediaType?: string })[] } | undefined;
+    | { layers?: (ManifestLayer & { mediaType?: string })[] }
+    | undefined;
   const layer = manifest?.layers?.find(
     (item) => item.mediaType === 'application/vnd.ollama.image.model',
   );

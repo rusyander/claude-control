@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: растяжка узнаёт файлы с табуляцией, кавычкой и обратной чертой в имени",
+    "en": "Core: the tripwire recognises files with a tab, a quote or a backslash in the name"
+  },
+  "summary": {
+    "ru": "Секрет или ослабленный тест в файле с необычным именем больше не выпадает из проверки шага: имя читается так, как его хранит git, и шаг отклоняется.",
+    "en": "A secret or a weakened test in a file with an unusual name no longer slips out of the step check: the name is read the way git stores it, and the step is refused."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Git заключает имя с табуляцией, переводом строки, кавычкой или обратной чертой в кавычки с экранированием. Растяжка оставляла такое имя как есть, поэтому найденный секрет не совпадал с областью шага и шаг передачи не отклонялся. Теперь имя раскрывается точно, в том числе с символами вне базовой плоскости Юникода (эмодзи, редкие иероглифы), так же читаются списки файлов истории, слияния и перебазировки, а заголовки новых файлов в дифф пишутся тем же способом. Имена такого вида возможны на Linux и macOS.",
+        "en": "Git wraps a name with a tab, a line feed, a quote or a backslash in quotes with escapes. The tripwire kept such a name as is, so a caught secret did not match the step scope and the hand-off step was not refused. Now the name is decoded exactly, characters outside the Basic Multilingual Plane (emoji, rare CJK) included, the file lists of history, merge and rebase are read the same way, and the headers of new files in the diff are written the same way. Names of this kind are possible on Linux and macOS."
+      }
+    }
+  ]
+}

@@ -66,7 +66,7 @@ const PLATFORM: Platform = {
 
 /** Живой config.toml codex: MCP, окружение, права, комментарии — всё чужое. */
 const CODEX_CONFIG = `# личные настройки codex
-model = "o3"
+model = "gpt-6-luna"
 approval_policy = "on-request"
 
 [shell_environment_policy]
@@ -153,7 +153,7 @@ const deps = (): ContourApplyDeps => ({
 describe('ассистент панели', () => {
   it('применение к ассистенту не трогает ни одного файла CLI', () => {
     const before = walk(home);
-    const result = applyContour(deps(), PLATFORM, { targets: ['assistant'], model: 'gpt-4o' });
+    const result = applyContour(deps(), PLATFORM, { targets: ['assistant'], model: 'gpt-6.1-sol' });
 
     expect(result.applied).toEqual([{ targetId: 'assistant', filePath: '', written: [] }]);
     expect(result.skipped).toEqual([]);
@@ -164,13 +164,13 @@ describe('ассистент панели', () => {
   });
 
   it('управляемый профиль появляется в общем списке эндпоинтов', () => {
-    applyContour(deps(), PLATFORM, { targets: ['assistant'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['assistant'], model: 'gpt-6.1-sol' });
     const profile = store
       .getSettings()
       .endpointProfiles.find((item) => item.id === 'contour-company-dev');
     expect(profile).toMatchObject({
       baseUrl: 'http://127.0.0.1:5179/company-dev/_s/assistant/v1',
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
       ownerPlatformId: 'company-dev',
       writeToken: false,
     });
@@ -223,7 +223,7 @@ describe('claude', () => {
       JSON.stringify({ model: 'opus', env: { EXISTING: 'keep-me' } }, null, 2),
     );
 
-    const result = applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    const result = applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
     const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
       model: string;
       env: Record<string, string>;
@@ -232,7 +232,7 @@ describe('claude', () => {
     expect(settings.env).toEqual({
       EXISTING: 'keep-me',
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:5179/company-dev/_s/terminal',
-      ANTHROPIC_MODEL: 'gpt-4o',
+      ANTHROPIC_MODEL: 'gpt-6.1-sol',
       ANTHROPIC_AUTH_TOKEN: PLACEHOLDER_KEY,
     });
     // Богатый раздел настроек самого Claude не трогается ни на строку.
@@ -279,7 +279,7 @@ describe('claude', () => {
 
   it('правка видна в History — той же лентой, что читает человек', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: { EXISTING: 'keep-me' } }, null, 2));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
 
     // Лента собирается из копий по СПИСКУ ведомых файлов: копия, которую этот
     // список не знает, в History не попадает вовсе — значит проверять надо
@@ -299,7 +299,11 @@ describe('claude', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: { ANTHROPIC_MODEL: 'opus' } }));
     // Своя модель человека в файле — занятое место: без согласия контур её не
     // перебивает (до DRV-21 план без модели этого не видел и перебивал молча).
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o', overwrite: ['claude'] });
+    applyContour(deps(), PLATFORM, {
+      targets: ['claude'],
+      model: 'gpt-6.1-sol',
+      overwrite: ['claude'],
+    });
 
     const trace = store.getPlatformApplied()['company-dev']?.targets[0];
     expect(trace?.previous).toEqual([
@@ -312,8 +316,12 @@ describe('claude', () => {
 
   it('повтор применения не выдаёт наши значения за прежние', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: { ANTHROPIC_MODEL: 'opus' } }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o', overwrite: ['claude'] });
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, {
+      targets: ['claude'],
+      model: 'gpt-6.1-sol',
+      overwrite: ['claude'],
+    });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
 
     // Иначе откат вернул бы файл в состояние, которое панель сама и сделала, —
     // то есть не вернул бы никуда.
@@ -333,7 +341,7 @@ describe('codex', () => {
     mkdirSync(join(home, '.codex'), { recursive: true });
     writeFileSync(configPath, CODEX_CONFIG);
 
-    const result = applyContour(deps(), PLATFORM, { targets: ['codex'], model: 'gpt-4o' });
+    const result = applyContour(deps(), PLATFORM, { targets: ['codex'], model: 'gpt-6.1-sol' });
 
     expect(result.applied.map((item) => item.targetId)).toEqual(['codex']);
     const text = readFileSync(configPath, 'utf8');
@@ -365,7 +373,7 @@ describe('codex', () => {
     expect(text).toContain('# личные настройки codex');
     expect(text).toContain('[shell_environment_policy.set]\nMY_VAR = "keep-me"');
     expect(text).toContain('[mcp_servers.local]\ncommand = "npx"');
-    expect(text).toContain('model = "o3"');
+    expect(text).toContain('model = "gpt-6-luna"');
     expect(text).toContain('approval_policy = "on-request"');
 
     expect(text).toContain('[model_providers.contour-company-dev]');
@@ -489,7 +497,7 @@ describe('ключ контура', () => {
     // Codex из перебора ушёл не по недосмотру: его ручку шлюз не обслуживает,
     // и целью он сегодня не предлагается вовсе (`targets.ts`).
     const targets = ['assistant', 'claude', 'qwen', 'aider', 'continue'];
-    const result = applyContour(deps(), PLATFORM, { targets, model: 'gpt-4o' });
+    const result = applyContour(deps(), PLATFORM, { targets, model: 'gpt-6.1-sol' });
     expect(result.applied.map((item) => item.targetId)).toEqual(targets);
 
     const files = [...walk(home), ...walk(join(root, 'claude')), ...walk(backupDir)];
@@ -516,7 +524,7 @@ describe('ключ контура', () => {
     writeToken(appData, PLATFORM.id, SECRET);
     const result = applyContour(deps(), PLATFORM, {
       targets: ['claude', 'codex'],
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
     });
     expect(JSON.stringify(result)).not.toContain(SECRET);
   });

@@ -134,4 +134,36 @@ describe('task registry', () => {
     expect(order).toEqual([`live ${task.taskId}`, 'watcher']);
     second.closeAll();
   });
+
+  it('stage 13: an estimate waiting for a window carries estimateWindow in its list row, live and from disk', async () => {
+    const root = tempDir('reg-');
+    const first = createTaskRegistry(root, deps());
+    const task = await first.create(CREATED);
+    const move = (event: 'estimate' | 'window-wait', from: 'draft' | 'estimating') =>
+      task.append({
+        kind: 'task.transition',
+        actor: 'core',
+        data: { taskId: task.taskId, event, from, to: 'estimating' },
+      });
+    move('estimate', 'draft');
+    const row = () => first.list().find((t) => t.taskId === task.taskId);
+    expect(row()).not.toHaveProperty('estimateWindow');
+    move('window-wait', 'estimating');
+    expect(row()).toMatchObject({ state: 'estimating', estimateWindow: true });
+    first.closeAll();
+    const second = createTaskRegistry(root, deps());
+    const fromDisk = second.list().find((t) => t.taskId === task.taskId);
+    expect(fromDisk).toMatchObject({ live: false, estimateWindow: true });
+    const opened = await second.open(task.taskId);
+    if (!('task' in opened)) throw new Error(opened.refused);
+    opened.task.append({
+      kind: 'task.transition',
+      actor: 'core',
+      data: { taskId: task.taskId, event: 'window-reset', from: 'estimating', to: 'estimating' },
+    });
+    expect(second.list().find((t) => t.taskId === task.taskId)).not.toHaveProperty(
+      'estimateWindow',
+    );
+    second.closeAll();
+  });
 });

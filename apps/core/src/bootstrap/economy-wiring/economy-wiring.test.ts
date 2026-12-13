@@ -170,16 +170,92 @@ describe('economy wiring — window facts (P19, G7)', () => {
       warning,
       refusal,
     });
-    await pump(task, sessionId, [win(40), win(50), win(75, true), win(92), win(95)], wiring);
+    await pump(
+      task,
+      sessionId,
+      [win(40), win(50), win(75, true), win(95), win(99.2), win(99.5)],
+      wiring,
+    );
     const verdicts = linesOf(task, 'window.state').map(
       (l) => (l.data as { verdict: string }).verdict,
     );
-    expect(verdicts).toEqual(['open', 'warn', 'held']);
+    // 95 % ниже порога 99 % — снова открыто (предупреждение снято), 99.2 и 99.5 — одно «держать».
+    expect(verdicts).toEqual(['open', 'warn', 'open', 'held']);
     expect(windowHealth(book, now).routes).toMatchObject([
-      { routeId: 'stub-1', limitKind: 'window', verdict: 'held', usedPct: 95 },
+      { routeId: 'stub-1', limitKind: 'window', verdict: 'held', usedPct: 99.5 },
     ]);
     now = 2_000_000;
     await pump(task, sessionId, [win(3)], wiring);
     expect(linesOf(task, 'window.state').at(-1)!.data).toMatchObject({ verdict: 'open' });
+  });
+
+  it('P214: the tighter seven_day at 99.6 and five_hour at 99.2 in one event — the book holds the short window, no step-down', async () => {
+    const { task, sessionId } = await taskWithSession();
+    const now = 1_000_000;
+    const H = 3_600_000;
+    const book = new WindowBook();
+    const wiring = createEconomyWiring({ windows: book, now: () => now });
+    await pump(
+      task,
+      sessionId,
+      [
+        {
+          type: 'window',
+          limitKind: 'window',
+          usedPct: 99.6,
+          resetAt: now + 72 * H,
+          window: 'seven_day',
+          warning: false,
+          refusal: false,
+          windows: {
+            five_hour: { usedPct: 99.2, resetAt: now + 2 * H },
+            seven_day: { usedPct: 99.6, resetAt: now + 72 * H },
+          },
+        },
+      ],
+      wiring,
+    );
+    expect(book.all()).toMatchObject([
+      { routeId: 'stub-1', usedPct: 99.2, resetAt: now + 2 * H, window: 'five_hour' },
+    ]);
+    const [d] = book.decide('stub-1', now);
+    expect(d).toMatchObject({ verdict: 'held', resumeAt: now + 2 * H });
+    expect(d?.stepDown).toBeUndefined();
+    expect(linesOf(task, 'window.state').at(-1)!.data).toMatchObject({
+      verdict: 'held',
+      resetAt: now + 2 * H,
+    });
+  });
+
+  it('P214: a seven_day window alone at 99.6 is a long hold the book marks stepDown', async () => {
+    const { task, sessionId } = await taskWithSession();
+    const now = 1_000_000;
+    const book = new WindowBook();
+    const wiring = createEconomyWiring({ windows: book, now: () => now });
+    await pump(
+      task,
+      sessionId,
+      [
+        {
+          type: 'window',
+          limitKind: 'window',
+          usedPct: 99.6,
+          resetAt: now + 72 * 3_600_000,
+          window: 'seven_day',
+          warning: false,
+          refusal: false,
+          windows: {
+            five_hour: { usedPct: 40, resetAt: now + 3_600_000 },
+            seven_day: { usedPct: 99.6, resetAt: now + 72 * 3_600_000 },
+          },
+        },
+      ],
+      wiring,
+    );
+    expect(book.decide('stub-1', now)[0]).toMatchObject({
+      verdict: 'held',
+      stepDown: true,
+      window: 'seven_day',
+    });
   });
 });

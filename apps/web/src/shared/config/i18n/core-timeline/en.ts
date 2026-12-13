@@ -23,7 +23,7 @@ export const coreTimelineEn: typeof coreTimelineRu = {
     },
     'core-fault': {
       title: 'The task core does not start',
-      text: 'The panel started the core several times in a row and it crashed every time. The cause is in the tail of its log below.',
+      text: 'The panel started the core several times in a row and it never came up. The cause is below: the outcome of the last launch and the tail of the core log.',
     },
     'core-unverified': {
       title: 'The task core did not prove its identity',
@@ -43,6 +43,15 @@ export const coreTimelineEn: typeof coreTimelineRu = {
     restarting: 'The core crashed; next attempt in {{seconds}} s.',
     exitCode: 'Last exit: code {{code}}',
     exitSignal: 'Last exit: signal {{signal}}',
+    cause: {
+      vanished:
+        'The core process vanished without a record: it was killed from outside or crashed before it could write the reason.',
+      noSignOfLife:
+        'The core showed no sign of life within {{seconds}} s — it did not even start booting, so the panel stopped it.',
+      bootTimeout:
+        'The core started booting but did not finish within {{seconds}} s — the panel stopped it as hung.',
+      launchFailed: 'The core process did not start. The reason is in the panel log.',
+    },
     logTitle: 'Core log tail (secrets masked)',
     logEmpty: 'The core wrote nothing to its log.',
     restart: 'Restart',
@@ -130,6 +139,13 @@ export const coreTimelineEn: typeof coreTimelineRu = {
     window: '{{route}} · {{kind}}',
     resetAt: 'resets at {{time}}',
     none: 'The task has not recorded budgets or windows yet.',
+    saving: {
+      title: 'Delegation saving',
+      total: 'Total: {{value}} budget tokens',
+      unpriced: 'no top estimate, not in the total: {{count}}',
+      piece: '{{route}}: {{value}}',
+      pieceReturned: '{{route}}: {{value}} — returned to the default provider',
+    },
     limitKind: { window: 'window', rate: 'rate', budget: 'budget', slot: 'slot' },
     verdict: {
       open: 'open',

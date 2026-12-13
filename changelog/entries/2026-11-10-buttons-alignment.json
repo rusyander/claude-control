@@ -1,0 +1,47 @@
+{
+  "title": {
+    "ru": "Кнопки рядом с полями стоят вровень с полем, а не с подсказкой под ним",
+    "en": "Buttons next to fields line up with the field, not with the hint under it"
+  },
+  "summary": {
+    "ru": "В строках «поле и кнопка» кнопка равнялась по низу всей обёртки поля, куда входят подсказка или ошибка, и висела ниже самого поля. Теперь кнопка встаёт на уровень поля, а проверка вёрстки ловит такое расхождение сама.",
+    "en": "In «field and button» rows the button aligned to the bottom of the whole field wrapper, which includes the hint or error, and hung below the field itself. Now the button sits at the field level, and the layout audit catches such a mismatch on its own."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Строки «поле и кнопка»: добавление окружения в настройках набора «Тестов», запрос покрытия, причина карантина, секреты проекта, токены интеграций и Telegram, выбор редактора, источник маркетплейса и установка плагина, правила платформы, пакеты плагинов провайдера, переименование скилла.",
+        "en": "«Field and button» rows: adding an environment in the «Tests» suite settings, the coverage query, the quarantine reason, project secrets, integration and Telegram tokens, the editor choice, the marketplace source and plugin install, platform rules, provider plugin packages, skill renaming."
+      },
+      "area": { "ru": "Интерфейс", "en": "Interface" },
+      "images": ["tests-env-before.png", "tests-env-after.png"]
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Проверка вёрстки находит кнопку, которая не на одной линии с полем или соседней кнопкой своей строки (ни по центру, ни по верхнему, ни по нижнему краю).",
+        "en": "The layout audit finds a button that is not on one line with the field or neighbouring button of its row (neither by centre, nor by top, nor by bottom edge)."
+      },
+      "area": { "ru": "Проверки", "en": "Checks" }
+    }
+  ],
+  "images": [
+    {
+      "file": "tests-env-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: «Добавить» ниже поля «Команда подъёма», у подсказки",
+        "en": "Before: «Add» is below the «Start command» field, at the hint"
+      }
+    },
+    {
+      "file": "tests-env-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «Добавить» вровень с полем",
+        "en": "After: «Add» is level with the field"
+      }
+    }
+  ]
+}

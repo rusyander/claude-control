@@ -95,7 +95,8 @@ export type SqlRefusal =
   | { reason: 'unterminated' };
 
 export type SqlVerdict =
-  { ok: true; sql: string; firstWord: string } | ({ ok: false } & SqlRefusal);
+  | { ok: true; sql: string; firstWord: string }
+  | ({ ok: false } & SqlRefusal);
 
 /**
  * Текст без комментариев и содержимого строк: строки заменены на `''`.

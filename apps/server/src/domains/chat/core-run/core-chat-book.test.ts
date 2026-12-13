@@ -120,4 +120,52 @@ describe('core chat book — the CLI of a conversation outlives its task', () =>
     expect(coreChatHistoryEntry(file, 'gone')).toBeUndefined();
     expect(coreChatHistoryEntry(file, '../old')).toBeUndefined();
   });
+
+  // N5: модель из слов человека переживает конец задачи и перезапуск панели — её берёт следующая
+  // задача разговора; новая задача (`set`) слов не стирает, `null` снимает их.
+  it('carried words outlive set, forget and reopen; null drops them; a broken record reads none', () => {
+    const file = fresh();
+    const book = createCoreChatBook(file);
+    const words = { model: 'opus', phrase: 'возьми опус', header: '' };
+    book.setWords('nobody', words);
+    expect(book.wordsOf('nobody')).toBeUndefined();
+    book.set('conv-w', { taskId: 't1', stepId: 's1', cli: 'claude' });
+    book.setWords('conv-w', words);
+    book.set('conv-w', { taskId: 't2', stepId: 's2' });
+    expect(book.wordsOf('conv-w')).toEqual(words);
+    book.forget('conv-w');
+    expect(createCoreChatBook(file).wordsOf('conv-w')).toEqual(words);
+    book.setWords('conv-w', null);
+    expect(book.wordsOf('conv-w')).toBeUndefined();
+    expect(book.cliOf('conv-w')).toBe('claude');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        a: { cli: 'claude', words: { model: '', phrase: 'x', header: '' } },
+        b: { cli: 'claude', words: { model: 'opus', phrase: 'x' } },
+      }),
+    );
+    expect(book.wordsOf('a')).toBeUndefined();
+    expect(book.wordsOf('b')).toBeUndefined();
+  });
+
+  // Ре-ревью раунда 3 (🟡-R3): ждущая смена привязана к задаче — её строка в журнале той задачи.
+  it('a pending switch survives a set of its own task and reopen; a set to another task drops it; a pending without its task reads none', () => {
+    const file = fresh();
+    const book = createCoreChatBook(file);
+    const words = { model: 'opus', phrase: 'возьми опус', header: 'sonnet' };
+    const pending = { cmdId: 'c2', taskId: 't1' };
+    book.set('conv-p', { taskId: 't1', stepId: 's1', cli: 'claude' });
+    book.setWords('conv-p', { ...words, pending });
+    book.set('conv-p', { taskId: 't1', stepId: 's1' });
+    expect(createCoreChatBook(file).wordsOf('conv-p')).toEqual({ ...words, pending });
+    book.forget('conv-p');
+    book.set('conv-p', { taskId: 't2', stepId: 's2' });
+    expect(book.wordsOf('conv-p')).toEqual(words);
+    writeFileSync(
+      file,
+      JSON.stringify({ old: { cli: 'claude', words: { ...words, pending: 'c2' } } }),
+    );
+    expect(book.wordsOf('old')).toEqual(words);
+  });
 });

@@ -52,9 +52,15 @@ export function useLearnedReset() {
  * Снимок задачи трекера (P133): читает панель своим доступом к Jira, ядро получает готовый
  * источник. Только чтение — ни трекер, ни настройка не меняются.
  */
-export async function readTrackerSnapshot(key: string): Promise<IntakeSource> {
+export async function readTrackerSnapshot(request: {
+  key: string;
+  /** Подключение Jira (P207); нет — сервер берёт хост `url`, иначе первое подключённое. */
+  connection?: string;
+  /** Вставленная ссылка на задачу: её хост называет сайт. */
+  url?: string;
+}): Promise<IntakeSource> {
   const { data } = await apiClient.get<IntakeSource>('/core-intake/tracker-snapshot', {
-    params: { key },
+    params: request,
   });
   return data;
 }

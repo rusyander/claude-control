@@ -1,0 +1,37 @@
+// Package httpapi serves the inventory API described by schema/openapi.yaml.
+package httpapi
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+
+	"example.com/inventory/internal/items"
+)
+
+// New builds the routes over a store.
+func New(store items.Store, log *slog.Logger) http.Handler {
+	h := &itemsHandler{store: store}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", health)
+	mux.HandleFunc("GET /items", h.list)
+	mux.HandleFunc("POST /items", h.create)
+	mux.HandleFunc("GET /items/{id}", h.get)
+	mux.HandleFunc("PUT /items/{id}", h.update)
+	mux.HandleFunc("DELETE /items/{id}", h.delete)
+	return recoverPanics(logRequests(mux, log), log)
+}
+
+type problem struct {
+	Error string `json:"error"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, problem{Error: msg})
+}

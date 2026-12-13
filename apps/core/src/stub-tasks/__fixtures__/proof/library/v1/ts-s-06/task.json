@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-06",
+  "title": "Empty state for the account list",
+  "prompt": "Когда счетов нет, в вебе висит голое «No accounts», и по-русски тоже. Сделай нормальное пустое состояние: короткое пояснение и кнопка «Добавить счёт» / «Add account» с `data-action=\"add-account\"`, оба языка. Класс `accounts--empty` оставить — на него завязаны стили.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": false,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

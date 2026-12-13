@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import type { Account } from '../src/account.ts';
+import { emptyLedger } from '../src/ledger.ts';
+import { money } from '../src/money.ts';
+import { validateTransfer } from '../src/validation.ts';
+
+const eur: Account = { id: 'e', name: 'Euro', kind: 'card', currency: 'EUR', archived: false };
+const cash: Account = { id: 'c', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false };
+const usd: Account = { id: 'u', name: 'Dollar', kind: 'card', currency: 'USD', archived: false };
+const old: Account = { id: 'o', name: 'Old', kind: 'savings', currency: 'EUR', archived: true };
+const ledger = emptyLedger([eur, cash, usd, old]);
+
+describe('validateTransfer', () => {
+  it('accepts a well-formed transfer', () => {
+    expect(
+      validateTransfer(ledger, {
+        from: 'e',
+        to: 'c',
+        amount: money(100, 'EUR'),
+        bookedOn: '2026-01-15',
+        memo: 'rent',
+      }),
+    ).toEqual([]);
+  });
+
+  it('names a currency mismatch on the side that holds another currency', () => {
+    const issues = validateTransfer(ledger, {
+      from: 'e',
+      to: 'u',
+      amount: money(100, 'EUR'),
+      bookedOn: '2026-01-15',
+      memo: '',
+    });
+    expect(issues).toEqual([{ field: 'amount', message: 'target account holds USD' }]);
+  });
+
+  it('refuses an archived source account', () => {
+    const issues = validateTransfer(ledger, {
+      from: 'o',
+      to: 'c',
+      amount: money(1, 'EUR'),
+      bookedOn: '2026-01-15',
+      memo: '',
+    });
+    expect(issues).toEqual([{ field: 'from', message: 'source account is archived' }]);
+  });
+
+  it('refuses a non-positive amount and a malformed date together', () => {
+    const issues = validateTransfer(ledger, {
+      from: 'e',
+      to: 'c',
+      amount: money(-1, 'EUR'),
+      bookedOn: '15.01.2026',
+      memo: '',
+    });
+    expect(issues.map((i) => i.field)).toEqual(['amount', 'bookedOn']);
+  });
+
+  it('limits the memo length', () => {
+    const issues = validateTransfer(ledger, {
+      from: 'e',
+      to: 'c',
+      amount: money(1, 'EUR'),
+      bookedOn: '2026-01-15',
+      memo: 'x'.repeat(141),
+    });
+    expect(issues).toEqual([{ field: 'memo', message: 'memo is longer than 140 characters' }]);
+  });
+});

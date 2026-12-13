@@ -2,6 +2,8 @@ import type { CommandEnvelope, CommandOutcome } from '@agentdeck/contracts/core/
 import type { HopControlReply, HopControlRequest } from '@agentdeck/contracts/core/hops';
 import type { DeliveryReply } from '@agentdeck/contracts/core/publish';
 import type { RouteId, RouteKind } from '@agentdeck/contracts/core/routes';
+import type { TierCapture } from '../../economy/tier-capture.types.ts';
+import type { TierInput } from '../../economy/tier.types.ts';
 import type { ContourPolicy } from '../../policy/resolve/resolve.types.ts';
 import type { ModelRank } from '../../policy/resolve/risky.ts';
 import type { CompatAdapterGate } from '../../routes/compat/compat.ts';
@@ -35,6 +37,8 @@ export interface CommandEnv {
    * лестницам переходников (`bootEconomy.ladders`). Нет — ранг неизвестен, и предупреждение `set-model` называет это, а не молчит.
    */
   modelRank?: ModelRank;
+  /** Снятие входа суда `tier` проб `set-model` / `set-cli` для корпуса (этап 13, P205); нет — без снятия. */
+  tierCapture?: TierCapture;
   /**
    * Возможности переходника по id для суда `set-cli` до набора (W3-17a): CLI без судьи ядра
    * отказан `no_core_hook`, а не «вне набора». Нет порта или переходника — суд набора, как прежде.
@@ -86,6 +90,16 @@ export interface PublisherCommandPort {
 export interface SetRoutePorts {
   routeOf(id: RouteId): { kind: RouteKind } | undefined;
   contour?: ContourPolicy;
+  /**
+   * Живой реестр маршрутов загрузки — вход проб суда `tier` (`set-model`, `set-cli`, переходник
+   * вопроса панели), тот же, что у суда шага: маршрут, снятый посреди задачи, проба не выберет.
+   */
+  registry?: TierInput['registry'];
+  /**
+   * Лестницы переходников загрузки — те же, что у суда шага: потолок задачи, ступень чужой
+   * лестницы, проба переводит на этот CLI так же (W3-D), и исход называет модель, которую шаг запустит.
+   */
+  ladders?: TierInput['ladders'];
 }
 
 /** Управляющий запрос звену `clear-exhausted` (клиент `routes/hops`). */

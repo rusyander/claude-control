@@ -18,10 +18,24 @@ type Runner = (
   v: Visitor,
 ) => void;
 
-/** `cmd /c …`: всё после `/c` (`/k`, `/r`, слитно `/c"…"`) — одна строка cmd. */
-const cmd: Runner = (args, env, aliases, depth, stdin, v) => {
+/**
+ * Ключ строки cmd: `/c`, `/k`, `/r` (слитно `/c"…"` тоже). Git Bash (MSYS) превращает одиночный
+ * `/c` в путь, поэтому его пользователи пишут `//c` — это тот же ключ.
+ */
+const CMD_SWITCH = /^\/\/?([ckr])(.*)$/is;
+
+export function isCmdSwitch(word: string): boolean {
+  return CMD_SWITCH.test(word);
+}
+
+/**
+ * `cmd /c …`: всё после `/c` (`/k`, `/r`, `//c`, слитно `/c"…"`) — одна строка cmd. `--%`
+ * PowerShell съедает сам (конец разбора), cmd он не достаётся — слово не голова строки.
+ */
+const cmd: Runner = (rawArgs, env, aliases, depth, stdin, v) => {
+  const args = rawArgs.filter((w) => w !== '--%');
   for (let i = 0; i < args.length; i++) {
-    const m = /^\/([ckr])(.*)$/is.exec(args[i] as string);
+    const m = CMD_SWITCH.exec(args[i] as string);
     if (!m) continue;
     const text = [m[2], ...args.slice(i + 1)].filter((w) => w !== '').join(' ');
     v.script(text, 'cmd', env, aliases, depth + 1);
@@ -63,7 +77,10 @@ const PS_ALIASES: Record<string, string> = {
 function psParam(word: string): string | null {
   if (!/^[-/][A-Za-z]/.test(word)) return null;
   const name = word.slice(1).toLowerCase().replace(/:.*$/s, '');
-  if (PS_ALIASES[name]) return PS_ALIASES[name] as string;
+  // Результат сверяется только со строками-именами параметров: член прототипа (`constructor`) не
+  // равен ни одному и падает в тот же разбор, что и любое неизвестное имя.
+  const alias = PS_ALIASES[name];
+  if (alias) return alias;
   for (const full of ['command', 'encodedcommand', 'file', 'commandwithargs', ...PS_VALUE_PARAMS]) {
     if (full.startsWith(name)) return full;
   }
@@ -374,38 +391,72 @@ const iex: Runner = (args, env, aliases, depth, _stdin, v) => {
   v.script(args.join(' '), 'ps', env, aliases, depth + 1);
 };
 
-/** `Start-Process файл -ArgumentList …` (и `start` cmd с опциями `/x`). */
-const startProcess: Runner = (args, env, aliases, depth, _stdin, v) => {
-  const valued = new Set([
-    '-workingdirectory',
-    '-verb',
-    '-windowstyle',
-    '-redirectstandardinput',
-    '-redirectstandardoutput',
-    '-redirectstandarderror',
-    '-credential',
-    '-d',
-  ]);
-  let file: string | undefined;
-  const rest: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const word = args[i] as string;
-    const lower = word.toLowerCase();
-    if (lower === '-filepath') {
-      file = args[++i];
-      continue;
+/** Слова разбиты по пробелам и запятым (элементы массива PowerShell) — как их заново разберёт потомок. */
+function splitWords(words: readonly string[]): string[] {
+  return words.flatMap((w) => w.split(/[\s,]+/).filter((p) => p !== ''));
+}
+
+/**
+ * `Start-Process файл -ArgumentList …` (и `start` cmd с опциями `/x`). Формы argv: прежняя (файл и
+ * позиционные слова), все слова после файла вместе с похожими на опцию (`/c`, `-x`), они же
+ * разбитые по пробелам и запятым (Start-Process склеивает ArgumentList в командную строку потомка,
+ * и тот делит её заново), для `start` — слова после первого позиционного (окно с заголовком:
+ * `/usr/bin/start` Git — `"$COMSPEC" //c start "${@//&/^&}"`, `&` в аргументах он экранирует, но
+ * заголовок `""` остаётся первым словом). Каждая новая форма — только когда отличается: монотонно.
+ */
+function startProcess(title: boolean): Runner {
+  return (args, env, aliases, depth, _stdin, v) => {
+    const valued = new Set([
+      '-workingdirectory',
+      '-verb',
+      '-windowstyle',
+      '-redirectstandardinput',
+      '-redirectstandardoutput',
+      '-redirectstandarderror',
+      '-credential',
+      '-d',
+    ]);
+    let file: string | undefined;
+    const rest: string[] = [];
+    const all: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const word = args[i] as string;
+      const lower = word.toLowerCase();
+      if (lower === '-filepath') {
+        file = args[++i];
+        continue;
+      }
+      if (valued.has(lower) || /^\/d$/i.test(word)) {
+        i++;
+        continue;
+      }
+      if (/^-(argumentlist|args)$/.test(lower)) continue;
+      if (/^[-/][A-Za-z]/.test(word)) {
+        if (file !== undefined) all.push(word);
+        continue;
+      }
+      if (file === undefined) file = word;
+      else {
+        rest.push(word);
+        all.push(word);
+      }
     }
-    if (valued.has(lower) || /^\/d$/i.test(word)) {
-      i++;
-      continue;
-    }
-    if (/^-(argumentlist|args)$/.test(lower)) continue;
-    if (/^[-/][A-Za-z]/.test(word)) continue;
-    if (file === undefined) file = word;
-    else rest.push(word);
-  }
-  if (file !== undefined) v.argv([file, ...rest], env, aliases, depth);
-};
+    if (file === undefined) return;
+    const seen = new Set<string>();
+    const run = (argv: readonly string[]): void => {
+      const key = argv.join('\u0000');
+      if (seen.has(key) || argv.length === 0) return;
+      seen.add(key);
+      v.argv([...argv], env, aliases, depth);
+    };
+    run([file, ...rest]);
+    run([file, ...all]);
+    run([file, ...splitWords(all)]);
+    // Всё после заголовка cmd `start` исполняет сама cmd: строка, а не argv — её цели удаления,
+    // перенаправления и составные команды читаются, как у `cmd /c`.
+    if (title && rest.length > 0) v.script(all.join(' '), 'cmd', env, aliases, depth + 1);
+  };
+}
 
 /** Имя команды → разбор её аргументов. */
 export const RUNNERS: Record<string, Runner> = {
@@ -439,7 +490,7 @@ export const RUNNERS: Record<string, Runner> = {
   rg,
   iex,
   'invoke-expression': iex,
-  'start-process': startProcess,
-  saps: startProcess,
-  start: startProcess,
+  'start-process': startProcess(false),
+  saps: startProcess(false),
+  start: startProcess(true),
 };

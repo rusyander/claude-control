@@ -17,7 +17,8 @@ import type { CorePermitAsk } from '@agentdeck/contracts/chat-handoff';
  */
 
 export type AskAnswer =
-  { kind: 'permission'; behavior: 'allow' | 'deny' } | { kind: 'question'; labels: string[] };
+  | { kind: 'permission'; behavior: 'allow' | 'deny' }
+  | { kind: 'question'; labels: string[] };
 
 export interface CardState {
   /** Готовые ответы по `ask.key`. */

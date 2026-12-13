@@ -96,8 +96,10 @@ export const portabilityEn = {
       transferProbeText:
         'The fidelity report is a promise, the probe is a check. On the Target probe tab ' +
         'the panel starts the target’s real CLI in a temporary home, plants its own probe ' +
-        'records there and answers it with a stub instead of a model. The probe does not ' +
-        'read your files; the temporary home is removed whole.',
+        'records there and answers it with a stub instead of a model. From your files the ' +
+        'probe takes only the model name in your Codex settings: the model decides the form ' +
+        'in which the CLI talks to it, so the probe checks the form your work will get. ' +
+        'Without it the CLI uses its default model. The temporary home is removed whole.',
 
       subscribeTitle: 'Path two. Subscription and a hand edit',
       subscribeCaption:

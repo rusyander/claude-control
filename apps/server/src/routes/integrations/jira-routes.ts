@@ -26,15 +26,15 @@ import {
  * ровно три, и удаления среди них нет: панель не сносит чужие задачи.
  */
 export function registerIntegrationJiraRoutes(app: FastifyInstance, deps: IntegrationsDeps): void {
-  app.get('/api/integrations/jira/projects', (_request, reply) =>
-    guard(reply, () => listProjects(jiraAccess(deps))),
+  app.get('/api/integrations/jira/projects', (request, reply) =>
+    guard(reply, () => listProjects(jiraAccess(deps, request))),
   );
 
   app.get<{ Querystring: { q?: string; jql?: string; limit?: string } }>(
     '/api/integrations/jira/search',
     (request, reply) =>
       guard(reply, () =>
-        searchIssues(jiraAccess(deps), {
+        searchIssues(jiraAccess(deps, request), {
           q: optionalString(request.query.q),
           jql: optionalString(request.query.jql),
           limit: limitOf(request.query.limit),
@@ -43,7 +43,7 @@ export function registerIntegrationJiraRoutes(app: FastifyInstance, deps: Integr
   );
 
   app.get<{ Params: { key: string } }>('/api/integrations/jira/issue/:key', (request, reply) =>
-    guard(reply, () => readIssue(jiraAccess(deps), request.params.key)),
+    guard(reply, () => readIssue(jiraAccess(deps, request), request.params.key)),
   );
 
   /** Завести задачу. Тип по умолчанию «Bug» — панель заводит именно дефекты. */
@@ -56,7 +56,7 @@ export function registerIntegrationJiraRoutes(app: FastifyInstance, deps: Integr
         issueType?: unknown;
         labels?: unknown;
       } | null;
-      return createIssue(jiraAccess(deps), {
+      return createIssue(jiraAccess(deps, request), {
         projectKey: requireString(
           body?.projectKey,
           'projectKey',
@@ -84,7 +84,7 @@ export function registerIntegrationJiraRoutes(app: FastifyInstance, deps: Integr
       guard(reply, async () => {
         const body = (request.body as { body?: unknown } | null)?.body;
         await commentIssue(
-          jiraAccess(deps),
+          jiraAccess(deps, request),
           request.params.key,
           requireString(body, 'body', 'пустой комментарий', 'request-comment-empty', {
             field: 'body',
@@ -96,7 +96,8 @@ export function registerIntegrationJiraRoutes(app: FastifyInstance, deps: Integr
 
   app.get<{ Params: { key: string } }>(
     '/api/integrations/jira/issue/:key/transitions',
-    (request, reply) => guard(reply, () => listTransitions(jiraAccess(deps), request.params.key)),
+    (request, reply) =>
+      guard(reply, () => listTransitions(jiraAccess(deps, request), request.params.key)),
   );
 
   /**
@@ -109,7 +110,7 @@ export function registerIntegrationJiraRoutes(app: FastifyInstance, deps: Integr
       guard(reply, async () => {
         const id = (request.body as { id?: unknown } | null)?.id;
         await applyTransition(
-          jiraAccess(deps),
+          jiraAccess(deps, request),
           request.params.key,
           requireString(id, 'id', 'не указан переход', 'request-transition-missing', {
             field: 'id',

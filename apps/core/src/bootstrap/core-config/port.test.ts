@@ -168,6 +168,30 @@ describe('core config port over the real API', () => {
       { section: 'trustedRepos', detail: 'added /r' },
     ]);
   });
+
+  it('F-57/F-114 through the API: removing a project override that kept delegation off is named in the answer; a write that changes nothing effective is silent', async () => {
+    const { s } = await wired();
+    const machine = { delegation: { enabled: true, implement: false } };
+    const kept = {
+      lead: { defaults: machine, projects: { p: { delegation: { enabled: false } } } },
+    } as unknown as CoreConfig;
+    await post(s, await body(s, kept, NO_CONFIG_DIGEST));
+    const removed = await post(
+      s,
+      await body(
+        s,
+        { lead: { defaults: machine } } as unknown as CoreConfig,
+        (await getView(s)).digest,
+      ),
+    );
+    expect(removed.status).toBe(200);
+    expect(removed.body.warnings).toEqual([{ section: 'lead', detail: 'p delegation off -> on' }]);
+    const repeated = {
+      lead: { defaults: machine, projects: { p: { delegation: { enabled: true } } } },
+    } as unknown as CoreConfig;
+    const same = await post(s, await body(s, repeated, (await getView(s)).digest));
+    expect([same.status, same.body.warnings]).toEqual([200, []]);
+  });
 });
 
 describe('config widenings', () => {
@@ -216,6 +240,204 @@ describe('config widenings', () => {
     expect(
       configWidenings({ telegram: { owner: null, repos: [one] } }, { telegram: { owner: null } }),
     ).toEqual([]);
+  });
+
+  it('work volume: off -> on and a new root under an enabled volume are named; off and unchanged are silent', () => {
+    const on = (root: string) => ({ workVolume: { enabled: true, root } });
+    const off = { workVolume: { enabled: false, root: 'V:\\' } };
+    expect(configWidenings({}, on('V:\\'))).toEqual([
+      { section: 'workVolume', detail: 'enabled off -> on (V:\\)' },
+    ]);
+    expect(configWidenings(off, on('V:\\'))).toEqual([
+      { section: 'workVolume', detail: 'enabled off -> on (V:\\)' },
+    ]);
+    expect(configWidenings(on('V:\\'), on('W:\\dev'))).toEqual([
+      { section: 'workVolume', detail: 'root V:\\ -> W:\\dev' },
+    ]);
+    expect(configWidenings(on('V:\\'), on('V:\\'))).toEqual([]);
+    expect(configWidenings(on('V:\\'), off)).toEqual([]);
+    expect(configWidenings(on('V:\\'), {})).toEqual([]);
+  });
+
+  it('stage 18 F-126: a raised model class, delegation switched on, a new allow row and a new planner are named; lowering and removing are silent', () => {
+    const own = (capability: 'light' | 'strong' | 'frontier') => ({
+      routes: {
+        localOwn: {
+          server: { command: 'srv' },
+          models: [{ id: 'm1', path: 'm1.gguf', sizeBytes: 1, capability }],
+        },
+      },
+    });
+    expect(configWidenings(own('light'), own('frontier'))).toEqual([
+      { section: 'routes', detail: 'local:own/m1 class light -> frontier' },
+    ]);
+    expect(configWidenings(own('frontier'), own('light'))).toEqual([]);
+    const delegation = (enabled: boolean, allow: { adapter: string; roles: string[] }[] = []) =>
+      ({ lead: { defaults: { delegation: { enabled, allow } } } }) as never;
+    expect(configWidenings(delegation(false), delegation(true))).toEqual([
+      { section: 'lead', detail: 'machine delegation off -> on' },
+    ]);
+    expect(
+      configWidenings(
+        delegation(true),
+        delegation(true, [{ adapter: 'qwen', roles: ['mechanical'] }]),
+      ),
+    ).toEqual([{ section: 'lead', detail: 'machine delegation allow qwen|| mechanical' }]);
+    expect(configWidenings(delegation(true), delegation(false))).toEqual([]);
+    const fusion = (enabled: boolean, planners: { adapter: string }[] = []) =>
+      ({ lead: { projects: { '/r': { fusion: { enabled, planners } } } } }) as never;
+    expect(configWidenings(fusion(false), fusion(true, [{ adapter: 'codex' }]))).toEqual([
+      { section: 'lead', detail: '/r fusion off -> on' },
+      { section: 'lead', detail: '/r fusion planner codex||' },
+    ]);
+  });
+
+  it('F-235: a model class named for the first time on a route is named (unknown -> light); a project-scope delegation write is named too', () => {
+    const own = (capability?: 'light') => ({
+      routes: {
+        localOwn: {
+          server: { command: 'srv' },
+          models: [
+            { id: 'm1', path: 'm1.gguf', sizeBytes: 1, ...(capability ? { capability } : {}) },
+          ],
+        },
+      },
+    });
+    expect(configWidenings(own(), own('light'))).toEqual([
+      { section: 'routes', detail: 'local:own/m1 class unknown -> light' },
+    ]);
+    const project = (enabled: boolean) =>
+      ({ lead: { projects: { '/r': { delegation: { enabled } } } } }) as never;
+    expect(configWidenings(project(false), project(true))).toEqual([
+      { section: 'lead', detail: '/r delegation off -> on' },
+    ]);
+  });
+});
+
+/**
+ * Этап 18 (F-56, F-57, F-114, F-146, F-236): расширение делегирования судится по ДЕЙСТВУЮЩЕМУ
+ * значению до и после записи (машина → проект, профиль), по каждому полю, которое расширяет.
+ */
+describe('lead widenings by the effective value', () => {
+  const cfg = (lead: unknown): CoreConfig => ({ lead }) as never;
+  const on = { enabled: true };
+  const row = (adapter: string, ...roles: string[]) => ({ adapter, roles });
+
+  it('F-56: a raised or added class row, implement false -> true and a lowered floor are named', () => {
+    const base = (d: object) => cfg({ defaults: { delegation: { enabled: true, ...d } } });
+    const light = { model: 'my-7b', capability: 'light' };
+    expect(
+      configWidenings(
+        base({ capabilities: [light] }),
+        base({ capabilities: [{ ...light, capability: 'strong' }] }),
+      ),
+    ).toEqual([{ section: 'lead', detail: 'machine delegation class my-7b light -> strong' }]);
+    expect(
+      configWidenings(base({}), base({ capabilities: [{ model: '*', capability: 'frontier' }] })),
+    ).toEqual([{ section: 'lead', detail: 'machine delegation class * unknown -> frontier' }]);
+    expect(
+      configWidenings(
+        base({}),
+        base({ capabilities: [{ adapter: 'qwen', route: 'local:own', ...light }] }),
+      ),
+    ).toEqual([
+      { section: 'lead', detail: 'machine delegation class qwen|local:own|my-7b unknown -> light' },
+    ]);
+    expect(configWidenings(base({}), base({ implement: true }))).toEqual([
+      { section: 'lead', detail: 'machine delegation implement off -> on' },
+    ]);
+    expect(
+      configWidenings(
+        base({ floors: { implement: 'strong' } }),
+        base({ floors: { implement: 'light' } }),
+      ),
+    ).toEqual([{ section: 'lead', detail: 'machine delegation floor implement strong -> light' }]);
+    expect(configWidenings(base({ floors: { implement: 'top' } }), base({ floors: {} }))).toEqual([
+      { section: 'lead', detail: 'machine delegation floor implement top -> none' },
+    ]);
+    // Сужения молчат: класс ниже, `implement` выключен, пол выше.
+    expect(
+      configWidenings(
+        base({ implement: true, capabilities: [{ ...light, capability: 'strong' }] }),
+        base({ capabilities: [light] }),
+      ),
+    ).toEqual([]);
+    expect(
+      configWidenings(
+        base({ floors: { implement: 'light' } }),
+        base({ floors: { implement: 'top' } }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('F-57/F-114: a removed project override that kept delegation or fusion off widens the project', () => {
+    const machine = {
+      delegation: { enabled: true, allow: [row('qwen', 'mechanical')] },
+      fusion: { enabled: true, planners: [{ adapter: 'codex' }] },
+    };
+    const kept = cfg({
+      defaults: machine,
+      projects: { p: { delegation: { enabled: false }, fusion: { enabled: false } } },
+    });
+    const removed = cfg({ defaults: machine });
+    expect(configWidenings(kept, removed)).toEqual([
+      { section: 'lead', detail: 'p delegation off -> on' },
+      { section: 'lead', detail: 'p delegation allow qwen|| mechanical' },
+      { section: 'lead', detail: 'p fusion off -> on' },
+      { section: 'lead', detail: 'p fusion planner codex||' },
+    ]);
+    // Обратно — проект выключили: сужение молчит.
+    expect(configWidenings(removed, kept)).toEqual([]);
+  });
+
+  it('F-57: leaving the max-quality profile with delegation written on widens; entering it is silent', () => {
+    const doc = (profile: string) => cfg({ defaults: { profile, delegation: { enabled: true } } });
+    expect(configWidenings(doc('max-quality'), doc('balanced'))).toEqual([
+      { section: 'lead', detail: 'machine delegation off -> on' },
+    ]);
+    expect(configWidenings(doc('balanced'), doc('max-quality'))).toEqual([]);
+    // Профиль проекта: снятый «Максимум качества» проекта возвращает делегирование машины.
+    const withProject = (profile?: string) =>
+      cfg({ defaults: { delegation: on }, projects: { p: profile ? { profile } : {} } });
+    expect(configWidenings(withProject('max-quality'), withProject())).toEqual([
+      { section: 'lead', detail: 'p delegation off -> on' },
+    ]);
+  });
+
+  it('F-114/F-236: a project value that repeats the machine value or changes nothing effective is silent', () => {
+    const machine = { delegation: on, fusion: on };
+    const before = cfg({ defaults: machine });
+    const repeated = cfg({ defaults: machine, projects: { p: { delegation: on, fusion: on } } });
+    expect(configWidenings(before, repeated)).toEqual([]);
+    expect(configWidenings(repeated, before)).toEqual([]);
+    // Тот же итог другой записью: правка проекта «включено» при включённой машине.
+    const projectOff = cfg({
+      defaults: machine,
+      projects: { p: { delegation: { enabled: false } } },
+    });
+    expect(configWidenings(projectOff, repeated)).toEqual([
+      { section: 'lead', detail: 'p delegation off -> on' },
+    ]);
+  });
+
+  it('F-146: a project keyed `machine` neither hides nor impersonates the machine scope', () => {
+    const off = { delegation: { enabled: false } };
+    const before = cfg({ defaults: off, projects: { machine: off } });
+    const after = cfg({
+      defaults: { delegation: { enabled: true, allow: [row('qwen', 'mechanical')] } },
+      projects: { machine: off },
+    });
+    expect(configWidenings(before, after)).toEqual([
+      { section: 'lead', detail: 'machine delegation off -> on' },
+      { section: 'lead', detail: 'machine delegation allow qwen|| mechanical' },
+    ]);
+    // Включённый проект `machine` называется проектом, а не машиной.
+    expect(
+      configWidenings(
+        cfg({ projects: { machine: off } }),
+        cfg({ projects: { machine: { delegation: on } } }),
+      ),
+    ).toEqual([{ section: 'lead', detail: 'project:machine delegation off -> on' }]);
   });
 });
 

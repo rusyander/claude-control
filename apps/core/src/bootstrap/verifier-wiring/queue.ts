@@ -1,31 +1,32 @@
 import { join } from 'node:path';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type {
+  CheckKey,
+  CheckRecord,
   CheckRegistry,
   CheckRequest,
-  QueueClass,
+  RecordId,
   ServiceRecipe,
   Unmet,
 } from '@agentdeck/contracts/core/records';
 import {
   createCheckService,
+  checkTool,
   idlePreRun,
-  modelCheck,
   preRunCandidates,
   type CheckDeps,
   type CheckService,
-  type ModelCheckContext,
   type PreRunOutcome,
   type PreRunScope,
 } from '../../conductor/checks/index.ts';
-import { changedUnitsOf } from '../../conductor/checks/scope.ts';
-import { pinnedBaseOf, unitCopyOf } from '../../conductor/copy/index.ts';
+import { notStarted } from '../../conductor/outcomes/index.ts';
+import { gateBaseOf, unitCopyOf } from '../../conductor/copy/index.ts';
 import type { ModelToolDeps } from '../../conductor/model-tools/model-tools.types.ts';
 import type { TaskRegistry } from '../../conductor/tasks.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import type { CoreHomeLayout } from '../../platform/core-home.ts';
-import { commonDirSync, treeRows } from '../../platform/git.ts';
+import { checkIgnored, commonDirSync, modifiedAtSync } from '../../platform/git.ts';
 import { diskFree, diskVerdict, memFree, memVerdict } from '../../platform/machine.ts';
 import { createLivenessProbe, identityOfPid } from '../../platform/process-identity.ts';
 import { openAppendLog, type AppendLog } from '../../platform/safe-io/append-log.ts';
@@ -33,24 +34,39 @@ import { readBaseEnv } from '../../platform/base-env.ts';
 import { isAbsolutePath, pathKey, pathListDelimiter } from '../../platform/paths.ts';
 import { toolStamp } from '../../platform/tool-version.ts';
 import { readQuarantine, writeQuarantine } from '../../verifier/flaky/index.ts';
-import { envDigester, readKey } from '../../verifier/key/index.ts';
+import { envDigester, freshRecords, freshRecordsAsync, readKey } from '../../verifier/key/index.ts';
 import { profileOf, registryOf, type ProfileDeps } from '../../verifier/profile/index.ts';
 import { queueConfigReader } from '../../verifier/queue/config.ts';
 import { DEFAULT_QUEUE_CONFIG } from '../../verifier/queue/order.ts';
 import { createCheckQueue, type CheckQueue } from '../../verifier/queue/queue.ts';
+import type { RunDeps, RunLease, RunResult, RunSpec } from '../../verifier/run/run.types.ts';
 import {
   createRecordStore,
   loadVerifyKey,
   storeRoot,
+  type KeyScan,
   type RecordStore,
 } from '../../verifier/store/index.ts';
 import { keyEnv } from './caller-env.ts';
 import { checkServices } from './check-services.ts';
 import { classRun, type ClassRunDeps } from './class-run.ts';
+import { classOf, contextWiring, type CheckScope } from './context.ts';
 import { checkEconomy } from './economy.ts';
 import type { WindowBook } from '../../economy/window/index.ts';
 import { readPinnedProfile } from './pinned-profile.ts';
 import type { ServicesWiring } from './services.ts';
+import { workVolumeFor } from '../work-volume/state.ts';
+
+/**
+ * pnpm ≥11 по умолчанию сам ставит зависимости перед `pnpm run`/`exec`, если считает их
+ * устаревшими (`verifyDepsBeforeRun=install`). Проверка в копии (`pnpm --filter … run test`) тогда
+ * запускала бы установку мимо шага установки ядра — замороженного, с логом и потолком времени, — а
+ * с `CI=1` проваливалась бы ошибкой установки вместо вердикта теста. Установка — только шаг ядра.
+ * pnpm 10 этой переменной не читает, и у него проверки перед запуском по умолчанию нет.
+ */
+export const CHECK_PNPM_ENV: Readonly<Record<string, string>> = {
+  pnpm_config_verify_deps_before_run: 'false',
+};
 
 /**
  * Зона C (очередь, прогон, единый вход проверки `requestCheck`). Всё ленивое: обвязка строится
@@ -72,13 +88,8 @@ import type { ServicesWiring } from './services.ts';
  * Классы `migration` и `contract` идут не раннером, а своими исполнителями (`class-run.ts`).
  */
 
-/** Единицы репозитория для запроса: реестр, изменённые против базы и проверки по единицам. */
-export interface CheckScope {
-  registry: Fact<CheckRegistry>;
-  registryUnits: string[];
-  changedUnits: string[];
-  packageChecks: string[];
-}
+// `classOf` и `CheckScope` живут в `context.ts`; здесь они остаются под прежним адресом для вызывающих.
+export { classOf, type CheckScope };
 
 export interface QueueWiring {
   check: NonNullable<ModelToolDeps['check']>;
@@ -92,6 +103,11 @@ export interface QueueWiring {
     taskId?: string,
   ): Promise<CheckScope>;
   preRun(scope: PreRunScope): Promise<PreRunOutcome>;
+  /**
+   * Остановка ядра: идущие прогоны снимаются (сигнал `aborted`, дерево — по метке аренды), новые не
+   * начинаются; ждёт конца снятия не дольше `waitMs`. Без неё ядро выходило, оставив процессы проверок.
+   */
+  stop(waitMs?: number): Promise<void>;
 }
 
 export interface QueueWiringDeps {
@@ -115,13 +131,6 @@ export interface QueueWiringDeps {
 /** Сборка ядра, которой выдаются аренды (00:70-71). */
 export function coreBuild(): string {
   return process.env.AGENTDECK_CORE_BUILD ?? 'dev';
-}
-
-export function classOf(stepKind: string): QueueClass {
-  if (stepKind.includes('fix')) return 'fix';
-  if (stepKind.includes('review')) return 'review';
-  if (stepKind.includes('deliver') || stepKind === 'publish') return 'deliver';
-  return 'work';
 }
 
 const why = (f: Fact<unknown>): string => ('unknown' in f ? f.unknown : 'absent');
@@ -167,10 +176,88 @@ export function runtimeOf<T>(
   return (cwd === '' ? undefined : runtimes[`${name}@${cwd}`]) ?? runtimes[name];
 }
 
+/**
+ * Хранилище глазами копии: `scanAsync`/`scan`/`byKey` — записи в силе, `scanAll` — все записи
+ * ключа.
+ */
+export interface FreshStore extends RecordStore {
+  scanAll: RecordStore['scan'];
+  scanAsync(key: CheckKey): Promise<Fact<KeyScan>>;
+}
+
+/**
+ * Хранилище глазами копии `copyDir` (ts-l-03 D7 b): записи ключа — только те, что ещё описывают
+ * спрятанные от git файлы, названные последним красным (`freshRecords`). Через этот вход читают
+ * и решение (`gather`), и сборка итога (`final-gate`) — красный по сгенерированному файлу после
+ * его правки не повторяется ни там, ни там. Запись и остальные чтения — как у хранилища.
+ *
+ * Оба читают `scanAsync` (F-61/F-68): `check-ignore` и разбор вывода красного не держат цикл
+ * ядра. Синхронные `scan`/`byKey` git не зовут вовсе — ответа нет, как при сбое git (04
+ * §свежесть): все названные пути считаются спрятанными, запись старше их правки не в силе.
+ */
+export function freshStore(store: RecordStore, copyDir: string): FreshStore {
+  const log = (id: RecordId): Fact<string> => store.log(id);
+  const modifiedAt = (rel: string): number | null | undefined => modifiedAtSync(copyDir, rel);
+  const fresh = (records: readonly CheckRecord[]): CheckRecord[] =>
+    freshRecords(records, copyDir, {
+      log,
+      ignored: () => ({ unknown: 'sync read: git check-ignore is not awaited' }),
+      modifiedAt,
+    });
+  return {
+    ...store,
+    // Сырое чтение ключа: нужно тому, кто ищет СВОЮ запись, а не решает по записям в силе.
+    scanAll: (key) => store.scan(key),
+    scan(key) {
+      const got = store.scan(key);
+      return 'value' in got ? { value: { ...got.value, records: fresh(got.value.records) } } : got;
+    },
+    byKey(key) {
+      const got = store.byKey(key);
+      return 'value' in got ? { value: fresh(got.value) } : got;
+    },
+    async scanAsync(key) {
+      const got = store.scan(key);
+      if (!('value' in got)) return got;
+      const records = await freshRecordsAsync(got.value.records, copyDir, {
+        log,
+        ignored: (paths) => checkIgnored(copyDir, paths),
+        modifiedAt,
+      });
+      return { value: { ...got.value, records } };
+    },
+  };
+}
+
 interface Ready {
   service: CheckService;
   queue: CheckQueue;
   deps: CheckDeps;
+}
+
+/** Сколько остановка ядра ждёт, пока снятые прогоны уберут свои деревья (`stopTree` — до 5 с + опрос). */
+export const HALT_WAIT_MS = 20_000;
+
+/**
+ * Прогоны ядра, которые можно снять вместе с ядром: подмешивает в каждый общий сигнал остановки и
+ * ведёт учёт идущих. Ядро, которое вышло, не дождавшись `runCheck`, оставляло дерево проверки живым
+ * (процессы тестов репозитория, пережившие свой корень, держали каталог прогона — EBUSY у стенда).
+ * После остановки новый прогон не начинается: он вернул бы `aborted`, не запустив процесс.
+ */
+function haltableRuns(
+  inner: (spec: RunSpec, lease: RunLease, run: RunDeps) => Promise<RunResult>,
+  halt: AbortController,
+  inflight: Set<Promise<unknown>>,
+): (spec: RunSpec, lease: RunLease, run: RunDeps) => Promise<RunResult> {
+  return (spec, lease, run) => {
+    if (halt.signal.aborted) return Promise.resolve(notStarted('core is stopping'));
+    const signal = run.signal ? AbortSignal.any([run.signal, halt.signal]) : halt.signal;
+    const running = inner(spec, lease, { ...run, signal });
+    inflight.add(running);
+    const forget = (): void => void inflight.delete(running);
+    running.then(forget, forget);
+    return running;
+  };
 }
 
 export function queueWiring(deps: QueueWiringDeps): QueueWiring {
@@ -178,6 +265,8 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
   let log: AppendLog | null = null;
   const stores = new Map<string, RecordStore>();
   let pin: Promise<Record<string, string>> | null = null;
+  const halt = new AbortController();
+  const inflight = new Set<Promise<unknown>>();
 
   const layout = (): Fact<CoreHomeLayout> => {
     const l = deps.layout;
@@ -223,8 +312,9 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
   }
 
   /**
-   * База прогона по его cwd: копия единицы — её закреплённая база, папка репозитория — `baseRef`
-   * задачи; не узнана — `null` (контракт без вердикта, не «нет изменений»).
+   * База прогона по его cwd: копия единицы — её база проверок (`gateBaseOf`: у интеграции —
+   * закреплённая база задачи), папка репозитория — `baseRef` задачи; не узнана — `null` (контракт
+   * без вердикта, не «нет изменений»).
    */
   function baseOfRun(taskId: string, cwd: string): string | null {
     const task = taskOf(taskId);
@@ -240,7 +330,7 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
         const repo = task.state.created?.repos.find(
           (r) => r.repoKey === task.state.units[unitId]?.repoKey,
         );
-        return pinnedBaseOf(task, unitId) ?? repo?.baseRef ?? null;
+        return gateBaseOf(task, unitId) ?? repo?.baseRef ?? null;
       }
     }
     return task.state.created?.repos.find((r) => inside(r.path))?.baseRef ?? null;
@@ -277,10 +367,12 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
 
   async function envPin(): Promise<Record<string, string>> {
     // Неудачное чтение не запоминается: отвергнутый промис в кэше отвечал бы отказом всю жизнь ядра.
-    pin ??= readBaseEnv({ temp: false }).catch((error: unknown) => {
-      pin = null;
-      throw error;
-    });
+    pin ??= readBaseEnv({ temp: false })
+      .then((env) => ({ ...env, ...CHECK_PNPM_ENV }))
+      .catch((error: unknown) => {
+        pin = null;
+        throw error;
+      });
     return pin;
   }
 
@@ -323,7 +415,8 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
       queue,
       store: (req) => {
         const dir = storeDir(req);
-        return 'value' in dir ? storeOf(dir.value, home.root) : dir;
+        const store = 'value' in dir ? storeOf(dir.value, home.root) : dir;
+        return 'value' in store ? { value: freshStore(store.value, req.copyDir) } : store;
       },
       registry: (req) =>
         pinnedRegistry(req) ?? registryOf({ repoKey: req.project, path: req.copyDir }, profileDeps),
@@ -353,7 +446,9 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
           unit,
           selection,
           rev: 'worktree',
-          baseRev: repoOf(req)?.baseRef ?? null,
+          // База в ключе — та, с которой сравнивает сам прогон (`baseOfRun`), иначе ключ не
+          // описывает входы вердикта; папка вне копий и репозитория (прогон на базе) — база задачи.
+          baseRev: baseOfRun(req.taskId, req.copyDir) ?? repoOf(req)?.baseRef ?? null,
           tools,
           env: keyEnv(env, req),
           envDigest,
@@ -394,19 +489,27 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
       // Строка, что журнал задачи не принял, — в журнал ядра с причиной, не в тишину (A1r4-F10).
       onJournalLoss: (taskId, kind, reason) =>
         note({ kind: 'journal-loss', taskId, line: kind, reason }),
-      tempRoot: join(home.root, 'tmp', 'checks'),
-      run: classRun({
-        ...deps.classes,
-        baseOf: (spec) => baseOfRun(spec.taskId, spec.cwd),
-        recipes: async (taskId) => {
-          const out: ServiceRecipe[] = [];
-          for (const repo of taskOf(taskId)?.state.created?.repos ?? []) {
-            const p = await profileOf({ repoKey: repo.repoKey, path: repo.path }, profileDeps);
-            if ('value' in p) out.push(...p.value.serviceRecipes);
-          }
-          return out;
-        },
-      }),
+      // База каталогов прогона читается на каждом прогоне: рабочий том годен — `<том>/agentdeck/
+      // tmp/checks`, нет — дом ядра, как прежде (S5). Прогон снимает свой каталог сам.
+      get tempRoot() {
+        return join(workVolumeFor(home.config).tempBase() ?? join(home.root, 'tmp'), 'checks');
+      },
+      run: haltableRuns(
+        classRun({
+          ...deps.classes,
+          baseOf: (spec) => baseOfRun(spec.taskId, spec.cwd),
+          recipes: async (taskId) => {
+            const out: ServiceRecipe[] = [];
+            for (const repo of taskOf(taskId)?.state.created?.repos ?? []) {
+              const p = await profileOf({ repoKey: repo.repoKey, path: repo.path }, profileDeps);
+              if ('value' in p) out.push(...p.value.serviceRecipes);
+            }
+            return out;
+          },
+        }),
+        halt,
+        inflight,
+      ),
       now: Date.now,
       newId,
       quarantine: (req) => {
@@ -445,70 +548,18 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
     return ready;
   }
 
-  async function scopeOf(
-    repo: { repoKey: string; path: string; baseRef: string | null },
+  /** Реестр области: закреплённый снимок профиля задачи (G21), иначе живой профиль папки (без записи). */
+  const registryFor = (
+    repo: { repoKey: string; path: string },
     taskId?: string,
-  ): Promise<CheckScope> {
-    const registry: Fact<CheckRegistry> = await ((taskId
-      ? pinnedRegistry({ taskId, project: repo.repoKey })
-      : undefined) ??
-      registryOf(
-        { repoKey: repo.repoKey, path: repo.path },
-        copyProfileDeps((deps.layout.profiles as string | undefined) ?? ''),
-      ));
-    let changedUnits: string[] = [];
-    if ('value' in registry) {
-      const [rows, baseRows] = await Promise.all([
-        treeRows(repo.path, 'worktree'),
-        repo.baseRef === null ? null : treeRows(repo.path, repo.baseRef),
-      ]);
-      // Дерево не прочиталось или базы нет — изменёнными считаются все единицы: сомнение → прогон (04:55).
-      changedUnits =
-        'value' in rows && baseRows && 'value' in baseRows
-          ? changedUnitsOf(registry.value, rows.value, baseRows.value)
-          : Object.keys(registry.value.units);
-    }
-    return {
-      registry,
-      registryUnits: 'value' in registry ? Object.keys(registry.value.units) : [],
-      changedUnits,
-      packageChecks:
-        'value' in registry
-          ? registry.value.checks.filter((c) => c.unit === 'package').map((c) => c.id)
-          : [],
-    };
-  }
+  ): Promise<Fact<CheckRegistry>> =>
+    (taskId ? pinnedRegistry({ taskId, project: repo.repoKey }) : undefined) ??
+    registryOf(repo, copyProfileDeps((deps.layout.profiles as string | undefined) ?? ''));
 
-  async function contextOf(
-    task: LiveTask,
-    b: { stepId: string; stepKind: string; sessionId?: string },
-  ): Promise<Fact<ModelCheckContext>> {
-    const created = task.state.created;
-    // Проверка шага идёт в копии его единицы (G7), от её закреплённой базы; копии ещё нет
-    // (псевдозадача, шаг без единицы) — в папке репозитория задачи, как до копий.
-    const unitId = task.state.steps[b.stepId]?.unitId;
-    const unitRepoKey = unitId ? task.state.units[unitId]?.repoKey : undefined;
-    const repo = created?.repos.find((r) => r.repoKey === unitRepoKey) ?? created?.repos[0];
-    if (!created || !repo) return { unknown: 'task has no repository pinned' };
-    const copy = unitId ? unitCopyOf(task, unitId) : undefined;
-    const copyDir = copy?.dir ?? repo.path;
-    const baseRef = (unitId ? pinnedBaseOf(task, unitId) : undefined) ?? repo.baseRef;
-    const scope = await scopeOf({ repoKey: repo.repoKey, path: copyDir, baseRef }, task.taskId);
-    return {
-      value: {
-        taskId: task.taskId,
-        stepId: b.stepId,
-        project: repo.repoKey,
-        copyDir,
-        class: classOf(b.stepKind),
-        phase: b.stepKind === 'final-gate' ? 'final' : 'mid-task',
-        registryUnits: scope.registryUnits,
-        changedUnits: scope.changedUnits,
-        packageChecks: scope.packageChecks,
-        ...(deps.known && b.sessionId ? { known: deps.known(task.taskId, b.sessionId) } : {}),
-      },
-    };
-  }
+  const { scopeOf, contextOf } = contextWiring({
+    registry: registryFor,
+    ...(deps.known ? { known: deps.known } : {}),
+  });
 
   return {
     async check(task, b, call) {
@@ -517,7 +568,7 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
         return { verdict: 'refused', reason: `verifier not ready: ${why(ready)}` };
       const ctx = await contextOf(task, b);
       if (!('value' in ctx)) return { verdict: 'refused', reason: why(ctx) };
-      return modelCheck(ready.value.service, call, ctx.value);
+      return checkTool(ready.value.service, call, ctx.value);
     },
     async service() {
       const ready = await ensure();
@@ -530,14 +581,25 @@ export function queueWiring(deps: QueueWiringDeps): QueueWiring {
         : ready;
     },
     scope: scopeOf,
+    async stop(waitMs = HALT_WAIT_MS) {
+      halt.abort(new Error('core stop'));
+      if (inflight.size === 0) return;
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        Promise.allSettled([...inflight]),
+        new Promise<void>((done) => {
+          timer = setTimeout(done, waitMs);
+        }),
+      ]);
+      clearTimeout(timer);
+    },
     async preRun(scope) {
       const ready = await ensure();
       if (!('value' in ready)) return { answers: [], stopped: why(ready) };
-      const registry = await (pinnedRegistry({ taskId: scope.taskId, project: scope.project }) ??
-        registryOf(
-          { repoKey: scope.project, path: scope.copyDir },
-          copyProfileDeps((deps.layout.profiles as string | undefined) ?? ''),
-        ));
+      const registry = await registryFor(
+        { repoKey: scope.project, path: scope.copyDir },
+        scope.taskId,
+      );
       if (!('value' in registry)) return { answers: [], stopped: `registry: ${why(registry)}` };
       return idlePreRun(
         ready.value.service,

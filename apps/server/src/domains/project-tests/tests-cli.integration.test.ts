@@ -703,6 +703,20 @@ process.exit(1);
     expect(readRuns(project)).toHaveLength(0);
   });
 
+  it('--case с кейсом в архиве — отказ называет архив, а не «нет в проекте»', () => {
+    const qa = readGroups(project).find((group) => group.id === 'qa')!;
+    writeGroup(project, {
+      ...qa,
+      cases: qa.cases.map((item) => (item.id === 'qa-002' ? { ...item, archived: true } : item)),
+    });
+    const result = cli(project, 'run', '--case', 'qa:qa-001,qa-002,qa:nope');
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('Кейсов нет в проекте: qa:nope');
+    expect(result.out).toContain('Кейсы в архиве, прогон их не берёт: qa-002');
+    expect(result.out).not.toContain('Кейсов нет в проекте: qa:nope, qa-002');
+    expect(existsSync(join(project, 'argv.json'))).toBe(false);
+  });
+
   it('сломанный automation.json — отказ словами, а не тихий откат на npm test', () => {
     automation({ version: 1 });
     const result = cli(project, 'run');
@@ -785,9 +799,14 @@ describe('tests-cli: наборы пакетов монорепозитория'
       });
     }
     writeFileSync(join(project, 'report.xml'), REPORT);
+    // Заготовка отчёта — час назад, как вчерашний файл: команда прогона обязана написать отчёт
+    // сама. copyFileSync на Windows переносит время изменения исходника, и под нагрузкой (запуск
+    // tests-cli дольше секунды) скопированный отчёт выглядел «старше этого прогона».
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    utimesSync(join(project, 'report.xml'), hourAgo, hourAgo);
     writeFileSync(
       join(project, 'pkg.mjs'),
-      `import { copyFileSync } from 'node:fs';\ncopyFileSync('report.xml', process.argv.at(-1));\n`,
+      `import { readFileSync, writeFileSync } from 'node:fs';\nwriteFileSync(process.argv.at(-1), readFileSync('report.xml'));\n`,
     );
   });
 

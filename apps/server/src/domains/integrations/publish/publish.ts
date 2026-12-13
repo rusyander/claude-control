@@ -97,7 +97,11 @@ export async function publishRun(
     }
     // Jira и Confluence — разные интеграции: публикация в одну не требует
     // подключённой второй.
-    const access = jiraAccessFrom(deps.store, deps.appDataDir);
+    // Закрепление проекта (P207) называет подключение; закреплённое и пропавшее — отказ, а не
+    // отчёт в чужой экземпляр.
+    const access = jiraAccessFrom(deps.store, deps.appDataDir, {
+      pin: found.link.jiraConnection,
+    });
     await commentIssue(access, key, commentText(markdown));
     // `created: false` — комментарий дописан в существующую задачу, ничего
     // нового не появилось; кнопка в панели говорит именно это.
@@ -120,7 +124,9 @@ export async function publishRun(
    * бы только тот, кто знает про историю версий Confluence. Дочерняя страница
    * сохраняет и требования, и связь между ними.
    */
-  const access = confluenceAccessFrom(deps.store, deps.appDataDir);
+  const access = confluenceAccessFrom(deps.store, deps.appDataDir, {
+    pin: found.link.confluenceConnection,
+  });
   const parent = await readPage(access, parentId);
   if (!parent.spaceKey) {
     throw new IntegrationError(

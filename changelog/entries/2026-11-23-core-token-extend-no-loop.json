@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро: «Продлить срок» по токенам поднимает предел один раз, шаг продолжает работу",
+    "en": "Core: «Extend the limit» on a token budget raises the limit once and the step goes on"
+  },
+  "summary": {
+    "ru": "После ответа «Продлить срок» на вопрос о токенах ядро записывало продление, которое само же не могло прочитать, и повторяло его без конца.",
+    "en": "After the answer «Extend the limit» to a token question the core wrote an extension it could not read back itself, and repeated it without end."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "После ответа «Продлить срок» на вопрос о превышении токенов шаг продолжает работу с поднятым пределом: в журнал ложится одна строка продления, и следующий суд читает её. Раньше маска секретов журнала прятала область продления вместе с идентификатором шага, суд не находил продление и записывал его снова и снова. Правила маски не менялись: область бюджета проходит как есть только в поле области и только в точном виде «префикс + идентификатор ядра», любое другое значение или поле маскируется по-прежнему.",
+        "en": "After the answer «Extend the limit» to the question about exceeding the tokens the step goes on with the raised limit: one extension line is written to the journal and the next judgement reads it. The journal secret mask used to hide the extension scope together with the step identifier, so the judgement did not find the extension and wrote it again and again. The mask rules are unchanged: the budget scope passes as is only in the scope field and only in the exact form «prefix + core identifier»; any other value or field is masked as before."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Одна задача больше не останавливает остальные: цикл задачи отдаёт ход ядру после каждого решения. Раньше повтор действия без конца шёл без пауз и занимал ядро целиком — проверки и запуски сессий соседних задач стояли десятки минут, таймеры не срабатывали.",
+        "en": "One task no longer stops the others: the task loop yields to the core after every decision. A repeating action used to run without pauses and occupy the whole core, so checks and session launches of neighbouring tasks stood for tens of minutes and timers did not fire."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Задача, у которой действие ядра не даёт результата, больше не крутит его без конца: после пяти повторов подряд без единого события снаружи ядро останавливается на этом действии, пишет в ленту задачи одну строку «Ядро повторяло одно действие без результата — задача ждёт» и ждёт настоящего события. Законные повторы — отказ сессии, сбой маршрута — короче предела и строки не пишут.",
+        "en": "A task whose core action produces no result no longer repeats it without end: after five repeats in a row with no outside event the core stops on that action, writes one line «The core repeated one action with no effect — the task waits» to the task feed and waits for a real event. Legitimate repeats — a session refusal, a route failure — are shorter than the limit and write no line."
+      }
+    }
+  ]
+}

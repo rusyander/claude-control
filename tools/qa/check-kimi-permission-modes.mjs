@@ -26,10 +26,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { coreLinuxImages } from '../core-linux-images.mjs';
 
-// Тот же образ, что строит core-linux.mjs (версии прибиты в имени).
-const IMAGE = 'agentdeck-core-linux:22-clis-g0.66.0-k2.4.1';
 const ROOT = join(import.meta.dirname, '..', '..');
+// Тот же образ, что строит core-linux.mjs (пин pnpm и версии CLI в имени) — из одного модуля.
+const IMAGE = coreLinuxImages(ROOT).clis;
 const load = (rel) => import(pathToFileURL(join(ROOT, rel)).href);
 
 const failures = [];

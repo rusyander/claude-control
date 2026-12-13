@@ -9,6 +9,7 @@ import { projectsEn } from './projects/en.ts';
 import { computersEn } from './computers/en.ts';
 import { signingEn } from './signing/en.ts';
 import { coreTaskEn } from './core-task/en.ts';
+import { deliveryEn } from './delivery/en.ts';
 
 /**
  * English mirrors `ru.ts` and is typed against it: a missing or renamed key
@@ -255,6 +256,7 @@ export const en: Dictionary = {
   computers: computersEn,
   signing: signingEn,
   coreTask: coreTaskEn,
+  delivery: deliveryEn,
 
   git: {
     title: 'Git',

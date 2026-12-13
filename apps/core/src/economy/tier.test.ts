@@ -110,8 +110,8 @@ describe('G7 decideTier', () => {
   });
 
   it('the task ceiling is used when the pattern admits it; a literal pattern names its model', () => {
-    expect(decideTier(input({ ceiling: 'claude-opus-5' }))).toMatchObject({
-      model: 'claude-opus-5',
+    expect(decideTier(input({ ceiling: 'claude-opus-5-5' }))).toMatchObject({
+      model: 'claude-opus-5-5',
       sources: { model: 'ceiling' },
     });
     expect(decideTier(input({ allowed: [QWEN] }))).toMatchObject({
@@ -154,28 +154,30 @@ describe('G7 decideTier', () => {
     expect(
       decideTier(input({ allowed: [LOGIN_ANY], ceiling: 'claude-opus', ladders })),
     ).toMatchObject({ adapter: 'claude', model: 'claude-opus' });
-    expect(decideTier(input({ allowed: [CODEX_ANY], ceiling: 'gpt-5.5', ladders }))).toMatchObject({
+    expect(
+      decideTier(input({ allowed: [CODEX_ANY], ceiling: 'gpt-6.1-sol', ladders })),
+    ).toMatchObject({
       adapter: 'codex',
-      model: 'gpt-5.5',
+      model: 'gpt-6.1-sol',
     });
   });
 
   it('step > unit > task; the latest line of a level wins; a null line clears only its own level', () => {
     const task = row('task', 'model', 'claude-haiku-5');
-    const unit = row('unit', 'model', 'claude-sonnet-5');
+    const unit = row('unit', 'model', 'claude-sonnet-5-5');
     expect(decideTier(input({ overrides: [task, unit] }))).toMatchObject({
-      model: 'claude-sonnet-5',
+      model: 'claude-sonnet-5-5',
       sources: { model: 'override-unit' },
       learning: 'override',
     });
-    const step = row('step', 'model', 'claude-opus-5');
+    const step = row('step', 'model', 'claude-opus-5-5');
     expect(decideTier(input({ overrides: [task, unit, step] }))).toMatchObject({
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       sources: { model: 'override-step' },
     });
     const cleared = row('step', 'model', null);
     expect(decideTier(input({ overrides: [task, unit, step, cleared] }))).toMatchObject({
-      model: 'claude-sonnet-5',
+      model: 'claude-sonnet-5-5',
     });
     expect(
       overrideFor([task, unit], 'model', { taskId: TASK, unitId: null, stepId: null }),
@@ -232,7 +234,7 @@ describe('G7 decideTier', () => {
     const got = decideTier(
       input({
         allowed: [KEY, LOGIN],
-        ceiling: 'claude-opus-5',
+        ceiling: 'claude-opus-5-5',
         stepModel: { tier: 'ceiling', routes: [KEY, outside] },
       }),
     );
@@ -247,7 +249,7 @@ describe('G7 decideTier', () => {
   });
 
   it('modelMatches: star is any run, no star is exact, regex characters are literal', () => {
-    expect(modelMatches('claude-*', 'claude-opus-5')).toBe(true);
+    expect(modelMatches('claude-*', 'claude-opus-5-5')).toBe(true);
     expect(modelMatches('claude-*', 'gpt-claude-1')).toBe(false);
     expect(modelMatches('a.b', 'axb')).toBe(false);
     expect(modelMatches('qwen3-coder', 'qwen3-coder')).toBe(true);
@@ -261,7 +263,7 @@ describe('G7 decideTier', () => {
         kind === 'cli-login' ? [{ ...route, id: 'cli-login-claude', kind }] : [],
       require: () => route,
     } as unknown as TierInput['registry'];
-    const got = decideTier(input({ allowed: [KEY, LOGIN], ceiling: 'claude-opus-5', registry }));
+    const got = decideTier(input({ allowed: [KEY, LOGIN], ceiling: 'claude-opus-5-5', registry }));
     expect(got).toMatchObject({ ok: true, route: LOGIN.route, dropped: [KEY] });
     expect(got.reasons).toContain(
       'route claude/api-key:anthropic-key/claude-* is not in the route registry',
@@ -275,7 +277,7 @@ describe('G7 decideTier', () => {
  * Каждая строка — один исход; строки с правкой человека показывают, что уровень её не трогает.
  */
 describe('G7 tier table: scenario tier × override × window × learned', () => {
-  const base = { ceiling: 'claude-opus-5', ladders: LADDERS, allowed: [LOGIN] };
+  const base = { ceiling: 'claude-opus-5-5', ladders: LADDERS, allowed: [LOGIN] };
   const rows: {
     name: string;
     over: Partial<TierInput>;
@@ -316,17 +318,17 @@ describe('G7 tier table: scenario tier × override × window × learned', () => 
         stepKind: 'work',
         stepChecks: { mid: 'none', required: [] },
       },
-      want: { model: 'claude-opus-5', applied: 'ceiling' },
+      want: { model: 'claude-opus-5-5', applied: 'ceiling' },
     },
     {
       name: 'lower-if-mechanical after a failure at the lower tier → redo at ceiling',
       over: { stepModel: { tier: 'lower-if-mechanical' }, stepKind: 'work', lowerFailedHere: true },
-      want: { model: 'claude-opus-5', applied: 'ceiling' },
+      want: { model: 'claude-opus-5-5', applied: 'ceiling' },
     },
     {
       name: 'lower-if-mechanical on a review step → never lowered',
       over: { stepModel: { tier: 'lower-if-mechanical' }, stepKind: 'review' },
-      want: { model: 'claude-opus-5', applied: 'ceiling' },
+      want: { model: 'claude-opus-5-5', applied: 'ceiling' },
     },
     {
       name: 'lower-if-mechanical under a model override → the override stays',
@@ -366,10 +368,10 @@ describe('G7 tier table: scenario tier × override × window × learned', () => 
     });
 
   it('lowerModel walks down inside the route pattern only', () => {
-    expect(lowerModel(LADDER, 'claude-opus-5', 'claude-*')).toBe('claude-sonnet');
-    expect(lowerModel(LADDER, 'claude-opus-5', 'claude-opus*')).toBeNull();
+    expect(lowerModel(LADDER, 'claude-opus-5-5', 'claude-*')).toBe('claude-sonnet');
+    expect(lowerModel(LADDER, 'claude-opus-5-5', 'claude-opus*')).toBeNull();
     expect(lowerModel(LADDER, 'claude-haiku-5', 'claude-*')).toBeNull();
-    expect(lowerModel(undefined, 'claude-opus-5', 'claude-*')).toBeNull();
+    expect(lowerModel(undefined, 'claude-opus-5-5', 'claude-*')).toBeNull();
   });
 });
 
@@ -377,7 +379,7 @@ describe('G7 effort never max: the core never picks max itself, only a user over
   it('a step asking max is clamped to the raise cap; a user override of max stays', () => {
     const step = decideTier(
       input({
-        ceiling: 'claude-opus-5',
+        ceiling: 'claude-opus-5-5',
         ladders: LADDERS,
         stepModel: { tier: 'ceiling', effort: 'max' },
       }),
@@ -385,7 +387,7 @@ describe('G7 effort never max: the core never picks max itself, only a user over
     expect(step).toMatchObject({ ok: true, effort: 'xhigh', sources: { effort: 'tier' } });
     const user = decideTier(
       input({
-        ceiling: 'claude-opus-5',
+        ceiling: 'claude-opus-5-5',
         ladders: LADDERS,
         overrides: [row('task', 'effort', 'max')],
       }),
@@ -397,7 +399,7 @@ describe('G7 effort never max: the core never picks max itself, only a user over
     for (const kind of ['plan', 'split', 'research']) {
       const got = decideTier(
         input({
-          ceiling: 'claude-opus-5',
+          ceiling: 'claude-opus-5-5',
           ladders: LADDERS,
           stepKind: kind,
           stepModel: { tier: 'raise-for-planning' },
@@ -414,30 +416,30 @@ describe('P35 reviewer ≥ author: raised to the author, or one warning on a use
       ladders: LADDERS,
       allowed: [LOGIN],
       stepKind: 'review',
-      author: { adapter: 'claude', model: 'claude-opus-5', effort: 'high' },
+      author: { adapter: 'claude', model: 'claude-opus-5-5', effort: 'high' },
       ...over,
     });
 
   it('a reviewer weaker than the author is raised to the author model and effort', () => {
     const got = decideTier(
-      review({ ceiling: 'claude-sonnet-5', stepModel: { tier: 'ceiling', effort: 'low' } }),
+      review({ ceiling: 'claude-sonnet-5-5', stepModel: { tier: 'ceiling', effort: 'low' } }),
     );
     expect(got).toMatchObject({
       ok: true,
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       effort: 'high',
       sources: { model: 'author', effort: 'author' },
       warnings: [],
     });
     expect(got.reasons).toContain(
-      'reviewer raised to the author: model claude-sonnet-5 < claude-opus-5, effort low < high',
+      'reviewer raised to the author: model claude-sonnet-5-5 < claude-opus-5-5, effort low < high',
     );
   });
 
   it('a user override below the author wins with exactly one warning', () => {
     const got = decideTier(
       review({
-        ceiling: 'claude-opus-5',
+        ceiling: 'claude-opus-5-5',
         overrides: [row('step', 'model', 'claude-haiku-5'), row('step', 'effort', 'low')],
       }),
     );
@@ -447,24 +449,61 @@ describe('P35 reviewer ≥ author: raised to the author, or one warning on a use
       effort: 'low',
       learning: 'override',
       warnings: [
-        'reviewer below author by user override: model claude-haiku-5 < claude-opus-5, effort low < high',
+        'reviewer below author by user override: model claude-haiku-5 < claude-opus-5-5, effort low < high',
       ],
     });
   });
 
   it('a reviewer at or above the author is left alone, no warning', () => {
     const got = decideTier(
-      review({ ceiling: 'claude-opus-5', stepModel: { tier: 'ceiling', effort: 'xhigh' } }),
+      review({ ceiling: 'claude-opus-5-5', stepModel: { tier: 'ceiling', effort: 'xhigh' } }),
     );
-    expect(got).toMatchObject({ ok: true, model: 'claude-opus-5', effort: 'xhigh', warnings: [] });
+    expect(got).toMatchObject({
+      ok: true,
+      model: 'claude-opus-5-5',
+      effort: 'xhigh',
+      warnings: [],
+    });
+  });
+
+  // Задача без выбранной модели: механический автор понижен до sonnet, ревьюер идёт на модели CLI
+  // по умолчанию (`null`). Её ступень — потолок автоматики, та же база, что у понижения; раньше
+  // `null` считался слабее любого автора, и ревьюер прибивался к пониженной модели автора.
+  it('a reviewer on the CLI default model (no model chosen) is not pinned down to a lowered author', () => {
+    const got = decideTier(
+      review({
+        allowed: [LOGIN_ANY],
+        ceiling: null,
+        author: { adapter: 'claude', model: 'claude-sonnet-5-5', effort: 'high' },
+        stepModel: { tier: 'ceiling', effort: 'high' },
+      }),
+    );
+    expect(got).toMatchObject({ ok: true, model: null, effort: 'high', warnings: [] });
+    expect(got.reasons.join('\n')).not.toContain('reviewer raised to the author');
+  });
+
+  it('a reviewer on the CLI default model is still raised to an author above the automation ceiling', () => {
+    const ladders = { claude: { ...LADDER, autoCeiling: 'claude-sonnet' } };
+    const got = decideTier(
+      review({
+        ladders,
+        allowed: [LOGIN_ANY],
+        ceiling: null,
+        stepModel: { tier: 'ceiling', effort: 'high' },
+      }),
+    );
+    expect(got).toMatchObject({ ok: true, model: 'claude-opus-5-5', sources: { model: 'author' } });
+    expect(got.reasons).toContain(
+      'reviewer raised to the author: model cli default < claude-opus-5-5',
+    );
   });
 
   it("the author's model outside the reviewer route pattern → refused, never a weaker review", () => {
     const sonnetOnly: AllowedRoute = { ...LOGIN, modelPattern: 'claude-sonnet*' };
-    const got = decideTier(review({ allowed: [sonnetOnly], ceiling: 'claude-sonnet-5' }));
+    const got = decideTier(review({ allowed: [sonnetOnly], ceiling: 'claude-sonnet-5-5' }));
     expect(got).toMatchObject({ ok: false });
     expect(got.reasons[0]).toBe(
-      "reviewer cannot reach the author's model claude-opus-5 on claude/cli-login:cli-login-claude/claude-sonnet*",
+      "reviewer cannot reach the author's model claude-opus-5-5 on claude/cli-login:cli-login-claude/claude-sonnet*",
     );
   });
 });
@@ -536,7 +575,7 @@ describe('P117 subscription before paid: a window refusing the CLI login never m
       const got = decideTier(
         input({
           allowed: [KEY, LOGIN],
-          ceiling: 'claude-opus-5',
+          ceiling: 'claude-opus-5-5',
           windows: t.windows,
           paidOnRefusal: t.paid,
         }),
@@ -551,7 +590,7 @@ describe('P117 subscription before paid: a window refusing the CLI login never m
     });
 
   it('the key is listed after the login even when the key comes first in the set', () => {
-    expect(decideTier(input({ allowed: [KEY, LOGIN], ceiling: 'claude-opus-5' }))).toMatchObject({
+    expect(decideTier(input({ allowed: [KEY, LOGIN], ceiling: 'claude-opus-5-5' }))).toMatchObject({
       route: LOGIN.route,
       alternatives: [KEY],
     });
@@ -568,7 +607,7 @@ describe('P110 alternatives: other usable routes are named in cost order, held o
     const got = decideTier(
       input({
         allowed: [KEY, LOGIN, local],
-        ceiling: 'claude-opus-5',
+        ceiling: 'claude-opus-5-5',
         windows: [held('llama')],
       }),
     );

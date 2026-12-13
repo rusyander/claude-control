@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { renderJson, renderTable } from '../src/format.ts';
+import { t } from '../src/messages.ts';
+
+describe('renderTable', () => {
+  it('pads text left and amounts right', () => {
+    expect(
+      renderTable(
+        ['Account', 'Balance'],
+        [
+          ['Wallet', '€5.00'],
+          ['Savings account', '€1200.00'],
+        ],
+      ),
+    ).toBe(
+      [
+        'Account           Balance',
+        '---------------  --------',
+        'Wallet              €5.00',
+        'Savings account  €1200.00',
+      ].join('\n'),
+    );
+  });
+
+  it('prints only the header for no rows', () => {
+    expect(renderTable(['A', 'B'], [])).toBe('A  B\n-  -');
+  });
+});
+
+describe('messages', () => {
+  it('fills placeholders in both languages', () => {
+    const vars = { amount: '€1.00', from: 'a', to: 'b' };
+    expect(t('en', 'transfer.done', vars)).toBe('Transferred €1.00 from a to b.');
+    expect(t('ru', 'transfer.done', vars)).toBe('Переведено €1.00 со счёта a на b.');
+  });
+
+  it('leaves a missing placeholder visible', () => {
+    expect(t('en', 'transfer.rejected')).toBe('Transfer rejected: {reason}');
+  });
+
+  it('serialises JSON output', () => {
+    expect(renderJson({ a: 1 })).toBe('{"a":1}');
+  });
+});

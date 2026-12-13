@@ -55,6 +55,28 @@ describe('narrow verdict: the runner own «no test matched» exit is no-verdict(
     expect(narrowVerdict(red, null)).toEqual({ verdict: red });
   });
 
+  it('a fail with 0 tests run and only file-level failures keeps red and says the selection matched nothing', () => {
+    // Настоящий вывод rr-l-01: `-t <путь>` не выбрал ни одного теста, а файлы упали при сборе.
+    const files = Array.from({ length: 10 }, (_, i) => `packages/p${i}/src/a${i}.test.ts`);
+    const log = [
+      ...files.map((f) => ` FAIL  ${f} [ ${f} ]`),
+      ' Test Files  10 failed | 1007 skipped (1017)',
+      '      Tests  8700 skipped (8700)',
+      '',
+    ].join('\n');
+    const got = narrowVerdict(red, { kind: 'vitest', log });
+    expect(got.verdict).toEqual(red);
+    expect(got.note).toMatch(/ran 0 tests/);
+    expect(got.note).toContain('10 files');
+    // Тест, упавший на утверждении, при 0 выполненных невозможен; но и красный с выполненными
+    // тестами заметки «0 тестов» не получает.
+    const real = narrowVerdict(red, {
+      kind: 'vitest',
+      log: ' FAIL  src/a.test.ts > d > it\n Test Files  1 failed (1)\n      Tests  1 failed | 2 passed (3)\n',
+    });
+    expect(real).toEqual({ verdict: red });
+  });
+
   it('maven summary, when printed, counts executed tests; «No tests to run» is 0; without either — doubt, never «ran»', () => {
     expect(
       testsRan(
@@ -81,6 +103,7 @@ describe('failed count from the runner own summary (A1r2-F04)', () => {
       ['jest', 'Tests:       1 failed, 4 passed, 5 total\n', 1],
       ['playwright', '  3 failed\n    [chromium] › a.spec.ts:3:1 › x\n  7 passed (4.1s)\n', 3],
       ['pytest', '==== 2 failed, 1 passed, 1 error in 0.31s ====\n', 3],
+      ['unittest', 'Ran 7 tests in 0.003s\n\nFAILED (failures=2, errors=1, skipped=1)\n', 3],
       ['cargo', 'test result: FAILED. 4 passed; 2 failed; 0 ignored\n', 2],
       ['dotnet', 'Failed!  - Failed:     2, Passed:     5, Skipped:     0, Total:     7\n', 2],
       [

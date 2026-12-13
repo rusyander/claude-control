@@ -11,6 +11,7 @@ import { ownDir, ownOptions } from './__fixtures__/own-options.ts';
 import { until } from './__fixtures__/restart-kit.ts';
 import { createOwnRoute } from './own.ts';
 import { createSlotQueue } from './slot.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * Остаток дерева сервера `local:own` (core-s2 F-64, F-66): граница ОС подставлена в четырёх
@@ -164,7 +165,7 @@ describe('core-s2 local:own — a server tree not proven stopped keeps the slot 
     expect(second).toBeInstanceOf(RouteAborted);
 
     const again = await route.release(lease, rec().record);
-    expect(again.leaks).toEqual([]);
+    expectNoLeaks(again.leaks);
     expect(await livenessNow(server)).toBe('dead');
     expect(slots.held('gpu')).toBe(false);
   }, 120_000);
@@ -295,7 +296,7 @@ describe('core-s2 local:own — a server tree not proven stopped keeps the slot 
     // Остановка доказала: остатка нет — слот свободен, каталог аренды убран.
     flags.residual = false;
     const done = await second.shutdown(rec().record);
-    expect(done.leaks).toEqual([]);
+    expectNoLeaks(done.leaks);
     expect(await livenessNow(serverId)).toBe('dead');
     expect(await livenessNow(keeperId)).toBe('dead');
     expect(slots.held('gpu')).toBe(false);
@@ -322,7 +323,7 @@ describe('core-s2 local:own — a server tree not proven stopped keeps the slot 
     const lease = await second.acquire({ taskId: 'b', model: 'tiny-model' }, rec().record);
     track(serverPid(lease));
     expect(await livenessNow(keeperId)).toBe('dead');
-    expect((await second.release(lease, rec().record)).leaks).toEqual([]);
+    expectNoLeaks((await second.release(lease, rec().record)).leaks);
     expect(slots.held('gpu')).toBe(false);
   }, 120_000);
 
@@ -371,7 +372,7 @@ describe('core-s2 local:own — a server tree not proven stopped keeps the slot 
     expect(await livenessNow(reused.keeperId)).toBe('dead');
     expect(a.reasons).toEqual([]);
     expect(a.slots.held('gpu')).toBe(false);
-    expect((await a.route.shutdown(rec().record)).leaks).toEqual([]);
+    expectNoLeaks((await a.route.shutdown(rec().record)).leaks);
 
     // Поиск по метке хранителя не увидел (отчёт чист, целей нет), а его номер жив — остаток.
     const unseen = await failedStart('unseen');
@@ -385,7 +386,7 @@ describe('core-s2 local:own — a server tree not proven stopped keeps the slot 
     ]);
     expect(b.slots.held('gpu')).toBe(true);
     // Остановка видит хранителя — снят доказанно, слот свободен.
-    expect((await b.route.shutdown(rec().record)).leaks).toEqual([]);
+    expectNoLeaks((await b.route.shutdown(rec().record)).leaks);
     expect(await livenessNow(unseen.keeperId)).toBe('dead');
     expect(b.slots.held('gpu')).toBe(false);
   }, 120_000);

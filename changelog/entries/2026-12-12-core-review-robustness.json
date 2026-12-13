@@ -1,0 +1,68 @@
+{
+  "title": {
+    "ru": "Ядро задач: запуск, разбиение и учёт времени держатся при сбоях и гонках",
+    "en": "Core tasks: start-up, split and timing hold up under failures and races"
+  },
+  "summary": {
+    "ru": "Проверка ядра нашла места, где задача стартовала раньше готовности экономики маршрутов, запись доски шла при лежащем шлюзе, а оценки времени искажались выбором провайдера из чата. Они исправлены.",
+    "en": "A review of the core found places where a task started before the route economy was ready, a board write went through with the gateway down, and time estimates were skewed by a provider choice made in chat. They are fixed."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ядро перед первым шагом ждёт готовности экономики маршрутов, не дольше пяти секунд. Запись доски судится по обязательному контуру: при лежащем шлюзе она ждёт с причиной, а окно вендорского маршрута не держит старт, если задача идёт через шлюз.",
+        "en": "Before the first step the core waits for the route economy to be ready, for at most five seconds. A board write is judged by the mandatory contour: with the gateway down it waits with a reason, and the window of a vendor route does not hold the start when the task goes through the gateway."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Защита корней сессии замечает правку реестра расширений qwen в тёплом доме и не отмечает появление файла первого запуска CLI в свежем доме.",
+        "en": "The session root protection notices an edit of the qwen extension registry in a warm home and does not flag the appearance of a CLI first-run file in a fresh home."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Дочерние задачи разделённой XL-задачи наследуют провайдера по умолчанию родителя. Время шагов запоминается и по задачам, запущенным с выбором провайдера по умолчанию из чата: такой выбор больше не искажает оценки длительности.",
+        "en": "Child tasks of a split XL task inherit the parent's default provider. Step durations are also remembered for tasks launched with a default provider chosen in chat: such a choice no longer skews duration estimates."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Шаг, который задача нашла ещё не начатым после ответа в окне ожидания, показывает выбранный маршрут в журнале так же, как остальные шаги. Изменение набора маршрутов, после которого у маршрута остаётся меньше ролей, показывается как сужение набора.",
+        "en": "A step the task found not yet started after an answer in the wait window shows the chosen route in the journal like the other steps. A route set change that leaves a route with fewer roles is shown as a narrowing of the set."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Предел в три отказа деления держится и при одновременных вызовах step_done: четвёртое предложение принимается как конец шага, а описание инструмента называет это точно. Сценарий с зарезервированным id шага, а также с шагом «hand-off-<n>» или «plan-fusion-<k>», отклоняется при сохранении с названной причиной.",
+        "en": "The limit of three split refusals holds under simultaneous step_done calls: the fourth proposal is taken as the end of the step, and the tool description says so exactly. A scenario with a reserved step id, or with a «hand-off-<n>» or «plan-fusion-<k>» step, is refused on save with a named reason."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Прогон агента во вкладке тестов выбирает CLI как провайдера по умолчанию, как чат: чужие тройки с ролями делегата и второго ревью остаются кандидатами.",
+        "en": "An agent run in the Tests tab picks the CLI as the default provider, like chat: other triples with delegate and second-review roles stay candidates."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Сбой или задержка чтения реестра проверок больше не затирает прочитанный раньше реестр, а два одновременных чтения одного репозитория не расходятся. Шаг второго ревью, у которого ещё не было своей сессии, судится как на запуске. Версия CLI запоминается по паре CLI и маршрута, и CLI на общем маршруте не сбивает понижение соседу. Вывод класса для старых проб читает настройку ядра один раз за проход, а не на каждую пробу, и при битой настройке держит последние прочитанные классы. Шаг, которому сеанс отказывал то из-за занятого места, то по другой причине, кончается с названной причиной, а не висит. Маршрут, добавленный во время задачи, ядро проверяет на готовность до следующего выбора маршрута, а остановка задачи больше не ждёт этой проверки.",
+        "en": "A failed or slow read of the check registry no longer wipes the registry read before, and two reads of one repository at the same time no longer diverge. A second-review step that has had no session of its own yet is judged as at launch. The CLI version is remembered per CLI and route pair, so a CLI on a shared route no longer disturbs its neighbour's lowering. Class derivation for old probes reads the core config once per pass instead of once per probe, and keeps the last classes it read when the config is broken. A step whose session was refused partly for a busy slot and partly for other reasons ends with a named reason instead of hanging. A route added during a task is checked for readiness before the next route choice, and stopping a task no longer waits for that check."
+      }
+    }
+  ]
+}

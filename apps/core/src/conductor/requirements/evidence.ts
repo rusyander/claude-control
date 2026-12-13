@@ -57,6 +57,14 @@ export function evidenceProblem(facts: EvidenceFacts, taskId: string): EvidenceP
       code: 'irrelevant-evidence',
       detail: `files changed by the unit are not readable: ${'unknown' in changed ? changed.unknown : 'absent'}`,
     };
+  // Часть без правок (сверка после других частей, be-m-01g): запись здесь не покроет ничего, и правка
+  // ради записи — не выход; отказ называет это и путь «не применимо», который подтверждает ревью.
+  if (changed.value.length === 0)
+    return {
+      code: 'irrelevant-evidence',
+      detail:
+        'this unit changed no files, so no check record covers a requirement here: report a requirement the tree already meets as state "n/a" with the reason in evidence (where it is met); the review confirms it',
+    };
   const touched = changed.value.some((path) => now.value.closure.some((c) => covers(c, path)));
   if (!touched)
     return {

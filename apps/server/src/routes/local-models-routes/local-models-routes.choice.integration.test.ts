@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -24,6 +23,7 @@ import { loadRelease } from '../../domains/local-models/runtime.ts';
 import { KitService } from '../../domains/kit/service.ts';
 import { registerLocalModelsRoutes } from './local-models-routes.ts';
 import { fakeCoreHold } from '../../domains/local-models/__fixtures__/fake-core-hold.ts';
+import { stablePort } from '../../lib/__fixtures__/stable-port.ts';
 
 /**
  * Выбор квантования и окна и «Любая модель» поверх настоящего сокета: настоящие
@@ -114,18 +114,6 @@ async function finished(id: string): Promise<LocalJob> {
   }
 }
 
-async function freeTcpPort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const probe = createServer();
-    probe.once('error', fail);
-    probe.listen(0, '127.0.0.1', () => {
-      const address = probe.address();
-      const value = typeof address === 'object' && address ? address.port : 0;
-      probe.close(() => done(value));
-    });
-  });
-}
-
 const argOf = (args: string[], flag: string): string => args[args.indexOf(flag) + 1] ?? '';
 const lastSpawn = (): string[] => spawned.at(-1)?.args ?? [];
 
@@ -134,7 +122,9 @@ beforeAll(async () => {
     pathToFileURL(join(REPO_ROOT, 'tools', 'qa', 'stub-llama.mjs')).href
   )) as Stubs;
   root = mkdtempSync(join(tmpdir(), 'cc-local-choice-'));
-  port = await freeTcpPort();
+  // Порт вшит в сервис здесь, слушать его заглушка начнёт в тесте: номер вне эфемерного
+  // диапазона (ОС не отдаст его соседнему воркеру); повтора нет — повтор значил бы сервис заново.
+  port = await stablePort();
   const runtimeDir = join(paths().runtime, `llama-${loadRelease().tag}`);
   mkdirSync(runtimeDir, { recursive: true });
   writeFileSync(join(runtimeDir, 'llama-server'), '');

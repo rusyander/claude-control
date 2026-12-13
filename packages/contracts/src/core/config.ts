@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { commandIssues, commandProofSchema, type CommandIssue } from './commands.ts';
+import { capabilityClassSchema } from './capability.ts';
 import { registryId, uuidv7 } from './ids.ts';
 import { GRANT_OPS } from './journal-data.ts';
 import { LEAD_PARALLELISM_MAX, leadSectionSchema } from './lead.ts';
@@ -32,6 +33,8 @@ export const CONFIG_SECTIONS = [
   'board', // этап 12 (D5): пределы доски — сколько в работе, стартов в сутки, пауза, остановка
   'inbox', // этап 12 (D16): источники входящих, частота опроса, комментарий назад
   'telegram', // этап 12 (D29): привязанный владелец Telegram — отпечаток, не номер
+  'proof', // этап 13 (P205): снятие входов суда маршрута для корпуса этапа 18
+  'workVolume', // рабочий том: временные каталоги прогонов и копии задач на быстром томе
 ] as const;
 export type ConfigSection = (typeof CONFIG_SECTIONS)[number];
 
@@ -47,11 +50,15 @@ const stubRouteSchema = z.looseObject({
   ]),
   models: z.array(z.string()).optional(),
   trace: z.string().optional(),
+  /** Этап 18: класс способности по модели заглушки (имя модели → класс); нет — `unknown`. */
+  capabilities: z.record(z.string().min(1), capabilityClassSchema).optional(),
 });
 const ownModelSchema = z.looseObject({
   id: z.string(),
   path: z.string(),
   sizeBytes: z.number().positive(),
+  /** Этап 18: класс способности, названный человеком (своей модели поставщик класса не знает). */
+  capability: capabilityClassSchema.optional(),
 });
 const ownRouteSchema = z.looseObject({
   server: z.looseObject({
@@ -73,6 +80,8 @@ export const userRouteSchema = z.strictObject({
   keyVar: z.string().min(1).optional(),
   /** Нет — список читается с `/v1/models` сервера. */
   models: z.array(z.string().min(1)).optional(),
+  /** Этап 18: класс способности по модели сервера (имя модели → класс); нет — `unknown`. */
+  capabilities: z.record(z.string().min(1), capabilityClassSchema).optional(),
 });
 export type UserRoute = z.infer<typeof userRouteSchema>;
 export const routesSectionSchema = z.looseObject({
@@ -243,6 +252,34 @@ export const telegramSectionSchema = z.strictObject({
 });
 export type TelegramSection = z.infer<typeof telegramSectionSchema>;
 
+/**
+ * Доказательная часть (этап 13, P205): `captureTierInputs` — ядро дописывает вход и решение каждого
+ * суда маршрута в `<дом ядра>/logs/tier-inputs.jsonl` (пути дома заменены, секреты под маской) —
+ * сырьё замороженного корпуса этапа 18. Читается при запуске ядра; выключено — ни строки, журнал
+ * задач тот же байт в байт.
+ */
+export const proofSectionSchema = z.strictObject({
+  captureTierInputs: z.boolean(),
+});
+export type ProofSection = z.infer<typeof proofSectionSchema>;
+
+/**
+ * Рабочий том (Dev Drive, только Windows; в Linux и macOS раздел не действует): временные каталоги
+ * сессий, проверок, мутаций и установок, а также копии задач ложатся под `root`. Включает только
+ * человек (`set-config`, строгий класс); сервер панели раздел не пишет. Нет раздела или
+ * `enabled: false` — всё как прежде. Том нездоров, отсутствует или мал — тихий откат к прежним
+ * местам и одна заметка, никогда не остановка. `copies`/`temp` нет — включено (умолчание
+ * применяет читатель ядра, в файл не дописывается). `minFreeBytes` нет — порог диска ядра.
+ */
+export const workVolumeSectionSchema = z.strictObject({
+  enabled: z.boolean(),
+  root: z.string().min(1).max(260).regex(ABSOLUTE_PATH, 'absolute path'),
+  copies: z.boolean().optional(),
+  temp: z.boolean().optional(),
+  minFreeBytes: z.number().int().positive().optional(),
+});
+export type WorkVolumeSection = z.infer<typeof workVolumeSectionSchema>;
+
 /** Схема каждого раздела — таблица исчерпывающая: новый раздел не соберётся без своей схемы. */
 export const CONFIG_SECTION_SCHEMAS = {
   routes: routesSectionSchema,
@@ -259,6 +296,8 @@ export const CONFIG_SECTION_SCHEMAS = {
   board: boardSectionSchema,
   inbox: inboxSectionSchema,
   telegram: telegramSectionSchema,
+  proof: proofSectionSchema,
+  workVolume: workVolumeSectionSchema,
 } as const satisfies Record<ConfigSection, z.ZodType>;
 
 export const coreConfigSchema = z.strictObject({
@@ -278,6 +317,8 @@ export const coreConfigSchema = z.strictObject({
   board: boardSectionSchema.optional(),
   inbox: inboxSectionSchema.optional(),
   telegram: telegramSectionSchema.optional(),
+  proof: proofSectionSchema.optional(),
+  workVolume: workVolumeSectionSchema.optional(),
 });
 export type CoreConfig = z.infer<typeof coreConfigSchema>;
 

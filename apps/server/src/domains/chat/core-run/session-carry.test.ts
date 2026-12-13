@@ -159,6 +159,29 @@ describe('carryOfRunOptions / carryOfTestsRoute — the contour system prompt (s
     expect(plain.ok && 'systemPrompt' in plain.carry.session).toBe(false);
   });
 
+  it('F-04: the kit subagent model reaches the core session — chat run and tests route alike', () => {
+    const kit = { AGENTDECK_KIT_VARIANT: 'ours', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' };
+    const chat = carryOfRunOptions({
+      prompt: 'p',
+      cwd: 'C:/p',
+      platformEnv: { ...kit, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' },
+    } as RunOptions);
+    if (!chat.ok) throw new Error(chat.reason);
+    expect(chat.carry.env).toMatchObject({
+      CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet',
+      CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1',
+    });
+    const tests = carryOfTestsRoute({
+      env: {},
+      kit: { args: [], env: { ...kit, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1' } },
+    } as unknown as Parameters<typeof carryOfTestsRoute>[0]);
+    if (!tests.ok) throw new Error(tests.reason);
+    expect(tests.carry.env).toMatchObject({
+      CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet',
+      CLAUDE_CODE_SUBAGENT_MODEL_FORCE: '1',
+    });
+  });
+
   it('the tests route carries its systemPrompt the same way', () => {
     const got = carryOfTestsRoute({ env: {}, systemPrompt: CONTOUR });
     if (!got.ok) throw new Error(got.reason);

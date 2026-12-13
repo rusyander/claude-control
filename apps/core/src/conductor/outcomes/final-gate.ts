@@ -9,20 +9,19 @@ import type {
   CompositionKey,
   QuarantineEntry,
 } from '@agentdeck/contracts/core/records';
-import { join } from 'node:path';
 import { changedPaths, treeRows } from '../../platform/git.ts';
 import { readCaseCodePaths, type CaseCodePaths } from '../../platform/tests-store.ts';
+import { cleanGlobs, partUnitsOf } from '../../policy/ownership/index.ts';
 import { coverageMap, coveredFact } from '../../publisher/case-coverage/index.ts';
 import { compose } from '../../verifier/compose/index.ts';
 import { sha256 } from '../../verifier/key/index.ts';
-import { argvFor } from '../../verifier/run/argv.ts';
-import { verdictOf } from '../../verifier/run/verdict.ts';
-import type { RecordStore } from '../../verifier/store/index.ts';
 import { sleep } from '../checks/request/helpers.ts';
 import { changedUnitsOf } from '../checks/scope.ts';
-import { withBaseTree } from './base-tree.ts';
-import { leasedRun } from './leased-run.ts';
+import { pairId, request, runOnBase, why, WHOLE } from './final-gate-base.ts';
 import type { FinalGateInput, FinalGateOutcome, OutcomeDeps } from './outcomes.types.ts';
+
+// Фасад: прогоны на дереве базы и запись базы живут в `final-gate-base.ts`, путь импорта прежний.
+export { reusableBase } from './final-gate-base.ts';
 
 /**
  * Итог на финальной проверке единицы (04:56-59, 04:78-86, F-037/F-041): `compose` — единственный
@@ -33,47 +32,67 @@ import type { FinalGateInput, FinalGateOutcome, OutcomeDeps } from './outcomes.t
  * итог на том же дереве переигрывает записи и не гоняет ничего (04:57, ранние прогоны простоя).
  */
 
-const WHOLE = '.';
-const why = (f: Fact<unknown>): string => ('unknown' in f ? f.unknown : 'absent');
-const pairId = (checkId: string, unit: string): string => `${checkId}\0${unit}`;
-
 /** Отпечаток дерева итога: строки `mode blob\tpath` по порядку пути (форма рабочего дерева). */
 export function treeFp(rows: readonly { path: string; mode: string; blob: string }[]): string {
   const lines = rows.map((r) => `${r.mode} ${r.blob}\t${r.path}`).sort();
   return sha256(lines.join('\n'));
 }
 
-/** Пары, которые итог может потребовать: проверки к публикации/сдаче × единицы (пакет) или `.`. */
-export function gatePairs(registry: CheckRegistry): { entry: CheckEntry; unit: string }[] {
+/**
+ * Пары, которые итог может потребовать: проверки к публикации/сдаче × единицы (пакет) или `.`.
+ * `twins` (часть деления, s13) — ещё пакетная форма (`unitForm`) каждой проверки на весь репо ×
+ * единицы: compose требует её на своих единицах части, ключи нужны заранее.
+ */
+export function gatePairs(
+  registry: CheckRegistry,
+  twins = false,
+): { entry: CheckEntry; unit: string }[] {
   const out: { entry: CheckEntry; unit: string }[] = [];
+  const units = Object.keys(registry.units).sort();
+  const required = (e: CheckEntry): boolean =>
+    e.requiredAt.some((at) => at === 'publish' || at === 'deliver');
   for (const entry of registry.checks) {
-    if (!entry.requiredAt.some((at) => at === 'publish' || at === 'deliver')) continue;
+    if (!required(entry)) continue;
     if (entry.unit !== 'package') out.push({ entry, unit: WHOLE });
-    else for (const unit of Object.keys(registry.units).sort()) out.push({ entry, unit });
+    else for (const unit of units) out.push({ entry, unit });
+  }
+  if (!twins) return out;
+  const added = new Set<string>();
+  for (const entry of registry.checks) {
+    if (!required(entry) || entry.unit === 'package' || entry.unitForm === undefined) continue;
+    const twin = registry.checks.find((t) => t.id === entry.unitForm && t.unit === 'package');
+    if (!twin || required(twin) || added.has(twin.id)) continue;
+    added.add(twin.id);
+    for (const unit of units) out.push({ entry: twin, unit });
   }
   return out;
 }
 
-function request(
-  input: FinalGateInput,
-  copyDir: string,
-  checkId: string,
-  unit: string,
-  changedUnits: string[],
-): CheckRequest {
+/**
+ * Раунды кончились, а compose всё ещё просит прогон: отказ называет недостающие записи и всё
+ * придержанное до них (s13: красное на весь репо, ждавшее пакетную форму части) — отказ полон (P03).
+ */
+export function exhaustedRefusal(
+  decision: Extract<ComposeDecision, { kind: 'run' }>,
+  rounds: number,
+): Extract<ComposeDecision, { kind: 'refuse' }> {
+  const held = decision.held ?? [];
   return {
-    road: 'conductor',
-    origin: 'core',
-    taskId: input.taskId,
-    stepId: input.stepId,
-    project: input.project,
-    copyDir,
-    class: 'deliver',
-    phase: 'final',
-    checkId,
-    unit,
-    changedUnits,
-    exec: 'core',
+    kind: 'refuse',
+    unmet: [
+      ...held,
+      ...decision.units.map((u) => ({
+        code: 'record-missing' as const,
+        subject: `${u.checkId}:${u.unit} (${u.grade})`,
+        next: 'the run gave no composable record',
+      })),
+    ],
+    next: [
+      `still missing records after ${rounds} rounds: see the runs of this gate`,
+      ...held.map((u) => u.next),
+    ]
+      .filter((n, i, all) => all.indexOf(n) === i)
+      .join('; '),
   };
 }
 
@@ -97,7 +116,9 @@ export async function finalGate(
   })();
   const baseKeys = new Map<string, Fact<CheckKey>>();
   const ran: FinalGateOutcome['ran'] = [];
-  const rounds = input.rounds ?? 3;
+  // F10: повтор дельты — свой круг (единица → база → повтор → итог), три круга его не вмещали;
+  // F12: повтор на базе — ещё один (… → повтор → повтор на базе → итог), и один про запас, как было.
+  const rounds = input.rounds ?? 6;
   let decision: ComposeDecision | null = null;
   let round = 0;
   for (; round < rounds; round += 1) {
@@ -125,7 +146,22 @@ export async function finalGate(
     const changed = changedPaths(rows.value, baseRows.value);
     lastChanged = changed;
     const changedUnits = changedUnitsOf(registry.value, rows.value, baseRows.value);
-    const pairs = gatePairs(registry.value);
+    // Часть деления (s13): маски владения → единицы этого реестра; ни одной своей — суд как раньше.
+    const part = input.part
+      ? partUnitsOf(registry.value.units, input.part.own, input.part.siblings, input.part.foldCase)
+      : undefined;
+    const use = part && part.own.length > 0 ? part : undefined;
+    // Маски владения (не единицы реестра): суд части читает по ним, в каком файле красное. Единиц
+    // реестра у части может не быть вовсе (модуль Go — одна единица) — тогда `own` пуст, суд — по месту.
+    const masks = input.part
+      ? {
+          own: cleanGlobs(input.part.own),
+          siblings: input.part.siblings.map((g) => cleanGlobs(g)),
+          foldCase: input.part.foldCase,
+        }
+      : undefined;
+    const partForCompose = masks ? { ...(use ?? { own: [], siblings: [] }), masks } : undefined;
+    const pairs = gatePairs(registry.value, use !== undefined);
     const keys: CompositionKey[] = [];
     const records: Record<CheckKey, CheckRecord[]> = {};
     for (const { entry, unit } of pairs) {
@@ -148,7 +184,8 @@ export async function finalGate(
         baseKey && 'value' in baseKey ? baseKey.value : null,
       ]) {
         if (!k || records[k]) continue;
-        const scan = store.value.scan(k);
+        // Без ожидания git на цикле ядра, где вид хранилища это умеет (свежесть копии, F-68).
+        const scan = store.value.scanAsync ? await store.value.scanAsync(k) : store.value.scan(k);
         records[k] = 'value' in scan ? scan.value.records : [];
       }
     }
@@ -168,14 +205,20 @@ export async function finalGate(
       covered: coveredFact(changed, cases, input.project),
       scenarioRequired: input.scenarioRequired ?? [],
       since,
+      ...(partForCompose ? { part: partForCompose } : {}),
     });
     if (decision.kind !== 'run') break;
     const wanted = decision.units;
-    const base = wanted.filter((u) => u.grade === 'base');
-    for (const u of wanted.filter((w) => w.grade !== 'base')) {
+    // F12: повтор на дереве базы (`retry.tree`) идёт там же, где прогон базы.
+    const onBase = (u: (typeof wanted)[number]): boolean =>
+      u.grade === 'base' || u.retry?.tree === 'base';
+    const base = wanted.filter(onBase);
+    for (const u of wanted.filter((w) => !onBase(w))) {
+      // Единица идёт без немедленного повтора упавших (F10): повтор решает compose по дельте с базой.
+      const req = request(input, input.copyDir, u.checkId, u.unit, changedUnits);
       const outcome = await ask(
         deps,
-        request(input, input.copyDir, u.checkId, u.unit, changedUnits),
+        u.grade === 'retry' && u.retry ? { ...req, retry: u.retry } : { ...req, deferRetry: true },
       );
       ran.push({ round, checkId: u.checkId, unit: u.unit, grade: u.grade, outcome });
     }
@@ -185,16 +228,7 @@ export async function finalGate(
     }
   }
   if (!decision) return { unknown: 'final gate made no decision' };
-  if (decision.kind === 'run')
-    decision = {
-      kind: 'refuse',
-      unmet: decision.units.map((u) => ({
-        code: 'record-missing' as const,
-        subject: `${u.checkId}:${u.unit} (${u.grade})`,
-        next: 'the run gave no composable record',
-      })),
-      next: `still missing records after ${rounds} rounds: see the runs of this gate`,
-    };
+  if (decision.kind === 'run') decision = exhaustedRefusal(decision, rounds);
   return {
     value: {
       compositionId,
@@ -220,115 +254,4 @@ async function ask(deps: OutcomeDeps, req: CheckRequest): Promise<string> {
     if (answer.kind === 'defer') return `defer: ${answer.reason}`;
     return answer.kind;
   }
-}
-
-async function runOnBase(
-  input: FinalGateInput,
-  deps: OutcomeDeps,
-  registry: CheckRegistry,
-  wanted: { checkId: string; unit: string }[],
-  baseKeys: Map<string, Fact<CheckKey>>,
-  store: Pick<RecordStore, 'write'>,
-): Promise<{ checkId: string; unit: string; grade: string; outcome: string }[]> {
-  const c = deps.checks;
-  const out: { checkId: string; unit: string; grade: string; outcome: string }[] = [];
-  const env = await c.env(request(input, input.copyDir, '', WHOLE, []));
-  const run = leasedRun({
-    queue: c.queue,
-    class: 'deliver',
-    project: input.project,
-    taskId: input.taskId,
-    runDeps: { now: c.now, standEpoch: c.standEpoch },
-    ...(c.run ? { run: c.run } : {}),
-    now: c.now,
-  });
-  const done = await withBaseTree(
-    {
-      copyDir: input.copyDir,
-      baseRef: input.baseRef,
-      dir: join(c.tempRoot, `base-${c.newId()}`),
-      carry: [],
-      envRoots: ['', ...Object.values(registry.units).map((u) => u.paths[0] ?? '')],
-    },
-    async (baseDir): Promise<Fact<true>> => {
-      for (const w of wanted) {
-        const entry = registry.checks.find((e) => e.id === w.checkId);
-        if (!entry || !('value' in env)) {
-          out.push({
-            ...w,
-            grade: 'base',
-            outcome: entry ? `env: ${why(env)}` : 'not in registry',
-          });
-          continue;
-        }
-        const key = await c.key({
-          req: request(input, baseDir, w.checkId, w.unit, []),
-          entry,
-          registry,
-          unit: w.unit,
-          selection: [],
-        });
-        baseKeys.set(pairId(w.checkId, w.unit), 'value' in key ? { value: key.value.key } : key);
-        if (!('value' in key)) {
-          out.push({ ...w, grade: 'base', outcome: `key: ${why(key)}` });
-          continue;
-        }
-        const unitDir = w.unit === WHOLE ? undefined : registry.units[w.unit]?.paths[0];
-        const { argv } = argvFor(entry, {
-          unit: w.unit,
-          selection: [],
-          base: null,
-          files: [],
-          ...(unitDir === undefined ? {} : { unitDir }),
-        });
-        const checkRunId = c.newId();
-        const startedAt = c.now();
-        const result = await run({
-          checkRunId,
-          taskId: input.taskId,
-          entry,
-          argv,
-          cwd: entry.cwd === '' ? baseDir : join(baseDir, entry.cwd),
-          env: env.value,
-          tempRoot: c.tempRoot,
-          deadlineMs: 30 * 60_000,
-        });
-        const verdict = verdictOf(result);
-        const written = store.write(
-          {
-            key: key.value.key,
-            parts: key.value.parts,
-            checkId: entry.id,
-            unit: w.unit,
-            grade: 'base',
-            origin: 'core',
-            verdict,
-            exit: result.exit,
-            ms: result.ms,
-            startedAt,
-            argv,
-            failing: result.failing,
-            ...(result.passing ? { passing: result.passing } : {}),
-            retries: [],
-            artifacts: null,
-            envPrepared: true,
-            standEpoch: result.standEpoch,
-            taskId: input.taskId,
-            checkRunId,
-            ...(result.classOutcome ? { classOutcome: result.classOutcome } : {}),
-          },
-          result.log,
-        );
-        out.push({
-          ...w,
-          grade: 'base',
-          outcome: 'value' in written ? verdict.kind : `record: ${why(written)}`,
-        });
-      }
-      return { value: true };
-    },
-  );
-  if (!('value' in done))
-    for (const w of wanted) out.push({ ...w, grade: 'base', outcome: `base tree: ${why(done)}` });
-  return out;
 }

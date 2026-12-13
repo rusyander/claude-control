@@ -12,6 +12,14 @@ export {
   type LeadConfigRead,
 } from './flow.ts';
 export { humanClassOf, journalClass, lastClassDecision, proposalOf } from './journal.ts';
+export { decideRisk, type RiskInput } from './risk.ts';
+export {
+  EXTRA_RISK_PATH_RULES,
+  RISK_PATHS,
+  riskPathsOf,
+  type RiskPathEntry,
+  type RiskPathTier,
+} from './risk-paths.ts';
 export { soloSplitDue, soloUnitOf } from './shape.ts';
 export {
   classSignalsOf,

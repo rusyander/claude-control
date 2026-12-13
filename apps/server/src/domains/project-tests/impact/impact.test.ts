@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { changedFiles, gitContext, impactOf } from './impact.ts';
+import { casesTouching, changedFiles, gitContext, impactOf } from './impact.ts';
 import { createGroup, readGroups, upsertCase } from '../store/store.ts';
 
 /**
@@ -68,6 +68,38 @@ describe('project-tests/impact', () => {
       'src/pages/Chat',
     );
     expect(impact.cases.find((item) => item.caseId === 'gui-002')?.reason).toContain('analytics');
+  });
+
+  it('кейс задевает правка его автотеста; папка автотеста — не привязка к каждому файлу в ней', () => {
+    createGroup(project, 'gui', 'GUI');
+    upsertCase(
+      project,
+      'gui',
+      {
+        title: 'Лента',
+        steps: [],
+        codePaths: ['src/pages/Chat'],
+        automation: { status: 'automated', file: './tools/qa/check-feed.mjs' },
+      },
+      '2026-09-07T10:00:00.000Z',
+    );
+    upsertCase(
+      project,
+      'gui',
+      {
+        title: 'Каталог',
+        steps: [],
+        codePaths: ['src/pages/Chat'],
+        automation: { status: 'automated', file: 'tools/qa/' },
+      },
+      '2026-09-07T10:00:00.000Z',
+    );
+    const groups = readGroups(project);
+
+    const hit = casesTouching(['tools/qa/check-feed.mjs'], groups).cases;
+    expect(hit.map((item) => item.caseId)).toEqual(['gui-001']);
+    expect(hit[0]?.reason).toBe('изменён автотест tools/qa/check-feed.mjs');
+    expect(casesTouching(['tools/qa/check-other.mjs'], groups).cases).toEqual([]);
   });
 
   it('правки самих кейсов отбор не считают изменением приложения', () => {

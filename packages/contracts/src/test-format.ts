@@ -53,7 +53,7 @@ const STATUS_WORDS: Record<string, string> = {
 /** Статус из чужого слова. Неизвестное — `unknown`, а не молчаливый провал. */
 export function toStatus(value: unknown): string {
   const word = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return STATUS_WORDS[word] ?? 'unknown';
+  return (Object.hasOwn(STATUS_WORDS, word) ? STATUS_WORDS[word] : undefined) ?? 'unknown';
 }
 
 /** Считается ли статус завершённым результатом (а не ожиданием). */

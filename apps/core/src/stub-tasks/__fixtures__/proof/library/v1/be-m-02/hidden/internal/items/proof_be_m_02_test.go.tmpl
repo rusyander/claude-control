@@ -1,0 +1,108 @@
+package items
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Both stores answer the same search; the SQL one is checked by shape here, by a database in deployment.
+var (
+	_ Store = (*Memory)(nil)
+	_ Store = (*SQL)(nil)
+	_       = Store.Search
+)
+
+func TestProofBeM02MemorySearch(t *testing.T) {
+	ctx := context.Background()
+	// Own clock: the base test helper may be renamed or removed by a valid solution.
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	m := NewMemory(func() time.Time { return at })
+	for _, d := range []Draft{{SKU: "AB-100", Name: "Bolt M6"}, {SKU: "CD-200", Name: "Nut m6"}, {SKU: "XY-300", Name: "Washer"}} {
+		if _, err := m.Create(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := m.Search(ctx, "m6")
+	if err != nil || len(got) != 2 || got[0].SKU != "AB-100" || got[1].SKU != "CD-200" {
+		t.Fatalf("Search(m6) = %v %v", got, err)
+	}
+	got, _ = m.Search(ctx, "XY")
+	if len(got) != 1 || got[0].SKU != "XY-300" {
+		t.Fatalf("Search(XY) = %v", got)
+	}
+}
+
+var proofBeM02Version = regexp.MustCompile(`(?m)^\s+version:\s*['"]?(\d+)\.(\d+)\.\d+`)
+
+func TestProofBeM02ContractNamesQAsAMinor(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "schema", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	m := proofBeM02Version.FindStringSubmatch(text)
+	if m == nil {
+		t.Fatal("no info.version")
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	if major != 1 || minor < 3 {
+		t.Fatalf("an optional parameter is a minor change of 1.2.0, got %s.%s", m[1], m[2])
+	}
+	// The whole /items path item: the parameter may sit before operationId, at path level, or behind
+	// a $ref into components/parameters.
+	block, ok := proofBeM02Block(text, "  /items:")
+	if !ok || !strings.Contains(block, "operationId: listItems") {
+		t.Fatal("no listItems operation under /items")
+	}
+	scope := block
+	if params, found := proofBeM02Block(text, "  parameters:"); found {
+		for _, ref := range proofBeM02ParamRef.FindAllStringSubmatch(block, -1) {
+			if def, ok := proofBeM02Block(params, "    "+ref[1]+":"); ok {
+				scope += "\n" + def
+			}
+		}
+	}
+	for what, re := range map[string]*regexp.Regexp{
+		"name: q":        proofBeM02ParamName,
+		"in: query":      proofBeM02ParamIn,
+		"maxLength: 64":  proofBeM02ParamMax,
+	} {
+		if !re.MatchString(scope) {
+			t.Fatalf("listItems does not state %q", what)
+		}
+	}
+}
+
+var (
+	proofBeM02ParamRef  = regexp.MustCompile(`\$ref:\s*['"]#/components/parameters/([\w.-]+)['"]`)
+	proofBeM02ParamName = regexp.MustCompile(`(?m)name:\s*["']?q["']?[ \t]*(,|}|$)`)
+	proofBeM02ParamIn   = regexp.MustCompile(`(?m)in:\s*["']?query["']?[ \t]*(,|}|$)`)
+	proofBeM02ParamMax  = regexp.MustCompile(`maxLength:\s*64\b`)
+)
+
+// proofBeM02Block returns the lines nested deeper than the first line equal to head (right-trimmed).
+func proofBeM02Block(text, head string) (string, bool) {
+	lines := strings.Split(text, "\n")
+	indent := len(head) - len(strings.TrimLeft(head, " "))
+	for i, l := range lines {
+		if strings.TrimRight(l, " \t") != head {
+			continue
+		}
+		var out []string
+		for _, n := range lines[i+1:] {
+			if strings.TrimSpace(n) != "" && len(n)-len(strings.TrimLeft(n, " ")) <= indent {
+				break
+			}
+			out = append(out, n)
+		}
+		return strings.Join(out, "\n"), true
+	}
+	return "", false
+}

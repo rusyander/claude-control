@@ -70,7 +70,8 @@ export function builtinInfos(): DlpBuiltinInfo[] {
 }
 
 export type MaskRules =
-  { source: 'own' | 'builtin'; rules: DlpRule[] } | { source: 'broken'; error: string };
+  | { source: 'own' | 'builtin'; rules: DlpRule[] }
+  | { source: 'broken'; error: string };
 
 /**
  * Правила маски контура. Свои включённые правила раздела — если они есть;

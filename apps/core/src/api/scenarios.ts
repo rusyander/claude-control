@@ -7,7 +7,8 @@ import {
   type ScenarioSaveReply,
   type ScenariosReply,
 } from '@agentdeck/contracts/core/panel-api';
-import { scenarioProblems, scenarioRefSchema } from '@agentdeck/contracts/core/scenario';
+import { scenarioRefSchema } from '@agentdeck/contracts/core/scenario';
+import { scenarioProblemsOf } from '../conductor/scenario/problems.ts';
 import {
   fromPath,
   isPresetId,
@@ -146,7 +147,7 @@ export function registerScenarios(app: FastifyInstance, ctx: RouteContext): void
         .send(apiError(authority.code, authority.reason));
     }
     const { scenario } = body;
-    const problems = scenarioProblems(scenario);
+    const problems = scenarioProblemsOf(scenario);
     if (problems.length > 0) {
       return reply
         .code(422)

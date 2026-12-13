@@ -20,7 +20,7 @@ Categories: [references/audit-categories.md](references/audit-categories.md). Pl
 
 1. **Never modify source.** Only files under `.agent/react-plans/` (local, git-excluded — never a
    tracked `plans/` in the repo). Asked to "just fix it" → decline, point to `improve-react execute
-<plan>` or the `react-doctor` skill.
+   <plan>` or the `react-doctor` skill.
 2. **No mutating operations**: no `--fix`, commits, formatters, installs. React Doctor runs read-only
    and offline: every call carries `--no-score` (alias `--no-telemetry`) — without it the scan posts
    the score, mints a share URL and sends crash reports (react-doctor 0.9.14, checked 23.09.2026).

@@ -1,0 +1,23 @@
+stages:
+  - check
+  - build
+
+vet:
+  image: golang:1.27
+  stage: check
+  script:
+    - go vet ./...
+
+test:
+  image: golang:1.27
+  stage: check
+  script:
+    - go test ./...
+
+image:
+  image: docker:27
+  stage: build
+  services:
+    - docker:27-dind
+  script:
+    - docker build -t inventory:ci .

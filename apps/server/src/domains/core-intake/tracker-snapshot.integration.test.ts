@@ -9,6 +9,7 @@ import { AppStore } from '../../lib/app-store/app-store.ts';
 import { registerCoreProxyRoutes } from '../../routes/core-proxy/core-proxy-routes.ts';
 import { TRACKER_SNAPSHOT_ROUTE } from '../../routes/core-proxy/intake-snapshot-route.ts';
 import { readIntegrations, writeSettings, writeToken } from '../integrations/store/store.ts';
+import { saveConnection } from '../integrations/connections/connections.ts';
 
 /**
  * Снимок задачи трекера для экрана запуска (этап 11, P133, W3-16) — настоящая дорога панели:
@@ -273,6 +274,52 @@ describe('core-intake tracker snapshot through the panel route (W3-16, P133)', (
       params: { field: 'key' },
     });
     expect(api.calls).toHaveLength(0);
+  });
+
+  it('two Jira sites (P207): a named connection or a pasted URL reads on its own host with its own key; a named missing one is refused', async () => {
+    connect('server');
+    saveConnection(
+      store,
+      dir,
+      'jira',
+      'ops',
+      {
+        label: 'Ops',
+        enabled: true,
+        baseUrl: 'https://ops.example.com',
+        email: '',
+        deployment: 'server',
+      },
+      'OPS-PAT',
+    );
+    const api = stubApi([[/issue\/PROJ-12/, { body: ISSUE }]]);
+    const read = async (query: string) =>
+      app.inject({ method: 'GET', url: `${TRACKER_SNAPSHOT_ROUTE}?key=PROJ-12&${query}` });
+
+    const named = await read('connection=ops');
+    expect(named.statusCode).toBe(200);
+    expect(api.calls.at(-1)!.url.startsWith('https://ops.example.com/')).toBe(true);
+    expect(JSON.stringify(api.calls.at(-1)!.init.headers)).toContain('OPS-PAT');
+    expect(JSON.stringify(api.calls.at(-1)!.init.headers)).not.toContain(SECRET);
+    expect((named.json() as IntakeSource).links?.[0]?.url).toMatch(
+      /^https:\/\/ops\.example\.com\//,
+    );
+
+    const pasted = await read(
+      `url=${encodeURIComponent('https://ops.example.com/browse/PROJ-12')}`,
+    );
+    expect(pasted.statusCode).toBe(200);
+    expect(api.calls.at(-1)!.url.startsWith('https://ops.example.com/')).toBe(true);
+
+    const primary = await read('');
+    expect(primary.statusCode).toBe(200);
+    expect(api.calls.at(-1)!.url.startsWith(BASE)).toBe(true);
+
+    const before = api.calls.length;
+    const missing = await read('connection=ghost');
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toMatchObject({ messageCode: 'integration-not-connected' });
+    expect(api.calls).toHaveLength(before);
   });
 
   it('Jira not connected: refusal by code, no request', async () => {

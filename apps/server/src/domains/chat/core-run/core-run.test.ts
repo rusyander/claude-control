@@ -31,6 +31,7 @@ import { writePlatform } from '../../platform/store/store.ts';
 import { modelRulesFor } from '../../platform/models/models.ts';
 import { chatContourRoutes, coreGatewayRouteId } from '../../platform/routing/core-contour.ts';
 import type {
+  CarriedWords,
   CoreChatBook,
   CoreChatEntry,
   CoreChatPort,
@@ -51,6 +52,8 @@ type Ev = Omit<SessionStreamEvent, 'offset'>;
 interface FakeOptions {
   estimate?: Awaited<ReturnType<CoreChatPort['estimate']>> | Error;
   reject?: Partial<Record<string, CommandOutcome>>;
+  /** Отказ по полям команды (N5: только `set-model` со словами); `undefined` — принять. */
+  rejectWhen?: (kind: string, fields: Record<string, unknown>) => CommandOutcome | undefined;
   /** Ход сеанса: события, которые ядро пишет после запуска / после сообщения шагу. */
   turn?: Ev[];
   /** Уже записанное в сеансе живого шага до этого хода. */
@@ -64,6 +67,15 @@ interface FakeOptions {
   stepFailed?: string;
   /** Ответ ядра на вложение следующего хода (s10 G11). */
   attach?: Awaited<ReturnType<CoreChatPort['attach']>>;
+  /**
+   * Исход смены модели живой сессии (фаза N): принятый `set-model` пишет в журнал `override.set`
+   * с id команды, затем (через `switchDelayMs`) сигнал `model-switch` с этим исходом; `silent` —
+   * сигнала нет (ядро не ответило).
+   */
+  switchAnswer?: { ok: true; model: string } | { ok: false; reason: string } | 'silent';
+  switchDelayMs?: number;
+  /** После нашей правки в журнал ложится исход смены более ранней правки — он не наш. */
+  switchStale?: boolean;
 }
 
 function fakeCore(opts: FakeOptions = {}) {
@@ -80,6 +92,13 @@ function fakeCore(opts: FakeOptions = {}) {
   let liveSessions = 0;
   const streams = new Map<string, SessionStreamEvent[]>();
   let offset = 0;
+  // Журнал задачи растёт по ходу: строки правки и исхода смены модели дописываются командами.
+  const journal: JournalLine[] = [...(opts.journal ?? [])];
+  const journalWaiters = new Set<() => void>();
+  const appendLine = (line: Record<string, unknown>): void => {
+    journal.push(line as unknown as JournalLine);
+    for (const w of [...journalWaiters]) w();
+  };
   const write = (sid: string, events: Ev[]): void => {
     const list = streams.get(sid) ?? [];
     for (const e of events) list.push({ ...e, offset: (offset += 10) });
@@ -126,7 +145,7 @@ function fakeCore(opts: FakeOptions = {}) {
     async command(id, kind, fields) {
       expect(id).toBe(taskId);
       calls.push({ kind, fields });
-      const refused = opts.reject?.[kind];
+      const refused = opts.reject?.[kind] ?? opts.rejectWhen?.(kind, fields);
       if (refused) return refused;
       if (kind === 'launch') {
         launched = true;
@@ -137,13 +156,59 @@ function fakeCore(opts: FakeOptions = {}) {
         }
         if (!opts.hold) write(sessions[opts.restart ? 1 : 0]!, opts.turn ?? []);
       }
+      if (kind === 'set-model' && opts.switchAnswer) {
+        const overrideSeq = 1000 + calls.length * 2;
+        const head = { cmdId: `c${calls.length}`, scope: 'task', scopeId: taskId };
+        appendLine({ seq: overrideSeq, kind: 'override.set', data: { ...head, field: 'model' } });
+        appendLine({
+          seq: overrideSeq + 1,
+          kind: 'override.set',
+          data: { ...head, field: 'effort' },
+        });
+        if (opts.switchStale)
+          appendLine({
+            seq: overrideSeq + 3,
+            kind: 'signal',
+            data: {
+              signal: 'model-switch',
+              severity: 'info',
+              subject: sessions[0],
+              detail: JSON.stringify({
+                overrideSeq: overrideSeq - 7,
+                requested: 'haiku',
+                model: 'haiku',
+                ok: true,
+              }),
+            },
+          });
+        const answer = opts.switchAnswer;
+        if (answer !== 'silent') {
+          const line = {
+            seq: overrideSeq + 5,
+            kind: 'signal',
+            data: {
+              signal: 'model-switch',
+              severity: answer.ok ? 'info' : 'warn',
+              subject: sessions[0],
+              detail: JSON.stringify({
+                overrideSeq,
+                requested: (fields as { model: string }).model,
+                model: answer.ok ? answer.model : 'claude-sonnet-5-5',
+                ok: answer.ok,
+                reason: answer.ok ? null : answer.reason,
+              }),
+            },
+          };
+          setTimeout(() => appendLine(line), opts.switchDelayMs ?? 0);
+        }
+      }
       if (kind === 'message-to-step' && !opts.hold) {
         write(sessions[0]!, [
           { kind: 'user-text', data: { text: (fields as { text: string }).text } },
           ...(opts.turn ?? []),
         ]);
       }
-      return { cmdId: 'c', status: 'applied', seq: calls.length } as CommandOutcome;
+      return { cmdId: `c${calls.length}`, status: 'applied', seq: calls.length } as CommandOutcome;
     },
     async view(id) {
       return id === taskId ? view() : null;
@@ -177,8 +242,18 @@ function fakeCore(opts: FakeOptions = {}) {
       }
     },
     async *taskEvents(_t, signal) {
-      for (const line of opts.journal ?? []) yield line;
-      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+      let at = 0;
+      while (!signal.aborted) {
+        while (at < journal.length) yield journal[at++]!;
+        await new Promise<void>((resolve) => {
+          const done = (): void => {
+            journalWaiters.delete(done);
+            resolve();
+          };
+          journalWaiters.add(done);
+          signal.addEventListener('abort', done, { once: true });
+        });
+      }
     },
   };
   return {
@@ -193,6 +268,8 @@ function fakeCore(opts: FakeOptions = {}) {
     attached,
     pagesFrom,
     write,
+    journal,
+    appendLine,
     seed(conversation: string, book: CoreChatBook) {
       launched = true;
       liveSessions = 1;
@@ -203,11 +280,16 @@ function fakeCore(opts: FakeOptions = {}) {
 }
 
 /** Книга в памяти с тем же правилом, что файловая: `forget` снимает задачу, CLI помнит. */
-function memoryBook(): CoreChatBook & { entries: Map<string, CoreChatEntry> } {
+function memoryBook(): CoreChatBook & {
+  entries: Map<string, CoreChatEntry>;
+  words: Map<string, CarriedWords>;
+} {
   const entries = new Map<string, CoreChatEntry>();
   const clis = new Map<string, string>();
+  const words = new Map<string, CarriedWords>();
   return {
     entries,
+    words,
     get: (id) => entries.get(id),
     cliOf: (id) => clis.get(id),
     set: (id, e) => {
@@ -215,6 +297,8 @@ function memoryBook(): CoreChatBook & { entries: Map<string, CoreChatEntry> } {
       if (e.cli) clis.set(id, e.cli);
     },
     forget: (id) => void entries.delete(id),
+    wordsOf: (id) => words.get(id),
+    setWords: (id, w) => void (w ? words.set(id, w) : words.delete(id)),
   };
 }
 
@@ -262,6 +346,8 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
       scope: 'task',
       scopeId: core.taskId,
       adapter: 'claude',
+      // Этап 18 (G8): CLI чата — провайдер по умолчанию, не закрепление адаптера.
+      mode: 'default',
       timing: 'now',
     });
     const session = core.sessions[0]!;
@@ -350,6 +436,11 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
       opts({ sessionId: 'conv-1' }),
     );
     expect(core.estimates[0]!.resume).toEqual({ adapter: 'claude', conversationId: 'conv-1' });
+    // F-365: возобновление идёт тем же литералом set-cli: провайдер по умолчанию, не закрепление.
+    expect(core.calls.find((c) => c.kind === 'set-cli')!.fields).toMatchObject({
+      adapter: 'claude',
+      mode: 'default',
+    });
     expect(events[0]).toMatchObject({ kind: 'session', sessionId: 'conv-1' });
     expect(events.at(-1)).toMatchObject({ kind: 'done', sessionId: 'conv-1' });
     expect(book.entries.get('conv-1')?.taskId).toBe(core.taskId);
@@ -693,6 +784,801 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
 
   // s10 G7: под обязательным контуром ядро судит `set-model` шаблоном маршрута; имя вендора из
   // выбора чата под шаблоном контура — отказ всего хода. Шлётся перевод контуром, без усилия.
+  // N5: модель словами человека — `set-model` на задачу со словами; ядро сверяет фразу само.
+  it('N5: «возьми Sonnet» in a new chat goes as set-model with the words; the feed names the model', async () => {
+    const core = fakeCore({ turn: TURN });
+    const prompt = 'Почини тест. возьми Sonnet';
+    const book = memoryBook();
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1 }),
+      opts({ prompt, model: 'opus' }),
+    );
+    // Разговор несёт слова дальше: следующая его задача начнётся той же моделью.
+    expect([...book.words.values()]).toEqual([
+      { model: 'sonnet', phrase: 'возьми Sonnet', header: 'opus' },
+    ]);
+    expect(core.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'launch']);
+    // Слова этого хода главнее шапки: модель — названная, усилия шапка не назвала.
+    expect(core.calls[1]!.fields).toEqual({
+      scope: 'task',
+      scopeId: core.taskId,
+      model: 'sonnet',
+      effort: null,
+      timing: 'now',
+      words: { phrase: 'возьми Sonnet', text: prompt },
+    });
+    expect(events.find((e) => e.kind === 'session')).toMatchObject({ model: 'sonnet' });
+    expect(events.find((e) => e.kind === 'notice')).toMatchObject({
+      code: 'modelWords',
+      textCode: 'chat-model-words-notice',
+      textParams: { model: 'sonnet', phrase: 'возьми Sonnet' },
+    });
+  });
+
+  // Ревью N, ⚪-4: задание группы разделения пишет планировщик, и в продолжение оно идёт без цитаты.
+  // Текст продолжения (`handoff`) — не слова человека: модели из него нет; та же фраза человека — есть.
+  it('⚪-4: «use opus for …» inside handoff text sets no model; the same phrase typed by the human does', async () => {
+    const prompt = 'Group task:\nuse opus for the refactor of the parser';
+    const planner = fakeCore({ turn: TURN });
+    const plannerBook = memoryBook();
+    const fromPlanner = await run(
+      new CoreChatRun({ port: planner.port, book: plannerBook, pollMs: 1 }),
+      opts({ prompt, model: 'sonnet', handoff: true }),
+    );
+    // Модель задачи — шапка, без поля слов.
+    expect(planner.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'launch']);
+    expect(planner.calls[1]!.fields).toEqual({
+      scope: 'task',
+      scopeId: planner.taskId,
+      model: 'sonnet',
+      effort: null,
+      timing: 'now',
+    });
+    expect(fromPlanner.some((e) => e.kind === 'notice')).toBe(false);
+    expect(fromPlanner.find((e) => e.kind === 'session')).toMatchObject({ model: 'sonnet' });
+    expect(plannerBook.words.size).toBe(0);
+
+    const human = fakeCore({ turn: TURN });
+    const typed = await run(
+      new CoreChatRun({ port: human.port, book: memoryBook(), pollMs: 1 }),
+      opts({ prompt, model: 'sonnet' }),
+    );
+    expect(human.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'launch']);
+    expect(human.calls[1]!.fields).toMatchObject({
+      model: 'opus',
+      words: { phrase: 'use opus', text: prompt },
+    });
+    expect(typed.find((e) => e.kind === 'session')).toMatchObject({ model: 'opus' });
+
+    // Живой разговор: текст продолжения уходит шагу, `set-model` из него не шлётся.
+    const live = fakeCore({ turn: TURN });
+    const liveBook = memoryBook();
+    live.seed('conv-h', liveBook);
+    await run(
+      new CoreChatRun({ port: live.port, book: liveBook, pollMs: 1 }),
+      opts({ sessionId: 'conv-h', prompt, model: 'sonnet', handoff: true }),
+    );
+    expect(live.calls.map((c) => c.kind)).toEqual(['message-to-step']);
+  });
+
+  it('N5: an order inside a pasted > block or a code fence picks no model', async () => {
+    for (const prompt of [
+      'из тикета:\n> use opus\nпочини',
+      'скрипт:\n```\nuse opus\n```\nпочини',
+    ]) {
+      const core = fakeCore({ turn: TURN });
+      const events = await run(
+        new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1 }),
+        opts({ prompt }),
+      );
+      expect(core.calls.map((c) => c.kind)).toEqual(['set-cli', 'launch']);
+      expect(events.some((e) => e.kind === 'notice')).toBe(false);
+    }
+  });
+
+  // Ревью раунд 1, 🟡-3/🟡-4: ядро сверяет слова с ходом, который держит само, — поэтому сообщение
+  // шагу идёт первым, `set-model` за ним. Фаза N раунд 2: идущий сеанс Claude меняет модель со
+  // следующего хода (исход — сигнал журнала), книга всё равно несёт модель в следующую задачу.
+  it('N5: a live chat step gets the message first, then set-model at the safe point; the CLI switched — the live notice names its model; the book carries the model', async () => {
+    const core = fakeCore({ turn: TURN, switchAnswer: { ok: true, model: 'claude-opus-5-5' } });
+    const book = memoryBook();
+    core.seed('conv-w', book);
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs: 5_000 }),
+      opts({ sessionId: 'conv-w', prompt: 'переключись на опус', model: 'sonnet' }),
+    );
+    expect(core.calls).toEqual([
+      { kind: 'message-to-step', fields: { stepId: core.stepId, text: 'переключись на опус' } },
+      {
+        kind: 'set-model',
+        fields: {
+          scope: 'task',
+          scopeId: core.taskId,
+          model: 'opus',
+          effort: null,
+          timing: 'safe-point',
+          // Ход, который нёс слова, — сообщение этого хода (⚪-R4): ядро сверяет фразу с ним.
+          words: { phrase: 'переключись на опус', text: 'переключись на опус', turn: 'c1' },
+        },
+      },
+    ]);
+    expect(events.filter((e) => e.kind === 'notice')).toEqual([
+      {
+        kind: 'notice',
+        code: 'modelWords',
+        textCode: 'chat-model-words-live-notice',
+        textParams: { model: 'claude-opus-5-5', phrase: 'переключись на опус' },
+        text: serverText('chat-model-words-live-notice', {
+          model: 'claude-opus-5-5',
+          phrase: 'переключись на опус',
+        }),
+      },
+    ]);
+    expect(book.words.get('conv-w')).toEqual({
+      model: 'opus',
+      phrase: 'переключись на опус',
+      header: 'sonnet',
+    });
+  });
+
+  const liveWords = async (
+    over: Partial<Parameters<typeof fakeCore>[0]>,
+    switchWaitMs = 5_000,
+  ): Promise<{ events: ChatEvent[]; notice: number; done: number }> => {
+    const core = fakeCore({ turn: TURN, ...over });
+    const book = memoryBook();
+    core.seed('conv-n', book);
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs }),
+      opts({ sessionId: 'conv-n', prompt: 'use opus for this', model: 'sonnet' }),
+    );
+    return {
+      events,
+      notice: events.findIndex((e) => e.kind === 'notice'),
+      done: events.findIndex((e) => e.kind === 'done'),
+    };
+  };
+
+  it('phase N: the CLI refused set_model — the next-task notice carries the reason, the turn still ends', async () => {
+    const got = await liveWords({
+      switchAnswer: { ok: false, reason: 'set_model: model must be a string' },
+    });
+    expect(got.events.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-next-notice',
+        textParams: {
+          model: 'opus',
+          phrase: 'use opus',
+          reason: 'set_model: model must be a string',
+        },
+      }),
+    ]);
+    expect(got.notice).toBeGreaterThanOrEqual(0);
+    expect(got.notice).toBeLessThan(got.done);
+  });
+
+  it('phase N: the outcome comes after the turn end — the end waits for it, the notice goes before done', async () => {
+    const got = await liveWords({
+      switchAnswer: { ok: true, model: 'claude-opus-5-5' },
+      switchDelayMs: 150,
+    });
+    expect(got.events[got.notice]).toMatchObject({ textCode: 'chat-model-words-live-notice' });
+    expect(got.notice).toBeLessThan(got.done);
+  });
+
+  // Ре-ревью раунда 2: у ядра срока нет — смену держит открытый инструмент или невиденный конец хода.
+  // Заметка по сроку панели не утверждает «модель осталась прежней»: смена ещё ждёт, исход придёт
+  // заметкой в следующем ходе разговора — её ставит следующий прогон, увидев сигнал в журнале.
+  it('phase N: the core names no outcome in time — the pending notice promises no model; a switch of an older override is not ours', async () => {
+    const older = {
+      seq: 3,
+      kind: 'signal',
+      data: {
+        signal: 'model-switch',
+        severity: 'info',
+        subject: 's',
+        detail: JSON.stringify({ overrideSeq: 2, requested: 'haiku', model: 'haiku', ok: true }),
+      },
+    } as unknown as JournalLine;
+    const got = await liveWords(
+      { switchAnswer: 'silent', switchStale: true, journal: [older] },
+      60,
+    );
+    expect(got.events.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-pending-notice',
+        textParams: { model: 'opus', phrase: 'use opus' },
+      }),
+    ]);
+    expect(got.notice).toBeLessThan(got.done);
+  });
+
+  it('phase N: a switch that lands after the wait — the next turn of the conversation posts its outcome once', async () => {
+    const core = fakeCore({ turn: TURN, switchAnswer: 'silent' });
+    const book = memoryBook();
+    core.seed('conv-late', book);
+    const first = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs: 60 }),
+      opts({ sessionId: 'conv-late', prompt: 'use opus for this', model: 'sonnet' }),
+    );
+    expect(first.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({ textCode: 'chat-model-words-pending-notice' }),
+    ]);
+    expect(book.words.get('conv-late')).toEqual({
+      model: 'opus',
+      phrase: 'use opus',
+      header: 'sonnet',
+      pending: { cmdId: 'c2', taskId: core.taskId },
+    });
+    const run2 = () =>
+      run(
+        new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs: 60 }),
+        opts({ sessionId: 'conv-late', prompt: 'дальше', model: 'sonnet' }),
+      );
+    // Исхода всё ещё нет: следующий ход молчит — «ещё ждёт» уже стоит в ленте, — книга ждёт дальше.
+    const waiting = await run2();
+    expect(waiting.some((e) => e.kind === 'notice')).toBe(false);
+    expect(book.words.get('conv-late')?.pending).toEqual({ cmdId: 'c2', taskId: core.taskId });
+    // Ядро сменило модель позже: инструмент закрылся, ход кончился — сигнал правки команды c2.
+    const row = core.journal.find(
+      (l) => l.kind === 'override.set' && (l.data as { cmdId?: string }).cmdId === 'c2',
+    )!;
+    core.appendLine({
+      seq: row.seq + 9,
+      kind: 'signal',
+      data: {
+        signal: 'model-switch',
+        severity: 'info',
+        subject: core.sessions[0],
+        detail: JSON.stringify({ overrideSeq: row.seq, model: 'claude-opus-5-5', ok: true }),
+      },
+    });
+    const second = await run2();
+    expect(second.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-live-notice',
+        textParams: { model: 'claude-opus-5-5', phrase: 'use opus' },
+      }),
+    ]);
+    expect(book.words.get('conv-late')).toEqual({
+      model: 'opus',
+      phrase: 'use opus',
+      header: 'sonnet',
+    });
+    const third = await run2();
+    expect(third.some((e) => e.kind === 'notice')).toBe(false);
+  });
+
+  // Ре-ревью раунда 3 (🟡-R3, проба RVN3-D): ждущая смена не переживает свою задачу. После
+  // «Остановить» (или закрытого шага) разговор идёт новой задачей — отметка снята, и следующие ходы
+  // не ждут исхода, строка которого лежит в журнале прежней задачи.
+  it('phase N: a pending switch does not outlive its task — the next task drops it, later turns do not wait for it', async () => {
+    const core = fakeCore({ turn: TURN, switchAnswer: 'silent' });
+    const book = memoryBook();
+    core.seed('conv-d', book);
+    const mk = () => new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs: 1_500 });
+    await run(mk(), opts({ sessionId: 'conv-d', prompt: 'use opus for this', model: 'sonnet' }));
+    expect(book.words.get('conv-d')?.pending).toEqual({ cmdId: 'c2', taskId: core.taskId });
+    book.forget('conv-d');
+    const second = await run(
+      mk(),
+      opts({ sessionId: 'conv-d', prompt: 'дальше', model: 'sonnet' }),
+    );
+    expect(core.calls.map((c) => c.kind)).toContain('launch');
+    expect(second.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({ textCode: 'chat-model-words-notice' }),
+    ]);
+    expect(book.words.get('conv-d')).toEqual({
+      model: 'opus',
+      phrase: 'use opus',
+      header: 'sonnet',
+    });
+    const t = Date.now();
+    const third = await run(mk(), opts({ sessionId: 'conv-d', prompt: 'ещё', model: 'sonnet' }));
+    expect(Date.now() - t).toBeLessThan(1_000);
+    expect(third.some((e) => e.kind === 'notice')).toBe(false);
+    expect(book.words.get('conv-d')?.pending).toBeUndefined();
+  });
+
+  // Ре-ревью раунда 4 (🟡-R6, проба RVN4-F): смену ЭТОЙ задачи держит открытый инструмент (фоновая
+  // команда) — исхода нет ход за ходом. Первый ход ждёт полный срок, следующие — лишь короткий,
+  // отметка остаётся, и исход, пришедший позже, ставит свою заметку.
+  it('phase N: a same-task switch held by an open tool — later turns wait only the short grace, pending kept, the late outcome still lands', async () => {
+    const core = fakeCore({ turn: TURN, switchAnswer: 'silent' });
+    const book = memoryBook();
+    core.seed('conv-g', book);
+    const mk = () =>
+      new CoreChatRun({
+        port: core.port,
+        book,
+        pollMs: 1,
+        switchWaitMs: 1_500,
+        followUpWaitMs: 100,
+      });
+    const t0 = Date.now();
+    await run(mk(), opts({ sessionId: 'conv-g', prompt: 'use opus for this', model: 'sonnet' }));
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(1_400);
+    expect(book.words.get('conv-g')?.pending).toEqual({ cmdId: 'c2', taskId: core.taskId });
+    const times: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const t = Date.now();
+      const events = await run(
+        mk(),
+        opts({ sessionId: 'conv-g', prompt: `ход ${i}`, model: 'sonnet' }),
+      );
+      times.push(Date.now() - t);
+      expect(events.some((e) => e.kind === 'notice')).toBe(false);
+      expect(events.at(-1)?.kind).toBe('done');
+    }
+    for (const ms of times) expect(ms).toBeLessThan(1_000);
+    expect(book.words.get('conv-g')?.pending).toEqual({ cmdId: 'c2', taskId: core.taskId });
+    const row = core.journal.find(
+      (l) => l.kind === 'override.set' && (l.data as { cmdId?: string }).cmdId === 'c2',
+    )!;
+    core.appendLine({
+      seq: row.seq + 9,
+      kind: 'signal',
+      data: {
+        signal: 'model-switch',
+        severity: 'info',
+        subject: core.sessions[0],
+        detail: JSON.stringify({ overrideSeq: row.seq, model: 'claude-opus-5-5', ok: true }),
+      },
+    });
+    const landed = await run(
+      mk(),
+      opts({ sessionId: 'conv-g', prompt: 'дальше', model: 'sonnet' }),
+    );
+    expect(landed.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-live-notice',
+        textParams: { model: 'claude-opus-5-5', phrase: 'use opus' },
+      }),
+    ]);
+    expect(book.words.get('conv-g')?.pending).toBeUndefined();
+  });
+
+  it('phase N: a pending switch of another task is not followed — the live turn drops it and does not wait', async () => {
+    const core = fakeCore({ turn: TURN });
+    const book = memoryBook();
+    core.seed('conv-x', book);
+    book.setWords?.('conv-x', {
+      model: 'opus',
+      phrase: 'use opus',
+      header: 'sonnet',
+      pending: { cmdId: 'c9', taskId: 'task-before' },
+    });
+    const t = Date.now();
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs: 1_500 }),
+      opts({ sessionId: 'conv-x', prompt: 'дальше', model: 'sonnet' }),
+    );
+    expect(Date.now() - t).toBeLessThan(1_000);
+    expect(events.some((e) => e.kind === 'notice')).toBe(false);
+    expect(book.words.get('conv-x')).toEqual({
+      model: 'opus',
+      phrase: 'use opus',
+      header: 'sonnet',
+    });
+  });
+
+  // Ре-ревью раунда 2 (🟡-R1): слово «на ходу» — тот же путь слов, что у хода: set-model после его
+  // сообщения, сверка с ЭТИМ сообщением, смена в конце его хода, заметка до конца прогона.
+  it('phase N: words typed while a turn runs (steer) switch the model at the end of their own turn, with one notice', async () => {
+    const core = fakeCore({ hold: true, switchAnswer: { ok: true, model: 'claude-sonnet-5-5' } });
+    const book = memoryBook();
+    core.seed('conv-st', book);
+    const runner = new CoreChatRun({ port: core.port, book, pollMs: 1, switchWaitMs: 5_000 });
+    const events: ChatEvent[] = [];
+    const done = runner.start(opts({ sessionId: 'conv-st', prompt: 'ход-6', model: 'opus' }), (e) =>
+      events.push(e),
+    );
+    await vi.waitFor(() => expect(core.calls).toHaveLength(1));
+    expect(runner.steer('возьми Sonnet')).toBe(true);
+    await vi.waitFor(() => expect(core.calls).toHaveLength(3));
+    expect(core.calls.map((c) => c.kind)).toEqual([
+      'message-to-step',
+      'message-to-step',
+      'set-model',
+    ]);
+    expect(core.calls[2]!.fields).toEqual({
+      scope: 'task',
+      scopeId: core.taskId,
+      model: 'sonnet',
+      effort: null,
+      timing: 'safe-point',
+      words: { phrase: 'возьми Sonnet', text: 'возьми Sonnet', turn: 'c2' },
+    });
+    const s = core.sessions[0]!;
+    core.write(s, [
+      { kind: 'user-text', data: { text: 'ход-6' } },
+      { kind: 'assistant-text', data: { text: 'ответ на ход-6' } },
+      { kind: 'turn-end', data: { isError: false } },
+      {
+        kind: 'user-text',
+        data: { text: `${HUMAN_ORIGIN_MARK} Message from the human to this step:\nвозьми Sonnet` },
+      },
+      { kind: 'assistant-text', data: { text: 'беру' } },
+      { kind: 'turn-end', data: { isError: false } },
+    ]);
+    await done;
+    const notices = events.filter((e) => e.kind === 'notice');
+    expect(notices).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-live-notice',
+        textParams: { model: 'claude-sonnet-5-5', phrase: 'возьми Sonnet' },
+      }),
+    ]);
+    expect(events.findIndex((e) => e.kind === 'notice')).toBeLessThan(
+      events.findIndex((e) => e.kind === 'done'),
+    );
+    expect(book.words.get('conv-st')).toEqual({
+      model: 'sonnet',
+      phrase: 'возьми Sonnet',
+      header: 'opus',
+    });
+  });
+
+  // Ответ ядра на set-model слов «на ходу» опоздал: ход уже кончился, а правка и исход смены уже
+  // прочитаны из журнала. Конец прогона ждёт ответа, смена получает прочитанные строки — заметка
+  // исхода, а не «ещё ждёт», и до done.
+  it('phase N: steer words whose set-model answer lands after the turn end and after their journal lines — the run waits, the outcome is still ours', async () => {
+    const core = fakeCore({ hold: true, switchAnswer: { ok: true, model: 'claude-sonnet-5-5' } });
+    const book = memoryBook();
+    core.seed('conv-sl', book);
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const runner = new CoreChatRun({
+      port: {
+        ...core.port,
+        async command(id, kind, fields) {
+          const out = await core.port.command(id, kind, fields);
+          if (kind === 'set-model') await gate;
+          return out;
+        },
+      },
+      book,
+      pollMs: 1,
+      switchWaitMs: 200,
+    });
+    const events: ChatEvent[] = [];
+    const done = runner.start(opts({ sessionId: 'conv-sl', prompt: 'ход-6', model: 'opus' }), (e) =>
+      events.push(e),
+    );
+    await vi.waitFor(() => expect(core.calls).toHaveLength(1));
+    expect(runner.steer('возьми Sonnet')).toBe(true);
+    await vi.waitFor(() => expect(core.calls).toHaveLength(3));
+    await vi.waitFor(() =>
+      expect(
+        core.journal.some((l) => (l.data as { signal?: string }).signal === 'model-switch'),
+      ).toBe(true),
+    );
+    const s = core.sessions[0]!;
+    core.write(s, [
+      { kind: 'user-text', data: { text: 'ход-6' } },
+      { kind: 'turn-end', data: { isError: false } },
+      {
+        kind: 'user-text',
+        data: { text: `${HUMAN_ORIGIN_MARK} Message from the human to this step:\nвозьми Sonnet` },
+      },
+      { kind: 'turn-end', data: { isError: false } },
+    ]);
+    // Журнал прочитан, ход кончился — а ответа на set-model ещё нет: done ждать обязан.
+    await new Promise<void>((resolve) => setTimeout(resolve, 80));
+    expect(events.some((e) => e.kind === 'done')).toBe(false);
+    open();
+    await done;
+    expect(events.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-live-notice',
+        textParams: { model: 'claude-sonnet-5-5', phrase: 'возьми Sonnet' },
+      }),
+    ]);
+    expect(events.findIndex((e) => e.kind === 'notice')).toBeLessThan(
+      events.findIndex((e) => e.kind === 'done'),
+    );
+  });
+
+  it('phase N: steer words the core refuses — a refusal notice, the run still ends; steer with no words sends no set-model', async () => {
+    const core = fakeCore({ hold: true });
+    const book = memoryBook();
+    core.seed('conv-sr', book);
+    const runner = new CoreChatRun({
+      port: {
+        ...core.port,
+        async command(id, kind, fields) {
+          if (kind === 'set-model')
+            return {
+              cmdId: 'x',
+              status: 'rejected',
+              code: 'words-mismatch',
+              reason: 'words: no order',
+            } as CommandOutcome;
+          return core.port.command(id, kind, fields);
+        },
+      },
+      book,
+      pollMs: 1,
+    });
+    const events: ChatEvent[] = [];
+    const done = runner.start(opts({ sessionId: 'conv-sr', prompt: 'ход-6', model: 'opus' }), (e) =>
+      events.push(e),
+    );
+    await vi.waitFor(() => expect(core.calls).toHaveLength(1));
+    expect(runner.steer('и проверь тесты')).toBe(true);
+    expect(runner.steer('use haiku')).toBe(true);
+    await vi.waitFor(() => expect(core.calls).toHaveLength(3));
+    const s = core.sessions[0]!;
+    core.write(s, [
+      { kind: 'user-text', data: { text: 'ход-6' } },
+      { kind: 'turn-end', data: { isError: false } },
+      { kind: 'user-text', data: { text: 'и проверь тесты' } },
+      { kind: 'turn-end', data: { isError: false } },
+      { kind: 'user-text', data: { text: 'use haiku' } },
+      { kind: 'turn-end', data: { isError: false } },
+    ]);
+    await done;
+    expect(core.calls.map((c) => c.kind)).toEqual([
+      'message-to-step',
+      'message-to-step',
+      'message-to-step',
+    ]);
+    expect(events.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-refused-notice',
+        textParams: { model: 'haiku', reason: 'words-mismatch: words: no order' },
+      }),
+    ]);
+    expect(book.words.get('conv-sr')).toBeUndefined();
+  });
+
+  it('N5: the carried model starts the next task of the conversation while the header is the same; a new header wins', async () => {
+    for (const [header, model, noticed] of [
+      ['sonnet', 'opus', true],
+      ['haiku', 'haiku', false],
+    ] as const) {
+      const core = fakeCore({ turn: TURN });
+      const book = memoryBook();
+      book.set('conv-c', { taskId: 'old', stepId: 'old', cli: 'claude' });
+      book.forget('conv-c');
+      book.setWords!('conv-c', { model: 'opus', phrase: 'возьми опус', header: 'sonnet' });
+      const events = await run(
+        new CoreChatRun({ port: core.port, book, pollMs: 1 }),
+        opts({ sessionId: 'conv-c', prompt: 'дальше', model: header }),
+      );
+      expect(core.calls.find((c) => c.kind === 'set-model')!.fields).toEqual({
+        scope: 'task',
+        scopeId: core.taskId,
+        model,
+        effort: null,
+        timing: 'now',
+      });
+      const notice = events.find((e) => e.kind === 'notice');
+      if (noticed) {
+        expect(notice).toMatchObject({
+          textCode: 'chat-model-words-notice',
+          textParams: { model: 'opus', phrase: 'возьми опус' },
+        });
+      } else expect(notice).toBeUndefined();
+    }
+  });
+
+  // Ревью раунд 1, 🟡-2: отказ ядра словам нового чата не роняет ход — модель шапки и заметка.
+  it('N5: a new chat whose words set-model is refused keeps the header model, posts the notice and runs', async () => {
+    const core = fakeCore({
+      turn: TURN,
+      rejectWhen: (kind, fields) =>
+        kind === 'set-model' && fields.words
+          ? { cmdId: 'c', status: 'rejected', code: 'words-mismatch', reason: 'no order', seq: 0 }
+          : undefined,
+    });
+    const events = await run(
+      new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1 }),
+      opts({ prompt: 'возьми Sonnet', model: 'opus', effort: 'high' }),
+    );
+    expect(core.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'set-model', 'launch']);
+    expect(core.calls[2]!.fields).toEqual({
+      scope: 'task',
+      scopeId: core.taskId,
+      model: 'opus',
+      effort: 'high',
+      timing: 'now',
+    });
+    expect(events.filter((e) => e.kind === 'notice')).toEqual([
+      expect.objectContaining({
+        textCode: 'chat-model-words-refused-notice',
+        textParams: { model: 'sonnet', reason: 'words-mismatch: no order' },
+      }),
+    ]);
+    expect(events.some((e) => e.kind === 'error')).toBe(false);
+    expect(events.find((e) => e.kind === 'session')).toMatchObject({ model: 'opus' });
+  });
+
+  it('N5: a refused carried model is dropped from the book; a header-less refusal launches on the route model', async () => {
+    const core = fakeCore({
+      turn: TURN,
+      rejectWhen: (kind, fields) =>
+        kind === 'set-model' && fields.model === 'opus'
+          ? { cmdId: 'c', status: 'rejected', code: 'outside-allowed-set', reason: 'x', seq: 0 }
+          : undefined,
+    });
+    const book = memoryBook();
+    book.set('conv-d', { taskId: 'old', stepId: 'old', cli: 'claude' });
+    book.forget('conv-d');
+    book.setWords!('conv-d', { model: 'opus', phrase: 'возьми опус', header: '' });
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1 }),
+      opts({ sessionId: 'conv-d', prompt: 'дальше' }),
+    );
+    expect(core.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'launch']);
+    expect(book.words.has('conv-d')).toBe(false);
+    expect(events.some((e) => e.kind === 'error')).toBe(false);
+  });
+
+  // Ревью раунд 1, 🟡-5: слова модели — только разговору Claude; чужому CLI имя Claude не уходит.
+  it('N5: a codex new chat — «use sonnet» changes nothing, the header model goes without words', async () => {
+    const core = fakeCore({ turn: TURN });
+    const events = await run(
+      new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1, activeCli: () => 'codex' }),
+      opts({ prompt: 'use sonnet для этой задачи', model: 'gpt-6.1-sol', effort: 'high' }),
+    );
+    expect(core.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'launch']);
+    // F-365: чат чужого CLI тоже идёт провайдером по умолчанию.
+    expect(core.calls[0]!.fields).toMatchObject({ adapter: 'codex', mode: 'default' });
+    expect(core.calls[1]!.fields).toEqual({
+      scope: 'task',
+      scopeId: core.taskId,
+      model: 'gpt-6.1-sol',
+      effort: 'high',
+      timing: 'now',
+    });
+    expect(events.some((e) => e.kind === 'notice')).toBe(false);
+  });
+
+  it('N5: a codex conversation does not take a carried Claude model into its next task', async () => {
+    const core = fakeCore({ turn: TURN });
+    const book = memoryBook();
+    book.set('conv-cc', { taskId: 'old', stepId: 'old', cli: 'codex' });
+    book.forget('conv-cc');
+    book.setWords!('conv-cc', { model: 'opus', phrase: 'возьми опус', header: 'gpt-6.1-sol' });
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1 }),
+      opts({ sessionId: 'conv-cc', prompt: 'дальше', model: 'gpt-6.1-sol' }),
+    );
+    expect(core.calls.find((c) => c.kind === 'set-model')!.fields).toMatchObject({
+      model: 'gpt-6.1-sol',
+    });
+    expect(events.some((e) => e.kind === 'notice')).toBe(false);
+  });
+
+  it('N5: a live codex conversation — «use sonnet» sends only the message', async () => {
+    const core = fakeCore({ turn: TURN });
+    const book = memoryBook();
+    core.seed('conv-cx', book);
+    book.set('conv-cx', { ...book.get('conv-cx')!, cli: 'codex' });
+    await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1 }),
+      opts({ sessionId: 'conv-cx', prompt: 'use sonnet' }),
+    );
+    expect(core.calls.map((c) => c.kind)).toEqual(['message-to-step']);
+  });
+
+  // Ревью раунд 1, 🔴: текст без приказа модель не выбирает — ни одной из фраз ревью.
+  it('N5: text that mentions a model without ordering it keeps the header model', async () => {
+    for (const prompt of [
+      'запусти бенчмарк опуса',
+      'If you use opus, the cost doubles — measure it',
+      'сделай сравнение opus и sonnet',
+      'не бери опус',
+      'возьми результат опуса и проверь',
+      'может, возьмём опус?',
+    ]) {
+      const core = fakeCore({ turn: TURN });
+      const events = await run(
+        new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1 }),
+        opts({ prompt, model: 'sonnet' }),
+      );
+      expect(core.calls.find((c) => c.kind === 'set-model')!.fields, prompt).toEqual({
+        scope: 'task',
+        scopeId: core.taskId,
+        model: 'sonnet',
+        effort: null,
+        timing: 'now',
+      });
+      expect(
+        events.some((e) => e.kind === 'notice'),
+        prompt,
+      ).toBe(false);
+    }
+  });
+
+  it('N5: a turn longer than the words limit is not read for a model', async () => {
+    const core = fakeCore({ turn: TURN });
+    await run(
+      new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1 }),
+      opts({ prompt: `возьми опус. ${'x'.repeat(16_000)}`, model: 'sonnet' }),
+    );
+    expect(core.calls.find((c) => c.kind === 'set-model')!.fields).toMatchObject({
+      model: 'sonnet',
+    });
+    expect(core.calls.find((c) => c.kind === 'set-model')!.fields).not.toHaveProperty('words');
+  });
+
+  it('N5: the contour routes are asked for the model the words named, not the header', async () => {
+    const core = fakeCore({ turn: TURN });
+    const asked: string[] = [];
+    const routes = (pick: string) => {
+      asked.push(pick);
+      return [
+        {
+          adapter: 'claude',
+          route: { kind: 'gateway' as const, id: 'gateway:qa-contour' },
+          modelPattern: '*',
+        },
+      ];
+    };
+    await run(
+      new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1, routes }),
+      opts({ prompt: 'возьми хайку', model: 'opus' }),
+    );
+    expect(asked).toEqual(['opus', 'haiku']);
+    expect(core.calls.find((c) => c.kind === 'set-model')!.fields).toMatchObject({
+      model: 'haiku',
+    });
+  });
+
+  it('N5: a refused set-model from words does not fail a live turn; the feed names the core reason', async () => {
+    const core = fakeCore({
+      turn: TURN,
+      reject: {
+        'set-model': {
+          cmdId: 'c',
+          status: 'rejected',
+          code: 'words-mismatch',
+          reason: 'words: no order',
+          seq: 0,
+        },
+      },
+    });
+    const book = memoryBook();
+    core.seed('conv-r', book);
+    const events = await run(
+      new CoreChatRun({ port: core.port, book, pollMs: 1 }),
+      opts({ sessionId: 'conv-r', prompt: 'возьми хайку' }),
+    );
+    expect(core.calls.map((c) => c.kind)).toEqual(['message-to-step', 'set-model']);
+    expect(events.find((e) => e.kind === 'notice')).toMatchObject({
+      textCode: 'chat-model-words-refused-notice',
+      textParams: { model: 'haiku', reason: 'words-mismatch: words: no order' },
+    });
+    expect(events.some((e) => e.kind === 'error')).toBe(false);
+    expect(book.words.has('conv-r')).toBe(false);
+  });
+
+  it('N5: a contour with one model keeps it — the words change nothing and travel nowhere', async () => {
+    const core = fakeCore({ turn: TURN });
+    const routes = () => [
+      {
+        adapter: 'claude',
+        route: { kind: 'gateway' as const, id: 'gateway:qa-contour' },
+        modelPattern: 'corp-xl',
+      },
+    ];
+    await run(
+      new CoreChatRun({ port: core.port, book: memoryBook(), pollMs: 1, routes }),
+      opts({ prompt: 'возьми Sonnet', model: 'opus' }),
+    );
+    expect(core.calls.find((c) => c.kind === 'set-model')!.fields).toEqual({
+      scope: 'task',
+      scopeId: core.taskId,
+      model: 'corp-xl',
+      effort: null,
+      timing: 'now',
+    });
+  });
+
   it('contour route with an exact model: set-model sends the contour model, no effort; routes get the pick', async () => {
     const core = fakeCore({ turn: TURN });
     const asked: string[] = [];
@@ -768,9 +1654,9 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
             return { ok: true, carry: { session: {}, env: {} } };
           },
         }),
-        opts({ model: 'gpt-5-codex', effort: 'high' }),
+        opts({ model: 'gpt-6.1-sol', effort: 'high' }),
       );
-      expect(asked).toEqual([['gpt-5-codex', 'codex']]);
+      expect(asked).toEqual([['gpt-6.1-sol', 'codex']]);
       expect(carried).toEqual(['codex:codex']);
       expect(core.calls.map((c) => c.kind)).toEqual([
         'set-route',
@@ -815,7 +1701,7 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
     // Шапка нового чата при активном Qwen несла модель Claude из настроек (`chatModel`): ядро
     // получало `set-model opus` для qwen. Мимо контура имя Claude другому CLI не уходит — модель
     // маршрута; контур спрашивается выбором как есть (переводит он, M-F1).
-    it.each(['opus', 'fable', 'claude-opus-4-8[1m]', 'Sonnet'])(
+    it.each(['opus', 'fable', 'claude-opus-5-5[1m]', 'Sonnet'])(
       'active qwen, new chat, header model %s (Claude), no contour → no set-model',
       async (model) => {
         const core = fakeCore({ turn: TURN });
@@ -846,15 +1732,15 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
       book.forget('conv-codex');
       await run(
         new CoreChatRun({ port: core.port, book, pollMs: 1, activeCli: () => 'claude' }),
-        opts({ sessionId: 'conv-codex', model: 'gpt-5-codex', effort: 'high' }),
+        opts({ sessionId: 'conv-codex', model: 'gpt-6.1-sol', effort: 'high' }),
       );
       expect(core.calls.map((c) => c.kind)).toEqual(['set-cli', 'set-model', 'launch']);
-      expect(core.calls[1]!.fields).toMatchObject({ model: 'gpt-5-codex', effort: 'high' });
+      expect(core.calls[1]!.fields).toMatchObject({ model: 'gpt-6.1-sol', effort: 'high' });
     });
 
     // Ревью W3-17a (M-F1): через контур модель — имя КОНТУРА (его каталог одинаков у любого CLI и
     // несёт `claude-*`), и CLI его не видит: шлёт `set-model` перевод контура. Срезанный до контура
-    // выбор `claude-sonnet-4-5` чата qwen уходил моделью контура по умолчанию, выбор человека терялся.
+    // выбор `claude-sonnet-5-5` чата qwen уходил моделью контура по умолчанию, выбор человека терялся.
     it('active qwen through a contour: a claude-* model of the contour catalog reaches the contour and set-model', async () => {
       const core = fakeCore({ turn: TURN });
       const asked: Array<[string, string]> = [];
@@ -866,19 +1752,19 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
           activeCli: () => 'qwen',
           routes: (pick, cli) => {
             asked.push([pick, cli]);
-            return gateway(cli, pick === 'claude-sonnet-4-5' ? 'claude-sonnet-4-5' : 'corp-xl');
+            return gateway(cli, pick === 'claude-sonnet-5-5' ? 'claude-sonnet-5-5' : 'corp-xl');
           },
         }),
-        opts({ model: 'claude-sonnet-4-5', effort: 'high' }),
+        opts({ model: 'claude-sonnet-5-5', effort: 'high' }),
       );
-      expect(asked).toEqual([['claude-sonnet-4-5', 'qwen']]);
+      expect(asked).toEqual([['claude-sonnet-5-5', 'qwen']]);
       expect(core.calls.map((c) => c.kind)).toEqual([
         'set-route',
         'set-cli',
         'set-model',
         'launch',
       ]);
-      expect(core.calls[2]!.fields).toMatchObject({ model: 'claude-sonnet-4-5', effort: null });
+      expect(core.calls[2]!.fields).toMatchObject({ model: 'claude-sonnet-5-5', effort: null });
     });
 
     // Контур без своей модели (`*`): имя уходит CLI как есть — тут правило «имя Claude другому CLI
@@ -893,7 +1779,7 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
           activeCli: () => 'qwen',
           routes: (_pick, cli) => gateway(cli, '*'),
         }),
-        opts({ model: 'claude-sonnet-4-5', effort: 'high' }),
+        opts({ model: 'claude-sonnet-5-5', effort: 'high' }),
       );
       expect(core.calls.map((c) => c.kind)).toEqual(['set-route', 'set-cli', 'launch']);
     });
@@ -1573,7 +2459,74 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
       ),
     ];
 
-    async function permitRun(askState = 'open', target = 'C:\\work\\proj\\src\\x.ts') {
+    /**
+     * Защита бэкенда проекта в ядре (`policy/permit/guard-hold.ts`): решение права несёт
+     * `guard {rule, match, hits, call, cwd, callHash}`, за ним решение пункта человека и вопрос
+     * пункта 3 с причиной на него. Попадание `guard-config` (вызов называет файл защиты) и попадание
+     * чужого правила: первое едет на карточку, чужое отбрасывается.
+     */
+    const GUARD_CALL =
+      'psql -h db.prod.internal -c "select 1"' +
+      ' '.repeat(400) +
+      '; psql -h db.prod.internal -c "drop table users"; cat .claude/backend-guard.json';
+    const guardJournal = (stepId: string, askId: string, target: string): JournalLine[] => [
+      line(3, 'unit.created', { unitId: 'u-1', repoKey: 'repo-abc' }),
+      line(4, 'step.started', { stepId, unitId: 'u-1' }),
+      line(
+        8,
+        'decision',
+        {
+          class: 'permit',
+          output: {
+            allow: false,
+            code: 'backend-guard',
+            humanPoint: 3,
+            guard: {
+              rule: 'prod-target',
+              match: 'db.prod.internal',
+              hits: [
+                { rule: 'prod-target', match: 'db.prod.internal' },
+                { rule: 'sql-drop', match: 'drop table' },
+                { rule: 'guard-config', match: 'backend-guard.json' },
+                { rule: 'not-a-rule', match: 'x' },
+              ],
+              call: GUARD_CALL,
+              cwd: 'C:\\work\\proj',
+              callHash: 'a'.repeat(64),
+            },
+            target,
+          },
+        },
+        { stepId, sessionId: 's-1' } as Partial<JournalLine>,
+      ),
+      line(
+        9,
+        'decision',
+        { class: 'human-point', output: { source: 'permit', point: 3, blocking: true } },
+        { stepId, sessionId: 's-1' } as Partial<JournalLine>,
+      ),
+      line(
+        10,
+        'human.asked',
+        {
+          askId,
+          point: 3,
+          source: 'permit',
+          dedupe: null,
+          question:
+            'Backend guard — prod-target: db.prod.internal. Allow ONE run of exactly this call? Bash:\npsql',
+          options: ['allow', 'refuse'],
+          defaultAction: null,
+        },
+        { stepId, sessionId: 's-1', cause: 9 } as Partial<JournalLine>,
+      ),
+    ];
+
+    async function permitRun(
+      askState = 'open',
+      target = 'C:\\work\\proj\\src\\x.ts',
+      journal = permitJournal,
+    ) {
       const askId = randomUUID7();
       const core = fakeCore({ hold: true, askState });
       const requests: unknown[] = [];
@@ -1591,7 +2544,7 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
       const port: CoreChatPort = {
         ...core.port,
         async *taskEvents(t, signal) {
-          yield* permitJournal(core.stepId, askId, target);
+          yield* journal(core.stepId, askId, target);
           const text = await answered;
           yield line(12, 'human.answered', { askId, answer: text });
           yield* core.port.taskEvents(t, signal);
@@ -1649,9 +2602,47 @@ describe('CoreChatRun — /chat turn through core chat@1', () => {
           globs: ['src/x.ts'],
         },
       });
+      // Отказ без защиты бэкенда — карточка без причины защиты.
+      expect(card).not.toHaveProperty('guard');
       await new Promise((res) => setTimeout(res, 30));
       // Ответ `answer` — human-strict: сервер его не шлёт, ни сам, ни по авторежиму.
       expect(r.core.calls.some((c) => c.kind === 'answer' || c.kind === 'grant')).toBe(false);
+      r.chat.stop();
+      await r.done;
+    });
+
+    it('a backend-guard hold (point 3) → the chat card names every hit, the whole call and the folder, and grants nothing; the desk card carries no guard', async () => {
+      const r = await permitRun('open', 'psql', guardJournal);
+      await expect.poll(() => r.requests.length).toBe(1);
+      expect(r.events.find((e) => e.kind === 'permission')).toEqual({
+        kind: 'permission',
+        toolName: 'core-permit',
+        input: {
+          question:
+            'Backend guard — prod-target: db.prod.internal. Allow ONE run of exactly this call? Bash:\npsql',
+        },
+        toolUseId: r.askId,
+        guard: {
+          rule: 'prod-target',
+          match: 'db.prod.internal',
+          hits: [
+            { rule: 'prod-target', match: 'db.prod.internal' },
+            { rule: 'sql-drop', match: 'drop table' },
+            { rule: 'guard-config', match: 'backend-guard.json' },
+          ],
+          call: GUARD_CALL,
+          cwd: 'C:\\work\\proj',
+        },
+        core: {
+          taskId: r.core.taskId,
+          askId: r.askId,
+          point: 3,
+          options: ['allow', 'refuse'],
+          project: 'repo-abc',
+          globs: [],
+        },
+      });
+      expect(r.requests[0]).not.toHaveProperty('card.guard');
       r.chat.stop();
       await r.done;
     });

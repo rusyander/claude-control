@@ -14,7 +14,7 @@ import {
   type McpSourceRead,
 } from '../mcp-source/mcp-source.ts';
 import { claudeGlobalConfigFiles } from './trust.ts';
-import { claudeConfigDir } from './user-layer.ts';
+import { claudeConfigDir, parseSettingsText } from './user-layer.ts';
 
 /**
  * Серверы MCP человека у Claude Code 2.1.310 (s10 p8, паритет старого чата панели: тот шёл без
@@ -91,10 +91,9 @@ const servers = (doc: unknown): Record<string, unknown> =>
 export function claudeMcpSource(input: McpSourceInput): McpSourceRead {
   const out: McpSourceRead = { servers: [], unread: [] };
   const files = claudeGlobalConfigFiles(input.pin);
-  const legacy = readParsed(files.legacy, (text) => JSON.parse(text) as unknown);
+  const legacy = readParsed(files.legacy, parseSettingsText);
   const globalFile = 'value' in legacy ? files.legacy : files.main;
-  const global =
-    'value' in legacy ? legacy : readParsed(globalFile, (t) => JSON.parse(t) as unknown);
+  const global = 'value' in legacy ? legacy : readParsed(globalFile, parseSettingsText);
   if ('unread' in legacy) out.unread.push({ file: files.legacy, reason: legacy.unread });
   if ('unread' in global && globalFile === files.main)
     out.unread.push({ file: globalFile, reason: global.unread });
@@ -118,7 +117,7 @@ export function claudeMcpSource(input: McpSourceInput): McpSourceRead {
   if (refusal) out.projectSkipped = refusal;
   else {
     const projectFile = join(resolve(input.cwd), '.mcp.json');
-    const got = readParsed(projectFile, (text) => JSON.parse(text) as unknown);
+    const got = readParsed(projectFile, parseSettingsText);
     if ('unread' in got) out.unread.push({ file: projectFile, reason: got.unread });
     const approvals: Approval[] = [
       ...own,
@@ -127,7 +126,7 @@ export function claudeMcpSource(input: McpSourceInput): McpSourceRead {
         join(resolve(input.cwd), '.claude', 'settings.json'),
         join(resolve(input.cwd), '.claude', 'settings.local.json'),
       ].map((file) => {
-        const read = readParsed(file, (text) => JSON.parse(text) as unknown);
+        const read = readParsed(file, parseSettingsText);
         return 'value' in read && isRecord(read.value) ? (read.value as Approval) : {};
       }),
     ];

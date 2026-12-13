@@ -10,7 +10,7 @@ import { upsertCodexRootScalar } from './codex-toml.ts';
 describe('upsertCodexRootScalar', () => {
   it('заменяет существующий корневой скаляр, остальное байт-в-байт', () => {
     const src = `# c
-model = "gpt-5"
+model = "gpt-6.1-sol"
 approval_policy = "on-request"
 
 [mcp_servers.x]
@@ -18,7 +18,7 @@ command = "node"
 `;
     const out = upsertCodexRootScalar(src, 'approval_policy', 'never');
     expect(out).toBe(`# c
-model = "gpt-5"
+model = "gpt-6.1-sol"
 approval_policy = "never"
 
 [mcp_servers.x]
@@ -44,13 +44,13 @@ approval_policy = "untrusted"
   });
 
   it('вставляет отсутствующий ключ в конец корня, перед первой таблицей', () => {
-    const src = `model = "gpt-5"
+    const src = `model = "gpt-6.1-sol"
 
 [profiles.safe]
 approval_policy = "untrusted"
 `;
     const out = upsertCodexRootScalar(src, 'sandbox_mode', 'read-only');
-    expect(out).toBe(`model = "gpt-5"
+    expect(out).toBe(`model = "gpt-6.1-sol"
 sandbox_mode = "read-only"
 
 [profiles.safe]

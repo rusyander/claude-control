@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEXT_KINDS, type TextVerdict } from '@agentdeck/contracts/core/publish';
 import { sieveText, type TextSieveContext } from './index.ts';
+import { processWordSpans } from './rules.ts';
 
 /**
  * P62: каждое правило сита — свой тест и свой убитый мутант; чистый текст уходит байт в байт.
@@ -123,6 +124,29 @@ describe('publisher/text sieve', () => {
       'narrowed run',
       'Шаг 5',
     ]);
+  });
+
+  it('process-word: a prose word that is also an Object.prototype member never throws and is never a pair', () => {
+    // ts-s-04: «__proto__ stays an ordinary key» in a commit message threw TypeError from the pair table.
+    const words = [
+      '__proto__',
+      'constructor',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+      'isPrototypeOf',
+      'propertyIsEnumerable',
+      'toLocaleString',
+      '__defineGetter__',
+    ];
+    for (const word of words) {
+      const text = `${word} stays an ordinary key; the ${word} now takes a value`;
+      expect(() => processWordSpans(text), word).not.toThrow();
+      expect(processWordSpans(text), word).toEqual([]);
+      expect(sieveText('commit', text, ctx), word).toEqual({ kind: 'pass', text });
+    }
+    // The real pairs still fire next to such words.
+    expect(processWordSpans('constructor the core')).toHaveLength(1);
   });
 
   it('secret: a planted token is refused in every kind (P61 text sink)', () => {

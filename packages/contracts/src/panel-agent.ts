@@ -384,6 +384,8 @@ export const panelTextParams = {
   'journal-core-task': [],
   'journal-core-report': [],
   'journal-core-lead-settings': [],
+  'journal-core-board': [],
+  'journal-core-board-prepare': [],
   'journal-core-agents': [],
   'journal-env-passport': [],
   'journal-list-plugins': [],

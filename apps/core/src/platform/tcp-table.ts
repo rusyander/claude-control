@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
+import { freshShared } from '@agentdeck/contracts/core/fresh-read';
 import { currentOs, reasonOf, type Fact, type OsKind } from './os-kind.ts';
 import { runTool } from './run-tool.ts';
 import { runWinHelper } from './win-helper.ts';
@@ -172,6 +173,16 @@ export function parseLsofTcp(text: string): TcpEntry[] {
   return rows.filter((row) => Number.isInteger(row.localPort) && row.localPort > 0);
 }
 
+/**
+ * Чтение `lsof` — одно на очередь вопросов, начатое после вопроса (`freshShared`), как у помощника
+ * Windows (`win-helper.ts`): проверка вызывающего у каждой команды иначе запускала по `lsof` на
+ * вопрос, и на загруженной машине они копились. Очередь одна на модуль: у чтения нет аргументов.
+ */
+const sharedLsof = freshShared(() =>
+  // lsof выходит с 1, когда совпадений нет, — это пустая таблица, а не сбой.
+  runTool('lsof', ['-nP', '-iTCP', '-FpnT'], { acceptNonZero: true }),
+);
+
 export async function readTcpTable(os: OsKind = currentOs()): Promise<Fact<TcpEntry[]>> {
   if (os === 'win32') {
     const run = await runWinHelper('tcp');
@@ -180,8 +191,7 @@ export async function readTcpTable(os: OsKind = currentOs()): Promise<Fact<TcpEn
       : { unknown: `GetExtendedTcpTable: ${run.reason}` };
   }
   if (os === 'darwin') {
-    // lsof выходит с 1, когда совпадений нет, — это пустая таблица, а не сбой.
-    const run = await runTool('lsof', ['-nP', '-iTCP', '-FpnT'], { acceptNonZero: true });
+    const run = await sharedLsof();
     if (!run.ok) return { unknown: `lsof: ${run.reason}` };
     if (run.code !== 0 && run.stderr.trim()) return { unknown: `lsof: ${run.stderr.trim()}` };
     return { value: parseLsofTcp(run.stdout) };

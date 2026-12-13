@@ -4,12 +4,14 @@
  */
 
 /**
- * Язык реплик — тоже из задания: `ЯЗЫК: en` в теле переключает набор на английский, без метки
- * всё по-русски, как было. Метка в задании, а не настройка стаба: один стаб служит всем
- * прогонам свипа, и английский кадр справки не должен показывать русский ответ модели.
+ * Язык реплик — тоже из задания: `ЯЗЫК: en` (или `LANG: en`) в теле переключает набор на
+ * английский, без метки всё по-русски, как было. Метка в задании, а не настройка стаба: один стаб
+ * служит всем прогонам свипа, и английский кадр справки не должен показывать русский ответ модели.
+ * У каждой метки английский синоним (`FILE:`, `LANG:`, `CALL:`): задание видно в кадре, и
+ * английский кадр с русской меткой выглядел недоделанным.
  */
 export function localeOf(rawBody) {
-  return /ЯЗЫК:\s*en\b/.test(rawBody) ? 'en' : 'ru';
+  return /(?:ЯЗЫК|LANG):\s*en\b/.test(rawBody) ? 'en' : 'ru';
 }
 
 /**
@@ -58,7 +60,7 @@ const textsOf = (rawBody) => TEXTS[localeOf(rawBody)];
  * кавычкой и следующими полями.
  */
 export function targetOf(rawBody) {
-  return /ФАЙЛ:\s*([^\s"\\]+)/.exec(rawBody)?.[1] ?? '';
+  return /(?:ФАЙЛ|FILE):\s*([^\s"\\]+)/.exec(rawBody)?.[1] ?? '';
 }
 
 const callJson = (path, t) =>
@@ -118,7 +120,7 @@ export function tailShimReply(rawBody) {
  */
 function anyToolReply(rawBody) {
   const t = textsOf(rawBody);
-  const raw = /ВЫЗОВ:\s*([\s\S]*?);;/.exec(rawBody)?.[1] ?? '';
+  const raw = /(?:ВЫЗОВ|CALL):\s*([\s\S]*?);;/.exec(rawBody)?.[1] ?? '';
   if (!raw) return t.noCall;
   if (nextTurn(`any:${raw}`) > 1) return t.callDone;
   return `<tool_call>${raw.trim().split("'").join('"')}</tool_call>`;

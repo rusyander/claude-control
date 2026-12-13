@@ -1,5 +1,6 @@
 import type { JournalDataV1, JournalLine } from '@agentdeck/contracts/core/journal';
 import type { TaskFoldPublish, TaskFoldState, UnitPublication } from './reduce.types.ts';
+import { own } from '../../lib/own.ts';
 
 /**
  * Свёртка видов публикации этапа 6 (свёртка v8): собранное к публикации, личность MR, единственное
@@ -27,10 +28,6 @@ export const EMPTY_PUBLICATION: UnitPublication = {
   backoff: null,
   publishNowSeq: null,
 };
-
-function own<T>(map: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(map, key) ? map[key] : undefined;
-}
 
 /** Публикация единицы в свёртке; нет записи — пустая (чтение без побочных записей). */
 export function publicationOf(state: TaskFoldState, unitId: string): UnitPublication {

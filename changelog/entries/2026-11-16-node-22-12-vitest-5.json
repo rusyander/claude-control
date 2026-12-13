@@ -1,0 +1,40 @@
+{
+  "title": {
+    "ru": "Нужен Node 22.12 или новее: тесты переехали на vitest 5",
+    "en": "Node 22.12 or newer is required: the tests moved to vitest 5"
+  },
+  "summary": {
+    "ru": "Тесты всех пакетов, кроме телефонного приложения, теперь гоняет vitest 5.1, а ему нужен Node 22.12+, 24 или 26+. Сама панель по-прежнему стартует с 22.6, но на 22.6–22.11 не запускаются `pnpm test` и предкоммитная проверка, поэтому нижняя граница проекта поднята до 22.12. `pnpm run doctor` ниже 22.12 сообщает об ошибке, а на нечётных 23 и 25 предупреждает: панель на них работает, тесты — нет.",
+    "en": "The tests of every package except the phone app now run on vitest 5.1, which needs Node 22.12+, 24 or 26+. The panel itself still starts from 22.6, but on 22.6–22.11 `pnpm test` and the pre-commit check do not run, so the project's floor is raised to 22.12. `pnpm run doctor` reports an error below 22.12 and a warning on the odd 23 and 25: the panel works there, the tests do not."
+  },
+  "items": [
+    {
+      "kind": "changed",
+      "area": { "ru": "Установка", "en": "Setup" },
+      "text": {
+        "ru": "Минимальная версия Node — 22.12 вместо 22.6: `pnpm run doctor` ниже неё не пропускает, на 23 и 25 предупреждает, что тесты эту ветку не поддерживают.",
+        "en": "The minimum Node version is 22.12 instead of 22.6: `pnpm run doctor` blocks below it and warns on 23 and 25 that the tests do not support those lines."
+      }
+    },
+    {
+      "kind": "internal",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Vitest 5.1, покрытие 5.1, vite 8.3 и плагин React 6.3; умолчания, которые vitest 5 сменил (очистка моков, кэш преобразований на диске, краткий вывод), возвращены явно, чтобы обновление само по себе не меняло поведение набора.",
+        "en": "Vitest 5.1, coverage 5.1, vite 8.3 and the React plugin 6.3; the defaults vitest 5 changed (mock clearing, the on-disk transform cache, the short output) are set back explicitly, so the upgrade alone does not change how the suite behaves."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Прогон с флагом через пробел (`--reporter json`) больше не теряет покрытие, а частичный прогон (`--changed`, `--last-failed`, `--since-last-run`) больше не краснеет порогом покрытия.",
+        "en": "A run with a space-separated flag (`--reporter json`) no longer loses coverage, and a partial run (`--changed`, `--last-failed`, `--since-last-run`) no longer goes red on the coverage threshold."
+      },
+      "how": {
+        "ru": "Каждый пакет решал «весь ли это набор» своим разбором аргументов и принимал значение флага за фильтр файлов, а сужающие флаги — за прогон всего набора. Теперь у всех пакетов один ответ, и аргументы разбирает сам vitest.",
+        "en": "Each package decided «is this the whole suite» with its own argument parsing and took a flag value for a file filter and the narrowing flags for a whole-suite run. Now every package shares one answer, and vitest itself parses the arguments."
+      }
+    }
+  ]
+}

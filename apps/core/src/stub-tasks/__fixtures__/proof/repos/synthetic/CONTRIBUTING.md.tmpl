@@ -1,0 +1,9 @@
+# Contributing
+
+- Money is always an integer of minor units (`Money.amountMinor`); never a float in storage.
+- `core-lib` has no runtime dependencies and no Node APIs: the web page bundles it.
+- Every package keeps its tests in `test/`; a fix comes with a test that fails without it.
+- User-visible text lives in the catalogs (`packages/web/src/i18n`, `packages/cli/src/messages.ts`),
+  English and Russian together.
+- Run `pnpm lint && pnpm typecheck && pnpm test` before pushing; CI runs the same plus the Go and
+  Python jobs.

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ import { createSlotQueue, type SlotQueue } from './slot.ts';
 import { BASE_USED, fakeGpu, GIB, liveRunnerFiles } from './__fixtures__/fake-gpu.ts';
 import { stopLeaseServers } from './__fixtures__/lease-sweep.ts';
 import { ownDir, ownOptions, ROUTER, type OwnDir } from './__fixtures__/own-options.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * Удержание своей модели панелью (этап 10, зона C) на НАСТОЯЩИХ процессах: подставной
@@ -145,7 +146,7 @@ describe('local hold — the panel button over local:own', () => {
 
     const released = await k.hold.release();
     expect(released.released).toBe(true);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(released.verified.some((v) => v.fact.includes('vram'))).toBe(true);
     expect(await liveRunnerFiles(k.layout.vramDir)).toHaveLength(0);
     const used = await fakeGpu(k.layout.vramDir)();
@@ -174,7 +175,7 @@ describe('local hold — the panel button over local:own', () => {
     expect(answer).not.toContain('tiny-model:1B');
     const released = await k.hold.release();
     expect(released.released).toBe(true);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(await liveRunnerFiles(k.layout.vramDir)).toHaveLength(0);
     // Выгрузку маршрутизатор ПРИНЯЛ по своему имени — не снятие дерева после отказа 400.
     const calls = readFileSync(join(k.layout.vramDir, 'router-calls.log'), 'utf8').trim();
@@ -182,6 +183,28 @@ describe('local hold — the panel button over local:own', () => {
       '/models/load tiny-model:1B',
       '/models/unload tiny-model:1B',
     ]);
+  }, 60_000);
+
+  it('a hanging GET /models never stalls the hold view: the hold path does not ask for the wire name', async () => {
+    const k = kit('hang-models', createSlotQueue(), undefined, 0);
+    const hangFile = join(k.layout.dir, 'models-hang');
+    const body: LocalHoldBody = {
+      ...k.body,
+      server: { ...k.body.server, env: { ...k.body.server.env, FAKE_MODELS_HANG: hangFile } },
+      model: { ...k.body.model, id: 'tiny-model:1b' },
+    };
+    expect(await k.hold.hold(body)).toMatchObject({ ok: true });
+    // Список повис, `/health` жив: вид удержания (без кэша живости) отвечает сразу.
+    writeFileSync(hangFile, '');
+    const began = Date.now();
+    const view = await k.hold.view(null);
+    const took = Date.now() - began;
+    expect(view.live).toBe(true);
+    expect(took).toBeLessThan(2_000);
+    // Выгрузка опрашивает список — снова отвечает.
+    rmSync(hangFile);
+    const released = await k.hold.release();
+    expectNoLeaks(released.leaks);
   }, 60_000);
 
   it('a core task holding the GPU slot refuses the hold at once — never a second model on one GPU', async () => {
@@ -223,7 +246,7 @@ describe('local hold — the panel button over local:own', () => {
     expect(view.held?.origin).toBe(first.held?.origin);
     expect(await liveRunnerFiles(k.layout.vramDir)).toHaveLength(1);
     const released = await again.release();
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(await liveRunnerFiles(k.layout.vramDir)).toHaveLength(0);
   }, 60_000);
 

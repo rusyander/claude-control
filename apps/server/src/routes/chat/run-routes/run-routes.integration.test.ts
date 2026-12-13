@@ -126,20 +126,20 @@ describe('маршрут отправки: потребитель контура
 
     it('алиас «sonnet» уходит свежей моделью семейства из каталога', async () => {
       catalog = [
-        family('claude-sonnet-5', '2026-05-01'),
-        family('claude-sonnet-5-5', '2026-09-28'),
+        family('claude-sonnet-5-5', '2026-05-01'),
+        family('claude-sonnet-6', '2026-09-28'),
       ];
       await sendModel('sonnet');
-      expect(runModels).toEqual(['claude-sonnet-5-5']);
+      expect(runModels).toEqual(['claude-sonnet-6']);
     });
 
     it('конкретное имя — точный выбор человека, едет как есть', async () => {
       catalog = [
-        family('claude-sonnet-5', '2026-05-01'),
-        family('claude-sonnet-5-5', '2026-09-28'),
+        family('claude-sonnet-5-5', '2026-05-01'),
+        family('claude-sonnet-6', '2026-09-28'),
       ];
-      await sendModel('claude-sonnet-5');
-      expect(runModels).toEqual(['claude-sonnet-5']);
+      await sendModel('claude-sonnet-5-5');
+      expect(runModels).toEqual(['claude-sonnet-5-5']);
     });
 
     it('каталога нет — алиас едет как есть: прогон с ним заведомо запустится', async () => {

@@ -187,6 +187,8 @@ describe('inbox on the real adapters (wave 2 review)', { timeout: 60_000 }, () =
         .entries.map((e) => e.source.title)
         .sort(),
     ).toEqual(['Docs page is empty', 'Mine with the label']);
+    // Тип задачи форжа (`issue_type`) доезжает от HTTP-ответа форжа до свойств тикета записи.
+    expect(anyone.store.read().entries.map((e) => e.ticket?.type)).toEqual(['issue', 'issue']);
     const mine = pollerOver([source(true)], { forge });
     await mine.poller.poll();
     expect(mine.store.read().entries.map((e) => e.source.title)).toEqual(['Mine with the label']);

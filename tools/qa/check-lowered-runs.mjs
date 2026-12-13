@@ -35,9 +35,16 @@ const run = (chatId, model, checks, ok = true, kind, tokens = 12_000) => ({
 // Три записи закрывают все три состояния строки: проверки видели, не видели,
 // и прогон упал — у последнего свой значок, потому что до проверок он не дошёл.
 const RUNS = [
-  run('qa-seen', 'claude-sonnet-5', ['pnpm type-check', 'pnpm lint'], true, 'mechanical', 400_000),
-  run('qa-unseen', 'claude-haiku-4-5', [], true, 'tests', 30_000),
-  run('qa-failed', 'claude-haiku-4-5', [], false, undefined, 5_000),
+  run(
+    'qa-seen',
+    'claude-sonnet-5-5',
+    ['pnpm type-check', 'pnpm lint'],
+    true,
+    'mechanical',
+    400_000,
+  ),
+  run('qa-unseen', 'claude-haiku-5-5', [], true, 'tests', 30_000),
+  run('qa-failed', 'claude-haiku-5-5', [], false, undefined, 5_000),
 ];
 
 const JOURNAL = {
@@ -162,7 +169,7 @@ check(
   'строка знает каталог прогона',
 );
 check(
-  (await card.getByText('claude-sonnet-5 · high').count()) === 1,
+  (await card.getByText('claude-sonnet-5-5 · high').count()) === 1,
   'в строке развёрнутая модель и глубина',
 );
 

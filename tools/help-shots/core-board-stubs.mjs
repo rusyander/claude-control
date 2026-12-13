@@ -210,7 +210,7 @@ export function taskView(taskId, { windowWait = false } = {}) {
             resetAt: RESET,
             alternatives: [],
             skipped: [`cli-login:${ROUTE}=refused`],
-            offers: ['cli:codex', 'model:claude-sonnet-4-5'],
+            offers: ['cli:codex', 'model:claude-sonnet-5-5'],
             seq: 6,
           },
         }

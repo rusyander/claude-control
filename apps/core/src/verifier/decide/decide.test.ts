@@ -290,3 +290,52 @@ describe('verifier/decide', () => {
     expect(withRecords(records)).toEqual(first);
   });
 });
+
+describe('F10 decide: the delta retry the final gate asks for', () => {
+  const two = [
+    { file: 'apps/app/a.test.ts', name: 'a > breaks' },
+    { file: 'apps/app/o.test.ts', name: 'old > legacy' },
+  ];
+
+  it('the asked record is the latest red: retry grade, selection = the asked names it really failed', () => {
+    const r = red({ failing: two });
+    expect(
+      withRecords([r], { retry: { of: r.id, tests: ['a > breaks', 'never > there'] } }),
+    ).toMatchObject({ kind: 'run', grade: 'retry', selection: ['a > breaks'] });
+  });
+
+  it('another red came after the asked one, or the check cannot retry: no retry, the red replays', () => {
+    const older = red({ failing: two });
+    const newer = red({ failing: two });
+    expect(
+      withRecords([older, newer], { retry: { of: older.id, tests: ['a > breaks'] } }),
+    ).toMatchObject({ kind: 'replay', recordId: newer.id });
+    const lint = fixtureEntry({ id: 'lint', class: 'static', filter: undefined });
+    expect(
+      withRecords([newer], { entry: lint, retry: { of: newer.id, tests: ['a > breaks'] } }),
+    ).toMatchObject({ kind: 'replay', recordId: newer.id });
+  });
+
+  it('a green retry record on the unit key does not make the red unit flaky-unresolved', () => {
+    const r = red({ failing: two });
+    const retried = rec({ grade: 'retry', passing: [two[0] as (typeof two)[number]] });
+    expect(withRecords([r, retried])).toMatchObject({ kind: 'replay', recordId: r.id });
+  });
+
+  it('a rerun without names of an unnamed red: one full run of the unit (grade unit, no selection), not a replay', () => {
+    const unnamed = red({ failing: [] });
+    expect(withRecords([unnamed], { retry: { of: unnamed.id, tests: [] } })).toMatchObject({
+      kind: 'run',
+      grade: 'unit',
+      selection: [],
+    });
+    // Красный с именами пустым списком не перепрогоняется: пустой запрос к нему — обычный ответ записью.
+    const named = red({ failing: two });
+    expect(withRecords([named], { retry: { of: named.id, tests: [] } })).toMatchObject({
+      kind: 'replay',
+      recordId: named.id,
+    });
+    // Без запроса неразобранный красный отвечает записью, как прежде.
+    expect(withRecords([unnamed])).toMatchObject({ kind: 'replay', recordId: unnamed.id });
+  });
+});

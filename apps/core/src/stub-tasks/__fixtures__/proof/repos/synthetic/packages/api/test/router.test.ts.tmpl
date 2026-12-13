@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { ok, type ApiRequest } from '../src/http.ts';
+import { Router } from '../src/router.ts';
+
+function req(method: string, path: string): ApiRequest {
+  return { method, path, query: new URLSearchParams(), body: undefined };
+}
+
+describe('Router', () => {
+  const router = new Router()
+    .add('GET', '/items', () => ok('list'))
+    .add('GET', '/items/:id', (_r, p) => ok(`item ${p.id}`))
+    .add('DELETE', '/items/:id', (_r, p) => ok(`deleted ${p.id}`));
+
+  it('matches exact paths and parameters', () => {
+    expect(router.handle(req('GET', '/items')).body).toBe('list');
+    expect(router.handle(req('GET', '/items/42')).body).toBe('item 42');
+    expect(router.handle(req('delete', '/items/42/')).body).toBe('deleted 42');
+  });
+
+  it('decodes parameters', () => {
+    expect(router.handle(req('GET', '/items/a%20b')).body).toBe('item a b');
+  });
+
+  it('tells 404 from 405', () => {
+    expect(router.handle(req('GET', '/nothing')).status).toBe(404);
+    expect(router.handle(req('PUT', '/items/1')).status).toBe(405);
+  });
+});

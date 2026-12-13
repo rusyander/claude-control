@@ -1,0 +1,47 @@
+package ledger
+
+import (
+	"fmt"
+	"sort"
+)
+
+// Balance is the sum of one account's entries.
+type Balance struct {
+	AccountID string `json:"accountId"`
+	Money
+}
+
+// Balances sums entries per account. Mixing currencies inside one account is an error:
+// the TypeScript ledger refuses it on write, so a mixed export means a corrupted file.
+func Balances(entries []Entry) ([]Balance, error) {
+	byAccount := map[string]*Balance{}
+	for _, e := range entries {
+		b, ok := byAccount[e.AccountID]
+		if !ok {
+			b = &Balance{AccountID: e.AccountID, Money: Money{Currency: e.Amount.Currency}}
+			byAccount[e.AccountID] = b
+		}
+		if b.Currency != e.Amount.Currency {
+			return nil, fmt.Errorf("account %s mixes %s and %s", e.AccountID, b.Currency, e.Amount.Currency)
+		}
+		b.AmountMinor += e.Amount.AmountMinor
+	}
+	out := make([]Balance, 0, len(byAccount))
+	for _, b := range byAccount {
+		out = append(out, *b)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].AccountID < out[j].AccountID })
+	return out, nil
+}
+
+// Overdrawn lists the accounts whose balance is below zero.
+// TODO(proof:ledger-overdraft-limit): take a per-account overdraft limit instead of zero.
+func Overdrawn(balances []Balance) []string {
+	var ids []string
+	for _, b := range balances {
+		if b.AmountMinor < 0 {
+			ids = append(ids, b.AccountID)
+		}
+	}
+	return ids
+}

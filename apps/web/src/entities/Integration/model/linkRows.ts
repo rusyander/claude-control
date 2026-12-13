@@ -19,23 +19,42 @@ export interface LinkSites {
   confluence: AtlassianSiteSettings;
 }
 
+/**
+ * Сайт закреплённого подключения (P207): ключ PRJ-1 со второго сайта Jira, собранный адресом
+ * основного, вёл бы на чужую задачу. Закреплённого нет среди подключений — ссылки нет вовсе:
+ * пустая ссылка честнее ссылки не туда.
+ */
+function pinnedSite(
+  site: AtlassianSiteSettings,
+  pin: string | undefined,
+  kind: 'jira' | 'confluence',
+): AtlassianSiteSettings {
+  if (!pin || pin === kind) return site;
+  const extra = site.extra?.find((row) => row.id === pin);
+  return extra
+    ? { ...site, baseUrl: extra.baseUrl, email: extra.email, deployment: extra.deployment }
+    : { ...site, baseUrl: '' };
+}
+
 export function linkRows(link: IntegrationLink | undefined, sites: LinkSites): LinkRow[] {
   if (!link) return [];
   const rows: LinkRow[] = [];
+  const jira = pinnedSite(sites.jira, link.jiraConnection, 'jira');
+  const confluence = pinnedSite(sites.confluence, link.confluenceConnection, 'confluence');
 
   if (link.jiraIssueKey) {
     const title = link.jiraIssueTitle ? ` · ${link.jiraIssueTitle}` : '';
     rows.push({
       kind: 'jiraIssue',
       text: `${link.jiraIssueKey}${title}`,
-      url: jiraIssueUrl(sites.jira.baseUrl, link.jiraIssueKey),
+      url: jiraIssueUrl(jira.baseUrl, link.jiraIssueKey),
     });
   }
   if (link.confluencePageId) {
     rows.push({
       kind: 'confluencePage',
       text: link.confluencePageTitle || link.confluencePageId,
-      url: confluencePageUrl(sites.confluence, link.confluencePageId),
+      url: confluencePageUrl(confluence, link.confluencePageId),
     });
   }
   if (link.jiraProjectKey) {

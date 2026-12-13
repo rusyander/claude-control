@@ -187,7 +187,29 @@ async function fromInstalledBrowser(stand, program) {
     // Дерево браузера — по номеру его корня, без поиска по имени.
     if (browser.pid) killProcessTree(browser.pid, { spawnedAt });
     await wait(1500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    await dropProfile(profile);
+  }
+}
+
+/**
+ * Профиль снятого браузера. Файлы кэша Chrome держатся ещё секунды после снятия дерева: полторы
+ * секунды и пять попыток по 300 мс не хватало, EBUSY уходил необработанным, и проверка падала
+ * кодом 1 уже после всех строк, оставив профиль в `.agent/tmp` (18.11). Ждём до 30 с; не отпустил —
+ * строка в вывод, итог проверки уборка не меняет.
+ */
+async function dropProfile(profile) {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      if (!['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(error?.code) || Date.now() > deadline) {
+        console.log(`  профиль браузера не удалён (${error?.code ?? error}): ${profile}`);
+        return;
+      }
+      await wait(500);
+    }
   }
 }
 
@@ -210,28 +232,14 @@ const standOptions = (label) => ({
 });
 
 /**
- * Строгий стенд: `mkdtemp` стенда берёт `os.tmpdir()`, поэтому TEMP/TMP/TMPDIR
- * этого процесса на один синхронный вызов указывают в `.agent/tmp` репозитория,
- * а панели стенда передаётся настоящий temp. Шов судит по учётной записи ОС, не
- * по окружению, — каталоги стенда вне temp, шов закрыт.
+ * Строгий стенд: база каталогов стенда названа явно — `.agent/tmp` репозитория,
+ * вне temp учётной записи ОС. Шов судит по учётной записи ОС, не по окружению, —
+ * каталоги стенда вне temp, шов закрыт.
  */
 function strictStand() {
   const outside = join(REPO, '.agent', 'tmp', 'qa-gate-tmp');
   mkdirSync(outside, { recursive: true });
-  const names = ['TEMP', 'TMP', 'TMPDIR'];
-  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-  const real = Object.fromEntries(
-    names.filter((name) => saved[name]).map((name) => [name, saved[name]]),
-  );
-  for (const name of names) process.env[name] = outside;
-  try {
-    return startStand({ ...standOptions('gate'), env: real });
-  } finally {
-    for (const name of names) {
-      if (saved[name] === undefined) delete process.env[name];
-      else process.env[name] = saved[name];
-    }
-  }
+  return startStand({ ...standOptions('gate'), tempBase: outside });
 }
 
 /** Корень temp ОС — как его видит шов (`osTempRoots`), без окружения. */

@@ -1,4 +1,5 @@
 import type { DlpApiKind } from '@agentdeck/dlp/api-shapes';
+import { own } from '../../../lib/own.ts';
 import type { DriverRequestField } from '../drivers/driver.types.ts';
 import {
   encodeToolResult,
@@ -418,7 +419,8 @@ function lose(lost: DialectLoss[], field: string, fields?: readonly DriverReques
  * когда мост их переносит (`marks`): та же часть, что несла её у клиента.
  */
 type OpenAiPart = (
-  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
 ) & { cache_control?: CacheMark };
 
 /**
@@ -803,7 +805,7 @@ export function openAiRequestWithShim(
 export function stopReasonOf(finishReason: unknown, calls: number): string {
   if (calls > 0) return 'tool_use';
   const reason =
-    typeof finishReason === 'string' ? (STOP_REASON[finishReason] ?? 'end_turn') : 'end_turn';
+    typeof finishReason === 'string' ? (own(STOP_REASON, finishReason) ?? 'end_turn') : 'end_turn';
   return reason === 'tool_use' ? 'end_turn' : reason;
 }
 

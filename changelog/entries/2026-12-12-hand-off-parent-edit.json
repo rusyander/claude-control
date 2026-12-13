@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро задач: правка сессии во время передачи куска больше не теряется",
+    "en": "Core tasks: a session edit made during a hand-off is no longer lost"
+  },
+  "summary": {
+    "ru": "Пока делегат делал переданный кусок, правку ведущей сессии вне путей куска ядро считало правкой делегата: шаг передачи получал отказ, а правка откатывалась вместе с черновиком. Теперь ядро различает авторов по журналу вызовов обеих сессий.",
+    "en": "While a delegate worked on a handed-off piece, the core counted an edit by the lead session outside the piece paths as the delegate's: the hand-off step was refused and the edit was rolled back with the draft. Now the core tells the authors apart by the call journal of both sessions."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Файл, который правила только ведущая сессия, и правила инструментом с известным путём, не судится как правка делегата и при откате черновика остаётся на месте. Если делегат запускал оболочку, подагента, чужой MCP или правку без пути, автора доказать нельзя, и файл, как и раньше, считается за делегатом; причина названа в решении «Владение».",
+        "en": "A file only the lead session edited, with a tool whose path is known, is not judged as the delegate's edit and stays in place when the draft is rolled back. If the delegate ran a shell, a subagent, a foreign MCP tool or an edit without a path, the author cannot be proven and the file counts against the delegate as before; the reason is named in the Ownership decision."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Если файл правили обе стороны, правка делегата отклоняется, а файл возвращается к состоянию на старт передачи. Ведущая сессия видит в core_state, какие её правки откатились, и может сделать их заново.",
+        "en": "If both sides edited a file, the delegate edit is refused and the file goes back to its state at the hand-off start. The lead session sees in core_state which of its edits were rolled back and can make them again."
+      }
+    }
+  ]
+}

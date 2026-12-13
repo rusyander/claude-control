@@ -58,7 +58,7 @@ describe('core boot economy', () => {
           {
             type: 'window',
             limitKind: 'window',
-            usedPct: 95,
+            usedPct: 99.5,
             resetAt,
             window: 'five_hour',
             warning: false,
@@ -71,7 +71,7 @@ describe('core boot economy', () => {
       });
       await attached.done;
 
-      // Маршрут сессии затравки — `stub-1`: 95 % окна — «держать» у исполнителя.
+      // Маршрут сессии затравки — `stub-1`: 99.5 % пятичасового окна — «держать» у исполнителя.
       const economy = core.economy.windows('stub-1');
       expect(economy).toEqual([
         expect.objectContaining({ routeId: 'stub-1', limitKind: 'window', verdict: 'held' }),
@@ -82,7 +82,7 @@ describe('core boot economy', () => {
       });
       const body = (await res.json()) as { window: { routes: { routeId: string }[] } };
       expect(body.window.routes).toEqual([
-        expect.objectContaining({ routeId: 'stub-1', verdict: 'held', usedPct: 95 }),
+        expect.objectContaining({ routeId: 'stub-1', verdict: 'held', usedPct: 99.5 }),
       ]);
       expect(core.windows.routes()).toEqual(['stub-1']);
     } finally {

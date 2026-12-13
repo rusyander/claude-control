@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { inputDigests } from './inputs.ts';
+import { inputDigests, installStateText } from './inputs.ts';
 
 /**
  * Входы проверки вне git на настоящем диске (D§3.3, 04:55 «skip only on a full-key hit»): маска в
@@ -99,5 +99,44 @@ describe('check inputs outside git: masks and links (A1-F03, A1-F09)', () => {
     linkDir(join(top, 'loop'), join(top, 'loop', 'a', 'back'));
     const got = await digests(top, ['loop']);
     expect(got['loop']).toMatch(/^dir:[0-9a-f]{64}$/);
+  });
+});
+
+describe('pnpm install state in check inputs: per-copy noise stripped (ts-l-03)', () => {
+  const state = (top: string, prunedAt: string, pm = 'pnpm@12.0.0'): string =>
+    [
+      'layoutVersion: 5',
+      `prunedAt: ${prunedAt}`,
+      `virtualStoreDir: ${join(top, 'packages', 'a', 'node_modules', '.pnpm')}`,
+      `packageManager: ${pm}`,
+    ].join('\n');
+
+  it('a nested workspace package state (`<pkg>/node_modules/.modules.yaml`) gives one digest in two copies', async () => {
+    const rel = 'packages/a/node_modules/.modules.yaml';
+    const one = temp();
+    const two = join(temp(), 'longer-copy-name');
+    mkdirSync(join(one, 'packages', 'a', 'node_modules'), { recursive: true });
+    mkdirSync(join(two, 'packages', 'a', 'node_modules'), { recursive: true });
+    writeFileSync(join(one, rel), state(one, 'Mon, 01 Jan 2026'));
+    writeFileSync(join(two, rel), state(two, 'Tue, 02 Jan 2026'));
+    const a = (await digests(one, [rel]))[rel];
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect((await digests(two, [rel]))[rel]).toBe(a);
+    // Другой состав пакетов — другой ключ: шум снят, содержание нет.
+    writeFileSync(join(two, rel), state(two, 'Tue, 02 Jan 2026', 'pnpm@12.1.0'));
+    expect((await digests(two, [rel]))[rel]).not.toBe(a);
+  });
+
+  it('the copy path is matched without case only on Windows; on Linux another case is another directory', () => {
+    const top = '/work/copy-a';
+    const text =
+      'virtualStoreDir: /Work/copy-a/node_modules/.pnpm\nlockfile: /work/copy-a/pnpm-lock.yaml';
+    expect(installStateText(text, top, 'linux')).toBe(
+      'virtualStoreDir: /Work/copy-a/node_modules/.pnpm\nlockfile: <copy>/pnpm-lock.yaml',
+    );
+    expect(installStateText(text, top, 'darwin')).toContain('/Work/copy-a/node_modules');
+    expect(installStateText(text, top, 'win32')).toBe(
+      'virtualStoreDir: <copy>/node_modules/.pnpm\nlockfile: <copy>/pnpm-lock.yaml',
+    );
   });
 });

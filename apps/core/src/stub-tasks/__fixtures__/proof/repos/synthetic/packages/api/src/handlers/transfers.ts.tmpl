@@ -1,0 +1,44 @@
+import {
+  isCurrencyCode,
+  LedgerError,
+  money,
+  validateTransfer,
+  type Transfer,
+} from '@ledgerly/core-lib';
+import { created, fail, isRecord, ok } from '../http.ts';
+import type { Router } from '../router.ts';
+import type { Store } from '../store.ts';
+
+function parseTransfer(body: unknown): Transfer | string {
+  if (!isRecord(body)) return 'body must be a JSON object';
+  const { from, to, amountMinor, currency, bookedOn, memo } = body;
+  if (typeof from !== 'string' || typeof to !== 'string') return 'from and to are required';
+  if (typeof amountMinor !== 'number') return 'amountMinor must be a number';
+  if (typeof currency !== 'string' || !isCurrencyCode(currency)) return 'unsupported currency';
+  if (typeof bookedOn !== 'string') return 'bookedOn is required';
+  try {
+    return {
+      from,
+      to,
+      amount: money(amountMinor, currency),
+      bookedOn,
+      memo: typeof memo === 'string' ? memo : '',
+    };
+  } catch (error) {
+    return error instanceof LedgerError ? error.message : 'invalid amount';
+  }
+}
+
+export function transferRoutes(router: Router, store: Store): void {
+  router.add('GET', '/transfers', () => ok({ entries: store.current.entries }));
+
+  // TODO(proof:api-idempotency): honour an `Idempotency-Key` so a retried POST posts once.
+  router.add('POST', '/transfers', (req) => {
+    const parsed = parseTransfer(req.body);
+    if (typeof parsed === 'string') return fail(400, parsed);
+    const issues = validateTransfer(store.current, parsed);
+    if (issues.length > 0) return fail(422, 'transfer rejected', issues);
+    const ledger = store.transfer(parsed);
+    return created({ entries: ledger.entries.slice(-2) });
+  });
+}

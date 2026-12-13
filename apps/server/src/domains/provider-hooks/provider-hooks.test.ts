@@ -51,7 +51,7 @@ describe('OpenCode opencode.json: хуки в ключе experimental.hook', () 
   const CONFIG = JSON.stringify(
     {
       $schema: 'https://opencode.ai/config.json',
-      model: 'anthropic/claude-sonnet-4',
+      model: 'anthropic/claude-sonnet-5-5',
       mcp: { probe: { type: 'local', command: ['node', 'x.js'] } },
       permission: { edit: 'deny' },
       experimental: {
@@ -269,7 +269,7 @@ describe('OpenCode opencode.json: хуки в ключе experimental.hook', () 
     const written = JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, unknown>;
     // Чужие ключи файла байт-в-байт.
     expect(written.$schema).toBe('https://opencode.ai/config.json');
-    expect(written.model).toBe('anthropic/claude-sonnet-4');
+    expect(written.model).toBe('anthropic/claude-sonnet-5-5');
     expect(written.mcp).toEqual({ probe: { type: 'local', command: ['node', 'x.js'] } });
     expect(written.permission).toEqual({ edit: 'deny' });
     // Чужой ключ `experimental` цел.

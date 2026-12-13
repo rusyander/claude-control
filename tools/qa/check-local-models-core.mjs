@@ -24,33 +24,34 @@
  * Запуск: `node tools/qa/check-local-models-core.mjs` (стенд свой, `pnpm dev` не нужен).
  * Код выхода: 0 — сходится, 1 — провал, 2 — стенд не поднялся или настоящий режим без разрешения.
  */
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import {
-  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  alive,
+  fakeRouterEntry,
+  KIT_REPO as REPO,
+  liveFakeRunners,
+  nvidiaVram,
+  readCatalog,
+  resolveRealModel,
+} from './local-model-kit.mjs';
 import { writeGguf } from './stub-llama.mjs';
 import { freePort, runOnStand } from './throwaway-stand.mjs';
 
-const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const IS_WIN = process.platform === 'win32';
 const REAL = process.env.REAL_LLAMA === '1';
-const ROUTER = join(REPO, 'apps/core/src/routes/local/own/__fixtures__/fake-router.mjs');
 const STUB_LLAMA = join(REPO, 'tools/qa/stub-llama.mjs');
-const catalog = JSON.parse(
-  readFileSync(join(REPO, 'apps/server/src/domains/local-models/data/catalog.json'), 'utf8'),
-);
 
 if (REAL && process.env.ALLOW_LOCAL_MODEL !== '1') {
   console.log(
@@ -60,26 +61,9 @@ if (REAL && process.env.ALLOW_LOCAL_MODEL !== '1') {
 }
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 const vram = () => {
-  try {
-    return execFileSync(
-      'nvidia-smi',
-      ['--query-gpu=memory.used,memory.total', '--format=csv,noheader'],
-      {
-        encoding: 'utf8',
-      },
-    ).trim();
-  } catch {
-    return 'nvidia-smi недоступен';
-  }
+  const v = nvidiaVram();
+  return v ? `${v.usedMiB} MiB, ${v.totalMiB} MiB` : 'nvidia-smi недоступен';
 };
 
 const work = mkdtempSync(join(tmpdir(), 'cc-local-core-bin-'));
@@ -90,27 +74,12 @@ const vramDir = join(work, 'fake-vram');
 function setup() {
   if (REAL) {
     const tag = process.env.REAL_LLAMA_TAG || 'qwen3.8:27b';
-    const realRoot = join(REPO, '.local-models');
-    const choice =
-      JSON.parse(readFileSync(join(realRoot, 'state.json'), 'utf8')).choices?.[tag] ?? {};
-    const entry = catalog.models.find((item) => item.tag === tag);
-    const quant = entry?.quants.find((item) => item.id === (choice.quant ?? entry.defaultQuant));
-    const runtime = join(realRoot, 'runtime');
-    const build = existsSync(runtime)
-      ? readdirSync(runtime)
-          .filter((name) => /^llama-b\d+$/.test(name))
-          .sort()
-          .at(-1)
-      : undefined;
-    const binary = build ? join(runtime, build, IS_WIN ? 'llama-server.exe' : 'llama-server') : '';
-    const source =
-      entry && quant ? join(realRoot, 'models', ...entry.repo.split('/'), quant.file) : '';
-    if (!entry || !quant || !existsSync(source) || !existsSync(binary)) {
-      console.log(
-        `Не проверено: нет модели ${tag} (${source || 'не в каталоге'}) или сборки (${binary || runtime}).`,
-      );
+    const real = resolveRealModel({ tag });
+    if (real.missing) {
+      console.log(`Не проверено: ${real.missing}.`);
       process.exit(2);
     }
+    const { entry, quant, binary, source } = real;
     const file = join(lmDir, 'models', ...entry.repo.split('/'), quant.file);
     mkdirSync(join(file, '..'), { recursive: true });
     // Жёсткая ссылка: гигабайты не копируются, а удаление временного каталога файл не трогает.
@@ -122,27 +91,15 @@ function setup() {
     );
     return { tag, file, binary, source };
   }
-  const entry = catalog.models.find((item) => item.tag === 'qwen3.5:4b');
+  const entry = readCatalog().models.find((item) => item.tag === 'qwen3.5:4b');
   const quant = entry?.quants.find((item) => item.id === entry.defaultQuant);
   if (!entry || !quant) throw new Error('qwen3.5:4b нет в каталоге');
   const file = join(lmDir, 'models', ...entry.repo.split('/'), quant.file);
   // Модель «скачана»: настоящий заголовок GGUF там, где её ищет библиотека панели.
   writeGguf(file, { arch: 'qwen35' });
   // Обёртка над подставным маршрутизатором; его раннеры отмечают «память» в своём каталоге.
-  const entryScript = join(work, 'fake-router.mjs');
-  writeFileSync(
-    entryScript,
-    `#!/usr/bin/env node\nimport { mkdirSync } from 'node:fs';\nprocess.env.FAKE_VRAM_DIR = ${JSON.stringify(vramDir)};\nmkdirSync(process.env.FAKE_VRAM_DIR, { recursive: true });\nawait import(${JSON.stringify(pathToFileURL(ROUTER).href)});\n`,
-  );
-  let binary = entryScript;
-  if (IS_WIN) {
-    // Форма обёртки, которую ядро разбирает без cmd.exe (win-shim LEGACY): node + скрипт рядом.
-    binary = join(work, 'llama-server.cmd');
-    writeFileSync(binary, `@echo off\r\nnode  "%~dp0\\fake-router.mjs" %*\r\n`);
-  } else {
-    chmodSync(entryScript, 0o755);
-  }
-  return { tag: entry.tag, file, binary, source: '' };
+  const { cmd } = fakeRouterEntry({ work, vramDir });
+  return { tag: entry.tag, file, binary: cmd, source: '' };
 }
 
 const { tag: TAG, file: MODEL_FILE, binary: BINARY, source: REAL_SOURCE } = setup();
@@ -153,11 +110,7 @@ const frontUrl = `http://127.0.0.1:${port}`;
 
 /** Раннеры подставного маршрутизатора, чей процесс жив (файл `<pid>.json` в каталоге «памяти»). */
 function liveRunners() {
-  if (REAL || !existsSync(vramDir)) return [];
-  return readdirSync(vramDir)
-    .filter((name) => name.endsWith('.json'))
-    .map((name) => Number(name.slice(0, -5)))
-    .filter((pid) => alive(pid));
+  return REAL ? [] : liveFakeRunners(vramDir).map((r) => r.pid);
 }
 
 async function until(check, ms = 15_000) {

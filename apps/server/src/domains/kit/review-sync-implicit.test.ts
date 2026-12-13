@@ -406,4 +406,52 @@ describe('review-sync набора: неявный вердикт по комм�
     );
     expect((b1.match(/addressed by/g) || []).length).toBe(1);
   });
+
+  it('номер MR: `mrN` в имени файла и `MR N` без «!» в H1; без номера пропуск называет обе формы', () => {
+    const dir = join(repo, '.agent', 'iid');
+    mkdirSync(dir, { recursive: true });
+    const rows = (h1: string) =>
+      [h1, '', `**reviewed head:** ${H}`, '', ...F('F-01', 'src/a.ts:40', 701)].join('\n');
+    const byName = join(dir, 'mr7.agent.md');
+    writeFileSync(byName, rows(`# Review: test — base ${s7(BASE)}`));
+    const r1 = run([byName, '--offline']);
+    expect(r1.out).toContain('mr7.agent.md (MR !7, offline)');
+    const byHead = join(dir, 'review-x.agent.md');
+    writeFileSync(byHead, rows(`# Review: MR 7 test — base ${s7(BASE)}`));
+    expect(run([byHead, '--offline']).out).toContain('review-x.agent.md (MR !7, offline)');
+    const none = join(dir, 'notes.agent.md');
+    writeFileSync(none, rows('# Review: test'));
+    expect(run([none, '--offline']).out).toContain('file `mr-N` / `mrN`');
+  });
+
+  it('тред, открытый карточкой набора («🟡 before merge F-17 **…**»), парится по её номеру, а не по месту', () => {
+    const dir = join(repo, '.agent', 'lead');
+    mkdirSync(dir, { recursive: true });
+    const fn = join(dir, 'mr-7.agent.md');
+    writeFileSync(
+      fn,
+      [
+        ...HEADER(7, `**reviewed head:** ${H}`),
+        ...F('F-17', 'src/a.ts:40', null),
+        ...F('F-02', 'src/c.ts:12', null),
+      ].join('\n'),
+    );
+    // Тело называет и F-02, место треда (a.ts:5) дальше окна от a.ts:40: спасает только ведущий номер.
+    const routes = readFileSync(join(fake, 'routes.json'), 'utf8');
+    writeFileSync(
+      join(fake, 'routes.json'),
+      JSON.stringify({
+        ...ROUTES,
+        discussions: [ours(1717, 5, '🟡 before merge F-17 **x** — the same root as F-02')],
+      }),
+    );
+    try {
+      const r = run([fn, '--me', 'me', '--project', 'grp/proj']);
+      expect(r.out).toMatch(/F-17: thread open/);
+      expect(r.out).not.toMatch(/unmatched ours: note_1717/);
+      expect(r.out).not.toMatch(/F-02: thread/);
+    } finally {
+      writeFileSync(join(fake, 'routes.json'), routes);
+    }
+  });
 });

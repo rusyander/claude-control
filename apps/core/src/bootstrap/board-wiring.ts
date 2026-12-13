@@ -17,6 +17,7 @@ import type { BoardCommandPort, BoardPort } from '../conductor/board/board.types
 import type { SplitEnv } from '../conductor/estimate/index.ts';
 import type { TaskRegistry } from '../conductor/tasks.ts';
 import type { WindowBook } from '../economy/window/index.ts';
+import type { ContourPolicy } from '../policy/resolve/resolve.types.ts';
 import type { CoreHomeLayout } from '../platform/core-home.ts';
 import type { AllocatorWiring } from './allocator-wiring/index.ts';
 import type { Note } from './boot/boot.types.ts';
@@ -47,6 +48,11 @@ export interface BoardWiringDeps {
   windows: WindowBook;
   allocator: AllocatorWiring;
   now: () => number;
+  /**
+   * Обязательный контур, читаемый на каждый суд (`contourNow` загрузки): старт судит набор через
+   * шлюз, а не окна вендорских маршрутов, по которым задача не пойдёт (F-44). Нет — контура нет.
+   */
+  contour?: () => ContourPolicy | undefined;
   /**
    * Форж адреса remote для обхода конца MR (B10b); загрузка подаёт `forgeOfPanel(panel.appData)`.
    * Нет — обход не идёт и назван: подставить «панель по умолчанию» значило бы читать хранилище
@@ -136,6 +142,8 @@ export function createBoardWiring(deps: BoardWiringDeps): BoardWiring {
         decide: (routeId, now) => deps.windows.decide(routeId, now),
         ladders: deps.economy.ladders,
         now: deps.now,
+        ...(deps.contour ? { contour: deps.contour } : {}),
+        ...(deps.economy.tierCapture ? { capture: deps.economy.tierCapture } : {}),
       }),
     start: (entry) =>
       startEntry(entry, {

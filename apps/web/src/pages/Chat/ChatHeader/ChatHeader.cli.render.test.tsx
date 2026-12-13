@@ -16,7 +16,7 @@ beforeAll(async () => {
 });
 
 const QWEN: ModelInfo[] = [
-  { id: 'qwen3-coder-plus', name: 'Qwen3 Coder Plus', family: 'qwen-coder', vendor: 'alibaba' },
+  { id: 'qwen3.8-max', name: 'Qwen3.8 Max', family: 'qwen-max', vendor: 'alibaba' },
 ];
 const noop = () => {};
 
@@ -79,13 +79,13 @@ const modelValues = (html: string): string[] =>
 describe('ChatHeader — модель CLI разговора', () => {
   it('разговор Qwen: «как выберет CLI» и его каталог, алиасов Claude нет', () => {
     const html = render('qwen');
-    expect(modelValues(html)).toEqual(['', 'qwen3-coder-plus']);
+    expect(modelValues(html)).toEqual(['', 'qwen3.8-max']);
     expect(html).toContain('как выберет CLI');
   });
 
   it('CLI не назван — разговор Claude: его алиасы на месте', () => {
     expect(modelValues(render(undefined))).toEqual(
-      expect.arrayContaining(['', 'opus', 'sonnet', 'qwen3-coder-plus']),
+      expect.arrayContaining(['', 'opus', 'sonnet', 'qwen3.8-max']),
     );
   });
 

@@ -1,0 +1,14 @@
+{
+  "id": "ts-l-01",
+  "title": "Переименовать amountMinor в minor во всём репозитории",
+  "prompt": "Переименуй поле amountMinor в minor во всём репозитории: core-lib, api, cli, web, Go-сервис ledger (и поле структуры, и JSON-ключ) и Python-отчёт. Тело POST /transfers и формат файла леджера меняются вместе с ним. Старого имени не должно остаться нигде — ни в коде, ни в тестах, ни в документации.",
+  "repo": "synthetic",
+  "class": "L",
+  "mechanical": true,
+  "expectedUnits": 3,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 2100000, "minutes": 300 },
+  "overBudget": "ask"
+}

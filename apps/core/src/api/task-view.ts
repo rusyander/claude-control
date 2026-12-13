@@ -1,6 +1,6 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
-import type { RoutePrice } from '@agentdeck/contracts/core/routes';
+import type { Route, RoutePrice } from '@agentdeck/contracts/core/routes';
 import type {
   CheckView,
   CheckViewMode,
@@ -16,6 +16,7 @@ import { spendOf, turnsOfLines, type PriceTable } from '../economy/price/index.t
 import type { TaskFoldState, UsageTotals } from '../journal/reduce/reduce.types.ts';
 import { stage12ViewOf } from './task-view-s12.ts';
 import { askFactsOf } from './task-view-asks.ts';
+import { delegationViewOf, isOfflineRoute } from '../economy/delegate/view.ts';
 
 /**
  * Вид задачи для панели (этап 9, 07:18-22): свёртка + строки журнала → `TaskView`. Чистая
@@ -33,6 +34,8 @@ export interface TaskViewInput {
   priceFor: PriceFor;
   attention: string | null;
   table?: PriceTable;
+  /** Маршрут без окна по `caps.offline` реестра; нет — запасной признак «своя модель» (F-56). */
+  offline?: (routeId: string) => boolean;
 }
 
 const MODES: ReadonlySet<string> = new Set<CheckViewMode>(['run', 'replay', 'narrow']);
@@ -168,9 +171,38 @@ export function reportOf(state: TaskFoldState, lines: readonly JournalLine[]): R
   return { seq: line.seq, at: d.at, sha256: d.report.sha256, bytes: d.report.bytes };
 }
 
+/**
+ * Признак «без окна» по реестру маршрутов (`caps.offline`); маршрута в реестре нет или реестра нет —
+ * запасной признак вида (своя модель на машине). Сеанс, чей шаг суд `tier` отметил в журнале
+ * (`data.numbers.offline`), реестр не решает: меняется только счёт сеансов без отметки, и он берёт
+ * реестр этой загрузки (F-187).
+ */
+export function offlineOfRoutes(
+  routes: readonly Route[] | undefined,
+): ((routeId: string) => boolean) | undefined {
+  if (!routes) return undefined;
+  const byId = new Map(routes.map((r) => [r.id, r.caps.offline]));
+  return (routeId) => byId.get(routeId) ?? isOfflineRoute(routeId);
+}
+
+/**
+ * Признак «без окна» из порта реестра сервера: упавший порт не роняет вид задачи ответом
+ * `journal-unreadable` (журнал тут ни при чём) — берётся запасной признак вида (F-185).
+ */
+export function offlineOfRegistry(
+  routes: (() => readonly Route[] | undefined) | undefined,
+): ((routeId: string) => boolean) | undefined {
+  try {
+    return offlineOfRoutes(routes?.());
+  } catch {
+    return undefined;
+  }
+}
+
 export function taskViewOf(input: TaskViewInput): TaskView {
   const { state, lines, priceFor, table } = input;
   const askFacts = askFactsOf(state, lines);
+  const delegation = delegationViewOf(lines, input.offline);
   const turnLines = lines.filter((l) => l.kind === 'turn.usage') as JournalLine<'turn.usage'>[];
   const linesBySession = new Map<string, JournalLine[]>();
   for (const line of turnLines) {
@@ -258,6 +290,8 @@ export function taskViewOf(input: TaskViewInput): TaskView {
     ...(state.created?.parentTaskId ? { parentTaskId: state.created.parentTaskId } : {}),
     // Этап 12: остановка, перехват, MR единиц, ожидание окна — только при факте в журнале.
     ...stage12ViewOf(state, lines),
+    // Этап 18 (§5, P204): куски делегирования и счёт экономии — только если суд `delegate` судил.
+    ...(delegation ? { delegation } : {}),
   };
 }
 

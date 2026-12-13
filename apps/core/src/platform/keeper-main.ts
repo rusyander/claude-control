@@ -1,4 +1,8 @@
+// Первым: починка fs.rmSync до загрузки остального кода (fs-repair.ts).
+import './fs-repair.ts';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
+import { KEEPER_EXIT_FILE } from './kept-files.ts';
 import { writeFileAtomic } from './safe-io/atomic-write.ts';
 import { readBytesSync } from './safe-io/files.ts';
 import { removeVerified } from './safe-io/remove.ts';
@@ -30,14 +34,33 @@ function parseSpec(text: string): KeeperSpec | undefined {
   }
 }
 
+/**
+ * Описание не прочитано или не разобрано: файл выхода рядом с описанием называет причину —
+ * без записи запуск видел бы только «хранитель ушёл до чтения личности» и повторял бы его.
+ * Только причина: содержимое описания несёт ключи окружения (F-112) и в файл не попадает.
+ */
+function refuseSpec(specPath: string, cause: 'unread' | 'malformed'): never {
+  if (specPath) {
+    try {
+      const exit: KeptExit = { refused: `keeper spec ${cause} (exit 125)` };
+      writeFileAtomic(join(dirname(specPath), KEEPER_EXIT_FILE), JSON.stringify(exit), {
+        mode: 0o600,
+      });
+    } catch {
+      // Каталога нет или он закрыт — выход 125 без записи, запуск назовёт уход без причины.
+    }
+  }
+  process.exit(125);
+}
+
 // Описание несёт окружение цели (ключи) — оно удаляется ДО разбора (F-112): битый JSON или чужая
 // форма раньше роняли хранителя исключением, и файл с ключами оставался на диске.
 const specPath = process.argv[2] ?? '';
 const bytes = readBytesSync(specPath);
-if (!hasValue(bytes)) process.exit(125);
+if (!hasValue(bytes)) refuseSpec(specPath, 'unread');
 removeVerified(specPath);
 const parsedSpec = parseSpec(bytes.value.toString('utf8'));
-if (!parsedSpec) process.exit(125);
+if (!parsedSpec) refuseSpec(specPath, 'malformed');
 const spec: KeeperSpec = parsedSpec;
 
 const finish = (exit: KeptExit, code: number): never => {

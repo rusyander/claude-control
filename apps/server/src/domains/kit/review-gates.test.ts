@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -302,6 +302,50 @@ describe('чтение обсуждений: вызов ещё не прочит
     expect(attempt(refused)).toBeNull();
   });
 
+  it('проекция со списком под другим ключом — чтение; null во всех ключах — сбой', () => {
+    const J = { jmespath: '{others:items[?notes[0].author.username!=`me`],pagination:pagination}' };
+    const pg = { x_total: 3, x_total_pages: 1, x_page: 1 };
+    const listed = fresh();
+    readList(listed, text({ others: [thread(1)], pagination: pg }), J);
+    expect(attempt(listed)).toBeNull();
+    const nobodyElse = fresh();
+    readList(nobodyElse, text({ others: [], pagination: pg }), J);
+    expect(attempt(nobodyElse)).toBeNull();
+    const wrongPath = fresh();
+    readList(wrongPath, text({ others: null, pagination: { x_total: 3 } }), J);
+    expect(attempt(wrongPath)?.decision).toBe('deny');
+  });
+
+  it('проекция одной pagination: x_total 0 — пустой список доказан, x_total 3 — нет', () => {
+    const P = { jmespath: '{pagination:pagination}' };
+    const empty = fresh();
+    readList(empty, text({ pagination: { x_total: 0, x_total_pages: 0 } }), P);
+    expect(attempt(empty)).toBeNull();
+    const notList = fresh();
+    readList(notList, text({ pagination: { x_total: 3 } }), P);
+    expect(attempt(notList)?.decision).toBe('deny');
+  });
+
+  it('первая страница из двух под другим ключом — не всё; обе — открывают', () => {
+    const J = { jmespath: '{others:items[],pagination:pagination}' };
+    const id = fresh();
+    readList(
+      id,
+      text({ others: [thread(1)], pagination: { x_total: 27, x_total_pages: 2, x_page: 1 } }),
+      J,
+    );
+    expect(attempt(id)?.decision).toBe('deny');
+    readList(
+      id,
+      text({ others: [thread(2)], pagination: { x_total: 27, x_total_pages: 2, x_page: 2 } }),
+      {
+        ...J,
+        page: 2,
+      },
+    );
+    expect(attempt(id)).toBeNull();
+  });
+
   it('без tool_response (CLI не присылает) чтение засчитывается как раньше', () => {
     const id = fresh();
     readList(id, undefined);
@@ -337,6 +381,67 @@ describe('чтение обсуждений: вызов ещё не прочит
     const verdict = write(THREAD, id, CARD);
     expect(verdict?.reason).toContain('START of a review');
     expect(verdict?.reason).toContain('discover_tools');
+  });
+});
+
+/**
+ * Публикация идёт дольше 15 минут: MR на 50 тредов не укладывается, а отказ посреди пачки заставляет
+ * выпускать карточки заново. Чтение держится, пока записи идут с промежутком меньше 15 минут, но не
+ * дольше часа от самого чтения; неудачное перечитывание после него этот срок не продлевает.
+ */
+describe('публикация держит своё чтение', () => {
+  const MIN = 60 * 1000;
+  let n = 0;
+  const stampOf = (id: string) =>
+    join(process.env.AGENTDECK_KIT_STATE ?? '', 'review', `review-${id}-team_app#42.json`);
+  /** Сессия с навыком и свежим чтением; `ages` сдвигает метки в минутах назад. */
+  function aged(ages: Record<string, number | object>): string {
+    const id = `pw${n++}`;
+    loadSkill(id);
+    record({ tool_name: 'mcp__gitlab__mr_discussions', session_id: id, tool_input: MR });
+    const stamp = stampOf(id);
+    const state = JSON.parse(readFileSync(stamp, 'utf8')) as Record<string, unknown>;
+    for (const [key, value] of Object.entries(ages))
+      state[key] = typeof value === 'number' ? Date.now() - value * MIN : value;
+    writeFileSync(stamp, JSON.stringify(state));
+    return id;
+  }
+  const publish = (id: string) => write(NOTE, id, 'Сводка по MR');
+
+  it('запись в пределах 15 минут от прошлой держит чтение 16-минутной давности и двигает метку', () => {
+    const id = aged({ discussions: 16, lastWrite: 5 });
+    expect(publish(id)).toBeNull();
+    const mark = Number(
+      (JSON.parse(readFileSync(stampOf(id), 'utf8')) as { lastWrite: number }).lastWrite,
+    );
+    expect(Date.now() - mark).toBeLessThan(MIN);
+  });
+
+  it('первая запись после свежего чтения ставит метку', () => {
+    const id = aged({});
+    expect(publish(id)).toBeNull();
+    expect(
+      Number((JSON.parse(readFileSync(stampOf(id), 'utf8')) as { lastWrite?: number }).lastWrite),
+    ).toBeGreaterThan(0);
+  });
+
+  it('час от чтения закрывает публикацию, как бы свежа ни была запись', () => {
+    expect(publish(aged({ discussions: 61, lastWrite: 1 }))?.decision).toBe('deny');
+  });
+
+  it('промежуток 16 минут между записями, запись старше чтения, неудачное перечитывание и ни одной записи — отказ', () => {
+    expect(publish(aged({ discussions: 40, lastWrite: 16 }))?.decision).toBe('deny');
+    expect(publish(aged({ discussions: 16, lastWrite: 20 }))?.decision).toBe('deny');
+    expect(
+      publish(
+        aged({
+          discussions: 16,
+          lastWrite: 5,
+          bad: { at: Date.now() - 2 * MIN, why: 'returned null' },
+        }),
+      )?.decision,
+    ).toBe('deny');
+    expect(publish(aged({ discussions: 16 }))?.decision).toBe('deny');
   });
 });
 

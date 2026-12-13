@@ -158,10 +158,10 @@ describe('разбор вывода git', () => {
     expect(commits[1]!.files).toEqual([]);
   });
 
-  it('привязки: добавление и правка привязывают, уборка из двух правок — нет', () => {
+  it('привязки: добавление и правка привязывают, уборка из пяти правок — нет', () => {
     const E = 'changelog/entries';
     const text = [
-      `\x1ec3\nM\t${E}/2026-10-01-a.json\nM\t${E}/2026-10-02-b.json\nA\t${E}/2026-10-03-c.json\n`,
+      `\x1ec3\nM\t${E}/2026-10-01-a.json\nM\t${E}/2026-10-02-b.json\nM\t${E}/2026-10-04-d.json\nM\t${E}/2026-10-05-e.json\nM\t${E}/2026-10-06-f.json\nA\t${E}/2026-10-03-c.json\n`,
       `\x1ec2\nM\t${E}/2026-10-01-a.json\nM\tapps/web/x.ts\n`,
       `\x1ec1\nA\t${E}/2026-10-01-a.json\nD\t${E}/2026-09-01-old.json\n`,
     ].join('');
@@ -170,6 +170,20 @@ describe('разбор вывода git', () => {
     expect(anchors.get('2026-10-02-b')).toBeUndefined();
     expect(anchors.get('2026-10-03-c')).toEqual(['c3']);
     expect(anchors.has('2026-09-01-old')).toBe(false);
+  });
+
+  it('привязки: поправка по ревью, правящая две-четыре темы вместе с кодом, входит в каждую', () => {
+    const E = 'changelog/entries';
+    const four = ['a', 'b', 'c', 'd'].map((n) => `M\t${E}/2026-11-22-${n}.json\n`);
+    const text = [
+      `\x1ec4\n${four.join('')}M\tapps/core/x.ts\n`,
+      `\x1ec3\n${four.slice(0, 2).join('')}M\tapps/core/y.ts\n`,
+    ].join('');
+    const anchors = parseAnchors(text);
+    expect(anchors.get('2026-11-22-a')).toEqual(['c4', 'c3']);
+    expect(anchors.get('2026-11-22-b')).toEqual(['c4', 'c3']);
+    expect(anchors.get('2026-11-22-c')).toEqual(['c4']);
+    expect(anchors.get('2026-11-22-d')).toEqual(['c4']);
   });
 });
 

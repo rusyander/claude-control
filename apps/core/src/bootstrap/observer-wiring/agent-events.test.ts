@@ -172,6 +172,7 @@ describe('stage 11 agent-history facts from the stream (real normaliser → sess
           background: true,
           depth: 1,
           briefExcerpt: String.raw`PROBE_SUB read <live>\work\big.txt`,
+          label: 'probe subagent',
         },
       ],
       [
@@ -195,6 +196,8 @@ describe('stage 11 agent-history facts from the stream (real normaliser → sess
       parentToolUseId: 'toolu_stub_12_0',
       tool: 'Read',
       target: expect.stringContaining('big.txt'),
+      // Ответ субагента, в котором вызов попросили (`message.id` строки `assistant`).
+      messageId: 'msg_stub_14',
     });
   });
 
@@ -287,6 +290,7 @@ describe('stage 11 agent-history facts from the stream (real normaliser → sess
           background: true,
           depth: null,
           briefExcerpt: String.raw`PROBE_SUB read <live>\work\big.txt`,
+          label: 'probe subagent',
         },
       ],
       [
@@ -319,6 +323,8 @@ describe('stage 11 agent-history facts from the stream (real normaliser → sess
       subagentType: 'general-purpose',
       background: true,
       depth: 1,
+      // Описание вызова Agent — метка узла: по ней видно, какая это дорожка ревью.
+      label: 'probe subagent',
     });
     expect(ofKind(lines, 'bg.started')[0]).toMatchObject({
       itemId: 'b1zqng9u1',
@@ -390,6 +396,50 @@ describe('stage 11 agent-history facts from the stream (real normaliser → sess
     const [spawned] = ofKind(lines, 'agent.spawned');
     expect(spawned?.briefExcerpt).toBe(`${'x'.repeat(1990)}[masked]`);
     expect(spawned?.model).toBe('sonnet');
+  });
+
+  it('a spawn label is masked, then cut at 200; none named → null', async () => {
+    const adapter = createClaudeAdapter();
+    const hidden = 'PRIVATE-PART';
+    const mask = (text: string) => ({
+      text: text.split(hidden).join('[masked]'),
+      count: text.split(hidden).length - 1,
+    });
+    const spawn = (toolUseId: string, label: string | null): AdapterEvent[] => [
+      {
+        type: 'tool.requested',
+        toolUseId,
+        name: 'Agent',
+        input: { prompt: 'p', model: 'sonnet' },
+        cliInitiated: false,
+        parentToolUseId: null,
+      },
+      {
+        type: 'agent.spawned',
+        cliTaskId: `task_${toolUseId}`,
+        toolUseId,
+        parentToolUseId: null,
+        kind: 'subagent',
+        subagentType: 'general-purpose',
+        model: 'sonnet',
+        effort: null,
+        background: false,
+        depth: 1,
+        brief: 'p',
+        label,
+      } as AdapterEvent,
+    ];
+    const { lines } = await run(
+      adapter,
+      [
+        ...spawn('toolu_l1', `deep-review r1 lane Z1 ${hidden}`),
+        ...spawn('toolu_l2', `${'y'.repeat(195)}${hidden}`),
+        ...spawn('toolu_l3', null),
+      ],
+      mask,
+    );
+    const labels = ofKind(lines, 'agent.spawned').map((d) => d.label);
+    expect(labels).toEqual(['deep-review r1 lane Z1 [masked]', `${'y'.repeat(195)}[mask`, null]);
   });
 
   it('unknown task types: a foreground one is a node of kind other named by its type, a backgrounded one a bg item of kind other with the type in its excerpt; each ends with its how', async () => {

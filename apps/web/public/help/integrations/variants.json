@@ -93,44 +93,44 @@
       "light-ru": {
         "file": "05-forge.png",
         "width": 1116,
-        "height": 431
+        "height": 410
       },
       "light-en": {
         "file": "05-forge.en.png",
         "width": 1116,
-        "height": 431
+        "height": 428
       },
       "dark-ru": {
         "file": "05-forge.dark.png",
         "width": 1116,
-        "height": 431
+        "height": 410
       },
       "dark-en": {
         "file": "05-forge.dark.en.png",
         "width": 1116,
-        "height": 431
+        "height": 428
       }
     },
     "atlassian/06-forgotten": {
       "light-ru": {
         "file": "06-forgotten.png",
         "width": 1116,
-        "height": 341
+        "height": 340
       },
       "light-en": {
         "file": "06-forgotten.en.png",
         "width": 1116,
-        "height": 341
+        "height": 340
       },
       "dark-ru": {
         "file": "06-forgotten.dark.png",
         "width": 1116,
-        "height": 341
+        "height": 340
       },
       "dark-en": {
         "file": "06-forgotten.dark.en.png",
         "width": 1116,
-        "height": 341
+        "height": 340
       }
     },
     "atlassian/07-discover": {
@@ -159,110 +159,154 @@
       "light-ru": {
         "file": "01-webhook.png",
         "width": 1116,
-        "height": 514
+        "height": 494
       },
       "light-en": {
         "file": "01-webhook.en.png",
         "width": 1116,
-        "height": 514
+        "height": 494
       },
       "dark-ru": {
         "file": "01-webhook.dark.png",
         "width": 1116,
-        "height": 514
+        "height": 494
       },
       "dark-en": {
         "file": "01-webhook.dark.en.png",
         "width": 1116,
-        "height": 514
+        "height": 494
       }
     },
     "notify/02-webhook-checked": {
       "light-ru": {
         "file": "02-webhook-checked.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       },
       "light-en": {
         "file": "02-webhook-checked.en.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       },
       "dark-ru": {
         "file": "02-webhook-checked.dark.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       },
       "dark-en": {
         "file": "02-webhook-checked.dark.en.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       }
     },
     "notify/03-events": {
       "light-ru": {
         "file": "03-events.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       },
       "light-en": {
         "file": "03-events.en.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       },
       "dark-ru": {
         "file": "03-events.dark.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       },
       "dark-en": {
         "file": "03-events.dark.en.png",
         "width": 1116,
-        "height": 574
+        "height": 554
       }
     },
     "notify/04-telegram": {
       "light-ru": {
         "file": "04-telegram.png",
         "width": 1116,
-        "height": 340
+        "height": 655
       },
       "light-en": {
         "file": "04-telegram.en.png",
         "width": 1116,
-        "height": 340
+        "height": 655
       },
       "dark-ru": {
         "file": "04-telegram.dark.png",
         "width": 1116,
-        "height": 340
+        "height": 655
       },
       "dark-en": {
         "file": "04-telegram.dark.en.png",
         "width": 1116,
-        "height": 340
+        "height": 655
       }
     },
     "notify/05-telegram-answers": {
       "light-ru": {
         "file": "05-telegram-answers.png",
         "width": 1116,
-        "height": 352
+        "height": 654
       },
       "light-en": {
         "file": "05-telegram-answers.en.png",
         "width": 1116,
-        "height": 352
+        "height": 854
       },
       "dark-ru": {
         "file": "05-telegram-answers.dark.png",
         "width": 1116,
-        "height": 352
+        "height": 854
       },
       "dark-en": {
         "file": "05-telegram-answers.dark.en.png",
         "width": 1116,
-        "height": 352
+        "height": 854
+      }
+    },
+    "notify/06-telegram-howto": {
+      "light-ru": {
+        "file": "06-telegram-howto.png",
+        "width": 1116,
+        "height": 677
+      },
+      "light-en": {
+        "file": "06-telegram-howto.en.png",
+        "width": 1116,
+        "height": 677
+      },
+      "dark-ru": {
+        "file": "06-telegram-howto.dark.png",
+        "width": 1116,
+        "height": 677
+      },
+      "dark-en": {
+        "file": "06-telegram-howto.dark.en.png",
+        "width": 1116,
+        "height": 677
+      }
+    },
+    "notify/07-telegram-examples": {
+      "light-ru": {
+        "file": "07-telegram-examples.png",
+        "width": 1116,
+        "height": 1158
+      },
+      "light-en": {
+        "file": "07-telegram-examples.en.png",
+        "width": 1116,
+        "height": 1158
+      },
+      "dark-ru": {
+        "file": "07-telegram-examples.dark.png",
+        "width": 1116,
+        "height": 1158
+      },
+      "dark-en": {
+        "file": "07-telegram-examples.dark.en.png",
+        "width": 1116,
+        "height": 1158
       }
     },
     "telegram-core/01-binding": {
@@ -329,6 +373,42 @@
         "file": "03-quiet.dark.en.png",
         "width": 1174,
         "height": 65
+      }
+    },
+    "telegram-examples/01-question": {
+      "light-ru": {
+        "file": "01-question.png",
+        "width": 440,
+        "height": 390
+      },
+      "light-en": {
+        "file": "01-question.en.png",
+        "width": 440,
+        "height": 390
+      }
+    },
+    "telegram-examples/02-permission": {
+      "light-ru": {
+        "file": "02-permission.png",
+        "width": 440,
+        "height": 293
+      },
+      "light-en": {
+        "file": "02-permission.en.png",
+        "width": 440,
+        "height": 293
+      }
+    },
+    "telegram-examples/03-turn-end": {
+      "light-ru": {
+        "file": "03-turn-end.png",
+        "width": 440,
+        "height": 236
+      },
+      "light-en": {
+        "file": "03-turn-end.en.png",
+        "width": 440,
+        "height": 236
       }
     }
   }

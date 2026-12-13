@@ -1,3 +1,5 @@
+import { cutHead } from './telegram-answers/cut.ts';
+
 /**
  * Адрес Bot API. Переменная — шов проверок (`tools/qa/check-group-watch.mjs`
  * поднимает свой приёмник на loopback): настоящий сервер Telegram проверка
@@ -29,5 +31,5 @@ export function telegramApiBase(
  * Telegram вернул его в тексте ошибки (он это делает, отвечая на битый адрес).
  */
 export function safeDetail(text: string): string {
-  return text.replace(/bot\d+:[\w-]+/g, 'bot<токен>').slice(0, 300);
+  return cutHead(text.replace(/bot\d+:[\w-]+/g, 'bot<токен>'), 300);
 }

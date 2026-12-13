@@ -1,15 +1,8 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { HardwareGpu, RuntimeSource } from '@agentdeck/contracts/local-models';
 import { MIN_LLAMA_BUILD } from '@agentdeck/contracts/local-models';
+import { writeTextFile } from '../../lib/safe-io/safe-io.ts';
 import { downloadResumable, extractArchive, verifySha256, type FetchLike } from './download.ts';
 import { localError } from './errors.ts';
 import type { RunCommand } from './hardware.ts';
@@ -50,6 +43,26 @@ export function buildNumber(tag: string): number {
 /** Устарела ли сборка: старше той, на которую рассчитан каталог. */
 export function isOutdated(tag: string): boolean {
   return Boolean(tag) && buildNumber(tag) < MIN_LLAMA_BUILD;
+}
+
+/**
+ * Первая сборка llama.cpp, в которой черновик MTP (`--spec-type draft-mtp`) не роняет сервер, — пока
+ * не найдена, значение стоит за любой вышедшей сборкой. С черновиком сервер на продолжении разговора
+ * из частично переиспользованного кеша читает чужую память карты: `CUDA error: an illegal memory
+ * access`, падение 0xC0000409. Замеры на 4090, Qwen3.8-27B, разговор растёт до ~55 тыс. токенов:
+ * 14.11 b11583 — падение на 30–35 тыс. в каждом прогоне (кеш q4_0 и q8_0), без черновика 2 прогона
+ * до 49 и 53 тыс. без падения; 15.11 b12366 — 1 падение из 2 прогонов (33 тыс., ggml-cuda.cu:113),
+ * хотя upstream ggml-org/llama.cpp#31077 закрыт с 0 падений из 240 на b12252. Опустить порог —
+ * только после нескольких прогонов повтора с черновиком на новой сборке без единого падения.
+ */
+export const MTP_SAFE_BUILD = 99_999;
+
+/**
+ * Пойдёт ли генерация с черновиком MTP на сборке `tag`. Сборка неизвестна (свой `llama-server`
+ * человека, `LLAMA_SERVER_BINARY`) — нет: падение сервера посреди задачи дороже скорости.
+ */
+export function mtpDraftSafe(tag: string): boolean {
+  return buildNumber(tag) >= MTP_SAFE_BUILD;
 }
 
 export function binaryName(os: NodeJS.Platform): string {
@@ -298,9 +311,12 @@ export async function installPanelRuntime(input: {
   rmSync(final, { recursive: true, force: true });
   renameSync(temp, final);
   for (const file of files) rmSync(file.path, { force: true });
-  writeFileSync(
+  // Метка сборки — файл внутри готового каталога: пишется долговечно, как остальные писатели
+  // панели. Сам перенос каталога выше — переименование дерева, файлов с данными в нём не пишет.
+  writeTextFile(
     join(final, 'agentdeck-release.json'),
     JSON.stringify({ tag: info.tag, assets: files.map((file) => file.asset.name) }),
+    { preserveForm: false },
   );
   return locateBinary(final, input.os);
 }

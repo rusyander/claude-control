@@ -3,12 +3,14 @@ import { pathStepSchema } from '../group-path.ts';
 import {
   boardEntryDraftSchema,
   boardMoveShape,
-  moveMergeOk,
+  moveEntryIdsOk,
   movePresetOk,
   oneMoveTarget,
 } from './board.ts';
+import type { CapabilityClass } from './capability.ts';
 import { commandProofSchema } from './commands.ts';
 import { uuidv7 } from './ids.ts';
+import type { LeadRole } from './lead.ts';
 import type { CheckRecord, Profile } from './records.ts';
 import type { FinalReport } from './report.ts';
 import type {
@@ -206,6 +208,8 @@ export interface TaskListItem {
   groupId?: string;
   /** Этап 11 (W3-18): дочерняя задача XL — её родитель (`task.created.parentTaskId`). */
   parentTaskId?: string;
+  /** Этап 13: оценка ждёт окна лимита, оставаясь оценкой (свёртка `estimateWindow`); нет — не ждёт. */
+  estimateWindow?: true;
 }
 
 export interface TasksReply {
@@ -236,8 +240,40 @@ export interface RouteView {
   exhausted: boolean;
 }
 
+/**
+ * Кольцо обучения по классу способности (этап 18, §5, P201): как идёт первый проход на модели
+ * этого класса для (проект, роль) в последнем окне проб — по всем рукам (потолок, понижение,
+ * делегат). Проба без класса в кольцо не входит; `inferred` — сколько проб в кольце получили класс
+ * по нынешней таблице, а не из строки `tier`.
+ */
+export interface LearnedRing {
+  project: string;
+  role: LeadRole | null;
+  capability: CapabilityClass;
+  samples: number;
+  passed: number;
+  /** `null` — проб нет (кольцо пусто). */
+  rate: number | null;
+  arms: { ceiling: number; lowered: number; delegated: number };
+  inferred: number;
+}
+
+export interface LearnedRingsReply {
+  /** Размер окна последних проб (`FIRST_PASS_RING_MAX`). */
+  window: number;
+  rings: LearnedRing[];
+}
+
 export interface RoutesReply {
   routes: RouteView[];
+  /** Этап 18: кольца обучения по классам; нет — обучение не подключено или таблица не прочитана. */
+  rings?: LearnedRingsReply;
+  /**
+   * Провайдер по умолчанию D (этап 18, F-377): первый переходник реестра с входом CLI — его
+   * собственный вход несёт все роли и делегатом не считается. `null` — входа CLI нет ни у кого.
+   * Поля нет — ядро старше или реестр переходников не подключён: панель пишет «неизвестно».
+   */
+  defaultAdapter?: string | null;
 }
 
 /**
@@ -318,9 +354,9 @@ export const boardMoveBodySchema = z
   .strictObject({ ...boardMoveShape, proof: commandProofSchema })
   .refine(oneMoveTarget, { message: 'exactly one of entryId, taskId' })
   .refine(movePresetOk, { message: 'preset is set exactly on a set-preset move' })
-  .refine(moveMergeOk, {
+  .refine(moveEntryIdsOk, {
     message:
-      'entryIds is set exactly on a merge move of an entry, unique, without the entry itself',
+      'entryIds is set exactly on a merge or group move of an entry, unique, without the entry itself',
   });
 export type BoardMoveBody = z.infer<typeof boardMoveBodySchema>;
 

@@ -203,6 +203,94 @@ describe('parseModelCell', () => {
     expect(parseModelCell('Billing unit')).toBeUndefined();
     expect(parseModelCell('')).toBeUndefined();
   });
+
+  it('пометка со скобками внутри срезается целиком, без хвоста в имени', () => {
+    // Живая страница 15.11.2026: «(Google managed)» внутри пометки — однопроходная
+    // замена оставляла «and Bedrock)», и id становился claude-opus-4-1-and-bedrock.
+    const cell =
+      'Claude Opus 4.1 ([retired, except on Claude Models on Google Cloud (Google managed) and Bedrock](https://platform.claude.com/docs/en/about-claude/model-deprecations))';
+    expect(parseModelCell(cell)).toMatchObject({ id: 'claude-opus-4-1', label: 'Claude Opus 4.1' });
+  });
+
+  it('ступень по размеру запроса читается из пометки, числа с запятыми', () => {
+    expect(parseModelCell('Claude Haiku 5.5 (for prompts up to 100,000 tokens)')).toEqual({
+      id: 'claude-haiku-5-5',
+      label: 'Claude Haiku 5.5',
+      from: undefined,
+      until: undefined,
+      promptUpTo: 100_000,
+    });
+    expect(parseModelCell('Claude Haiku 5.5 (for prompts over 100,000 tokens)')).toEqual({
+      id: 'claude-haiku-5-5',
+      label: 'Claude Haiku 5.5',
+      from: undefined,
+      until: undefined,
+      promptAbove: 100_000,
+    });
+    expect(parseModelCell('Claude Opus 5.5')).not.toHaveProperty('promptUpTo');
+    expect(parseModelCell('Claude Opus 5.5')).not.toHaveProperty('promptAbove');
+  });
+});
+
+/**
+ * Живая страница прайса, сохранённая 15.11.2026 как есть (`__fixtures__/`).
+ * Старая фикстура PAGE выше остаётся: на ней проверены строки со сроком — так
+ * страница писала объявленную (потом отменённую) смену цены Sonnet 5.
+ */
+describe('живая страница прайса 15.11.2026', () => {
+  const LIVE = readFileSync(
+    join(import.meta.dirname, '__fixtures__', 'pricing-page-2026-11-15.md'),
+    'utf8',
+  );
+  const entries = parsePricingTable(LIVE);
+  const at = Date.parse('2026-11-15T12:00:00.000Z');
+
+  it('разобраны все строки таблицы цен и только они', () => {
+    expect(entries).toHaveLength(22);
+    expect(entries.every((entry) => /^claude-[a-z]+-[\d-]+$/.test(entry.id))).toBe(true);
+  });
+
+  it('у Haiku 5.5 две ступени, и выбор идёт по размеру запроса', () => {
+    const haiku = entries.filter((entry) => entry.id === 'claude-haiku-5-5');
+    expect(haiku.map((entry) => [entry.promptUpTo, entry.promptAbove])).toEqual([
+      [100_000, undefined],
+      [undefined, 100_000],
+    ]);
+    expect(findEntry('claude-haiku-5-5', entries, at, 100_000)?.price.input).toBe(0.1);
+    expect(findEntry('claude-haiku-5-5', entries, at, 100_001)?.price.input).toBe(0.5);
+    expect(findEntry('claude-haiku-5-5', entries, at)?.price.input).toBe(0.1);
+  });
+
+  it('Sonnet 5 — одна строка $2/$10 без срока', () => {
+    const sonnet = entries.filter((entry) => entry.id === 'claude-sonnet-5');
+    expect(sonnet).toHaveLength(1);
+    expect(sonnet[0]).toMatchObject({ until: undefined, from: undefined });
+    expect(sonnet[0]?.price).toMatchObject({ input: 2, output: 10, cacheRead: 0.2 });
+  });
+
+  it('Opus 5.5 и Fable 5.2 — свои строки и свои цены', () => {
+    expect(findEntry('claude-opus-5-5', entries, at)?.price).toEqual({
+      input: 4,
+      output: 20,
+      cacheRead: 0.2,
+      cacheWrite: 5,
+      cacheWrite1h: 8,
+    });
+    expect(findEntry('claude-fable-5-2', entries, at)?.price).toMatchObject({
+      input: 8,
+      output: 40,
+      cacheRead: 0.2,
+      cacheWrite: 10,
+    });
+  });
+
+  it('снятые модели с длинной пометкой сохраняют свой id', () => {
+    const ids = entries.map((entry) => entry.id);
+    expect(ids).toEqual(
+      expect.arrayContaining(['claude-opus-4-1', 'claude-opus-4', 'claude-sonnet-4']),
+    );
+    expect(findEntry('claude-sonnet-4-20250514', entries, at)?.price.input).toBe(3);
+  });
 });
 
 describe('fetchPricing', () => {

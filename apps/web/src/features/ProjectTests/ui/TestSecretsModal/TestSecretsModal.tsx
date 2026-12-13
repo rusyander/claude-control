@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FieldAction } from '@shared/ui/field-action';
 import { Modal } from '@shared/ui/modal';
 import { Stack } from '@shared/ui/stack';
 import { Button } from '@shared/ui/button';
@@ -143,7 +144,7 @@ export function TestSecretsModal({
               )}
 
               {editing === secret.name && (
-                <Stack direction="row" gap="var(--spacing-2xs)" align="end" wrap>
+                <Stack direction="row" gap="var(--spacing-2xs)" align="start" wrap>
                   <div className={styles.halfField}>
                     <TextField
                       label={t('tests.secrets.value')}
@@ -154,15 +155,17 @@ export function TestSecretsModal({
                       autoFocus
                     />
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    isLoading={save.isPending}
-                    disabled={editingValue.length === 0}
-                    onClick={() => void replace(secret.name)}
-                  >
-                    {t('tests.secrets.save')}
-                  </Button>
+                  <FieldAction>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isLoading={save.isPending}
+                      disabled={editingValue.length === 0}
+                      onClick={() => void replace(secret.name)}
+                    >
+                      {t('tests.secrets.save')}
+                    </Button>
+                  </FieldAction>
                 </Stack>
               )}
             </Stack>
@@ -195,7 +198,7 @@ export function TestSecretsModal({
               />
             </div>
           </Stack>
-          <Stack direction="row" gap="var(--spacing-xs)" align="end" wrap>
+          <Stack direction="row" gap="var(--spacing-xs)" align="start" wrap>
             <div className={styles.halfField}>
               <TextField
                 label={t('tests.secrets.value')}
@@ -205,14 +208,16 @@ export function TestSecretsModal({
                 onChange={setValue}
               />
             </div>
-            <Button
-              variant="primary"
-              isLoading={save.isPending}
-              disabled={name.trim().length === 0}
-              onClick={() => void add()}
-            >
-              {t('tests.secrets.save')}
-            </Button>
+            <FieldAction>
+              <Button
+                variant="primary"
+                isLoading={save.isPending}
+                disabled={name.trim().length === 0}
+                onClick={() => void add()}
+              >
+                {t('tests.secrets.save')}
+              </Button>
+            </FieldAction>
           </Stack>
         </Stack>
 

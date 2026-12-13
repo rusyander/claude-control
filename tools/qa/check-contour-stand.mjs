@@ -23,7 +23,7 @@
  *   4. обязательный контур без ключа: задача не идёт, причина названа, на платформу запроса нет.
  *
  * Запуск: `[PLATFORM_STAND_KEY_FILE=<dotenv>] [PLATFORM_STAND_KEY_VAR=<имя строки>]
- * [PLATFORM_API=http://api.localhost] [PLATFORM_MODEL=qwen2.5:7b] [PLATFORM_FORBIDDEN_MODEL=gpt-4o]
+ * [PLATFORM_API=http://api.localhost] [PLATFORM_MODEL=qwen2.5:7b] [PLATFORM_FORBIDDEN_MODEL=gpt-6.1-sol]
  * node tools/qa/check-contour-stand.mjs [--only=claude]`.
  * Код 2 — «не проверено»: нет ключа, стенд не отвечает или нет CLI.
  */
@@ -38,7 +38,7 @@ const IS_WIN = process.platform === 'win32';
 const CONTOUR = 'stand-live';
 const API = (process.env.PLATFORM_API ?? 'http://api.localhost').replace(/\/+$/, '');
 const MODEL = process.env.PLATFORM_MODEL ?? 'qwen2.5:7b';
-const FORBIDDEN = process.env.PLATFORM_FORBIDDEN_MODEL ?? 'gpt-4o';
+const FORBIDDEN = process.env.PLATFORM_FORBIDDEN_MODEL ?? 'gpt-6.1-sol';
 // Claude Code повторяет ответ 5xx до десяти раз с нарастающей паузой (502 стенда — ~6 мин) и только
 // потом кончает ход словами ошибки: срок хода у него длиннее, иначе лента пуста по сроку проверки.
 const turnMs = (id) => Number(process.env.TURN_MS ?? (id === 'claude' ? 480_000 : 170_000));

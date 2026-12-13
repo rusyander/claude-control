@@ -26,7 +26,9 @@ import { agentBotIds } from '../../domains/notify/telegram-answers/same-bot.ts';
 import { limitSharesOf } from '../../domains/notify/telegram-answers/commands.ts';
 import { ConnectWindow } from '../../domains/notify/telegram-answers/connect.ts';
 import { SentLog } from '../../domains/notify/telegram-answers/sent-log.ts';
+import { createRelayTrace } from '../../domains/notify/telegram-answers/relay-trace.ts';
 import { TelegramAnswersService } from '../../domains/notify/telegram-answers/service.ts';
+import { bridgeCanSend } from '../../domains/notify/foreign-bridge.ts';
 import { createTelegramNotices } from '../../domains/notify/telegram-notices/index.ts';
 import { coreHomeOf } from '../../lib/hop-recorder.mjs';
 import type { TelegramAnswersCover } from '../../domains/notify/telegram.ts';
@@ -104,6 +106,33 @@ export interface TelegramAnswersRouteDeps {
    * подставляют свои, настоящее ядро машины им не трогать.
    */
   coreAsks?: CoreAskButtons | null;
+  /**
+   * Чем кончился запрос хука панели (`OutsideRelay.endedOf`): ответ в окне на
+   * компьютере закрывает сообщение сразу и называет это.
+   */
+  relayEnded?: (toolUseId: string) => { by: 'pc' | 'elsewhere'; at: number } | undefined;
+  /** Хук регистрировал вызов заново после перезапуска панели (`OutsideRelay.reclaimed`). */
+  relayReclaimed?: (toolUseId: string) => boolean;
+  /** Старт хука вызова — `OutsideRelay.hookStartedAt`. */
+  relayHookStartedAt?: (toolUseId: string) => number | undefined;
+  /** Мост агента следит за вызовом — `OutsideRelay.bridgeWatched`. */
+  relayBridgeWatched?: (toolUseId: string) => boolean;
+  /** Мост следил за вызовом и пропал — `OutsideRelay.bridgeLost`. */
+  relayBridgeLost?: (toolUseId: string) => boolean;
+}
+
+/** Запрос хука пропал из сводки: хук видел ответ в окне — «Отвечено на компьютере», иначе «не актуально». */
+export function relayVanished(
+  ended: TelegramAnswersRouteDeps['relayEnded'],
+  toolUseId: string,
+): Vanished {
+  let end: ReturnType<NonNullable<TelegramAnswersRouteDeps['relayEnded']>>;
+  try {
+    end = ended?.(toolUseId);
+  } catch {
+    end = undefined;
+  }
+  return end?.by === 'pc' ? { kind: 'onComputer', at: end.at } : { kind: 'stale' };
 }
 
 /** Кнопки вопросов ядра для опроса: подмена теста, выключено под vitest или настоящие. */
@@ -180,6 +209,9 @@ export function registerTelegramAnswersRoutes(
         } catch {
           return { kind: 'stale' };
         }
+      case 'relayPermission':
+      case 'relayQuestion':
+        return relayVanished(deps.relayEnded, target.toolUseId);
       default:
         return { kind: 'stale' };
     }
@@ -275,6 +307,24 @@ export function registerTelegramAnswersRoutes(
       sendChatText(route, text, files, applyDeps(clientId)),
     ...sendGrace(),
     vanished,
+    // Вехи вопросов хука без содержимого — разбор «ответ дошёл поздно».
+    trace: createRelayTrace(appData),
+    // Свой мост агента в Telegram шлёт вопросы, о которых узнал, пока опрос не покрывал
+    // (`relay-owner.ts`) — если правда может писать: стоит в `PermissionRequest`, бот и чат есть.
+    bridgeSends: () =>
+      bridgeCanSend(
+        {
+          settings: ctx.location.paths.settings,
+          settingsLocal: ctx.location.paths.settingsLocal,
+          secretsEnv: ctx.location.paths.secretsEnv,
+        },
+        process.env,
+        'PermissionRequest',
+      ),
+    ...(deps.relayReclaimed ? { reclaimed: deps.relayReclaimed } : {}),
+    ...(deps.relayHookStartedAt ? { hookStartedAt: deps.relayHookStartedAt } : {}),
+    ...(deps.relayBridgeWatched ? { bridgeWatched: deps.relayBridgeWatched } : {}),
+    ...(deps.relayBridgeLost ? { bridgeLost: deps.relayBridgeLost } : {}),
     log: (message) => app.log.info(message),
   });
 
@@ -300,6 +350,9 @@ export function registerTelegramAnswersRoutes(
   };
 
   if (deps.cover) deps.cover.covers = () => service.covers();
+  if (deps.cover) deps.cover.wanted = () => store().settings.enabled;
+  // Хук панели отпустил запрос — сверка сразу, не через `scanMs` (закрытие ≤ 6 с после ответа в окне).
+  if (deps.cover) deps.cover.kick = () => service.kick();
   // Вопросы ядра кнопками: опрос жив и ядро признаёт чат бота владельцем — текст пересылки молчит.
   if (deps.cover) {
     deps.cover.coreButtons = () => service.covers() && (coreAsks?.asks.covers() ?? false);

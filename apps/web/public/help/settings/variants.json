@@ -159,29 +159,29 @@
       "light-ru": {
         "file": "08-remote.png",
         "width": 1116,
-        "height": 480
+        "height": 460
       },
       "light-en": {
         "file": "08-remote.en.png",
         "width": 1116,
-        "height": 460
+        "height": 440
       },
       "dark-ru": {
         "file": "08-remote.dark.png",
         "width": 1116,
-        "height": 480
+        "height": 460
       },
       "dark-en": {
         "file": "08-remote.dark.en.png",
         "width": 1116,
-        "height": 460
+        "height": 440
       }
     },
     "global-layer/01-verdict": {
       "light-ru": {
         "file": "01-verdict.png",
         "width": 1082,
-        "height": 953
+        "height": 952
       },
       "light-en": {
         "file": "01-verdict.en.png",
@@ -191,7 +191,7 @@
       "dark-ru": {
         "file": "01-verdict.dark.png",
         "width": 1082,
-        "height": 953
+        "height": 952
       },
       "dark-en": {
         "file": "01-verdict.dark.en.png",
@@ -203,29 +203,29 @@
       "light-ru": {
         "file": "02-cases.png",
         "width": 1082,
-        "height": 772
+        "height": 771
       },
       "light-en": {
         "file": "02-cases.en.png",
         "width": 1082,
-        "height": 654
+        "height": 653
       },
       "dark-ru": {
         "file": "02-cases.dark.png",
         "width": 1082,
-        "height": 772
+        "height": 771
       },
       "dark-en": {
         "file": "02-cases.dark.en.png",
         "width": 1082,
-        "height": 654
+        "height": 653
       }
     },
     "global-layer/03-changed": {
       "light-ru": {
         "file": "03-changed.png",
         "width": 1082,
-        "height": 1421
+        "height": 1400
       },
       "light-en": {
         "file": "03-changed.en.png",
@@ -235,7 +235,7 @@
       "dark-ru": {
         "file": "03-changed.dark.png",
         "width": 1082,
-        "height": 1421
+        "height": 1400
       },
       "dark-en": {
         "file": "03-changed.dark.en.png",
@@ -247,22 +247,22 @@
       "light-ru": {
         "file": "04-proposal.png",
         "width": 1082,
-        "height": 639
+        "height": 619
       },
       "light-en": {
         "file": "04-proposal.en.png",
         "width": 1082,
-        "height": 639
+        "height": 618
       },
       "dark-ru": {
         "file": "04-proposal.dark.png",
         "width": 1082,
-        "height": 639
+        "height": 619
       },
       "dark-en": {
         "file": "04-proposal.dark.en.png",
         "width": 1082,
-        "height": 639
+        "height": 618
       }
     },
     "mascot/01-ask": {
@@ -317,13 +317,13 @@
       },
       "light-en": {
         "file": "03-chat.en.png",
-        "width": 563,
-        "height": 186
+        "width": 562,
+        "height": 185
       },
       "dark-ru": {
         "file": "03-chat.dark.png",
         "width": 584,
-        "height": 229
+        "height": 228
       },
       "dark-en": {
         "file": "03-chat.dark.en.png",
@@ -335,22 +335,22 @@
       "light-ru": {
         "file": "04-settings.png",
         "width": 896,
-        "height": 355
+        "height": 354
       },
       "light-en": {
         "file": "04-settings.en.png",
         "width": 896,
-        "height": 355
+        "height": 354
       },
       "dark-ru": {
         "file": "04-settings.dark.png",
         "width": 896,
-        "height": 355
+        "height": 354
       },
       "dark-en": {
         "file": "04-settings.dark.en.png",
         "width": 896,
-        "height": 355
+        "height": 354
       }
     },
     "mascot/05-react": {
@@ -379,44 +379,44 @@
       "light-ru": {
         "file": "01-safety.png",
         "width": 1116,
-        "height": 389
+        "height": 388
       },
       "light-en": {
         "file": "01-safety.en.png",
         "width": 1116,
-        "height": 371
+        "height": 370
       },
       "dark-ru": {
         "file": "01-safety.dark.png",
         "width": 1116,
-        "height": 389
+        "height": 388
       },
       "dark-en": {
         "file": "01-safety.dark.en.png",
         "width": 1116,
-        "height": 371
+        "height": 370
       }
     },
     "safety/02-backups": {
       "light-ru": {
         "file": "02-backups.png",
         "width": 1116,
-        "height": 350
+        "height": 330
       },
       "light-en": {
         "file": "02-backups.en.png",
         "width": 1116,
-        "height": 330
+        "height": 310
       },
       "dark-ru": {
         "file": "02-backups.dark.png",
         "width": 1116,
-        "height": 350
+        "height": 330
       },
       "dark-en": {
         "file": "02-backups.dark.en.png",
         "width": 1116,
-        "height": 330
+        "height": 310
       }
     },
     "safety/03-encrypt": {
@@ -445,22 +445,22 @@
       "light-ru": {
         "file": "04-spend.png",
         "width": 1116,
-        "height": 147
+        "height": 146
       },
       "light-en": {
         "file": "04-spend.en.png",
         "width": 1116,
-        "height": 147
+        "height": 146
       },
       "dark-ru": {
         "file": "04-spend.dark.png",
         "width": 1116,
-        "height": 147
+        "height": 146
       },
       "dark-en": {
         "file": "04-spend.dark.en.png",
         "width": 1116,
-        "height": 147
+        "height": 146
       }
     },
     "safety/05-transfer": {

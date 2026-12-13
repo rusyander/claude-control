@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
 import { headLine, panelLink, placeOf, withLink } from './telegram-answers/compose.ts';
+import { cutHead } from './telegram-answers/cut.ts';
 import { bold, escapeHtml, expandable } from './telegram-answers/html.ts';
 import type { TurnEnd } from './turn-end/turn-end.types.ts';
 
@@ -55,7 +56,7 @@ export const WAITING_TYPE = '⏳ Агент ждёт вас';
 const QUESTION_LIMIT = 300;
 
 function clip(text: string, limit: number): string {
-  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+  return text.length > limit ? `${cutHead(text, limit - 1)}…` : text;
 }
 
 /**
@@ -97,9 +98,15 @@ export function spanOf(ms: number): string {
 const safe = (text: string, limit = Number.POSITIVE_INFINITY): string =>
   escapeHtml(clip(withoutPaths(maskSecretsInText(text)).replace(/\s+/g, ' ').trim(), limit));
 
-/** Длительность — не суть, а пояснение: обычным шрифтом. */
+/**
+ * Длительность — не суть, а пояснение: обычным шрифтом. Меньше минуты — без
+ * строки: «шёл 0 мин» у короткого хода вне панели, который ждёт человека, —
+ * шум, а не сведения.
+ */
 const spanLine = (notice: RichNotice): string =>
-  notice.durationMs === undefined ? '' : `шёл ${spanOf(notice.durationMs)}`;
+  notice.durationMs === undefined || notice.durationMs < 30_000
+    ? ''
+    : `шёл ${spanOf(notice.durationMs)}`;
 
 /** Конец хода: итог закрытой задачи или что решить и из чего выбирать. */
 function turnParts(notice: RichNotice, turn: TurnEnd): { type: string; lines: string[] } {
@@ -136,7 +143,7 @@ function partsOf(notice: RichNotice): { type: string; lines: string[] } {
         .replace(/\s+/g, ' ')
         .trim();
       const whole =
-        text.length > QUESTION_LIMIT ? `${text.slice(0, QUESTION_LIMIT)}…полностью в панели` : text;
+        text.length > QUESTION_LIMIT ? `${cutHead(text, QUESTION_LIMIT)}…полностью в панели` : text;
       return {
         type: WAITING_TYPE,
         lines: [`${bold('Нужно решить:')} ${escapeHtml(whole || 'вопрос в чате')}`],

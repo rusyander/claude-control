@@ -76,10 +76,17 @@ export interface SdkAdapterDef {
   command: string;
   /** Лестница уровня шага из фактов запуска CLI; нет — ранга модели не знаем. */
   ladder?: CliAdapter['ladder'];
+  /** Классы способности ступеней из фактов запуска CLI; нет — классов не знаем. */
+  capability?: CliAdapter['capability'];
   transcriptPresent?: CliAdapter['transcriptPresent'];
   ownsTranscript?: CliAdapter['ownsTranscript'];
+  humanWrites?: CliAdapter['humanWrites'];
   /** Серверы MCP человека в конфиге CLI (`CliAdapter.mcpSource`, P73). */
   mcpSource?: CliAdapter['mcpSource'];
+  /** Встроенные агенты CLI и их строка `model:` (`CliAdapter.builtInAgentModels`, D1). */
+  builtInAgentModels?: CliAdapter['builtInAgentModels'];
+  /** Окружение выбора модели подагента (`CliAdapter.subagentModelEnv`, D1). */
+  subagentModelEnv?: CliAdapter['subagentModelEnv'];
   toolsNone?: true;
   /** Сеанс без следа (`CliAdapter.ephemeral`); план читает `spec.ephemeral` сам. */
   ephemeral?: CliAdapter['ephemeral'];
@@ -105,6 +112,11 @@ export interface SdkAdapterDef {
   inBandPermit?: boolean;
   /** Управляющий `initialize` первой строкой stdin (режим SDK у CLI, где он нужен). */
   initialize?: Record<string, unknown>;
+  /**
+   * CLI принимает управляющий `set_model` (`CliAdapter.setModel`): модель живого сеанса меняется
+   * со следующего хода. Нет — переходник метода не объявляет, модель берёт следующий сеанс.
+   */
+  setModel?: true;
   /** Сеанс, который CLI исполнить честно не может (например, слой человека не отключается). */
   refuse?(spec: SessionSpec, layer: LayerRun): string | null;
   mapPermission(raw: RawToolCall): PermissionAsk;
@@ -232,12 +244,17 @@ export function createSdkAdapter(def: SdkAdapterDef, options: SdkAdapterOptions 
       return commandNow();
     },
     ...(def.ladder ? { ladder: def.ladder } : {}),
+    ...(def.capability ? { capability: def.capability } : {}),
     ...(def.loginLost ? { loginLost: def.loginLost } : {}),
     ...(loginRead ? { loginState: () => loginRead(commandNow()) } : {}),
     ...(def.transcriptPresent ? { transcriptPresent: def.transcriptPresent } : {}),
     ...(def.ownsTranscript ? { ownsTranscript: def.ownsTranscript } : {}),
+    ...(def.humanWrites ? { humanWrites: def.humanWrites } : {}),
     ...(def.mcpSource ? { mcpSource: def.mcpSource } : {}),
+    ...(def.builtInAgentModels ? { builtInAgentModels: def.builtInAgentModels } : {}),
+    ...(def.subagentModelEnv ? { subagentModelEnv: def.subagentModelEnv } : {}),
     ...(def.toolsNone ? { toolsNone: true as const } : {}),
+    ...(def.echo ? { echoesBrief: true as const } : {}),
     ...(def.ephemeral ? { ephemeral: def.ephemeral } : {}),
     ...(def.tasks ? { backgroundFacts: true as const } : {}),
     ...(def.userSourcesOnly ? { userSourcesOnly: true as const } : {}),
@@ -335,6 +352,13 @@ export function createSdkAdapter(def: SdkAdapterDef, options: SdkAdapterOptions 
     answerPermit(handle, requestId, reply) {
       return need(handle).answerControl(requestId, reply);
     },
+
+    ...(def.setModel
+      ? {
+          setModel: (handle: SessionHandle, model: string, requestId: string) =>
+            need(handle).setModel(requestId, model),
+        }
+      : {}),
 
     usage(handle): TurnUsage[] {
       return need(handle).usage();

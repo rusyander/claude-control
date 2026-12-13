@@ -1,6 +1,8 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { claudeReadLayer } from '../../adapters/claude/read-layer.ts';
+import { decidePermit } from '../../policy/permit/permit.ts';
 import { seedSession } from '../../conductor/model-tools/__fixtures__/seed.ts';
 import { CREATED, openFresh, tempDir } from '../../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
@@ -29,7 +31,7 @@ function signals(task: LiveTask, id: string) {
     .map((l) => ({ stepId: l.stepId, sessionId: l.sessionId, ...(l.data as SignalData) }));
 }
 
-async function stand(readAllow: (source: string) => unknown) {
+async function stand(readAllow: (source: string) => unknown, adapter?: unknown) {
   const home = tempDir('core-home-');
   const layout = layoutOf(home);
   const source = tempDir('src-repo-');
@@ -42,7 +44,7 @@ async function stand(readAllow: (source: string) => unknown) {
     data: { ...CREATED, repos: [{ repoKey: 'r1', path: source, baseRef: 'main' }] },
   });
   const seeded = seedSession(task, { stepKind: 'work' });
-  const road = createSessionRoad({ layout, adapters: { get: () => undefined } } as never);
+  const road = createSessionRoad({ layout, adapters: { get: () => adapter } } as never);
   const start = {
     task,
     stepId: seeded.stepId,
@@ -93,6 +95,35 @@ describe('read scope signals through the real session road', () => {
       },
     ]);
     expect(signals(s.task, 'read-allow-unread')).toEqual([]);
+    s.task.close();
+  });
+
+  it("the Claude CLI's saved tool output of this conversation is opened: new session by its id, a resumed one by the conversation id", async () => {
+    const config = tempDir('claude-config-');
+    const s = await stand(() => [], { readLayer: claudeReadLayer, caps: {} });
+    const start = { ...s.start, pin: { CLAUDE_CONFIG_DIR: config } } as RoadStart;
+    const spill = join(config, 'projects', 'c--copy', s.seeded.sessionId, 'tool-results');
+    mkdirSync(spill, { recursive: true });
+    writeFileSync(join(spill, 'b1.txt'), 'x');
+    const ctx = s.road.contextFor(start);
+    expect(ctx.readScope?.spill).toEqual({
+      store: join(config, 'projects'),
+      conversationId: s.seeded.sessionId,
+      dir: 'tool-results',
+    });
+    const read = {
+      action: 'read' as const,
+      target: join(spill, 'b1.txt'),
+      tool: 'Read',
+      display: '',
+    };
+    expect(decidePermit(read, ctx)).toMatchObject({ allow: true });
+    const resumed = {
+      ...start,
+      resume: { conversationId: 'conv-earlier' },
+    } as unknown as RoadStart;
+    expect(s.road.contextFor(resumed).readScope?.spill?.conversationId).toBe('conv-earlier');
+    expect(decidePermit(read, s.road.contextFor(resumed))).toMatchObject({ code: 'outside-copy' });
     s.task.close();
   });
 

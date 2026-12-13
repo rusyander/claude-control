@@ -1,0 +1,56 @@
+{
+  "topic": "core",
+  "scenario": "delegation",
+  "frames": [
+    {
+      "id": "01-feed-saving",
+      "side": "panel",
+      "file": "01-feed-saving.png",
+      "masked": 12,
+      "width": 345,
+      "height": 310,
+      "shotAt": "2026-12-12T14:56:54.184Z",
+      "text": "Расход и лимиты Токены 72 Ходов: 6 Стоимость $0.0000 без цены: 72 токенов Экономия делегированием Итог: +3 400 токенов бюджета без оценки верха, в итог не входят: 1 local:own: +4 200 local:paid: −800 — возвращён провайдеру по умолчанию Бюджетов и окон задача пока не записала.",
+      "seal": {
+        "png": "7ae053154de2f507",
+        "text": "08435da495377ef6"
+      },
+      "en": {
+        "file": "01-feed-saving.en.png",
+        "masked": 12,
+        "width": 345,
+        "height": 292,
+        "shotAt": "2026-12-12T14:56:58.712Z",
+        "text": "Spend and limits Tokens 72 Turns: 6 Cost $0.0000 unpriced: 72 tokens Delegation saving Total: +3,400 budget tokens no top estimate, not in the total: 1 local:own: +4,200 local:paid: −800 — returned to the default provider The task has not recorded budgets or windows yet.",
+        "seal": {
+          "png": "0b144a41d59102d1",
+          "text": "d71fade188f3c97c"
+        }
+      },
+      "dark": {
+        "file": "01-feed-saving.dark.png",
+        "masked": 12,
+        "width": 345,
+        "height": 310,
+        "shotAt": "2026-12-12T14:57:05.302Z",
+        "text": "Расход и лимиты Токены 72 Ходов: 6 Стоимость $0.0000 без цены: 72 токенов Экономия делегированием Итог: +3 400 токенов бюджета без оценки верха, в итог не входят: 1 local:own: +4 200 local:paid: −800 — возвращён провайдеру по умолчанию Бюджетов и окон задача пока не записала.",
+        "seal": {
+          "png": "0227dbe9594e1e89",
+          "text": "08435da495377ef6"
+        }
+      },
+      "darkEn": {
+        "file": "01-feed-saving.dark.en.png",
+        "masked": 12,
+        "width": 345,
+        "height": 292,
+        "shotAt": "2026-12-12T14:57:10.282Z",
+        "text": "Spend and limits Tokens 72 Turns: 6 Cost $0.0000 unpriced: 72 tokens Delegation saving Total: +3,400 budget tokens no top estimate, not in the total: 1 local:own: +4,200 local:paid: −800 — returned to the default provider The task has not recorded budgets or windows yet.",
+        "seal": {
+          "png": "9707e302977500ea",
+          "text": "d71fade188f3c97c"
+        }
+      }
+    }
+  ]
+}

@@ -13,7 +13,13 @@ import { isLoopbackHost } from './sources/url.ts';
  */
 
 export type DbErrorKind =
-  'connect' | 'auth' | 'database-missing' | 'timeout' | 'read-only' | 'permission' | 'query';
+  | 'connect'
+  | 'auth'
+  | 'database-missing'
+  | 'timeout'
+  | 'read-only'
+  | 'permission'
+  | 'query';
 
 export class DbError extends Error {
   readonly kind: DbErrorKind;

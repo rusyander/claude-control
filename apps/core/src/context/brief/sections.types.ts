@@ -32,6 +32,25 @@ export interface PreviousAttemptRef {
   tier: string | null;
 }
 
+/**
+ * Передача плана исполнителю единицы (D7): `handoff` заявления шага плана и кусок этой единицы
+ * (`step_done.units[]`, если единицу родило деление). Собирает обвязка из свёртки.
+ */
+export interface PlanHandoffRef {
+  planStepId: string;
+  /** `step_done.handoff` шага плана; `null` — план передачи не написал. */
+  handoff: string | null;
+  /** Кусок этой единицы в плане; `null` — единица не из деления (план той же единицы). */
+  piece: {
+    name: string;
+    role?: string;
+    check?: string;
+    acRefs?: readonly string[];
+    inputs?: readonly { from: string; iface: string }[];
+    spec?: { files?: readonly string[]; interface?: string; check?: string };
+  } | null;
+}
+
 /** Находка ревью в брифе — номер и заголовок (порт `review-findings`); тело — в файле. */
 export interface FindingRef {
   id: string;

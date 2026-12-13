@@ -10,3 +10,24 @@
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
+
+// Колонка «Класс»: модель, класс с источником и выбор класса своей модели — по строке на модель.
+.classes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  margin-top: var(--spacing-2xs);
+}
+
+.classRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-3xs) var(--spacing-sm);
+  padding-top: var(--spacing-3xs);
+  border-top: 1px dashed var(--color-border);
+}
+
+.classNote {
+  grid-column: 1 / -1;
+}

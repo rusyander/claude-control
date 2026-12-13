@@ -86,6 +86,48 @@ describe('readIntegrations', () => {
     expect(readIntegrations(settings).ci.artifact).toBe('');
     expect(readIntegrations(settings).telegram.events).toEqual([]);
   });
+
+  it('extra connections and their names reach the card (P207); broken rows are dropped, not invented', () => {
+    const settings = {
+      integrations: {
+        jira: {
+          baseUrl: 'https://site.example.com',
+          label: 'Основной',
+          extra: [
+            {
+              id: 'ops',
+              label: 'Ops',
+              enabled: true,
+              baseUrl: 'https://ops.example.com',
+              email: 'o@x',
+              deployment: 'server',
+            },
+            { id: 'Bad Id', baseUrl: 'https://x' },
+            'garbage',
+          ],
+        },
+        gitlab: { extra: [{ id: 'gl2', baseUrl: 'https://gl2.example.com', repo: 'g/app' }] },
+      },
+    } as unknown as AppSettings;
+
+    const read = readIntegrations(settings);
+    expect(read.jira.label).toBe('Основной');
+    expect(read.jira.extra).toEqual([
+      {
+        id: 'ops',
+        label: 'Ops',
+        enabled: true,
+        baseUrl: 'https://ops.example.com',
+        email: 'o@x',
+        deployment: 'server',
+      },
+    ]);
+    expect(read.gitlab.extra).toEqual([
+      { id: 'gl2', label: '', enabled: false, baseUrl: 'https://gl2.example.com', repo: 'g/app' },
+    ]);
+    // старый файл без них — полей нет, карточка читается как раньше
+    expect(readIntegrations(bare).jira.extra).toBeUndefined();
+  });
 });
 
 /**

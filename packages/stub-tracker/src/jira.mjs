@@ -6,8 +6,20 @@
  */
 import { JqlError, parseJql, runJql } from './jql.mjs';
 import { ACCEPTANCE_FIELD_ID, ACCEPTANCE_FIELD_NAME, WORKFLOW } from './state.mjs';
+import {
+  SPRINT_FIELD_ID,
+  attachmentRoute,
+  attachmentView,
+  expandImages,
+  htmlOfText,
+  schemaOf,
+  sprintView,
+} from './rich.mjs';
 
 const FIELD_NAMES = {
+  attachment: 'Attachment',
+  subtasks: 'Sub-tasks',
+  [SPRINT_FIELD_ID]: 'Sprint',
   summary: 'Summary',
   description: 'Description',
   status: 'Status',
@@ -19,6 +31,8 @@ const FIELD_NAMES = {
   priority: 'Priority',
   parent: 'Parent',
   issuelinks: 'Linked Issues',
+  reporter: 'Reporter',
+  components: 'Component/s',
   comment: 'Comment',
   [ACCEPTANCE_FIELD_ID]: ACCEPTANCE_FIELD_NAME,
 };
@@ -100,6 +114,8 @@ function allFields(ctx, issue) {
       ? { parent: { key: issue.parent, fields: { summary: parent?.summary ?? '' } } }
       : {}),
     issuelinks: issue.links.map((l) => linkView(ctx, l)),
+    reporter: userView(ctx, issue.reporter),
+    components: issue.components.map((name, i) => ({ id: String(10000 + i), name })),
     comment: {
       comments: issue.comments.map((c) => commentView(ctx, c)),
       total: issue.comments.length,
@@ -107,7 +123,38 @@ function allFields(ctx, issue) {
     [ACCEPTANCE_FIELD_ID]: issue.acceptance.length
       ? textOut(ctx, issue.acceptance.join('\n'))
       : null,
+    attachment: issue.attachments.map((a) => attachmentView(ctx, issue, a, userView)),
+    subtasks: issue.subtasks.flatMap((key) => {
+      const sub = ctx.state.issues.get(key);
+      if (!sub) return [];
+      return [
+        {
+          id: sub.id,
+          key: sub.key,
+          fields: {
+            summary: sub.summary,
+            status: { name: sub.status, statusCategory: { key: sub.statusCategory } },
+            issuetype: { name: sub.type },
+          },
+        },
+      ];
+    }),
+    [SPRINT_FIELD_ID]: sprintView(ctx, issue.sprint),
   };
+}
+
+/** `expand=renderedFields`: HTML текстовых полей; прочие поля — `null`, как у Jira. */
+function renderedOf(ctx, issue, names) {
+  const rendered = Object.fromEntries(names.map((name) => [name, null]));
+  if (names.includes('description'))
+    rendered.description = issue.descriptionHtml
+      ? expandImages(ctx, issue, issue.descriptionHtml)
+      : htmlOfText(issue.description);
+  if (names.includes(ACCEPTANCE_FIELD_ID))
+    rendered[ACCEPTANCE_FIELD_ID] = issue.acceptance.length
+      ? `<ul>${issue.acceptance.map((line) => `<li>${htmlOfText(line).slice(3, -4)}</li>`).join('')}</ul>`
+      : null;
+  return rendered;
 }
 
 /** Задача в ответе: `fields` — список имён (нет, `*all`, `*navigable` — все), `expand=names`. */
@@ -126,22 +173,58 @@ function issueView(ctx, issue, fieldsParam, expand) {
     self: `${ctx.baseUrl}${ctx.apiRoot}/issue/${issue.id}`,
     fields,
   };
-  if (
-    String(expand ?? '')
-      .split(',')
-      .includes('names')
-  )
+  const expands = String(expand ?? '').split(',');
+  if (expands.includes('names'))
     view.names = Object.fromEntries(Object.keys(fields).map((name) => [name, FIELD_NAMES[name]]));
+  if (expands.includes('renderedFields'))
+    view.renderedFields = renderedOf(ctx, issue, Object.keys(fields));
+  if (expands.includes('schema'))
+    view.schema = Object.fromEntries(
+      Object.keys(fields).map((name) => [name, schemaOf(name, ACCEPTANCE_FIELD_ID)]),
+    );
   return view;
 }
 
-function commentView(ctx, comment) {
+function commentView(ctx, comment, issue, rendered = false) {
   return {
     id: comment.id,
     author: userView(ctx, comment.author),
     body: ctx.deployment === 'cloud' ? adfOf(comment.text) : comment.text,
     created: ctx.state.isoAt(comment.created),
+    updated: ctx.state.isoAt(comment.created),
+    ...(rendered
+      ? {
+          renderedBody: comment.html
+            ? expandImages(ctx, issue, comment.html)
+            : htmlOfText(comment.text),
+        }
+      : {}),
   };
+}
+
+/** Комментарии страницами: `startAt`, `maxResults` (≤ 100), `orderBy=±created`, `expand=renderedBody`. */
+function commentsPage(ctx, issue) {
+  const { start, max } = pageParams(ctx.query, 50, 100);
+  const order = ctx.query.get('orderBy') ?? '';
+  const rendered = String(ctx.query.get('expand') ?? '')
+    .split(',')
+    .includes('renderedBody');
+  const all = [...issue.comments].sort((a, b) =>
+    order === '-created' ? b.created - a.created || Number(b.id) - Number(a.id) : 0,
+  );
+  const comments = all.slice(start, start + max).map((c) => commentView(ctx, c, issue, rendered));
+  // Без `maxResults` в запросе страница называет свой размер — как прежний ответ заглушки.
+  const size = ctx.query.has('maxResults') ? max : comments.length;
+  return ok({ startAt: start, maxResults: size, total: all.length, comments });
+}
+
+/** Ключи, названные в условиях `key` (с группами OR), — как их написал запрос. */
+function keysOf(clauses) {
+  return clauses.flatMap((c) => {
+    if (c.any) return c.any.flatMap((group) => keysOf(group));
+    if (c.field !== 'key' || !Array.isArray(c.values)) return [];
+    return c.values.filter((v) => typeof v === 'string').map((v) => v.toUpperCase());
+  });
 }
 
 function search(ctx, modern) {
@@ -153,9 +236,16 @@ function search(ctx, modern) {
     if (error instanceof JqlError) return bad(`Error in the JQL Query: ${error.message}`);
     throw error;
   }
+  // Своя установка Jira отказывает всему запросу 400, если в `key = …` / `key in (…)` есть ключ,
+  // которого нет; облако такой ключ молча пропускает. На этом отказе держится деление пачки пополам
+  // в дочитке входящих ядра — заглушка обязана отказывать так же.
+  if (ctx.deployment !== 'cloud') {
+    const missing = keysOf(parsed.clauses).find((key) => !ctx.state.issues.has(key));
+    if (missing) return bad(`An issue with key '${missing}' does not exist for field 'key'.`);
+  }
   const max = Math.min(Math.max(Number(ctx.query.get('maxResults') ?? 50) || 50, 1), 100);
   const start = modern ? 0 : Math.max(Number(ctx.query.get('startAt') ?? 0) || 0, 0);
-  const found = runJql([...ctx.state.issues.values()], parsed, ctx.actor);
+  const found = runJql([...ctx.state.issues.values()], parsed, ctx.actor, ctx.state.filters);
   const page = found.slice(start, start + max);
   const issues = page.map((i) =>
     issueView(ctx, i, ctx.query.get('fields'), ctx.query.get('expand')),
@@ -195,10 +285,7 @@ function issueRoute(ctx, issue, rest) {
   if (rest.length === 0 && ctx.method === 'GET')
     return ok(issueView(ctx, issue, ctx.query.get('fields'), ctx.query.get('expand')));
   if (rest[0] === 'comment' && rest.length === 1) {
-    if (ctx.method === 'GET') {
-      const comments = issue.comments.map((c) => commentView(ctx, c));
-      return ok({ startAt: 0, maxResults: comments.length, total: comments.length, comments });
-    }
+    if (ctx.method === 'GET') return commentsPage(ctx, issue);
     if (ctx.method === 'POST') {
       const parsed = textField(ctx, ctx.body?.body, 'body');
       if (parsed.error) return parsed.error;
@@ -237,8 +324,18 @@ export function handleJira(ctx, segments) {
   if (head === 'project' && ctx.method === 'GET') {
     const projects = ctx.state.projects.map((p) => ({ id: p.id, key: p.key, name: p.name }));
     if (rest.length === 0) return ok(projects);
-    if (rest[0] === 'search' && rest.length === 1 && ctx.deployment === 'cloud')
-      return ok({ values: projects, isLast: true, total: projects.length });
+    // Облако отдаёт проекты страницами (`startAt`, `maxResults` ≤ 100) — как настоящее.
+    if (rest[0] === 'search' && rest.length === 1 && ctx.deployment === 'cloud') {
+      const { start, max } = pageParams(ctx.query, 50, 100);
+      const values = projects.slice(start, start + max);
+      return ok({
+        startAt: start,
+        maxResults: max,
+        values,
+        isLast: start + values.length >= projects.length,
+        total: projects.length,
+      });
+    }
     return undefined;
   }
   if (head === 'search' && ctx.method === 'GET') {
@@ -247,11 +344,55 @@ export function handleJira(ctx, segments) {
       return search(ctx, true);
     return undefined;
   }
+  if (head === 'attachment') return attachmentRoute(ctx, rest, userView);
   if (head === 'issue') {
     if (rest.length === 0 && ctx.method === 'POST') return createIssue(ctx);
     const issue = ctx.state.issues.get(rest[0] ?? '');
     if (!issue) return rest.length > 0 ? notFound('Issue') : undefined;
     return issueRoute(ctx, issue, rest.slice(1));
+  }
+  return undefined;
+}
+
+/** `startAt` / `maxResults` запроса в границах: по умолчанию `fallback`, не больше `cap`. */
+function pageParams(query, fallback, cap) {
+  const max = Math.min(Math.max(Number(query.get('maxResults') ?? fallback) || fallback, 1), cap);
+  const start = Math.max(Number(query.get('startAt') ?? 0) || 0, 0);
+  return { start, max };
+}
+
+/**
+ * Маршрут под `/rest/agile/1.0` (P212): доски постранично (`name` — подстрока, без регистра) и
+ * конфигурация доски с её фильтром. `undefined` — пути нет.
+ */
+export function handleAgile(ctx, segments) {
+  if (ctx.method !== 'GET' || segments[0] !== 'board') return undefined;
+  if (segments.length === 1) {
+    const name = (ctx.query.get('name') ?? '').toLowerCase();
+    const all = ctx.state.boards.filter((b) => !name || b.name.toLowerCase().includes(name));
+    const { start, max } = pageParams(ctx.query, 50, 50);
+    const values = all.slice(start, start + max).map((b) => ({
+      id: Number(b.id),
+      name: b.name,
+      type: 'scrum',
+      ...(b.projectKey ? { location: { projectKey: b.projectKey } } : {}),
+    }));
+    return ok({
+      startAt: start,
+      maxResults: max,
+      values,
+      isLast: start + values.length >= all.length,
+      total: all.length,
+    });
+  }
+  const board = ctx.state.boards.find((b) => b.id === segments[1]);
+  if (!board) return notFound('Board');
+  if (segments.length === 3 && segments[2] === 'configuration') {
+    return ok({
+      id: Number(board.id),
+      name: board.name,
+      ...(board.filterId ? { filter: { id: board.filterId } } : {}),
+    });
   }
   return undefined;
 }

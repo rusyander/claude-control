@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { connect } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
 import { afterAll, describe, expect, it } from 'vitest';
 import { killLeftovers, readProcessTable } from './kill-tree.mjs';
 import { removeEntry } from './safe-io/safe-io.ts';
@@ -138,14 +138,47 @@ function liveCore(home: string): { pid: number; created: bigint } | undefined {
 const alive = (id: { pid: number; created: bigint }) =>
   readProcessTable()?.find((r) => r.pid === id.pid)?.created === id.created;
 
-function listening(port: number): Promise<boolean> {
-  return new Promise((done) => {
-    const socket = connect({ host: '127.0.0.1', port }, () => {
-      socket.destroy();
-      done(true);
-    });
-    socket.on('error', () => done(false));
-  });
+async function readJson(url: string, init?: RequestInit): Promise<unknown> {
+  try {
+    const reply = await fetch(url, { ...init, signal: AbortSignal.timeout(2_000) });
+    return reply.ok ? await reply.json() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Держит ли `port` шлюз человека ЯДРА ЭТОЙ ПАНЕЛИ: `undefined` — да, иначе строка «почему нет».
+ * Голое «порт принимает соединения» зеленело бы и от чужого слушателя, занявшего номер раньше
+ * шлюза (тот тогда ждёт порт с EADDRINUSE). Доказательство — как у `stillOurs` заглушки: хост
+ * звеньев в доме ядра панели (порт управления из `hops/ports.json`, токен `hops/control.token`)
+ * сам говорит, что его шлюз слушает именно этот порт, и порт отвечает пробой шлюза звеньев.
+ */
+async function notOurGateway(coreHome: string, port: number): Promise<string | undefined> {
+  let control: number;
+  let token: string;
+  try {
+    control = (
+      JSON.parse(readFileSync(join(coreHome, 'hops', 'ports.json'), 'utf8')) as {
+        control: number;
+      }
+    ).control;
+    token = readFileSync(join(coreHome, 'hops', 'control.token'), 'utf8').trim();
+  } catch (error) {
+    return `hop host of ${coreHome} not up yet: ${(error as Error).message}`;
+  }
+  const status = (await readJson(`http://127.0.0.1:${control}/hops`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ op: 'status' }),
+  })) as { status?: { userGateway?: { port?: number; state?: string; lastError?: string } } };
+  const gateway = status?.status?.userGateway;
+  if (gateway?.port !== port || gateway.state !== 'listening')
+    return `our core gateway is not listening on ${port}: ${JSON.stringify(gateway ?? null)}`;
+  const hello = (await readJson(`http://127.0.0.1:${port}/api/hello`)) as
+    | { gateway?: unknown }
+    | undefined;
+  return hello?.gateway === 'hop' ? undefined : `port ${port} does not answer as a hop gateway`;
 }
 
 afterAll(async () => {
@@ -183,13 +216,31 @@ describe.runIf(IS_WIN)('help-shot panel runs its own supervised core (real panel
     expect(existsSync(ownerCore)).toBe(false);
     expect(core.home).toBe(started.coreHome);
     expect(started.gatewayPort).not.toBe(5179);
-    // Настоящий шлюз ядра под надзором — на своём порту.
-    let up = false;
-    for (let round = 0; !up && round < 150; round += 1) {
-      up = await listening(started.gatewayPort!);
-      if (!up) await pause(200);
+    // Настоящий шлюз ядра под надзором — на своём порту, и держит его именно он.
+    let why = await notOurGateway(started.coreHome!, started.gatewayPort!);
+    for (let round = 0; why !== undefined && round < 150; round += 1) {
+      await pause(200);
+      why = await notOurGateway(started.coreHome!, started.gatewayPort!);
     }
-    expect(up).toBe(true);
+    expect(why).toBeUndefined();
+    // Проба умеет краснеть: чужак, отвечающий на /api/hello как шлюз звеньев, при живом нашем
+    // ядре — не наш шлюз (ядро называет свой порт, а не этот).
+    const stranger = createServer((_, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ ok: true, gateway: 'hop' }));
+    });
+    await new Promise<void>((done) => stranger.listen(0, '127.0.0.1', () => done()));
+    const strangerPort = (stranger.address() as { port: number }).port;
+    try {
+      expect(await notOurGateway(started.coreHome!, strangerPort)).toMatch(
+        new RegExp(
+          `^our core gateway is not listening on ${strangerPort}: \\{"port":${started.gatewayPort},"state":"listening"`,
+        ),
+      );
+    } finally {
+      stranger.closeAllConnections();
+      await new Promise((done) => stranger.close(done));
+    }
 
     child.stdin!.write('stop\n');
     const done = (await until(() => lines.find((l) => (l as { reaped?: boolean }).reaped))) as {

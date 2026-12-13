@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро: план-кандидат слияния не может править код задачи",
+    "en": "Core: a fusion candidate plan cannot edit the task code"
+  },
+  "summary": {
+    "ru": "План-кандидат при слиянии планов только читает, и это держит само ядро для любого CLI: правка кандидата откатывается, его слот закрывается проваленным, а следующие кандидаты и судья видят код задачи без чужой правки.",
+    "en": "A candidate plan in plan fusion only reads, and the core itself holds this for any CLI: a candidate edit is reverted, its slot closes as failed, and the next candidates and the judge see the task code without a foreign edit."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Раньше «только чтение» держали флаги CLI и дорога права: CLI, который флаг пропустил, правил копию оценки, и правка оставалась для следующих кандидатов и судьи. Теперь ядро снимает состояние копии перед шагом кандидата и сверяет после: изменённые и новые файлы возвращаются к снимку, шаг отказан с кодом fusion-candidate-edit, судья получает кандидата в списке неудачных с этой причиной и выбирает из остальных.",
+        "en": "Read-only used to rest on CLI flags and the permission road: a CLI that skipped the flag edited the estimate copy, and the edit stayed for the next candidates and the judge. Now the core snapshots the copy before a candidate step and compares after it: changed and new files go back to the snapshot, the step is refused with the code fusion-candidate-edit, and the judge gets the candidate in the failed list with that reason and picks from the rest."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Красный суд после шага кандидата больше не останавливает оценку вопросом «исчерпал круги (0)»: слот кандидата закрывается проваленным, и слияние идёт дальше.",
+        "en": "A red judgement after a candidate step no longer stalls estimating with a «used up its rounds (0)» question: the candidate slot closes as failed and fusion goes on."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Раздел «Слияние планов» справки ядра называет, что кандидат только читает и что ядро делает с его правкой копии.",
+        "en": "The «Plan fusion» section of the core help says that a candidate only reads and what the core does with its edit of the copy."
+      }
+    }
+  ]
+}

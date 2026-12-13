@@ -104,7 +104,12 @@ export function toolchainReadRoots(options: ToolchainRootsOptions = {}): string[
     darwin: p.join(home, 'Library', 'pnpm', 'store'),
     linux: p.join(dataHome, 'pnpm', 'store'),
   }[os];
-  roots.push(v('npm_config_store_dir') ?? defaultStore, v('PNPM_HOME'));
+  // pnpm ≥11 читает только `pnpm_config_*`, pnpm 10 — `npm_config_*`; на одной машине работают оба
+  // (глобальный 10 переключается на прибитый проектом 12), поэтому в корнях — каждое заданное.
+  const stores = [v('pnpm_config_store_dir'), v('npm_config_store_dir')].filter(
+    (dir): dir is string => dir !== undefined,
+  );
+  roots.push(...(stores.length > 0 ? stores : [defaultStore]), v('PNPM_HOME'));
   if (options.copyRoot !== undefined && p.isAbsolute(options.copyRoot)) {
     roots.push(p.join(p.parse(options.copyRoot).root, '.pnpm-store'));
   }

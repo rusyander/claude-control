@@ -84,6 +84,9 @@ async function chat(): Promise<Chat> {
   await s.until(() => s.port.sessions.size === 1);
   const first = [...s.port.sessions.keys()][0]!;
   await s.until(() => s.port.sessions.get(first)!.sends.length === 1);
+  // Стенд сам кончает ход «молчащей» модели отдельным ходом цикла событий после отправки: ход,
+  // который сценарий теста задаёт следом (отказ окна), не должен лечь под него и стать «ответом».
+  await new Promise<void>((done) => setImmediate(done));
   return { s, econ, stepId: Object.keys(s.task.state.steps)[0]!, first };
 }
 
@@ -114,6 +117,8 @@ describe('chat@1 and the subscription window (stage 12, L3)', () => {
     const msg = await command(c.s, 'message-to-step', { stepId: c.stepId, text: 'Q2 второй' });
     expect(msg).toMatchObject({ status: 'applied' });
     await c.s.until(() => one.sends.some((m) => m.text.endsWith('Q2 второй')));
+    // Конец хода «молчащей» модели после этой отправки идёт отдельным ходом цикла событий (см. `chat()`).
+    await new Promise<void>((done) => setImmediate(done));
     refusedTurn(c, c.first);
     const second = await resetAndReopen(c);
     const sends = c.s.port.sessions.get(second)!.sends;

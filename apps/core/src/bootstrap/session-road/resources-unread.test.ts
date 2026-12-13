@@ -12,6 +12,7 @@ import {
   type Baseline,
   type ResourceReaders,
 } from './resources.ts';
+import { expectNoLeaks } from '../../routes/__fixtures__/no-leaks.ts';
 
 /**
  * Непрочитанный снимок конца шага (ревью A2r5-F05, F25): движок молчит на остановке сессии —
@@ -75,7 +76,7 @@ describe('an unread step-end resource scan reaches the task journal and task end
     });
 
     const released = await releaseTaskResources(task);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(released.unread).toEqual([
       { sessionId: session.sessionId, reason: 'docker: engine-down: docker ps timed out' },
     ]);

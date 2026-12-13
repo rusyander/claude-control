@@ -54,6 +54,20 @@ function errorObject(error) {
 const STREAM_PATH = /:streamGenerateContent$/;
 const MODEL_PATH = /\/models\/([^/:]+):(?:stream)?[gG]enerateContent$/;
 
+/**
+ * Модель из пути: клиент кодирует её (`a/b c` → `a%2Fb%20c`), сценарий и трасса видят настоящее
+ * имя. Битая последовательность `%` — имя как есть, а не отказ запросу.
+ */
+function modelOf(path) {
+  const raw = MODEL_PATH.exec(path)?.[1];
+  if (raw === undefined) return undefined;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 const callId = (meta, part, index) => part.id ?? `call_stub_${meta.n}_${index}`;
 
 /** `promptTokenCount` уже включает прочитанное из кеша — так считает Google; кеш — отдельно. */
@@ -108,7 +122,7 @@ export const googleGenai = {
       Array.isArray(group?.functionDeclarations) ? group.functionDeclarations : [],
     );
     return {
-      model: MODEL_PATH.exec(where.path)?.[1],
+      model: modelOf(where.path),
       stream: STREAM_PATH.test(where.path),
       userTexts: contents
         .filter((c) => c?.role === 'user' || c?.role === undefined)

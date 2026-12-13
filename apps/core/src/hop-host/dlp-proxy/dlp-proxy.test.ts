@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DlpRule } from '@agentdeck/contracts';
+import { deadPortUrl } from '../../__fixtures__/dead-port.ts';
+import { portTaken, withStablePort } from '../../__fixtures__/stable-port.ts';
 import { joinUpstream } from '../http.ts';
 import { startDlpProxy, type DlpProxy } from './dlp-proxy.ts';
 
@@ -15,15 +17,6 @@ import { startDlpProxy, type DlpProxy } from './dlp-proxy.ts';
  * настоящий boot; здесь — свойства самого слушателя: петля, заголовки, запрос без тела,
  * забытый словарь меток и недоступный адрес наверху.
  */
-
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const address = probe.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  return port;
-}
 
 const NAMES: DlpRule = {
   id: 'names',
@@ -74,8 +67,7 @@ describe('прокси защиты данных хоста звеньев: св
   let upstreamPort: number;
 
   beforeEach(async () => {
-    port = await freePort();
-    upstreamPort = await freePort();
+    port = 0;
     dir = mkdtempSync(join(tmpdir(), 'core-dlp-proxy-'));
     writeFileSync(join(dir, 'dlp-rules.json'), JSON.stringify({ version: 1, rules: [NAMES] }));
     seen = [];
@@ -92,7 +84,9 @@ describe('прокси защиты данных хоста звеньев: св
         response.end('{"ok":true}');
       });
     });
-    await new Promise<void>((resolve) => upstream.listen(upstreamPort, '127.0.0.1', resolve));
+    // Верх — свой сервер теста: порт даёт ОС при привязке, а не проба «свободен ли».
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    upstreamPort = (upstream.address() as { port: number }).port;
     proxy = startDlpProxy({ panelAppData: dir, language: 'ru', now: () => Date.now() });
   });
 
@@ -102,8 +96,23 @@ describe('прокси защиты данных хоста звеньев: св
     rmSync(dir, { recursive: true, force: true });
   });
 
+  /**
+   * Порт прокси человек называет сам — его знают до запуска, ОС его не выбирает. Порт вне
+   * эфемерного диапазона; занят всё же (прокси ответил «ждёт», EADDRINUSE) — другой порт.
+   */
   const open = (upstreamUrl = `http://127.0.0.1:${upstreamPort}`) =>
-    proxy.configure({ port, upstream: upstreamUrl, passUnknown: false, journal: false });
+    withStablePort(async (stable) => {
+      const state = await proxy.configure({
+        port: stable,
+        upstream: upstreamUrl,
+        passUnknown: false,
+        journal: false,
+      });
+      if (state?.state === 'waiting' && state.lastError === 'EADDRINUSE')
+        throw portTaken(stable, 'dlp proxy is waiting for the port');
+      port = stable;
+      return state;
+    });
 
   const post = (path: string, body: string, headers: Record<string, string> = {}) =>
     fetch(`http://127.0.0.1:${port}${path}`, {
@@ -189,7 +198,7 @@ describe('прокси защиты данных хоста звеньев: св
   });
 
   it('недоступный адрес наверху — понятный отказ 502, а не зависание', async () => {
-    await open(`http://127.0.0.1:${await freePort()}`);
+    await open(await deadPortUrl());
     const response = await say('привет');
     expect(response.status).toBe(502);
     const body = (await response.json()) as { error?: string };

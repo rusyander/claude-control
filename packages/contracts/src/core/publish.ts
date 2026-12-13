@@ -83,7 +83,11 @@ export interface PublishReadyInput {
   requirements: 'met' | { unmet: string[] };
   coverage: { policy: 'warn' | 'refuse'; gaps: string[] | { unknown: string } };
   sieves: SieveFinding[];
-  texts: { kind: TextKind; verdict: TextVerdict['kind'] }[];
+  /**
+   * `ref` — какой именно текст (у коммита: короткий sha и тема), чтобы отказ называл, что
+   * переписать; тема — только у снятой подписи, отказанный текст в отказ не копируется.
+   */
+  texts: { kind: TextKind; verdict: TextVerdict['kind']; ref?: string }[];
   openHumanPoints: number[];
 }
 

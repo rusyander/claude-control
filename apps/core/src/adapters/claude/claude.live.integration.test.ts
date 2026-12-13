@@ -17,6 +17,8 @@ import {
   readJsonLines,
   type LiveRoot,
 } from '../conformance/__fixtures__/live.ts';
+import { liveBase } from '../../platform/__fixtures__/clean-base.ts';
+import { shortNameRoot } from '../../platform/__fixtures__/short-name-root.ts';
 import type { AdapterEvent } from '../adapter.types.ts';
 import { replaySession } from '../sdk-stream/stream-view.ts';
 import { CLAUDE_CHANNELS, createClaudeAdapter } from './claude.ts';
@@ -260,7 +262,8 @@ describe.skipIf(!present)('claude adapter on the real CLI — the binding holds 
     async () => {
       // Свой префикс из шести знаков: при пяти и больше `claude-*` в общем каталоге корень теста сам
       // уходил в хэш-форму — два хэш-имени в пути, остаток, который стережёт судья ядра, не оверлей.
-      const live = liveRoot('f126ov-');
+      // База — где у новых каталогов есть имена 8.3 и над ней пусто: temp прогона бывает на ReFS.
+      const live = liveRoot('f126ov-', liveBase(shortNameRoot(liveBase())));
       roots.push(live);
       const { coreHome } = liveFacts(live);
       // Пятое имя с тем же префиксом 8.3 получает хэш-форму: четыре соседа — раньше дома ядра.

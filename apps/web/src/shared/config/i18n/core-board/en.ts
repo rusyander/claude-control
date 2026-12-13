@@ -1,8 +1,12 @@
+import { coreBoardBulkEn } from './bulk/en.ts';
+import { coreBoardInboxEn } from './inbox/en.ts';
 import type { coreBoardRu } from './ru.ts';
 
 /** Core task board (stage 12, B7–B9); typed against the Russian module. */
 export const coreBoardEn: typeof coreBoardRu = {
   title: 'Task board',
+  inbox: coreBoardInboxEn,
+  bulk: coreBoardBulkEn,
   view: {
     label: 'Section view',
     board: 'Board',
@@ -53,7 +57,7 @@ export const coreBoardEn: typeof coreBoardRu = {
     title: 'Group {{id}}',
     count: 'tasks: {{count}}',
     empty:
-      'No groups on the board. A group appears when tasks are launched “As a group — one task per item” — from the launch screen or from chat.',
+      'No groups on the board. A group appears when tasks are launched “As a group — one task per item” — from the launch screen or from chat — or when «Inbox» and «Queue» entries are linked with «Make a group».',
   },
   card: {
     open: 'Open card “{{title}}”',
@@ -100,6 +104,8 @@ export const coreBoardEn: typeof coreBoardRu = {
     allowedNone: 'No moves allowed now.',
     // Named in the refusal list «Allowed now»: the core lists every allowed move.
     merge: 'Merge',
+    group: 'Make a group',
+    ungroup: 'Remove from group',
     'set-preset': 'Change scenario',
     refusals: {
       notAllowed: 'the card is already “{{state}}” — “{{move}}” is not a move from here',
@@ -107,6 +113,10 @@ export const coreBoardEn: typeof coreBoardRu = {
         'the task is already running — its journal drives it; use the task commands (take over, rework, stop, cancel)',
       taskCard: 'a task card has no board moves — use the task commands',
       beforeOnly: 'order changes only in the Queue and the Inbox',
+      otherGroup: 'the entry is already in another group — remove it from that group first',
+      groupOfItems: 'the entry is a group of items itself — it cannot join another group',
+      groupState: 'only Inbox and Queue entries join a group',
+      answersReviewers: 'answers to reviewers start by themselves and do not join a group',
       anchorGone: 'the card it was placed before is no longer in the column',
       gone: 'the card is no longer on the board',
       noAnswer: 'the core did not answer — try again later',
@@ -135,6 +145,7 @@ export const coreBoardEn: typeof coreBoardRu = {
     refusals: {
       notInbox: '{{ticket}} has left the Inbox — only Inbox entries merge',
       mrEntry: '{{ticket}} is an MR entry: it starts from one MR link and does not merge',
+      inGroup: '{{ticket}} is in a group — remove it from there first, then merge',
       noTicket: '{{ticket}} has no ticket snapshot — only tracker entries merge',
       tooManyTickets:
         'that would make {{count}} tickets, and one task takes at most {{max}} — uncheck some',

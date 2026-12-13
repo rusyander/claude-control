@@ -1,6 +1,25 @@
 // Чистая часть хука панели: разбор хвоста транскрипта и ответы CLI. Отдельно от
 // самого хука, чтобы её проверяли тесты, — хук запускается голым node, без
 // сборки, поэтому .mjs.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * Транскрипты, где может лежать вызов: сначала собственный файл субагента,
+ * потом тот, что CLI передал хуку. Вызов субагента в транскрипте родителя не
+ * пишется — без его файла вопрос субагента не находился и не доходил до
+ * телефона и Telegram. Раскладка `<транскрипт без .jsonl>/subagents/agent-<id>.jsonl`
+ * взята у личного моста владельца, проверенного на живых сессиях.
+ */
+export function transcriptsOf(input) {
+  const path = String(input?.transcript_path || '');
+  const agent = String(input?.agent_id || '').replace(/[^\w-]/g, '');
+  const own =
+    agent && path ? join(path.replace(/\.jsonl$/i, ''), 'subagents', `agent-${agent}.jsonl`) : '';
+  return [own, path].filter(
+    (p, i, all) => p && all.indexOf(p) === i && (i === all.length - 1 || existsSync(p)),
+  );
+}
 
 /**
  * Записи хвоста транскрипта: вызовы инструментов и их результаты. Первая
@@ -50,6 +69,20 @@ export function hasToolResult(text, toolUseId) {
   return scanTranscript(text).results.has(toolUseId);
 }
 
+/**
+ * Отказ для CLI. Владелец ответил своим текстом вместо «разрешить» — агент
+ * получает этот текст и продолжает с ним, а не упирается в голое «нет»
+ * (формулировка личного моста владельца, на ней агенты уже работают).
+ */
+function denyOf(message) {
+  const text = typeof message === 'string' ? message.trim() : '';
+  if (!text) return { behavior: 'deny', message: 'Пользователь запретил это действие с телефона.' };
+  return {
+    behavior: 'deny',
+    message: `Владелец ответил из Telegram вместо разрешения: «${text}». Учти ответ и продолжай.`,
+  };
+}
+
 /** Решение с телефона в форме, которую CLI ждёт от хука `PermissionRequest`. */
 export function permissionOutput(result, toolInput) {
   if (result?.state === 'answered') {
@@ -64,10 +97,7 @@ export function permissionOutput(result, toolInput) {
     return {
       hookSpecificOutput: {
         hookEventName: 'PermissionRequest',
-        decision:
-          result.behavior === 'allow'
-            ? { behavior: 'allow' }
-            : { behavior: 'deny', message: 'Пользователь запретил это действие с телефона.' },
+        decision: result.behavior === 'allow' ? { behavior: 'allow' } : denyOf(result.message),
       },
     };
   }

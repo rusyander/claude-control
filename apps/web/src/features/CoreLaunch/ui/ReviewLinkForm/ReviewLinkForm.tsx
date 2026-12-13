@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReviewLinkRefused } from '@agentdeck/contracts/core/review-link';
+import { REVIEW_MODES } from '@agentdeck/contracts/review-mode';
 import { Button } from '@shared/ui/button';
+import { SelectField } from '@shared/ui/select-field';
 import { Stack } from '@shared/ui/stack';
 import { TextField } from '@shared/ui/text-field';
 import { Typography } from '@shared/ui/typography';
@@ -11,6 +13,7 @@ import {
   type ReviewLinkFields,
   type ReviewLinkProblem,
 } from '../../model/reviewLinkDraft';
+import type { ReviewModeChoice } from '../../model/launch.types';
 import type { ReviewLinkDraft } from '../../model/reviewLink.types';
 import { LaunchSection } from '../LaunchSection/LaunchSection';
 import styles from './ReviewLinkForm.module.scss';
@@ -35,6 +38,12 @@ export function ReviewLinkForm({ pending, retrying, refusal, onOpen }: ReviewLin
   const P = 'coreLaunch.reviewLink';
   const problemOf = (field: ReviewLinkProblem): string | undefined =>
     problems.includes(field) ? t(`${P}.problems.${field}`) : undefined;
+  const mode = draft.mode ?? 'setting';
+  // Подписи режима — те же, что у формы запуска: один выбор, одни слова.
+  const modeOptions = (['setting', ...REVIEW_MODES] as const).map((value) => ({
+    value,
+    label: t(`coreLaunch.form.reviewModeOptions.${value}`),
+  }));
 
   const submit = () => {
     const got = reviewLinkFieldsOf(draft, i18n.language);
@@ -65,6 +74,15 @@ export function ReviewLinkForm({ pending, retrying, refusal, onOpen }: ReviewLin
           error={problemOf('repo')}
           isMono
         />
+        <div data-review-link-mode={mode}>
+          <SelectField
+            label={t('coreLaunch.form.reviewMode')}
+            hint={t(`${P}.modeHint`)}
+            value={mode}
+            options={modeOptions}
+            onChange={(v) => setDraft((d) => ({ ...d, mode: v as ReviewModeChoice }))}
+          />
+        </div>
         {refusal && (
           <div className={styles.refusal} role="alert" data-review-link-refusal={refusal.code}>
             <Stack gap="var(--spacing-3xs)">

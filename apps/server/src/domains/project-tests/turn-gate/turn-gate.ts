@@ -1,6 +1,6 @@
 import type { ProjectTestGroup, ProjectTestRunRecord } from '@agentdeck/contracts';
 import { freshResult } from '../content-stamp/content-stamp.ts';
-import { casesTouching } from '../impact/impact.ts';
+import { automationFileOf, casesTouching } from '../impact/impact.ts';
 import { CASE_STANDARD } from '../case-standard.ts';
 import { isVagueCase } from '../lint/lint.ts';
 import { redOf } from '../red-verdict/red-verdict.ts';
@@ -201,6 +201,10 @@ export function judgeTurn(input: TurnGateInput): string[] {
     for (const path of testCase?.codePaths ?? []) {
       covered.add(path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''));
     }
+    // Свой автотест кейс покрывает только как файл: папка-автотест покрытием всего,
+    // что в ней лежит, не считается (`automationFileOf`).
+    const script = testCase ? automationFileOf(testCase) : undefined;
+    if (script && code.includes(script)) covered.add(script);
   }
   const uncovered = code.filter(
     (file) => ![...covered].some((path) => file === path || file.startsWith(`${path}/`)),
@@ -217,16 +221,20 @@ export function judgeTurn(input: TurnGateInput): string[] {
   // владельца 19.10): одна правка `run-routes.ts` требовала 48 кейсов, группа CP
   // отдала прогонам блока 472 минуты за день. Полный набор связанных — один раз
   // в конце задачи (`chat/tests-gate` у группы, гейт у чата).
-  const specificity = (item: (typeof touched)[number]): number =>
-    Math.max(
+  const specificity = (item: (typeof touched)[number]): number => {
+    const testCase = byKey.get(`${item.groupId}:${item.caseId}`);
+    const script = testCase ? automationFileOf(testCase) : undefined;
+    return Math.max(
       -1,
-      ...(byKey.get(`${item.groupId}:${item.caseId}`)?.codePaths ?? []).map((path) => {
+      script && code.includes(script) ? script.length : -1,
+      ...(testCase?.codePaths ?? []).map((path) => {
         const needle = normal(path).replace(/\/+$/, '');
         return code.some((file) => file === needle || file.startsWith(`${needle}/`))
           ? needle.length
           : -1;
       }),
     );
+  };
   const direct = touched
     .map((item) => ({ item, rank: specificity(item) }))
     .filter(({ rank }) => rank >= 0)

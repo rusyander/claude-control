@@ -31,7 +31,17 @@ export const RISK_PATH_RULES: readonly RiskPathRule[] = [
   },
   {
     name: 'deploy',
-    globs: ['**/helm/**', '**/terraform/**', '**/*.tf', '**/Dockerfile'],
+    globs: [
+      '**/helm/**',
+      '**/terraform/**',
+      '**/*.tf',
+      '**/Dockerfile',
+      '**/deploy/**',
+      '**/k8s/**',
+      '**/kubernetes/**',
+      '**/docker-compose*.yml',
+      '**/docker-compose*.yaml',
+    ],
     why: 'deployment definition: the change reaches running systems',
   },
   {

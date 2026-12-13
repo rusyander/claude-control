@@ -21,7 +21,15 @@ export {
   readTextFile,
   readTextForm,
 } from './read.ts';
-export { renameWithRetry, writeBinaryFile, writeJsonFile, writeTextFile } from './write.ts';
+export {
+  fsyncDirectory,
+  fsyncTolerant,
+  isFsyncUnsupported,
+  renameWithRetry,
+  writeBinaryFile,
+  writeJsonFile,
+  writeTextFile,
+} from './write.ts';
 export type { WriteOptions } from './safe-io.types.ts';
 export {
   MAX_BACKUP_KEEP,

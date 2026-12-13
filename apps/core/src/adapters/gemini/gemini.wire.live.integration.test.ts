@@ -71,7 +71,7 @@ describe.skipIf(!present)(`gemini over the google-genai stub (live)`, () => {
     const file = join(live.cwd, 'hello.txt');
     writeFileSync(file, `${MARK}\n`);
     stub = await startStubModel({
-      models: ['gemini-2.5-flash'],
+      models: ['gemini-3.8-flash'],
       script: ({ request, info }) => {
         const read = info.tools.find((tool) => tool.name === 'read_file');
         if (read && !info.hasToolResult) {
@@ -99,7 +99,7 @@ describe.skipIf(!present)(`gemini over the google-genai stub (live)`, () => {
     };
     delete env.GOOGLE_API_KEY;
     const out = await run(
-      ['-p', 'Read hello.txt', '--output-format', 'stream-json', '-m', 'gemini-2.5-flash'],
+      ['-p', 'Read hello.txt', '--output-format', 'stream-json', '-m', 'gemini-3.8-flash'],
       env,
       live.cwd,
     );

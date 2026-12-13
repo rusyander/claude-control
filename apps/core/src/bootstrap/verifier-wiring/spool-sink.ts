@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { CheckRequest, SpoolRecord } from '@agentdeck/contracts/core/records';
 import type { WorkTreeOf } from '../../platform/git.ts';
-import { parseFailing, passingOf } from '../../verifier/run/failing.ts';
+import { outputKind, parseFailing, passingOf } from '../../verifier/run/failing.ts';
 import { verdictOf } from '../../verifier/run/verdict.ts';
 import type { SpoolSink } from '../../verifier/spool/ingest.ts';
 import type { RecordDraft } from '../../verifier/store/index.ts';
@@ -30,7 +30,10 @@ import type { QueueWiring } from './queue.ts';
 export interface SpoolSinkDeps {
   queue: Pick<QueueWiring, 'parts'>;
   workTree(dir: string): Promise<Fact<WorkTreeOf>>;
-  /** id дерева рабочей копии (`scratchIndexTree`) — тот, что прокладка пишет в очередь. */
+  /**
+   * id дерева рабочей копии, каким его читает ключ (`scratchIndexTree(…, true)`, с файлами под
+   * локальными исключениями) — тот, что прокладка пишет в очередь.
+   */
   treeId(top: string): Promise<Fact<string>>;
   /** Скрипты `package.json` папки прогона (перевод argv уровня node, A2-F01); тесты подменяют. */
   scripts?: (dir: string) => Fact<Record<string, string>>;
@@ -148,9 +151,9 @@ export function storeSpoolSink(deps: SpoolSinkDeps): SpoolSink {
         argv: spooled.argv,
         failing:
           spooled.exit !== null && spooled.exit !== 0
-            ? parseFailing(match.entry.filter?.kind, spooled.log)
+            ? parseFailing(outputKind(match.entry), spooled.log)
             : [],
-        ...passingOf('exit', match.entry.filter?.kind, spooled.log),
+        ...passingOf('exit', outputKind(match.entry), spooled.log),
         retries: [],
         artifacts: null,
         envPrepared: false,
@@ -160,7 +163,12 @@ export function storeSpoolSink(deps: SpoolSinkDeps): SpoolSink {
       };
       // Файл, забранный прошлым проходом, но не снятый (A2-F07), — тот же прогон, не второй:
       // запись `unattended` с тем же мигом, длительностью, кодом и argv уже лежит под ключом.
-      const scanned = store.value.scan(key.value.key);
+      // Все записи ключа, а не «в силе»: после правки спрятанного файла, названного красным,
+      // прежняя запись этого же прогона старше границы свежести и фильтр её скрыл бы — повторный
+      // забор писал бы вторую копию.
+      const scanned = store.value.scanAll
+        ? store.value.scanAll(key.value.key)
+        : store.value.scan(key.value.key);
       const same =
         'value' in scanned
           ? scanned.value.records.find(

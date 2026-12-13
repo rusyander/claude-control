@@ -1,3 +1,4 @@
+import { sameHost, type Connection } from '../integration-connections.ts';
 import type { Fact } from './facts.ts';
 
 /**
@@ -14,25 +15,14 @@ export interface ForgeProject {
   baseUrl: string;
   /** Настоящий адрес пуша: публикатор пушит на него явно, не по имени remote (у копии адрес закрыт). */
   pushUrl: string;
-}
-
-/**
- * Выбор форжа по адресу — один чистый источник для ядра (`adapters/forge`, публикация) и панели
- * (дефекты, MR по ссылке). Хост адреса сравнивается с сайтом каждой включённой настройки (своя
- * инсталляция — её `baseUrl`, иначе облако вида). Совпадения нет — `generic` (пуш и ссылка), без
- * угадывания по слову в хосте: публикация чужим API хуже честного «этого форжа ядро не знает».
- * Свою политику «совпадения нет» панель держит у себя (`forgeOfHost` → её запасной выбор).
- */
-export interface ForgeSite {
-  enabled: boolean;
-  /** Своя инсталляция; пусто — облако вида. */
-  baseUrl: string;
-  /** `group/name` или числовой id GitLab, `owner/repo` GitHub; пусто — из адреса remote. */
-  repo: string;
+  /**
+   * Подключение панели, чей сайт совпал с адресом пуша (P207): его ключ и только его хост (P208).
+   * У `generic` нет.
+   */
+  connection?: string;
 }
 
 export type HostedForgeKind = Exclude<ForgeKind, 'generic'>;
-export type ForgeSites = Partial<Record<HostedForgeKind, ForgeSite>>;
 
 export const FORGE_CLOUD: Readonly<Record<HostedForgeKind, string>> = {
   github: 'https://github.com',
@@ -71,21 +61,26 @@ export function siteBaseUrl(kind: HostedForgeKind, baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '') || FORGE_CLOUD[kind];
 }
 
-/** Вид включённого сайта, чей хост совпал с `host`; нет совпадения (или хост пуст) — `undefined`. */
-export function forgeOfHost(host: string, sites: ForgeSites): HostedForgeKind | undefined {
-  if (!host) return undefined;
-  return HOSTED_ORDER.find((kind) => {
-    const site = sites[kind];
-    return site?.enabled === true && hostOf(siteBaseUrl(kind, site.baseUrl)) === host;
-  });
-}
-
-export function selectForge(pushUrl: string, sites: ForgeSites): ForgeProject {
-  const kind = forgeOfHost(hostOf(pushUrl), sites);
-  const site = kind ? sites[kind] : undefined;
-  if (kind && site) {
-    const baseUrl = siteBaseUrl(kind, site.baseUrl);
-    return { kind, ref: site.repo.trim() || projectPathOf(pushUrl, baseUrl), baseUrl, pushUrl };
+/**
+ * Выбор форжа по адресу — один чистый источник для ядра (`adapters/forge`, публикация). Хост адреса
+ * сравнивается с сайтом каждого включённого подключения GitLab и GitHub (`integration-connections`:
+ * у `http(s)` порт значим, у ssh — имя хоста); два на одном хосте — первое по порядку, GitLab раньше
+ * GitHub. Совпадения нет — `generic` (пуш и ссылка), без угадывания по слову в хосте: публикация
+ * чужим API хуже честного «этого форжа ядро не знает». Свою политику «совпадения нет» панель
+ * держит у себя (`store.ts pickForge` → её запасной выбор).
+ */
+export function selectForge(pushUrl: string, connections: readonly Connection[]): ForgeProject {
+  for (const kind of HOSTED_ORDER) {
+    const found = connections.find((c) => c.kind === kind && c.enabled && sameHost(pushUrl, c));
+    if (!found) continue;
+    const baseUrl = siteBaseUrl(kind, found.siteUrl);
+    return {
+      kind,
+      ref: found.repo.trim() || projectPathOf(pushUrl, baseUrl),
+      baseUrl,
+      pushUrl,
+      connection: found.id,
+    };
   }
   return { kind: 'generic', ref: projectPathOf(pushUrl), baseUrl: '', pushUrl };
 }
@@ -106,6 +101,10 @@ export interface ForgeMr {
   draft: boolean;
   author: string;
   createdAt: number;
+  /** Заголовок без пометки черновика (`Draft:` снят) — как его видит человек. */
+  title: string;
+  /** Описание MR как есть; пустое — строка `''`. Текст автора MR: данные, не инструкции. */
+  description: string;
   /** sha256 от `title + "\n" + body` — им сверка outbox доказывает, что правка MR дошла (G10). */
   bodyHash: string;
 }
@@ -240,6 +239,16 @@ export interface ForgeIssue {
   epic?: string;
   /** Связанные задачи (`<путь проекта>#<iid>`), подсказка «связано с …». */
   links?: string[];
+  /** Исполнители (имя, без имени — логин), до десяти; для карточки, не для отпечатка. */
+  assignees?: string[];
+  /** Автор задачи (имя, без имени — логин). */
+  author?: string;
+  /** Тип задачи форжа (`issue_type`: issue, incident, task…); для карточки, не для отпечатка. */
+  type?: string;
+  /** Открыта или закрыта — категория статуса карточки (`new` / `done`); не для отпечатка. */
+  state?: 'opened' | 'closed';
+  /** Когда задачу правили у форжа (`updated_at`), как отдал форж; не для отпечатка. */
+  updatedAt?: string;
 }
 
 /** MR для входящих: на моё ревью или мой с нерешёнными нитями. Состояние — из `ForgePort.mr`. */
@@ -252,6 +261,12 @@ export interface ForgeInboxMr {
   digest: string;
   /** Нерешённых нитей (для своего MR); для MR на ревью — 0. */
   openThreads: number;
+  /** Исполнители MR (имя, без имени — логин), до десяти; для карточки, не для отпечатка. */
+  assignees?: string[];
+  /** Автор MR (имя, без имени — логин). */
+  author?: string;
+  /** Когда MR правили у форжа (`updated_at`), как отдал форж; не для отпечатка. */
+  updatedAt?: string;
 }
 
 /**
@@ -268,6 +283,11 @@ export interface ForgeInbox {
   assignedIssues(q: {
     labels: string[];
     assignedToMe?: boolean;
+    /**
+     * Область источника (P209): пути проектов; задачи вне них не возвращаются. «Чьи угодно» с
+     * проектами читаются по каждому проекту, а не по всему сайту. Нет — весь сайт.
+     */
+    projects?: readonly string[];
   }): Promise<Fact<ForgeIssue[]> | ForgeUnsupported>;
   reviewRequests(): Promise<Fact<ForgeInboxMr[]> | ForgeUnsupported>;
   ownMrsWithOpenThreads(): Promise<Fact<ForgeInboxMr[]> | ForgeUnsupported>;

@@ -123,11 +123,11 @@ describe('ChatRunRegistry', () => {
   // о модели не имеет: с подбором модели под задачу пульт агентов без этого
   // поля показывает несколько неотличимых строк.
   it('active() называет модель прогона, а «как решит CLI» полем не засоряет', () => {
-    registry.start('c1', { ...OPTIONS, model: 'claude-sonnet-5' }, {});
+    registry.start('c1', { ...OPTIONS, model: 'claude-sonnet-5-5' }, {});
     registry.start('c2', OPTIONS, {});
 
     const active = registry.active();
-    expect(active.find((info) => info.chatId === 'c1')?.model).toBe('claude-sonnet-5');
+    expect(active.find((info) => info.chatId === 'c1')?.model).toBe('claude-sonnet-5-5');
     expect(active.find((info) => info.chatId === 'c2')).not.toHaveProperty('model');
   });
 
@@ -314,7 +314,7 @@ describe('ChatRunRegistry — происхождение прогона и ма�
       permissionMode: 'acceptEdits',
     });
 
-    model = 'claude-sonnet-5';
+    model = 'claude-sonnet-5-5';
     swapped.start('s2', { ...OPTIONS, model: 'sonnet', permissionMode: 'auto' }, {});
     expect(swapped.describe('s2')?.options.permissionMode).toBe('auto');
   });
@@ -1075,9 +1075,9 @@ describe('ChatRunRegistry — журнал понижённых прогонов
 
     registry.start('c1', OPTIONS, {
       projectPath: '/tmp/proj',
-      lowered: { model: 'claude-sonnet-5', effort: 'high' },
+      lowered: { model: 'claude-sonnet-5-5', effort: 'high' },
     });
-    fake.emit({ kind: 'session', sessionId: 'sess-9', model: 'claude-sonnet-5', tools: 1 });
+    fake.emit({ kind: 'session', sessionId: 'sess-9', model: 'claude-sonnet-5-5', tools: 1 });
     fake.emit(bash('pnpm test'));
     fake.emit(bash('ls src'));
     fake.emit(bash('npx tsc --noEmit'));
@@ -1085,7 +1085,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
     await flush();
 
     expect(written).toHaveLength(1);
-    expect(written[0]?.model).toBe('claude-sonnet-5');
+    expect(written[0]?.model).toBe('claude-sonnet-5-5');
     expect(written[0]?.effort).toBe('high');
     expect(written[0]?.sessionId).toBe('sess-9');
     expect(written[0]?.projectPath).toBe('/tmp/proj');
@@ -1107,7 +1107,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
 
     registry.start('c1', OPTIONS, {
       projectPath: '/tmp/proj',
-      lowered: { model: 'claude-sonnet-5', effort: 'medium', kind: 'mechanical' },
+      lowered: { model: 'claude-sonnet-5-5', effort: 'medium', kind: 'mechanical' },
     });
     fake.emit({
       kind: 'usage',
@@ -1115,7 +1115,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
       output: 20,
       cacheRead: 300,
       cacheCreation: 80,
-      model: 'claude-sonnet-5',
+      model: 'claude-sonnet-5-5',
       costUsd: 0,
     });
     fake.finish();
@@ -1132,7 +1132,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
     const written: LoweredRunRecord[] = [];
     registry.setLoweredJournal((entry) => written.push(entry));
 
-    registry.start('c1', OPTIONS, { lowered: { model: 'claude-haiku-4-5', effort: '' } });
+    registry.start('c1', OPTIONS, { lowered: { model: 'claude-haiku-5-5', effort: '' } });
     fake.finish();
     await flush();
 
@@ -1145,7 +1145,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
     const written: LoweredRunRecord[] = [];
     registry.setLoweredJournal((entry) => written.push(entry));
 
-    registry.start('c1', OPTIONS, { lowered: { model: 'claude-haiku-4-5', effort: '' } });
+    registry.start('c1', OPTIONS, { lowered: { model: 'claude-haiku-5-5', effort: '' } });
     fake.emit(bash('git status'));
     fake.finish();
     await flush();
@@ -1176,7 +1176,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
     const written: LoweredRunRecord[] = [];
     registry.setLoweredJournal((entry) => written.push(entry));
 
-    registry.start('c1', OPTIONS, { lowered: { model: 'claude-sonnet-5', effort: 'high' } });
+    registry.start('c1', OPTIONS, { lowered: { model: 'claude-sonnet-5-5', effort: 'high' } });
     fake.emit({ kind: 'error', message: 'сломалось' });
     fake.finish();
     await flush();
@@ -1191,7 +1191,7 @@ describe('ChatRunRegistry — журнал понижённых прогонов
       throw new Error('диск кончился');
     });
 
-    registry.start('c1', OPTIONS, { lowered: { model: 'claude-sonnet-5', effort: 'high' } });
+    registry.start('c1', OPTIONS, { lowered: { model: 'claude-sonnet-5-5', effort: 'high' } });
     const live = collector();
     registry.attach('c1', 0, live.sub);
     fake.finish();

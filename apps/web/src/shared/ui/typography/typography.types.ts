@@ -1,10 +1,25 @@
 import type { ElementType, HTMLAttributes, ReactNode, Ref } from 'react';
 
 export type TypographyVariant =
-  'heading-lg' | 'heading' | 'heading-sm' | 'body-lg' | 'body' | 'body-sm' | 'caption' | 'mono';
+  | 'heading-lg'
+  | 'heading'
+  | 'heading-sm'
+  | 'body-lg'
+  | 'body'
+  | 'body-sm'
+  | 'caption'
+  | 'mono';
 
 export type TypographyColor =
-  'default' | 'muted' | 'subtle' | 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'inverse';
+  | 'default'
+  | 'muted'
+  | 'subtle'
+  | 'accent'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'info'
+  | 'inverse';
 
 export interface TypographyProps extends Omit<
   HTMLAttributes<HTMLElement>,

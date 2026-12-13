@@ -34,8 +34,10 @@ export {
   titleLangOf,
   type TitleLang,
 } from './titles.ts';
+export { contourVerdict, judgedSetOf, type JudgedSet, type JudgedSetPorts } from './judged-set.ts';
 export {
   decideRouting,
+  offerJudgeOf,
   routeStep,
   sessionsOf,
   type RoutingEnv,

@@ -1,0 +1,50 @@
+import type { Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+
+function seeded() {
+  const accounts: Account[] = [
+    { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+    { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+    { id: 'c', name: 'Old', kind: 'savings', currency: 'EUR', archived: false },
+  ];
+  const app = createApp(accounts);
+  const res = app.handle({
+    method: 'POST',
+    path: '/transfers',
+    query: new URLSearchParams(),
+    body: { from: 'a', to: 'b', amountMinor: 500, currency: 'EUR', bookedOn: '2026-03-01' },
+  });
+  expect(res.status).toBe(201);
+  return app;
+}
+
+function archive(app: ReturnType<typeof createApp>, id: string) {
+  return app.handle({ method: 'POST', path: `/accounts/${id}/archive`, query: new URLSearchParams(), body: undefined });
+}
+
+function listed(app: ReturnType<typeof createApp>): string[] {
+  const res = app.handle({ method: 'GET', path: '/accounts', query: new URLSearchParams(), body: undefined });
+  return (res.body as { accounts: { id: string }[] }).accounts.map((a) => a.id);
+}
+
+describe('POST /accounts/:id/archive', () => {
+  it('archives an empty account and hides it from the list', () => {
+    const app = seeded();
+    const res = archive(app, 'c');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ account: { id: 'c', archived: true } });
+    expect(listed(app)).toEqual(['a', 'b']);
+  });
+
+  it('409 for an account that still holds money, and it stays listed', () => {
+    const app = seeded();
+    expect(archive(app, 'a').status).toBe(409);
+    expect(archive(app, 'b').status).toBe(409);
+    expect(listed(app)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('404 for an unknown account', () => {
+    expect(archive(seeded(), 'zz').status).toBe(404);
+  });
+});

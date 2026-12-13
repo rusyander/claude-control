@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Файлы панели не обнуляются при аварийном выключении компьютера",
+    "en": "Panel files are no longer zeroed by a hard power-off"
+  },
+  "summary": {
+    "ru": "Панель сохраняет файл через временную копию и переименование. Данные копии могли ещё не дойти до диска, а переименование уже было записано. После аварийной перезагрузки файл нужного размера оказывался заполнен нулями, так было с хранилищами блока «Тесты». Теперь копия сбрасывается на диск до переименования.",
+    "en": "The panel saves a file through a temporary copy and a rename. The copy's data could still be off the disk when the rename was already recorded. After a hard reboot the file kept its size but was filled with zeros; the Tests block stores were hit this way. Now the copy is flushed to disk before the rename."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Сохранение файлов", "en": "File saving" },
+      "text": {
+        "ru": "Каждая атомарная запись панели (JSON и текст) сбрасывает временную копию на диск до того, как она заменяет файл. На Linux и macOS на диск сбрасывается и сама папка. После аварийного выключения на месте остаётся прежний файл или новый целиком, без файла из нулей. Ошибка ввода-вывода при сбросе отменяет запись и оставляет прежний файл; том, который сброс не поддерживает, сохраняет файл без этой гарантии.",
+        "en": "Every atomic write of the panel (JSON and text) flushes the temporary copy to disk before it replaces the file. On Linux and macOS the folder itself is flushed too. After a hard power-off the old file or the whole new one is left in place, never a file of zeros. An I/O error during the flush cancels the write and keeps the old file; a volume that does not support the flush saves the file without this guarantee."
+      }
+    }
+  ]
+}

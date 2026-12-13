@@ -1,7 +1,7 @@
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import type { HumanLedger } from '../human/human.types.ts';
-import { releaseResource, type ReleaseDeps } from '../services.ts';
+import { leasePending, releaseResource, routeLeases, type ReleaseDeps } from '../services.ts';
 import type { CleanupDecision, CleanupItem, CleanupPoint, CleanupResult } from './cleanup.types.ts';
 
 /**
@@ -34,6 +34,14 @@ function inScope(
 export function decideCleanup(ledger: HumanLedger, at: CleanupPoint): CleanupDecision {
   const release: CleanupItem[] = [];
   const keep: CleanupItem[] = [];
+  // Ресурсы аренд маршрутов снимает сам маршрут (`routeLeases`): каталог аренды своей модели —
+  // cwd живого хранителя, уборка раньше аренд давала EBUSY и ложную утечку (прогон P11 13.11).
+  // Только пока освобождение не кончилось: кончилось утечкой — снятие пробует `releaseResource`,
+  // который сам откажет при живом сервере аренды; иначе каталог оставался бы навсегда.
+  const statusOf = (rid: string): string | undefined => ledger.resources[rid]?.status;
+  const leases = routeLeases(ledger.signals);
+  const leasePendingFor = (rid: string): boolean =>
+    leases.some((l) => l.rids.includes(rid) && leasePending(l.rids, rid, statusOf).length > 0);
   for (const [rid, r] of Object.entries(ledger.resources)) {
     if (r.status === 'verified') continue;
     if (typeof r.release === 'object') {
@@ -45,6 +53,13 @@ export function decideCleanup(ledger: HumanLedger, at: CleanupPoint): CleanupDec
       keep.push({ rid, kind: r.kind, why: 'session resource: released by the session road' });
     } else if (!OWN_RELEASE.has(r.kind)) {
       keep.push({ rid, kind: r.kind, why: `${r.kind}: released by its own road` });
+    } else if (leasePendingFor(rid)) {
+      // Вид, который ядро снимает само (каталог), но аренда не освобождена: снимает маршрут.
+      keep.push({
+        rid,
+        kind: r.kind,
+        why: `${r.kind}: route lease resource, released by its route`,
+      });
     } else {
       const why =
         r.status === 'leak' ? 'leak from an earlier pass: try again' : `release ${r.release}`;

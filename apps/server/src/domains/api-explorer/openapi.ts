@@ -50,7 +50,8 @@ function readParam(raw: unknown, swagger: boolean): ApiParam | 'body' | 'skip' {
   if (where !== 'path' && where !== 'query' && where !== 'header') return 'skip';
   // У Swagger 2.0 тип лежит прямо в параметре, у OpenAPI 3 — в `schema`.
   const schema = (isNode(raw.schema) ? raw.schema : swagger ? raw : undefined) as
-    ApiSchema | undefined;
+    | ApiSchema
+    | undefined;
   const example = raw.example ?? (schema ? exampleFromSchema(schema) : undefined);
   return {
     name: raw.name,

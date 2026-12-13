@@ -6,7 +6,7 @@
 export interface GoldenTurn {
   messageId: string;
   model: string;
-  /** ISO — момент хода; цена берётся на него (вводная цена Sonnet 5 до 31.08.2026). */
+  /** ISO — момент хода; цена берётся на него (у строк прайса со сроком действия). */
   at: string;
   input: number;
   cacheRead: number;

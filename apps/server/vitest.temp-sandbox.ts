@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync в главном процессе vitest — уборка каталога прогона идёт отсюда.
+import './src/lib/fs-repair.ts';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,17 +21,67 @@ import { join } from 'node:path';
 // Без неё тест, запустивший чат через рантайм, находил живое ядро этой машины и заводил в нём
 // задачи: 02–03.11 в списке задач ядра на странице групп легли 28 задач «BGASK <temp>», часть —
 // живыми. Тест, которому нужно ядро, ставит свой дом сам (proxy-host, steps-core-route).
-const VARS = ['TEMP', 'TMP', 'TMPDIR', 'GIT_CEILING_DIRECTORIES', 'AGENTDECK_CORE_HOME'] as const;
+// AGENTDECK_ANALYTICS_MEMO_DIR: память разбора аналитики — каталог прогона, а не настоящий
+// `~/.agentdeck/analytics-memo`: маршрут отчёта пишет её при каждом обходе.
+const VARS = [
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'GIT_CEILING_DIRECTORIES',
+  'AGENTDECK_CORE_HOME',
+  'AGENTDECK_ANALYTICS_MEMO_DIR',
+] as const;
 const saved = new Map<string, string | undefined>();
 
 function valueFor(name: (typeof VARS)[number], dir: string): string {
   if (name === 'GIT_CEILING_DIRECTORIES') return realpathSync.native(dir);
   if (name === 'AGENTDECK_CORE_HOME') return join(dir, 'core-home');
+  if (name === 'AGENTDECK_ANALYTICS_MEMO_DIR') return join(dir, 'analytics-memo');
   return dir;
 }
 let sandbox: string | undefined;
 
+/**
+ * Переменные, которыми ВНЕШНИЙ git (хук, `git bisect run`) уводит команды в свой репозиторий, —
+ * список `git rev-parse --local-env-vars`. Тесты зовут git с окружением процесса: 15.11 GIT_DIR от
+ * `git bisect run` дошёл до `git init --bare` теста ядра, и общий config настоящего репозитория
+ * получил core.bare=true. Снимаются до первого теста, в конце возвращаются (тот же список у ядра).
+ */
+export const GIT_LOCAL_ENV = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_CONFIG',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_GRAFT_FILE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_PREFIX',
+  'GIT_INTERNAL_SUPER_PREFIX',
+  'GIT_SHALLOW_FILE',
+  'GIT_COMMON_DIR',
+] as const;
+const droppedGit = new Map<string, string>();
+
+/** Снять переменные git из `env` (имя без регистра — Windows), вернуть снятые: имя → значение. */
+export function dropGitLocalEnv(env: NodeJS.ProcessEnv = process.env): Map<string, string> {
+  const names = new Set<string>(GIT_LOCAL_ENV);
+  const out = new Map<string, string>();
+  for (const name of Object.keys(env)) {
+    const value = env[name];
+    if (!names.has(name.toUpperCase()) || value === undefined) continue;
+    out.set(name, value);
+    delete env[name];
+  }
+  return out;
+}
+
 export function setup(): void {
+  for (const [name, value] of dropGitLocalEnv()) droppedGit.set(name, value);
   // Имя короткое и без слов продукта: «agentdeck…» в пути прятал процессы теста
   // от сканера CLI (свои процессы панели он пропускает), «agent» ломал сверки
   // путей, а лишние 30 знаков в каждом пути выводили инструкции набора за предел
@@ -51,6 +103,8 @@ export async function teardown(): Promise<void> {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
+  for (const [name, value] of droppedGit) process.env[name] = value;
+  droppedGit.clear();
   if (!sandbox) return;
   // Дети, отпущенные последними тестами, ещё выходят и держат свой cwd: ждём их
   // до 10 с. Не дождались — каталог прогона один, а не тысячи.

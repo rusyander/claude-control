@@ -27,6 +27,7 @@ import { coded } from '../../../lib/server-text/server-text.ts';
 import { killChildTree, stopChildTree } from '../../../lib/process-tree/process-tree.ts';
 import { watchDescendants, type DescendantWatch } from '../../../lib/process-watch.ts';
 import { git } from '../../project-git/exec/exec.ts';
+import { parallelCheckoutArgs } from '../../project-git/exec/parallel-checkout.ts';
 import { automationCommand, readAutomation } from '../automation/automation.ts';
 import { e2eCommand } from '../e2e-command/e2e-command.ts';
 import { e2eFolderView } from '../e2e-folder/e2e-folder.ts';
@@ -36,6 +37,13 @@ import { readGroups } from '../store/store.ts';
 import { mutationStand } from '../mutation-stand/mutation-stand.ts';
 import { MUTATION_PROCESS_LEDGER, type RunSecretsResolver } from '../runs/runs.ts';
 import { PanelAgentProcesses } from '../../panel-agent/processes/processes.ts';
+import {
+  panelRunTemp,
+  panelScopeOf,
+  VOLUME_PANEL_DIR,
+  workVolumeView,
+  type WorkVolumeView,
+} from '../../work-volume/work-volume.ts';
 
 /**
  * Проверка набора кейсов поломкой (решение владельца 30.09). Единственный
@@ -289,6 +297,8 @@ export interface MutationOptions {
   pollMs?: number;
   remove?: (dir: string) => void;
   retryMs?: number;
+  /** Вид рабочего тома (S6); по умолчанию общий вид панели. */
+  volume?: () => WorkVolumeView;
 }
 
 interface DropOptions {
@@ -461,9 +471,28 @@ function repoOfCopy(copy: string): string | undefined {
  * Уборка при старте панели: копии проверок, оборванных выходом панели или её
  * падением. Без неё в репозитории человека копились бы записи worktree, а в
  * каталоге данных — копии со ссылками на его `node_modules`.
+ *
+ * Копии на рабочем томе (`<корень>/agentdeck/mutate/<панель>`, S6) убираются тем же проходом — и
+ * после выключения тома: корень раздела настройки ядра остаётся известен. Только каталог СВОЕЙ
+ * панели: том один на машину, а стендов панели несколько, и чужая живая копия не трогается.
  */
-export async function sweepMutationCopies(appData: string): Promise<number> {
-  const dir = join(appData, COPIES_DIR);
+export async function sweepMutationCopies(
+  appData: string,
+  view: WorkVolumeView = workVolumeView(),
+): Promise<number> {
+  await view.ready();
+  const root = view.recognitionRoot();
+  let swept = await sweepCopiesIn(join(appData, COPIES_DIR));
+  if (root) {
+    swept += await sweepCopiesIn(join(root, VOLUME_PANEL_DIR, 'mutate', panelScopeOf(appData)));
+  }
+  return swept;
+}
+
+/** Каталог панели на томе (у стенда копии — свой): отпечаток общий с временными каталогами. */
+export { panelScopeOf };
+
+async function sweepCopiesIn(dir: string): Promise<number> {
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -616,10 +645,16 @@ export class MutationChecks {
   ): Promise<void> {
     const { view } = live;
     const id = randomUUID().slice(0, 8);
-    const copy = join(appData, COPIES_DIR, id);
+    // Копия и её отчёт — на рабочем томе, если он годен сейчас (S6); иначе каталог данных панели.
+    const volume = (this.options.volume ?? workVolumeView)();
+    await volume.ready();
+    const onVolume = volume.mutateRoot();
+    const copiesBase = onVolume ? join(onVolume, panelScopeOf(appData)) : join(appData, COPIES_DIR);
+    const temp = panelRunTemp(`mutation-${id}`, volume, panelScopeOf(appData));
+    const copy = join(copiesBase, id);
     mkdirSync(dirname(copy), { recursive: true });
     try {
-      await git(root, ['worktree', 'add', '--detach', copy, 'HEAD']);
+      await git(root, [...parallelCheckoutArgs(), 'worktree', 'add', '--detach', copy, 'HEAD']);
       live.copy = copy;
       // Незакоммиченные правки — поверх: проверяется код, который человек видит.
       // Не легла правка — отказ: иначе проверка шла бы по другому коду, и
@@ -661,8 +696,9 @@ export class MutationChecks {
 
       view.stage = 'run';
       const files = [...new Set(view.cases.map((item) => item.automationFile))];
-      const report = join(appData, COPIES_DIR, `${id}.junit.xml`);
-      const command = this.command(root, copy, appData, files, report, live);
+      const report = join(copiesBase, `${id}.junit.xml`);
+      const own = this.command(root, copy, appData, files, report, live);
+      const command = { ...own, env: { ...temp.env, ...own.env } };
       view.command = command.line;
       // Отчёт по постоянному пути (`automation.report`) мог приехать в копию от
       // прошлого прогона человека: упавшая команда читалась бы его итогом (ревью PR #1).
@@ -732,7 +768,12 @@ export class MutationChecks {
       } finally {
         live.cleaning = false;
       }
-      rmSync(join(appData, COPIES_DIR, `${id}.junit.xml`), { force: true });
+      rmSync(join(copiesBase, `${id}.junit.xml`), { force: true });
+      try {
+        temp.release();
+      } catch {
+        // Каталог держит переживший прогон процесс — его снимет уборка тома, прогон не падает.
+      }
       if (view.status === 'running') {
         this.fail(live, 'The check ended without a report.', 'mutation-no-report', now);
       }

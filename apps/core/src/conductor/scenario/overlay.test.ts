@@ -183,6 +183,20 @@ describe('overlayScenario (P65)', () => {
     expect(WORK.id).toBe('work');
   });
 
+  it.each(['hand-off-1', 'plan-fusion-2'])(
+    'insert: a check step with the id %s, reserved for steps the core derives, is rejected with its path and the reason',
+    (id) => {
+      const reserved = presetStep(id, 'check', 'Доп. проверка', ['work']);
+      const got = overlayScenario(FEATURE, [
+        { level: 4, source: 'r1', file: { v: 1, insert: [reserved] } },
+      ]);
+      expect(got.applied).toEqual([]);
+      expect(got.rejected.map((e) => e.path)).toEqual([`insert.${id}`]);
+      expect(got.rejected[0]?.reason).toContain('step id is reserved for steps the core derives');
+      expect(got.scenario.steps.map((s) => s.id)).not.toContain(id);
+    },
+  );
+
   it('level 4 applies before level 5 whatever the layer order', () => {
     const got = overlayScenario(BASE, [
       layer(5, { work: { roundCap: 0 } }),

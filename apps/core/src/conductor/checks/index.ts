@@ -2,7 +2,11 @@
 export { ANSWER_BUDGET_MS, createCheckService, type CheckService } from './request.ts';
 export { derivedId, matchRequest, normaliseArgv, type Match } from './match.ts';
 export {
+  checkTool,
   modelCheck,
+  readCheckLog,
+  type CheckLogRefusal,
+  type CheckLogWindow,
   type ModelCheckContext,
   type ModelCheckReply,
   type ModelCheckUnit,

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро задач: модель куска понижается по его риску и с пробой",
+    "en": "Core tasks: a piece's model is lowered by its risk, with a probe"
+  },
+  "summary": {
+    "ru": "Раньше суд модели понижал шаг по виду работы, не глядя на риск самого куска. Теперь он видит риск куска: опасную работу держит на потолке, а безопасную понижает по контракту, по пробе или когда выученное показало, что пониженная модель справляется.",
+    "en": "The model judge used to lower a step by its kind of work without looking at the risk of the piece itself. It now sees the piece risk: risky work stays at the ceiling, and safe work is lowered by contract, by a probe, or once the learned history shows the lowered model copes."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Кусок с риском R2 или R3 не понижается никогда. Кусок R0 или R1 понижается, только если ключ понижения не заморожен растяжкой и потолок не повышен обучением: механика с полным контрактом — сразу, прочая работа — для единиц в доле пробы или когда ключ выучил «понижено по умолчанию»; отложенная доля единиц остаётся на потолке для честного сравнения. Каждое «оставлено» называет причину.",
+        "en": "A piece at risk R2 or R3 is never lowered. A piece at R0 or R1 is lowered only when its lowering key is not frozen by the tripwire and the ceiling is not promoted by learning: mechanical work with a complete contract right away, other work for units inside the probe share or once the key has learned «lowered by default»; a holdout share of units stays at the ceiling to keep the comparison honest. Every keep names its reason."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ревью куска с риском R3 идёт на самом высоком усилии лестницы, если усилие не задал человек. Шаг реализации задачи класса S при риске R0 или R1 тоже идёт через пробу. Риск куска пишется в журнал задачи строкой risk.decided, по одной на единицу, пока решение не изменилось.",
+        "en": "A review of a piece at risk R3 runs at the top effort of the ladder unless a human set the effort. An implement step of a class-S task at R0 or R1 also goes through the probe. The piece risk is written to the task journal as a risk.decided line, one per unit while the decision stays the same."
+      }
+    }
+  ]
+}

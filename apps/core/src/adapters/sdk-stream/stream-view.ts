@@ -94,6 +94,9 @@ export function viewOf(
           output: e.output,
           cacheRead: e.cacheRead,
           cacheWrite: e.cacheWrite,
+          // Модель ответа главного контекста, как её назвал поток: после `set_model` сеанс назван
+          // новой, а прежние ответы в истории считаются по своей (ре-ревью раунда 2, 🟡-R2).
+          ...(e.model && !e.subagent ? { model: e.model } : {}),
         },
       };
     case 'window':

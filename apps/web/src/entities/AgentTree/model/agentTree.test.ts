@@ -73,7 +73,7 @@ describe('состояние субагента', () => {
 
   it('короткое имя модели', () => {
     expect(shortModel('claude-haiku-4-5-20251001')).toBe('haiku-4-5');
-    expect(shortModel('claude-sonnet-4-5')).toBe('sonnet-4-5');
+    expect(shortModel('claude-sonnet-5-5')).toBe('sonnet-5-5');
     expect(shortModel(undefined)).toBeUndefined();
   });
 });
@@ -104,9 +104,9 @@ describe('withCoreFacts — факты ядра поверх строк тран
   it('узел с тем же id даёт модель, вызовы, расход и конец; сессия ядра — не родитель', () => {
     const [row] = withCoreFacts(
       [agent('a')],
-      [core('a', { model: 'claude-sonnet-4-5', spend: { tokens: 900, windowShare: null } })],
+      [core('a', { model: 'claude-sonnet-5-5', spend: { tokens: 900, windowShare: null } })],
     );
-    expect(row).toMatchObject({ model: 'claude-sonnet-4-5', toolCalls: 0, spendTokens: 900 });
+    expect(row).toMatchObject({ model: 'claude-sonnet-5-5', toolCalls: 0, spendTokens: 900 });
     expect(row?.endedAt).toBe(new Date(61_000).toISOString());
     expect(row?.parentId).toBeUndefined();
   });
@@ -172,10 +172,10 @@ describe('withCoreFacts — факты ядра поверх строк тран
   it('верхний субагент ядра, чьей строки в транскрипте ещё нет, добавляется; строка Claude не двоится', () => {
     const rows = withCoreFacts(
       [agent('a')],
-      [core('a', { model: 'claude-haiku-4-5' }), core('z', { startedAt: 2_000 })],
+      [core('a', { model: 'claude-haiku-5-5' }), core('z', { startedAt: 2_000 })],
     );
     expect(rows.map((row) => row.id)).toEqual(['a', 'z']);
-    expect(rows[0]).toMatchObject({ model: 'claude-haiku-4-5' });
+    expect(rows[0]).toMatchObject({ model: 'claude-haiku-5-5' });
   });
 
   it('узлов ядра нет — строки как есть', () => {

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Группы на Codex: служебные вызовы идут младшей моделью текущей линейки",
+    "en": "Groups on Codex: service calls run on the smallest model of the current lineup"
+  },
+  "summary": {
+    "ru": "Опись, советы и сводки групп на Codex идут самой дешёвой моделью текущей линейки GPT-6 — Luna. Прежде панель подбирала для них кодовые модели, которые Codex снял. Проба переноса среды на Codex запускается моделью, заданной в настройках Codex человека, а без неё — моделью CLI по умолчанию.",
+    "en": "Group inventory, advice and summaries on Codex run on the cheapest model of the current GPT-6 lineup — Luna. Previously the panel picked coding models for them that Codex has retired. The portability probe for Codex runs on the model set in the person's Codex settings, or on the CLI default when none is set."
+  },
+  "items": [
+    {
+      "kind": "changed",
+      "area": { "ru": "Группы", "en": "Groups" },
+      "text": {
+        "ru": "Служебные вызовы групп на Codex — опись, советы, сводки — идут новейшей моделью семейства Luna из каталога моделей вместо снятых кодовых моделей Codex. Нет Luna в каталоге — вызов идёт моделью, настроенной в самом CLI.",
+        "en": "Group service calls on Codex — inventory, advice, summaries — run on the newest Luna model from the model catalog instead of Codex's retired coding models. With no Luna in the catalog, the call runs on the model configured in the CLI itself."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Перенос среды", "en": "Portability" },
+      "text": {
+        "ru": "Проба переноса на Codex запускается моделью из настроек Codex человека, а без неё — моделью CLI по умолчанию, вместо всегда одной gpt-5.1-codex. От модели зависит, как Codex передаёт модели инструменты: на GPT-6 они приходят иначе, а инструменты MCP откладываются до запроса. Проба разбирает обе формы, и строка сервера MCP на GPT-6 проверяется, а не остаётся непроверенной.",
+        "en": "The portability probe for Codex runs on the model from the person's Codex settings, or on the CLI default when none is set, instead of always gpt-5.1-codex. The model decides how Codex hands tools to it: on GPT-6 they arrive differently and MCP tools are deferred until requested. The probe reads both forms, and the MCP server row on GPT-6 is checked rather than left unchecked."
+      }
+    }
+  ]
+}

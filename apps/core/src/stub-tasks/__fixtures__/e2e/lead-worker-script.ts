@@ -4,15 +4,18 @@ import { assistantTurns, findBuiltin, scriptFor } from '../script.ts';
 
 /**
  * Сценарий заглушки для исполнителя под ведением (этап 11, W2-12b): первым ответом главного цикла
- * модель зовёт субагента (`Agent`, у старых сборок `Task`), дальше — ходы задачи, как `scriptFor`.
- * Ход субагента — нулевой ответ: ходы задачи сдвинуты на один, номер ответа считает и его.
+ * модель зовёт субагента (`Agent`, у старых сборок `Task`), если инструмент ей предложен, дальше —
+ * ходы задачи, как `scriptFor`. Ход субагента — нулевой ответ: ходы задачи сдвинуты на один, номер
+ * ответа считает и его; без вызова субагента сдвига нет.
  */
 
 export const SUBAGENT_PROMPT = 'LEAD_WORKER_SUB answer DONE';
-const SUBAGENT_TOOLS: readonly string[] = ['Agent', 'Task'];
+export const SUBAGENT_TOOLS: readonly string[] = ['Agent', 'Task'];
+const PROBE = 'lead worker probe';
 
 export function leadWorkerScriptFor(task: Pick<StubTask, 'moves'>, closing = 'done'): StepFn {
   const rest = scriptFor({ moves: [{ op: 'text', text: closing }, ...task.moves] }, closing);
+  const plain = scriptFor(task, closing);
   return (ctx) => {
     const first = assistantTurns(ctx.dialect, ctx.request.body) === 0;
     // Субагент всё же пошёл (отказа не было): его разговор начинается с его вводной.
@@ -23,12 +26,14 @@ export function leadWorkerScriptFor(task: Pick<StubTask, 'moves'>, closing = 'do
         tool: {
           name: agent.name,
           args: {
-            description: 'lead worker probe',
+            description: PROBE,
             prompt: SUBAGENT_PROMPT,
             subagent_type: 'general-purpose',
           },
         },
       };
-    return rest(ctx);
+    // Инструмента подагента сеансу не предложили (исполнитель под ведением): вызова не было,
+    // ходы задачи идут без сдвига.
+    return ctx.request.raw.includes(PROBE) ? rest(ctx) : plain(ctx);
   };
 }

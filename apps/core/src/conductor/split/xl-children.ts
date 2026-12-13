@@ -8,6 +8,7 @@ import { XL_CHILDREN_SIGNAL } from './children.ts';
 import { latestSplit } from './journal-view.ts';
 import type { ProposedUnit } from './split.types.ts';
 import type { XlChild, XlChildEnd, XlChildren } from './xl-wait.ts';
+import { readWave, waveDetail } from './xl-wave.ts';
 
 /**
  * Порт детей XL исполнителю (Q-2 s11): что о детях знают журнал родителя (последнее деление,
@@ -26,11 +27,6 @@ export interface XlChildrenDeps {
   note?(event: string, data: Record<string, unknown>): void;
 }
 
-interface Wave {
-  byName?: Record<string, string>;
-  refused?: Record<string, string>;
-}
-
 /** Деление родителя и его волны: перечитывается, только когда журнал родителя сдвинулся. */
 interface ParentFacts {
   seq: number;
@@ -45,6 +41,8 @@ function parentFacts(task: LiveTask): ParentFacts | null {
   const split = latestSplit(lines);
   const decision = split?.decision;
   if (!split || !decision || decision.verdict !== 'accepted') return null;
+  // Порядок — тот же, что отдан созданию детей (`split.ts`): волна называет часть местом в нём.
+  const ordered = decision.order.flatMap((n) => split.units.filter((u) => u.name === n));
   const byName = new Map<string, string>();
   const refused = new Map<string, string>();
   let waves = 0;
@@ -52,24 +50,17 @@ function parentFacts(task: LiveTask): ParentFacts | null {
     if (l.kind !== 'signal') continue;
     const d = (l as JournalLine<'signal'>).data;
     if (d.signal !== XL_CHILDREN_SIGNAL || d.subject !== split.splitId) continue;
-    let wave: Wave;
-    try {
-      wave = JSON.parse(d.detail ?? '{}') as Wave;
-    } catch {
-      continue;
-    }
-    // Сигнал до Q-2 имён не несёт: такой родитель кончается на запуске, как раньше.
-    if (!wave.byName) continue;
+    // Не JSON или сигнал до Q-2 без частей: такой родитель кончается на запуске, как раньше.
+    const wave = readWave(d.detail, ordered);
+    if (!wave) continue;
     waves += 1;
-    for (const [name, id] of Object.entries(wave.byName)) {
+    for (const [name, id] of wave.byName) {
       byName.set(name, id);
       refused.delete(name);
     }
-    for (const [name, why] of Object.entries(wave.refused ?? {}))
-      if (!byName.has(name)) refused.set(name, why);
+    for (const [name, why] of wave.refused) if (!byName.has(name)) refused.set(name, why);
   }
   if (waves === 0) return null;
-  const ordered = decision.order.flatMap((n) => split.units.filter((u) => u.name === n));
   return { seq: task.state.seq, splitId: split.splitId, ordered, byName, refused };
 }
 
@@ -89,11 +80,17 @@ function endReasonOf(registry: TaskRegistry, taskId: string): string | null {
   return null;
 }
 
-/** Задача — родитель XL с уже запущенным делением (иначе порт молчит и чтения нет). */
-function mayBeParent(task: LiveTask): boolean {
+/**
+ * Задача — родитель XL с уже запущенным делением (иначе порт молчит и чтения нет). Родитель детей
+ * единиц деления не создаёт (запуск закрывает лишь единицу 0); XL с параллельными частями идёт
+ * единицами одной задачи (s13 ts-l-01) — детей у неё нет, и читать весь её журнал на каждый сдвиг
+ * не нужно.
+ */
+export function mayBeXlParent(task: LiveTask): boolean {
   const created = task.state.created;
   if (!created?.lead || created.parentTaskId) return false;
   if (task.state.lead?.taskClass?.class !== 'XL') return false;
+  if (Object.values(task.state.units).some((u) => u.splitId !== null)) return false;
   return Object.values(task.state.splits).some(
     (s) => s.state !== 'proposed' && s.state !== 'refused',
   );
@@ -129,7 +126,7 @@ export function xlChildrenPort(deps: XlChildrenDeps): {
   };
   return {
     childrenOf(task) {
-      if (!mayBeParent(task)) return null;
+      if (!mayBeXlParent(task)) return null;
       const f = factsOf(task);
       if (!f) return null;
       const children: XlChild[] = f.ordered.map((u) => {
@@ -156,10 +153,12 @@ export function xlChildrenPort(deps: XlChildrenDeps): {
         // Сбой создания — отказ этих частей, названный: иначе суд звал бы запуск без конца.
         const why = error instanceof Error ? error.message : String(error);
         made = {
+          children: [],
+          refusedUnits: f.ordered.flatMap((u, i) =>
+            names.includes(u.name) ? [{ unit: i + 1, why }] : [],
+          ),
           taskIds: [],
           problems: names.map((n) => `${n}: ${why}`),
-          byName: {},
-          refused: Object.fromEntries(names.map((n) => [n, why])),
         };
       }
       task.append({
@@ -169,7 +168,7 @@ export function xlChildrenPort(deps: XlChildrenDeps): {
           signal: XL_CHILDREN_SIGNAL,
           severity: made.problems.length > 0 ? 'warn' : 'info',
           subject: f.splitId,
-          detail: JSON.stringify({ byName: {}, refused: {}, ...made }),
+          detail: waveDetail(made),
         },
       });
       deps.note?.('xl.children-launched', { taskId: task.taskId, names: [...names] });

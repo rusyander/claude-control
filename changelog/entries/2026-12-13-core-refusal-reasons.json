@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Ядро: отказы смены маршрута называют роль, а задача на зарезервированном id шага останавливается с понятным сигналом",
+    "en": "Core: route change refusals name the role, and a task on a reserved step id stops with a clear signal"
+  },
+  "summary": {
+    "ru": "Смена маршрутов отказывала по устаревшему значению по умолчанию и не называла роль, второе ревью пропускалось без объяснения, а сценарий с id шага «hand-off-<n>» или «plan-fusion-<k>» ронял задачу без причины. Теперь причины названы, а заменённый или завершённый юнит не мешает.",
+    "en": "A route change was refused over a stale default value without naming the role, a second review was skipped without explanation, and a scenario with the step id \"hand-off-<n>\" or \"plan-fusion-<k>\" failed the task without a reason. The reasons are now named, and a replaced or finished unit no longer gets in the way."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты", "en": "Routes" },
+      "text": {
+        "ru": "Смена маршрутов судит по действующему значению провайдера по умолчанию, а юниты и шаги, которые уже завершены или закрыты, его не держат. Отказ называет роль: у провайдера по умолчанию после смены не остаётся тройки, которая даёт роль ведущего, и подсказывает, как её оставить.",
+        "en": "A route change is judged by the current value of the default provider, and units and steps that are already finished or closed do not hold it. The refusal names the role: after the change the default provider keeps no triple that gives the lead role, and it says how to keep one."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ведение", "en": "Leading" },
+      "text": {
+        "ru": "Второе ревью пропускается также тогда, когда человек закрепил другой CLI, ни одна разрешённая тройка которого не несёт роль перекрёстного ревью; причина названа в сообщении о пропуске.",
+        "en": "The second review is also skipped when the human pinned another CLI none of whose allowed triples carries the cross-review role; the reason is named in the skip message."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Сценарии", "en": "Scenarios" },
+      "text": {
+        "ru": "Id шага «hand-off-<n>» и «plan-fusion-<k>» зарезервированы. Редактор сценария отказывается их сохранять, а задачу, чья версия сценария их содержит, ядро останавливает сигналом, называющим шаг и просящим его переименовать.",
+        "en": "The step ids \"hand-off-<n>\" and \"plan-fusion-<k>\" are reserved. The scenario editor refuses to save them, and a task whose scenario version holds one is stopped by the core with a signal that names the step and asks to rename it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Передача куска", "en": "Piece hand-off" },
+      "text": {
+        "ru": "Кандидат слияния, чей список моделей ещё не прочитан, дожидается чтения (до двух ожиданий) и судится заново, а остановка задачи обрывает это ожидание сразу; иначе отказ говорит «ещё не прочитан», а не «моделей нет».",
+        "en": "A fusion candidate whose model list is not read yet waits for the read (up to two waits) and is judged again, and stopping the task ends that wait at once; otherwise the refusal says \"not read yet\" instead of \"no models\"."
+      }
+    }
+  ]
+}

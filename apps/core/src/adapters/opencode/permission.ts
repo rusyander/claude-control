@@ -1,6 +1,6 @@
-import { currentOs } from '../../platform/os-kind.ts';
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
 import { argvExact, type ShellDialect } from '../argv-exact.ts';
-import type { PermissionAsk, PermitCodec, RawToolCall } from '../adapter.types.ts';
+import type { PermissionAsk, PermitCodec, RawToolCall, ShellName } from '../adapter.types.ts';
 import { SDK_PERMIT_CODEC } from '../sdk-stream/permit-codec.ts';
 import { commandArgv } from '../shell-argv.ts';
 
@@ -20,16 +20,27 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
-export function mapOpencodePermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить команду `bash` opencode: на Windows доказан PowerShell (проба
+ * 02.11), bash остаётся сильным чтением — сужать читаемое можно только по полевым случаям.
+ * `undefined` — не названа: вне Windows судья читает по имени инструмента.
+ */
+export function opencodeShells(os: OsKind = currentOs()): readonly ShellName[] | undefined {
+  return os === 'win32' ? ['powershell', 'bash'] : undefined;
+}
+
+export function mapOpencodePermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const { tool, input } = raw;
   if (tool === 'bash') {
     const command = text(input.command);
     const argv = commandArgv(command);
+    const shells = opencodeShells(os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: argvExact(command, OPENCODE_SHELL),
+      ...(shells ? { shells } : {}),
       tool,
       display: command,
     };

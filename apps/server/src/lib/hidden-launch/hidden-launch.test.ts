@@ -19,11 +19,17 @@ describe('hiddenLaunchScript', () => {
       out: 'C:\\l\\ollama.out.log',
       err: 'C:\\l\\ollama.log',
     });
+    // Основной путь — свой запуск с выходом из задания (CREATE_BREAKAWAY_FROM_JOB).
+    expect(script).toContain(
+      "[AgentdeckHiddenLaunch]::Start('C:\\o\\ollama.exe', 'C:\\o\\ollama.exe serve', $null, 'C:\\l\\ollama.out.log', 'C:\\l\\ollama.log')",
+    );
+    expect(script).toContain('0x01000000u');
+    // Запасной путь без Add-Type — прежний Start-Process.
     expect(script).toContain("-FilePath 'C:\\o\\ollama.exe' -ArgumentList 'serve'");
     expect(script).toContain('-WindowStyle Hidden -PassThru');
     expect(script).toContain("-RedirectStandardError 'C:\\l\\ollama.log'");
     expect(script).toContain("-RedirectStandardOutput 'C:\\l\\ollama.out.log'");
-    expect(script).toMatch(/\[Console\]::Out\.Write\(\$p\.Id\)$/);
+    expect(script).toContain('[Console]::Out.Write($p.Id)');
   });
 });
 
@@ -64,3 +70,99 @@ describe.runIf(process.platform === 'win32')('launchHidden: аргументы �
     expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(args);
   }, 30_000);
 });
+
+/**
+ * `pnpm start` / `pnpm dev` на Windows: нативный pnpm 12 держит детей в задании с
+ * KILL_ON_JOB_CLOSE и BREAKAWAY_OK, но без SILENT_BREAKAWAY_OK (замер 20.11: флаги 0x2800).
+ * Неявный выход внука из задания libuv поднимается по цепочке заданий только до первого без
+ * «тихого» выхода — внук оседал в задании pnpm и умирал вместе с ним: закрытое окно терминала
+ * снимало ядро, хотя ядро обязано пережить панель. Держатель задания здесь — PowerShell с теми
+ * же флагами; панель под ним — node, зовущий `launchHidden`. Держатель снят — внук жив.
+ */
+describe.runIf(process.platform === 'win32')('launchHidden: внук переживает задание pnpm', () => {
+  it('задание без тихого выхода закрыто — запущенный процесс жив', async () => {
+    const { mkdtempSync, readFileSync, writeFileSync, existsSync } = await import('node:fs');
+    const { spawn } = await import('node:child_process');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { pathToFileURL } = await import('node:url');
+    const dir = mkdtempSync(join(tmpdir(), 'hidden launch job '));
+    const pidFile = join(dir, 'grandchild.pid');
+    const panel = join(dir, 'panel.mjs');
+    writeFileSync(
+      panel,
+      [
+        `const { launchHidden } = await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'hidden-launch.ts')).href)});`,
+        `const pid = await launchHidden(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], process.env, { out: ${JSON.stringify(join(dir, 'gc.out'))}, err: ${JSON.stringify(join(dir, 'gc.err'))} });`,
+        `(await import('node:fs')).writeFileSync(${JSON.stringify(pidFile)}, String(pid));`,
+        'setInterval(() => {}, 1000);',
+      ].join('\n'),
+    );
+    const holder = join(dir, 'holder.ps1');
+    writeFileSync(holder, JOB_HOLDER_PS1);
+    const held = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        holder,
+        process.execPath,
+        panel,
+      ],
+      { windowsHide: true, stdio: 'ignore' },
+    );
+    let grandchild = 0;
+    try {
+      for (let waited = 0; waited < 30_000 && !existsSync(pidFile); waited += 100)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      grandchild = Number(readFileSync(pidFile, 'utf8'));
+      expect(alive(grandchild)).toBe(true);
+      // Закрытое окно терминала: держатель задания умер, задание закрыто.
+      held.kill();
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(alive(grandchild)).toBe(true);
+    } finally {
+      held.kill();
+      if (grandchild && alive(grandchild)) process.kill(grandchild);
+    }
+  }, 60_000);
+});
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Держатель задания с флагами pnpm 12: KILL_ON_JOB_CLOSE | BREAKAWAY_OK, без тихого выхода. */
+const JOB_HOLDER_PS1 = `param([string]$Node, [string]$Script)
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class PnpmLikeJob {
+  [StructLayout(LayoutKind.Sequential)] struct Basic { public long a; public long b; public uint LimitFlags; public UIntPtr c; public UIntPtr d; public uint e; public UIntPtr f; public uint g; public uint h; }
+  [StructLayout(LayoutKind.Sequential)] struct Io { public ulong a, b, c, d, e, f; }
+  [StructLayout(LayoutKind.Sequential)] struct Extended { public Basic BasicLimit; public Io IoInfo; public UIntPtr a; public UIntPtr b; public UIntPtr c; public UIntPtr d; }
+  [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr attrs, IntPtr name);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, ref Extended info, int len);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+  public static void Enter() {
+    IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+    Extended info = new Extended();
+    info.BasicLimit.LimitFlags = 0x2000 | 0x800;
+    if (!SetInformationJobObject(job, 9, ref info, Marshal.SizeOf(typeof(Extended)))) throw new Exception("set " + Marshal.GetLastWin32Error());
+    if (!AssignProcessToJobObject(job, GetCurrentProcess())) throw new Exception("assign " + Marshal.GetLastWin32Error());
+  }
+}
+'@
+[PnpmLikeJob]::Enter()
+& $Node --experimental-strip-types --no-warnings $Script
+`;

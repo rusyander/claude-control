@@ -20,7 +20,7 @@ import type { RoadStart } from './road.types.ts';
  * Вложение чата до сеанса и обратно (этап 10, s10 G11) настоящей дорогой: оценка чата с байтами
  * вложения кладёт копию в каталог задачи и называет её путь в запросе; `contextFor` дороги сессии
  * открывает сеансу этот каталог — судья права пускает `Read` копии, а запрет CLI на дом ядра её не
- * ловит: дом здесь с длинным именем (`core-home`, как у стенда), его шаблон терпим к 8.3. Файл
+ * ловит: дом здесь с длинным именем (`core-home`, как у стенда), у его шаблона есть формы 8.3. Файл
  * в доме панели (`~/.agentdeck/chats/<id>/`) и чужая задача остаются закрыты. Подменено только
  * хранилище адаптеров (дорога здесь не запускает CLI).
  */
@@ -31,8 +31,8 @@ const PNG = Buffer.from(
 );
 
 const root = tempDir('core-attach-read-');
-// Длинное имя дома — как у стенда: его запрет CLI терпим к 8.3 (`*c*o*r*e*-*h*`) и ловил бы
-// соседа `core-home-attachments` (живой отказ «directory that is denied»).
+// Длинное имя дома — как у стенда: у его запрета CLI есть формы 8.3 (`CORE-H~*`, `CO????~*`);
+// до 25.11 терпимая форма `*c*o*r*e*-*h*` ловила и соседа `core-home-attachments`.
 const layout = layoutOf(join(root, 'core-home'));
 const registry = createTaskRegistry(layout.tasks, journalDeps());
 const env = testEnv(layout.scenarios);

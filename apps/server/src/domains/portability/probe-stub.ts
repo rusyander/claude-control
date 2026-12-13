@@ -19,8 +19,22 @@ import type { AddressInfo } from 'node:net';
  * Сервер слушает только петлю (`127.0.0.1`) и живёт ровно один прогон.
  */
 
-/** Блок ответа заглушки. Больше двух видов сценарию пробы не нужно. */
+/**
+ * Блок ответа заглушки. Третий вид — вызов СВОБОДНОГО инструмента (`custom_tool_call`
+ * ручки `/responses`): вход у него строкой, а не объектом. Он есть только у этой ручки,
+ * и в другие диалекты не уходит вовсе.
+ */
 export type StubBlock =
+  | WireBlock
+  | {
+      readonly type: 'custom';
+      readonly id: string;
+      readonly name: string;
+      readonly input: string;
+    };
+
+/** Блоки, которые умеет каждый диалект. */
+type WireBlock =
   | { readonly type: 'text'; readonly text: string }
   | {
       readonly type: 'tool_use';
@@ -28,6 +42,49 @@ export type StubBlock =
       readonly name: string;
       readonly input: Record<string, unknown>;
     };
+
+/**
+ * Инструменты, которые запрос объявил модели, — В ОБОИХ местах, где их кладёт ручка
+ * `/responses`.
+ *
+ * `codex-cli 0.169.0` на моделях GPT-6 (`gpt-6.1-sol`, умолчание CLI) поля `tools` не
+ * шлёт: тот же список едет элементом `input` вида `additional_tools` — пространства имён
+ * с вложенными инструментами, а оболочка спрятана в свободный инструмент `exec` (живой
+ * снимок 16.11.2026). Смотри заглушка только на `tools`, такой запрос был бы репликой в
+ * сторону: ноль ходов и `run_failed` на всех слоях — проба молчала о модели, которой
+ * пользуется сам CLI.
+ */
+export function declaredTools(body: Record<string, unknown>): readonly unknown[] {
+  const top = Array.isArray(body.tools) ? body.tools : [];
+  const inline = Array.isArray(body.input)
+    ? body.input.flatMap((item: unknown) => {
+        const record = item as { type?: unknown; tools?: unknown } | null;
+        return record?.type === 'additional_tools' && Array.isArray(record.tools)
+          ? record.tools
+          : [];
+      })
+    : [];
+  return [...top, ...inline];
+}
+
+/**
+ * Объявлен ли инструмент этого вида с этим именем — на верхнем уровне или внутри
+ * пространства имён (`additional_tools` → `namespace` → `tools`). Вид — поле `type`
+ * ручки `/responses`: `function` или свободный `custom`.
+ */
+export function declaresTool(
+  body: Record<string, unknown>,
+  type: 'function' | 'custom',
+  name: string,
+): boolean {
+  const walk = (tools: readonly unknown[]): boolean =>
+    tools.some((tool) => {
+      const record = tool as { type?: unknown; name?: unknown; tools?: unknown } | null;
+      if (record?.type === type && record.name === name) return true;
+      return record?.type === 'namespace' && Array.isArray(record.tools) && walk(record.tools);
+    });
+  return walk(declaredTools(body));
+}
 
 /**
  * Сценарий: что заглушка отвечает на N-й запрос. Номер начинается с нуля.
@@ -132,8 +189,9 @@ export async function startProbeStub(
       // встал нулевым ходом, вызовы ушли в него и не исполнились, настоящий ход
       // получил «завершено» — и право по негативу вышло ЗЕЛЁНЫМ без единого
       // вызова. Ответ — короткий текст, в запись не идёт.
-      if (!options.toolless && (!Array.isArray(body.tools) || body.tools.length === 0)) {
-        const aside: StubBlock[] = [{ type: 'text', text: 'agentdeck probe' }];
+      // Инструменты ищутся и в `input` (`declaredTools`): у GPT-6 codex кладёт их туда.
+      if (!options.toolless && declaredTools(body).length === 0) {
+        const aside: WireBlock[] = [{ type: 'text', text: 'agentdeck probe' }];
         if (dialect === 'responses') return sendResponsesStream(response, aside);
         if (dialect === 'chat') return sendChat(response, aside, body.stream === true);
         if (dialect === 'google') return sendGoogle(response, aside, sse);
@@ -143,15 +201,17 @@ export async function startProbeStub(
 
       const turn = requests.length;
       requests.push(body);
-      const blocks = script(turn, body);
+      const all = script(turn, body);
+      // Ручка `/responses` отвечает ТОЛЬКО потоком: цельного ответа её клиенты
+      // не ждут, и `stream` в теле они не присылают вовсе.
+      if (dialect === 'responses') return sendResponsesStream(response, all);
+
+      // Свободный инструмент бывает только у `/responses`; прочим диалектам его не послать.
+      const blocks = all.filter((block): block is WireBlock => block.type !== 'custom');
       const stopReason = blocks.some((block) => block.type === 'tool_use')
         ? 'tool_use'
         : 'end_turn';
-
-      // Ручка `/responses` отвечает ТОЛЬКО потоком: цельного ответа её клиенты
-      // не ждут, и `stream` в теле они не присылают вовсе.
-      if (dialect === 'responses') sendResponsesStream(response, blocks);
-      else if (dialect === 'chat') sendChat(response, blocks, body.stream === true);
+      if (dialect === 'chat') sendChat(response, blocks, body.stream === true);
       else if (dialect === 'google') sendGoogle(response, blocks, sse);
       else if (body.stream === true) sendStream(response, blocks, stopReason);
       else sendJson(response, message(blocks, stopReason));
@@ -173,7 +233,7 @@ export async function startProbeStub(
 }
 
 /** Ответ целиком — для CLI, который не просил потока. */
-function message(blocks: readonly StubBlock[], stopReason: string): Record<string, unknown> {
+function message(blocks: readonly WireBlock[], stopReason: string): Record<string, unknown> {
   return {
     id: 'msg_agentdeck_probe',
     type: 'message',
@@ -204,7 +264,7 @@ function sendJson(response: ServerResponse, body: unknown): void {
  */
 function sendStream(
   response: ServerResponse,
-  blocks: readonly StubBlock[],
+  blocks: readonly WireBlock[],
   stopReason: string,
 ): void {
   response.writeHead(200, {
@@ -286,20 +346,10 @@ function sendResponsesStream(response: ServerResponse, blocks: readonly StubBloc
   send('response.created', { type: 'response.created', response: { id } });
 
   for (const block of blocks) {
-    const item =
-      block.type === 'text'
-        ? {
-            type: 'message',
-            role: 'assistant',
-            content: [{ type: 'output_text', text: block.text }],
-          }
-        : {
-            type: 'function_call',
-            name: block.name,
-            arguments: JSON.stringify(block.input),
-            call_id: block.id,
-          };
-    send('response.output_item.done', { type: 'response.output_item.done', item });
+    send('response.output_item.done', {
+      type: 'response.output_item.done',
+      item: responsesItem(block),
+    });
   }
 
   send('response.completed', {
@@ -307,6 +357,30 @@ function sendResponsesStream(response: ServerResponse, blocks: readonly StubBloc
     response: { id, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } },
   });
   response.end();
+}
+
+/**
+ * Элемент вывода `/responses`. Свободный инструмент (`custom_tool_call`) везёт вход
+ * строкой как есть: так `codex-cli 0.169.0` зовёт `exec` на GPT-6 — JavaScript, из
+ * которого уже вызывается `exec_command`.
+ */
+function responsesItem(block: StubBlock): Record<string, unknown> {
+  if (block.type === 'text') {
+    return {
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'output_text', text: block.text }],
+    };
+  }
+  if (block.type === 'custom') {
+    return { type: 'custom_tool_call', name: block.name, input: block.input, call_id: block.id };
+  }
+  return {
+    type: 'function_call',
+    name: block.name,
+    arguments: JSON.stringify(block.input),
+    call_id: block.id,
+  };
 }
 
 /**
@@ -320,7 +394,7 @@ function sendResponsesStream(response: ServerResponse, blocks: readonly StubBloc
  * `chat.completion.chunk` и `[DONE]`; у каждого вызова в первом же куске есть
  * `id`, `type` и имя, иначе клиент не соберёт вызов из дельт.
  */
-function sendChat(response: ServerResponse, blocks: readonly StubBlock[], stream: boolean): void {
+function sendChat(response: ServerResponse, blocks: readonly WireBlock[], stream: boolean): void {
   const text = blocks
     .filter((block) => block.type === 'text')
     .map((block) => block.text)
@@ -388,7 +462,7 @@ function sendChat(response: ServerResponse, blocks: readonly StubBlock[], stream
  * или нет, клиент решает по самим частям. Поток (`?alt=sse`) — тот же кусок
  * строкой `data:`, без имён событий; снят живой пробой 10.10.2026 (gemini 0.63.0).
  */
-function sendGoogle(response: ServerResponse, blocks: readonly StubBlock[], sse: boolean): void {
+function sendGoogle(response: ServerResponse, blocks: readonly WireBlock[], sse: boolean): void {
   const parts = blocks.map((block) =>
     block.type === 'text'
       ? { text: block.text }

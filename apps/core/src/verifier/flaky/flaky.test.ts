@@ -61,6 +61,18 @@ describe('verifier/flaky afterRecord (G4)', () => {
     });
   });
 
+  it('F11 a whole-file red (`[ file ]`) is never retried by name: not on the unit record, not as a second retry', () => {
+    const whole = { file: 'apps/app/c.test.ts', name: '[ apps/app/c.test.ts ]' };
+    expect(afterRecord(red([T, whole]), entry, [])).toBeNull();
+    const original = red([T, U]);
+    const retry1 = red([T, whole], { grade: 'retry' });
+    expect(afterRecord(retry1, entry, [original])).toEqual({
+      kind: 'red',
+      of: original.id,
+      retries: [retry1.id],
+    });
+  });
+
   it('a green retry proves the flip only for tests it names passing: an unnamed or unproven retried test ends the chain red, nothing quarantined', () => {
     const original = red([T, U]);
     const partial = fixtureRecord({ grade: 'retry', passing: [T] });

@@ -1,0 +1,14 @@
+{
+  "id": "ts-m-01",
+  "title": "API errors as RFC 9457 problem details",
+  "prompt": "Ошибки API перевести на RFC 9457 (problem details). Тело: `type` = `about:blank`, `title` — стандартная фраза HTTP-статуса, `status`, `detail` — нынешний текст ошибки; ошибки проверки перевода — в `errors`. Старого поля `error` больше нет. Сервер отдаёт ошибки с `content-type: application/problem+json`, успешные ответы — как раньше.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 500000, "minutes": 70 },
+  "overBudget": "ask"
+}

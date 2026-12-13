@@ -5,12 +5,23 @@ import type { AgentToolCall } from '@agentdeck/contracts/core/agents';
 import { Button } from '@shared/ui/button';
 import { Typography } from '@shared/ui/typography';
 import { cn } from '@shared/lib/cn';
-import { isBgItem, ownerOf } from '../../model/coreAgents';
+import { isBgItem, modelPlaceholder, ownerOf } from '../../model/coreAgents';
 import { BgItemDetail } from './BgItemDetail';
 import { NodeStatus } from './NodeStatus';
 import { Fact, spendText, timeFacts } from './detailParts';
 import type { AgentNodeDetailViewProps } from './AgentHistory.types';
 import styles from './AgentHistory.module.scss';
+
+const MODEL_DETAIL_KEY = {
+  pending: 'agentTree.history.modelPendingDetail',
+  unknown: 'agentTree.history.modelUnknownDetail',
+} as const;
+
+/** Строка модели узла без модели: «станет известна…», «неизвестна: ответа не было» или «по умолчанию». */
+function modelDetailKey(node: Parameters<typeof modelPlaceholder>[0]) {
+  const placeholder = modelPlaceholder(node);
+  return placeholder ? MODEL_DETAIL_KEY[placeholder] : 'agentTree.history.noModel';
+}
 
 /** Итог вызова одним словом: отказ, ещё идёт, ошибка — или длительность. */
 function callMark(call: AgentToolCall, t: TFunction): string {
@@ -85,8 +96,13 @@ export function AgentNodeDetailView({
   return (
     <div className={styles.detail} data-agent-detail={node.nodeId}>
       <dl className={styles.facts}>
+        {node.label && (
+          <Fact label={t('agentTree.node.label')} id="label">
+            {node.label}
+          </Fact>
+        )}
         <Fact label={t('agentTree.node.model')} id="model">
-          {node.model ?? t('agentTree.history.noModel')}
+          {node.model ?? t(modelDetailKey(node))}
           {node.effort ? ` · ${t('agentTree.node.effort')}: ${node.effort}` : ''}
         </Fact>
         <Fact label={t('agentTree.node.status')} id="status">

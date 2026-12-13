@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { stringify as stringifyToml } from 'smol-toml';
+import { parse as parseToml, stringify as stringifyToml } from 'smol-toml';
 import { spliceCodexTableRegion, upsertCodexRootScalar } from '../../lib/codex-toml/codex-toml.ts';
 import { aiderOneShotArgs, aiderOneShotEnv } from '../../providers/catalog/aider-run.ts';
+import { codexHome } from '../../providers/catalog/config-dirs.ts';
 import type { ProviderEndpointApiKind } from '../../providers/types/assistant.ts';
 import type { EnvScope } from '@agentdeck/contracts/portable-env';
 import type { ProbeLayer } from '@agentdeck/contracts/portable-probe';
+import { PROBE_MARKS } from './probe-canon.ts';
 
 /**
  * РЕЦЕПТЫ ПРИЁМОЧНОЙ ПРОБЫ: как запустить каждый целевой CLI без диалога и
@@ -32,7 +34,24 @@ interface ToolProbeRecipe extends ProbeRecipeBase {
   readonly shellTool: ProbeTool;
   /** Вызов чтения файла. У цели без своего инструмента чтения — та же оболочка. */
   readonly readTool: ProbeTool;
+  /**
+   * Свободный инструмент, через который модель зовёт остальные кодом, — когда цель
+   * объявила ЕГО, а не `shellTool` отдельной функцией. Те же вызовы уходят одним
+   * вызовом этого инструмента: `source` собирает его вход.
+   */
+  readonly codeTool?: ProbeCodeTool;
   readonly selfRun?: undefined;
+}
+
+/** Вызов инструмента внутри кода: имя и аргументы — как у `ProbeTool`. */
+export interface ProbeNestedCall {
+  readonly name: string;
+  readonly input: Record<string, unknown>;
+}
+
+interface ProbeCodeTool {
+  readonly name: string;
+  source(calls: readonly ProbeNestedCall[]): string;
 }
 
 /**
@@ -47,13 +66,24 @@ interface SelfRunProbeRecipe extends ProbeRecipeBase {
   selfRun(command: string): string;
   readonly shellTool?: undefined;
   readonly readTool?: undefined;
+  readonly codeTool?: undefined;
 }
 
 interface ProbeRecipeBase {
   /** Диалект заглушки; он же ключ в `endpointConfig` каталога. */
   readonly apiKind: ProviderEndpointApiKind;
-  /** Неинтерактивный запуск с готовым промптом. */
-  args(prompt: string): readonly string[];
+  /**
+   * Неинтерактивный запуск с готовым промптом. `model` — модель, которой человек
+   * работает в этом CLI (`humanModel`); нет её — флага модели нет, и цель берёт своё
+   * умолчание.
+   */
+  args(prompt: string, model?: string): readonly string[];
+  /**
+   * Модель из СОБСТВЕННОГО конфига человека. Временный дом пробы этого конфига не
+   * несёт, а от модели зависит форма запроса (codex на GPT-6 и на gpt-5.x шлёт
+   * инструменты по-разному): проба обязана мерить ту форму, которую человек получит.
+   */
+  humanModel?(): string | undefined;
   /** Чем запрос вызывает пробную слэш-команду. */
   readonly commandPrompt: string;
   /**
@@ -156,18 +186,32 @@ export const PROBE_RECIPES: Readonly<Record<string, ProbeRecipe>> = {
     // `exec` — задокументированный неинтерактивный запуск. `--skip-git-repo-check`
     // обязателен: временный дом пробы репозиторием не является, а без флага этот
     // CLI вне git отказывается работать вовсе.
-    // `-m` — модель, которую codex знает: с умолчанием `codex-cli 0.160`
-    // (`gpt-6.1-sol`) он шлёт запрос БЕЗ поля `tools`, заглушка видит реплику в
-    // сторону, и проба кончалась `run_failed` (живая проба 10.10.2026; с
-    // `gpt-5.1-codex`, `gpt-5.4`, `o4-mini` инструменты на месте). Флагом, а не
-    // конфигом: конфиг — то, что проба меряет.
-    args: (prompt) => ['exec', '--skip-git-repo-check', '-m', 'gpt-5.1-codex', prompt],
+    // Модель — та, которой работает человек (`model` его config.toml), иначе умолчание CLI:
+    // от неё зависит форма запроса. На моделях GPT-6 `codex-cli 0.169.0` кладёт инструменты
+    // не в `tools`, а элементом `additional_tools` в `input`, оболочку зовёт кодом через
+    // `exec`, а инструменты MCP откладывает (код пробы находит их в `ALL_TOOLS`); на gpt-5.x
+    // остаётся прежняя форма — `tools` с `exec_command`. Обе понимают заглушка и сценарий
+    // (`declaredTools`, `codeTool`, `codexExecSource`). Флагом, а не конфигом: конфиг
+    // временного дома — то, что проба меряет.
+    args: (prompt, model) => [
+      'exec',
+      '--skip-git-repo-check',
+      ...(model ? ['-m', model] : []),
+      prompt,
+    ],
+    humanModel: () => codexConfiguredModel(codexHome()),
     // Имена сняты ЖИВЫМ прогоном 22.09.2026 (`codex-cli 0.155.1`), а не взяты из
     // чужой документации: оболочка у него зовётся `exec_command` и ждёт команду
     // СТРОКОЙ в поле `cmd`. Вызов `shell` он отвергает — `unsupported call: shell`.
     shellTool: { name: 'exec_command', call: (cmd) => ({ cmd }) },
     // Инструмента чтения у codex НЕТ ВОВСЕ — файл читается той же оболочкой.
     readTool: { name: 'exec_command', call: (path) => ({ cmd: readFileCommand(path) }) },
+    // На моделях GPT-6 (`codex-cli 0.169.0`, живой снимок 16.11.2026) функции
+    // `exec_command` у модели нет: есть свободный инструмент `exec`, который исполняет
+    // JavaScript, а оболочка зовётся из него — `await tools.exec_command({ cmd })`.
+    // Вызовы идут по очереди, каждый в своём `try`: отказ первого (хук) не должен
+    // съесть два остальных. Строки — через JSON: это и литерал JavaScript.
+    codeTool: { name: 'exec', source: codexExecSource },
     commandPrompt: '/agentdeck-probe-command',
     prepare: prepareCodexHome,
     // Личный каталог скиллов `~/.agents/skills` codex на Windows берёт из профиля
@@ -272,6 +316,54 @@ export const PROBE_RECIPES: Readonly<Record<string, ProbeRecipe>> = {
  */
 function readFileCommand(path: string): string {
   return `node -e "process.stdout.write(require('fs').readFileSync('${path}','utf8'))"`;
+}
+
+/**
+ * Вход `exec` codex: каждый пробный вызов — `await tools[<имя>](<аргументы>)`, вывод
+ * уходит модели через `text()`. Ни одной строки пути в коде не собирается руками —
+ * всё через `JSON.stringify`, иначе обратный слэш Windows сломал бы литерал.
+ *
+ * Последней строкой код печатает имена из `ALL_TOOLS`. Инструменты MCP на GPT-6 codex
+ * откладывает: в описании `exec` их нет, но описание само говорит, что отложенные
+ * лежат в `tools` и перечислены в `ALL_TOOLS` (снимок 16.11.2026, `codex-cli 0.169.0`).
+ * Это тот же список, по которому модель их находит, — значит, и свидетельство то же,
+ * что имя в `tools` у прежней формы. Имя пробного инструмента в коде не пишется: иначе
+ * его нашли бы в самом коде, который следующий запрос несёт в истории.
+ */
+export function codexExecSource(calls: readonly ProbeNestedCall[]): string {
+  return [
+    ...calls.map(
+      (call) =>
+        `try { const r = await tools[${JSON.stringify(call.name)}](${JSON.stringify(call.input)}); ` +
+        `text(typeof r === 'string' ? r : (r?.output ?? JSON.stringify(r))); } ` +
+        `catch (e) { text(String(e)); }`,
+    ),
+    `try { text(${JSON.stringify(PROBE_MARKS.toolsSeen)} + ALL_TOOLS.map((t) => t.name).join(',')); } ` +
+      `catch (e) { text(String(e)); }`,
+  ].join('\n');
+}
+
+/**
+ * Модель, которой человек работает в codex: `model` его `config.toml`, а при выбранном
+ * `profile` — `model` этого профиля (профиль перекрывает корень, как у самого CLI). Нет
+ * файла, ключа или файл не читается — `undefined`: проба идёт умолчанием CLI, а не падает.
+ */
+export function codexConfiguredModel(dir: string): string | undefined {
+  const path = join(dir, 'config.toml');
+  if (!existsSync(path)) return undefined;
+  let config: Record<string, unknown>;
+  try {
+    config = parseToml(readFileSync(path, 'utf8')) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const text = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  const profiles = config.profiles as
+    | Record<string, Record<string, unknown> | undefined>
+    | undefined;
+  const profile = text(config.profile);
+  return (profile ? text(profiles?.[profile]?.model) : undefined) ?? text(config.model);
 }
 
 /**

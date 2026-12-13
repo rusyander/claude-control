@@ -87,8 +87,9 @@ export function migrationLog(o: MigrationOutcome): string {
   ].join('\n');
 }
 
+/** Красный контракта: ломающая разница, которую мажорная версия документа не приняла. */
 export function contractRed(outcomes: readonly ContractOutcome[]): boolean {
-  return outcomes.some((o) => o.changes.some((c) => c.breaking));
+  return outcomes.some((o) => !o.breakingAccepted && o.changes.some((c) => c.breaking));
 }
 
 export function contractLog(outcomes: readonly ContractOutcome[]): string {
@@ -96,18 +97,37 @@ export function contractLog(outcomes: readonly ContractOutcome[]): string {
     .flatMap((o) => [
       `${o.file} (${o.format}): ${o.changes.length} change(s)`,
       ...o.changes.map((c) => `${c.breaking ? 'BREAKING' : 'ok'} ${c.kind} ${c.at}: ${c.detail}`),
+      ...(o.breakingAccepted
+        ? [
+            `breaking accepted: info.version major ${o.breakingAccepted.from} -> ${o.breakingAccepted.to}`,
+          ]
+        : []),
       `generated drift: ${o.generatedDrift === null ? 'no generator in the profile' : o.generatedDrift.join(', ') || 'none'}`,
     ])
     .join('\n');
+}
+
+/**
+ * Файлы миграций каталога проверки (только верхний уровень, `.sql`), путь — от корня репозитория
+ * (`entry.cwd` + имя), как у файлов контракта и диффа: находка «drop в 0004_….up.sql» без каталога
+ * не совпадала ни с диффом, ни с заложенным в задаче be-m-01 (этап 13) и неоднозначна, когда
+ * каталогов миграций несколько. Текст читается из `dir` (абсолютный cwd проверки в копии).
+ */
+export function migrationFilesOf(
+  dir: string,
+  repoCwd: string,
+): { path: string; text: string | undefined }[] {
+  const prefix = repoCwd.replace(/\\/g, '/').replace(/^\.?\/?$|\/+$/g, '');
+  return listFilesUnder(dir, '', new Set())
+    .filter((f) => !f.includes('/') && f.toLowerCase().endsWith('.sql'))
+    .map((f) => ({ path: prefix ? `${prefix}/${f}` : f, text: readCopyText(join(dir, f)) }));
 }
 
 async function migration(spec: RunSpec, run: RunDeps, deps: ClassRunDeps): Promise<RunResult> {
   const started = run.now();
   const need = spec.entry.needs[0];
   if (!need) return notRun('migration: the check names no database service in `needs`');
-  const files = listFilesUnder(spec.cwd, '', new Set())
-    .filter((f) => !f.includes('/') && f.toLowerCase().endsWith('.sql'))
-    .map((f) => ({ path: f, text: readCopyText(join(spec.cwd, f)) }));
+  const files = migrationFilesOf(spec.cwd, spec.entry.cwd);
   const unread = files.filter((f) => f.text === undefined).map((f) => f.path);
   if (unread.length > 0) return notRun(`migration: unreadable ${unread.join(', ')}`);
   const steps = migrationPlan(files as { path: string; text: string }[]);

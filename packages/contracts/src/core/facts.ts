@@ -40,7 +40,7 @@ export type Phase4ReadClasses = {
 /** Классы чтения этапа 6 (публикация); буква — зона: F форж, G страж, P публикатор. */
 export type Phase6ReadClasses = {
   'git.ls-remote': { timeoutMs: 30_000; onUnknown: 'retry-until' }; // G конец шага, F читатель пуша
-  'git.worktree-config': { timeoutMs: 5_000; onUnknown: 'refuse' }; // G дрейф закрытия
+  'git.worktree-config': { timeoutMs: 15_000; onUnknown: 'refuse' }; // G дрейф закрытия, срок как у git.status
   'git.merge-tree': { timeoutMs: 60_000; onUnknown: 'refuse' }; // P синхронизация с базой
   'forge.activity': { timeoutMs: 30_000; onUnknown: 'run' }; // G, unknown — сигнал warn, назван
   'forge.threads': { timeoutMs: 30_000; onUnknown: 'retry-until' }; // P чтение один раз

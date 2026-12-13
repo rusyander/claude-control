@@ -9,7 +9,7 @@ import type { CommandProof } from '../../policy/authority/authority.ts';
 import { processCommand } from '../commands.ts';
 import { commandEnv } from '../commands/__fixtures__/command-env.ts';
 import type { CommandEnv } from '../commands/commands.types.ts';
-import { pendingDeliveries } from '../human/deliver.ts';
+import { pendingDeliveries, recordDelivery, signalUndelivered } from '../human/deliver.ts';
 import { readHumanLedger } from '../human/ledger.ts';
 import { seedSession } from '../model-tools/__fixtures__/seed.ts';
 import type { ReworkPort, TakeoverPort } from './takeover.types.ts';
@@ -199,7 +199,77 @@ describe('hand-back (P161)', () => {
     expect(out.outcome).not.toHaveProperty('stepId');
     expect(pendingDeliveries(readHumanLedger(task), stepId)).toEqual([]);
   });
+
+  // Живой прогон P9 (цепочка B): шаг сдал работу в том же ходе, что пришёл перехват, и стоял в
+  // проверке, когда пришёл возврат; записка, адресованная ему, пропадала сигналом
+  // `message-undelivered`, а следующий шаг единицы её не видел.
+  it('a note whose step ends in checking without a turn boundary rides to the next step of the unit, signalled only when the unit has none', async () => {
+    const { task, taskId, stepId, unitId } = await running();
+    const { env } = ports(() => task);
+    await processCommand(task, cmd(taskId, 'take-over'), strict, env);
+    move(task, stepId, 'check', 'running', 'checking');
+    const back = cmd(taskId, 'hand-back', { note: 'kept the old name, see README' });
+    expect(await processCommand(task, back, strict, env)).toMatchObject({
+      outcome: { stepId, unitId },
+    });
+    move(task, stepId, 'checked-green', 'checking', 'done');
+    signalUndelivered(task, readHumanLedger(task));
+    expect(undelivered(task)).toEqual([]);
+
+    const next = seedSession(task, { stepKind: 'review', unitId });
+    const pending = pendingDeliveries(readHumanLedger(task), next.stepId);
+    expect(pending.map((p) => p.ref)).toEqual([{ kind: 'message', id: back.cmdId }]);
+    expect(pending[0]!.text).toContain('kept the old name, see README');
+    recordDelivery(task, readHumanLedger(task), next, pending[0]!.ref);
+    expect(pendingDeliveries(readHumanLedger(task), next.stepId)).toEqual([]);
+
+    // Шагов у единицы больше нет: слово названо сигналом на конце задачи, не пропало молча.
+    const lone = await running();
+    const lp = ports(() => lone.task);
+    await processCommand(lone.task, cmd(lone.taskId, 'take-over'), strict, lp.env);
+    move(lone.task, lone.stepId, 'check', 'running', 'checking');
+    const note = cmd(lone.taskId, 'hand-back', { note: 'nobody reads this' });
+    await processCommand(lone.task, note, strict, lp.env);
+    move(lone.task, lone.stepId, 'checked-green', 'checking', 'done');
+    signalUndelivered(lone.task, readHumanLedger(lone.task));
+    expect(undelivered(lone.task)).toEqual([]);
+    signalUndelivered(lone.task, readHumanLedger(lone.task), true);
+    expect(undelivered(lone.task)).toEqual([note.cmdId]);
+  });
+
+  it("a hand-back between steps (no live step) still carries the note to the unit's next step", async () => {
+    const { task, taskId, stepId, unitId } = await running();
+    const { env } = ports(() => task);
+    await processCommand(task, cmd(taskId, 'take-over'), strict, env);
+    move(task, stepId, 'check', 'running', 'checking');
+    move(task, stepId, 'checked-green', 'checking', 'done');
+    const back = cmd(taskId, 'hand-back', { note: 'between steps' });
+    const out = await processCommand(task, back, strict, env);
+    expect(out.status).toBe('applied');
+    expect(out.outcome).not.toHaveProperty('stepId');
+    const next = seedSession(task, { stepKind: 'review', unitId });
+    expect(pendingDeliveries(readHumanLedger(task), next.stepId).map((p) => p.ref.id)).toEqual([
+      back.cmdId,
+    ]);
+  });
 });
+
+function move(task: LiveTask, stepId: string, event: string, from: string, to: string): void {
+  task.append({
+    kind: 'step.transition',
+    actor: 'core',
+    stepId,
+    data: { stepId, event, from, to } as never,
+  });
+}
+
+const undelivered = (t: LiveTask) =>
+  readJournalLines(t.dir, t.taskId)
+    .lines.filter(
+      (l) =>
+        l.kind === 'signal' && (l.data as { signal?: string }).signal === 'message-undelivered',
+    )
+    .map((l) => (l.data as { subject: string }).subject);
 
 describe('rework (P162)', () => {
   it('running → one message to the live step, delivered once', async () => {

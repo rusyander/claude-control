@@ -21,6 +21,7 @@ export function emptySource(): SourceDraft {
   return {
     mode: 'text',
     trackerKey: '',
+    trackerConnection: '',
     snapshot: null,
     voiceAt: null,
     items: [],
@@ -135,6 +136,35 @@ function withoutSnapshot(draft: LaunchDraft): LaunchDraft {
 /** Новый ключ трекера: снимок прежнего ключа к нему не относится. */
 export function withTrackerKey(draft: LaunchDraft, trackerKey: string): LaunchDraft {
   return withoutSnapshot({ ...draft, source: { ...draft.source, trackerKey } });
+}
+
+/** Другое подключение Jira (P207): снимок, прочитанный с прежнего сайта, к нему не относится. */
+export function withTrackerConnection(draft: LaunchDraft, trackerConnection: string): LaunchDraft {
+  if (draft.source.trackerConnection === trackerConnection) return draft;
+  return withoutSnapshot({ ...draft, source: { ...draft.source, trackerConnection } });
+}
+
+/** Что спросить у панели: ключ задачи и, если есть, подключение и ссылка (её хост называет сайт). */
+export interface TrackerRequest {
+  key: string;
+  connection?: string;
+  url?: string;
+}
+
+const BROWSE_URL = /^https?:\/\/[^/\s]+\/(?:\S*\/)?browse\/([A-Z][A-Z0-9_]*-\d+)(?:[/?#]\S*)?$/i;
+
+/**
+ * Поле ключа → запрос снимка (P207). Вставленная ссылка `…/browse/PROJ-12` даёт ключ и саму
+ * ссылку: сервер выберет подключение по её хосту, второй сайт Jira читается без выбора руками.
+ * Явно выбранное подключение важнее хоста ссылки. Не ссылка — ключ как набран.
+ */
+export function trackerRequest(source: SourceDraft): TrackerRequest {
+  const raw = source.trackerKey.trim();
+  const match = BROWSE_URL.exec(raw);
+  const base: TrackerRequest = match
+    ? { key: (match[1] ?? '').toUpperCase(), url: raw }
+    : { key: raw };
+  return source.trackerConnection ? { ...base, connection: source.trackerConnection } : base;
 }
 
 /**

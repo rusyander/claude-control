@@ -1,0 +1,27 @@
+{
+  "name": "@agentdeck/fs-repair",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Починка fs.rmSync на сломанных сборках Node (Windows, 23.0–24.13): одна проба при старте процесса, обёртка только там, где удаление молча не удаляет",
+  "exports": {
+    ".": {
+      "types": "./src/rm-sync.d.mts",
+      "default": "./src/rm-sync.mjs"
+    },
+    "./install": {
+      "types": "./src/install.d.mts",
+      "default": "./src/install.mjs"
+    }
+  },
+  "scripts": {
+    "type-check": "node ../../node_modules/typescript7/bin/tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "@vitest/coverage-v8": "^5.1.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

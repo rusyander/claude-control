@@ -1,5 +1,6 @@
-import { rmSync } from 'node:fs';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opencodeRunFacts } from '@agentdeck/providers/opencode';
 import { startStubModel, type StubModel } from '@agentdeck/stub-model';
 import { hasCli } from '../../stub-tasks/__fixtures__/e2e/stand.ts';
@@ -18,7 +19,7 @@ import {
 import { sessionMcp } from '../../bootstrap/session-road/mcp-list.ts';
 import { toolTurns } from '../conformance/__fixtures__/p81-run.ts';
 import { startFakeCore, type FakeCore } from '../conformance/__fixtures__/p81-stand.ts';
-import { createOpencodeAdapter, OPENCODE_CHANNELS } from './opencode.ts';
+import { createOpencodeAdapter, OPENCODE_CHANNELS, OPENCODE_FILES } from './opencode.ts';
 
 /**
  * Живой opencode (`opencode acp`): серверы MCP шага доходят ключом `mcp` конфига сеанса
@@ -53,18 +54,23 @@ afterAll(async () => {
 
 describe.skipIf(!present)('opencode adapter on the real CLI — MCP carriage', () => {
   it('a carried MCP server is called by the model; permit entry and human/repo servers are absent', async () => {
-    expectCarried(
-      await runCarry({
-        live,
-        core,
-        requests,
-        adapter: createOpencodeAdapter({ pollMs: 20 }),
-        channel: OPENCODE_CHANNELS[0]!,
-        dialect: 'openai-chat',
-        baseUrl: stub.baseUrl,
-        keep: ['TEMP', 'TMP', 'PATHEXT', 'ComSpec'],
-      }),
-    );
+    const carried = await runCarry({
+      live,
+      core,
+      requests,
+      adapter: createOpencodeAdapter({ pollMs: 20 }),
+      channel: OPENCODE_CHANNELS[0]!,
+      dialect: 'openai-chat',
+      baseUrl: stub.baseUrl,
+      keep: ['TEMP', 'TMP', 'PATHEXT', 'ComSpec'],
+    });
+    expectCarried(carried);
+    // Плагин в конфиге — opencode ждёт установку `@opencode-ai/plugin` в каталог конфигурации
+    // сеанса до загрузки плагинов; заготовка сеанса её снимает (OPENCODE_DEPS_LOCK). Без неё пакет
+    // лежал бы здесь после каждого сеанса, а старт стоил 124 с и больше (гейт 07.12, Windows).
+    const depsDir = join(carried.got.dir, dirname(OPENCODE_FILES.depsDir));
+    expect(existsSync(depsDir)).toBe(true);
+    expect(readdirSync(depsDir)).toEqual(['.agentdeck']);
   }, 240_000);
 
   it('a human server from its own config: offered, the picked one is called, the unpicked never starts (P73)', async () => {

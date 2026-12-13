@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { capabilityFactsOf } from '@agentdeck/providers/ladder';
 import { kimiRunFacts } from '@agentdeck/providers/kimi';
 import type { EnvRunChannel } from '@agentdeck/providers/types';
 import type { KimiAcpMode, KimiMode } from '@agentdeck/contracts/permissions';
@@ -225,6 +226,8 @@ export function createKimiAdapter(options: RpcAdapterOptions = {}): RpcAdapter {
     {
       id: kimiRunFacts.id,
       caps: KIMI_CAPS,
+      // Класс модели CLI по умолчанию (этап 18): ту же запись читает `capabilitiesOf`.
+      capability: capabilityFactsOf(kimiRunFacts),
       command: kimiRunFacts.binary.command,
       cliLogin: false,
       readLayer: kimiReadLayer,

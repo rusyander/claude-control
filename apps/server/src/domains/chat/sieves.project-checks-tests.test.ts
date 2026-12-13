@@ -26,8 +26,8 @@ const row = (id: string): SieveReportRow => ({
 
 /** Тестовые пути, которые открывают строку проверок проекта. */
 const TEST_EDITS = [
-  'inst-chat-ui/src/components/Chat.test.tsx',
-  'inst-chat-ui/src/components/Chat.spec.ts',
+  'chat-ui/src/components/Chat.test.tsx',
+  'chat-ui/src/components/Chat.spec.ts',
   'apps/web/src/__tests__/a.ts',
   'inst-docs-ui/e2e/login.spec.ts',
   'e2e/smoke.ts',
@@ -48,7 +48,7 @@ const KEEPS = [
   'tests/snapshots/a.snap',
 ];
 /** Код открывает строку, как и раньше. */
-const CODE = ['inst-chat-ui/src/components/Chat.tsx', 'scripts/check_frontend.mjs', 'api/user.go'];
+const CODE = ['chat-ui/src/components/Chat.tsx', 'scripts/check_frontend.mjs', 'api/user.go'];
 
 describe('сито project-checks: правка теста после строки открывает её заново', () => {
   it('тестовые пути и код — открывают; доки, .agent, фикстуры и данные — нет', () => {

@@ -53,6 +53,33 @@ function newClientId(kind: string): string {
   return `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/**
+ * Исходящие после отправки, не дошедшей по сети (15.1 ack): сообщение — в сохранённую
+ * очередь с той же меткой и пометкой «не дошло». Запрос мог добраться до панели, поэтому
+ * метка прежняя: досылку по связи сервер узнает как повтор, а не отдаст агенту дважды.
+ * Прежнее исходящее с этой меткой заменяется — одна запись на сообщение.
+ */
+function toOutbox(
+  id: string,
+  input: StartInput,
+): { clientId: string; queued: QueuedMessage[] } | undefined {
+  const clientId = input.clientId;
+  if (!clientId) return undefined;
+  const kept = getRun(id).queued.filter((item) => item.clientId !== clientId);
+  const item: QueuedMessage = {
+    id: `q-${Date.now()}-${kept.length}`,
+    prompt: input.prompt,
+    allowEdits: input.allowEdits,
+    autoApprove: input.autoApprove,
+    model: input.model,
+    effort: input.effort,
+    files: input.files,
+    clientId,
+    undelivered: true,
+  };
+  return { clientId, queued: [...kept, item] };
+}
+
 /** Ключ, под которым прогон известен серверу. */
 function serverKey(id: string): string {
   return runs.get(id)?.serverRunId ?? id;
@@ -101,17 +128,20 @@ async function keepStreaming(
         // начать, телефон не подхватывал до перезапуска.
         const t = dict().run;
         const message = t.notSent.other(t.serverUnreachable);
+        const outbox = input.prompt && input.clientId ? toOutbox(id, input) : undefined;
         setRun(id, {
           status: 'error',
           error: message,
           errorCode: UNREACHABLE,
-          ...(input.prompt && input.clientId
-            ? { unsent: { prompt: input.prompt, clientId: input.clientId } }
+          ...(outbox
+            ? { unsent: { prompt: input.prompt, clientId: outbox.clientId }, queued: outbox.queued }
             : {}),
         });
         if (controllers.get(id) === controller) controllers.delete(id);
         settle?.({ ok: false, message });
         emit();
+        // Исходящие переживут и перезапуск приложения: досылка пойдёт, когда панель ответит.
+        if (outbox) void persistQueue(id);
         return;
       }
     }
@@ -314,10 +344,16 @@ export async function send(input: StartInput): Promise<SendOutcome> {
     // Агент занят — слово уходит ему сразу, как в самом Claude Code: он учтёт
     // его на ближайшем шаге, не дожидаясь конца всей работы. Вложения и прогон
     // без живой сессии — в очередь: не теряется и не плодит второй процесс.
-    const clientId = newClientId('steer');
+    // Тот же текст, что не дошёл по сети, — с прежней меткой: первый запрос мог дойти и
+    // начать этот самый ход, и сервер узнает слово как уже принятое (15.1 ack).
+    const clientId =
+      existing.unsent?.prompt === input.prompt ? existing.unsent.clientId : newClientId('steer');
     const steered =
       (input.files?.length ?? 0) === 0 ? await steer(existing, input, clientId) : 'failed';
-    if (steered === 'steered') return { ok: true };
+    if (steered === 'steered') {
+      dropQueued(id, clientId);
+      return { ok: true };
+    }
     enqueue(id, {
       prompt: input.prompt,
       allowEdits: input.allowEdits,
@@ -365,10 +401,12 @@ export async function send(input: StartInput): Promise<SendOutcome> {
     autoApprove: input.autoApprove,
     model: input.model,
     effort: input.effort,
-    queued: existing?.queued ?? [],
+    // Исходящее с этой меткой — то же сообщение: оно уходит сейчас, второй раз — ни к чему.
+    queued: (existing?.queued ?? []).filter((item) => item.clientId !== clientId),
     lastEventAt: Date.now(),
   });
   emit();
+  if (existing?.queued.some((item) => item.clientId === clientId)) void persistQueue(id);
 
   return new Promise<SendOutcome>((resolve) => {
     let settled = false;
@@ -547,10 +585,21 @@ export function enqueue(id: string, message: Omit<QueuedMessage, 'id'>): string 
   // Метка у каждого: досылка, ответ на которую потерялся в сети, повторяется —
   // и сервер узнаёт повтор уже принятого, а не отдаёт его агенту дважды.
   const clientId = message.clientId ?? newClientId('queued');
-  setRun(id, { queued: [...run.queued, { ...message, clientId, id: queuedId }] });
+  // Та же метка — то же сообщение: не дошедшее по сети уже лежит в исходящих.
+  const kept = run.queued.filter((item) => item.clientId !== clientId);
+  setRun(id, { queued: [...kept, { ...message, clientId, id: queuedId }] });
   emit();
   void persistQueue(id);
   return queuedId;
+}
+
+/** Снять из очереди сообщение с этой меткой — оно доставлено другим путём. */
+function dropQueued(id: string, clientId: string): void {
+  const run = getRun(id);
+  if (!run.queued.some((item) => item.clientId === clientId)) return;
+  setRun(id, { queued: run.queued.filter((item) => item.clientId !== clientId) });
+  emit();
+  void persistQueue(id);
 }
 
 export function cancelQueued(id: string, queuedId: string): void {
@@ -629,7 +678,13 @@ async function sendQueued(
   });
   if (outcome.ok) return;
   const after = getRun(id);
-  setRun(id, { queued: [next, ...after.queued] });
+  // Сетевой отказ уже вернул это же сообщение в исходящие (`toOutbox`) — вторую копию не кладём.
+  const others = next.clientId
+    ? after.queued.filter((item) => item.clientId !== next.clientId)
+    : after.queued;
+  const back: QueuedMessage =
+    after.errorCode === UNREACHABLE ? { ...next, undelivered: true } : next;
+  setRun(id, { queued: [back, ...others] });
   emit();
   await persistQueue(id);
 }

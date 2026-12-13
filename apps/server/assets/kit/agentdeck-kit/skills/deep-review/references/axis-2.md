@@ -32,7 +32,9 @@ already sorts this", "the existing test covers it", "this endpoint is not used y
 
 Confirm every one at `file:line`, or name it unverified in "Taken on trust". **The most convincing claim
 is the one believed unchecked**: it is what persuades the reviewer to skip the very file that needs
-reading. A claim that turns out false is a finding at the severity of what it was covering for.
+reading. A claim that turns out false is 🔴 — the description is a contract with its reader; what it
+covered for is rated on its own. The `Acceptance` line counts every claim by verdict, or names the
+description absent and what was searched (format: report-shape.md).
 
 ## (g) The acceptance matrix
 

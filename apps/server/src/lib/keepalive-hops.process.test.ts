@@ -13,6 +13,7 @@ import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { stablePort } from './__fixtures__/stable-port.ts';
 
 /**
  * Сторож панели (`tools/keepalive.mjs`) пишет звенья ядру (P131, 08b) сразу, как только
@@ -45,13 +46,16 @@ afterEach(async () => {
   root = '';
 });
 
-async function freePort(): Promise<number> {
+/**
+ * Порты половин сторож узнаёт из env ДО того, как половина их займёт (через ~0.8 с): номер вне
+ * эфемерного диапазона, чтобы ОС не отдала его соседнему воркеру в это окно. Повтора на занятом
+ * порту нет: сторож уже запущен на этих номерах, повтор значил бы весь стенд заново.
+ */
+async function twoStablePorts(): Promise<[number, number]> {
+  const port = await stablePort();
   for (;;) {
-    const probe = createServer();
-    await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
-    const { port } = probe.address() as AddressInfo;
-    await new Promise<void>((done) => probe.close(() => done()));
-    if (port < 5170 || port > 5180) return port;
+    const webPort = await stablePort();
+    if (webPort !== port) return [port, webPort];
   }
 }
 
@@ -186,7 +190,7 @@ describe('keepalive records the panel halves to the core as soon as they listen'
 
   it('both started halves reach hops.set within seconds of listening, not on the 20 s probe', async () => {
     const { asked, launch } = await stand();
-    const [port, webPort] = [await freePort(), await freePort()];
+    const [port, webPort] = await twoStablePorts();
     const startedAt = Date.now();
     launch(port, webPort);
     // Прежний код писал звенья на первом опросе — через 20 с; ждём 15 с от старта сторожа.

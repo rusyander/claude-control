@@ -3,8 +3,10 @@ import { Badge } from '@shared/ui/badge';
 import { Card } from '@shared/ui/card';
 import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
+import { useRoutesConfig } from '../api/modelClassApi';
 import { useCoreRoutes } from '../api/useCoreRoutes';
 import { routeLines, type TextRef } from '../model/routeLines';
+import { ModelClasses } from './ModelClasses';
 import styles from './RoutesCard.module.scss';
 
 const statusOf = (error: unknown): number | undefined =>
@@ -18,6 +20,7 @@ export function RoutesCard() {
   const { t } = useTranslation();
   const P = 'coreLaunch.routes';
   const routes = useCoreRoutes();
+  const config = useRoutesConfig();
   const text = (ref: TextRef) => t(ref.key, ref.params);
   let body;
   if (routes.isLoading) {
@@ -64,6 +67,7 @@ export function RoutesCard() {
                     ? t(`${P}.modelsUnknown`)
                     : t(`${P}.models`, { list: line.models.join(', ') })}
                 </Typography>
+                <ModelClasses line={line} config={config.data} />
               </Stack>
             </div>
           ))}

@@ -7,7 +7,8 @@ import type { AgentImage } from '../../lib/agent-images/agent-images.ts';
 
 /** Ответ ядра на просьбу: задача хода или отказ с кодом ядра (журналированный у него). */
 export type CoreAskStarted =
-  { ok: true; taskId: string } | { ok: false; status: number; code: string; message: string };
+  | { ok: true; taskId: string }
+  | { ok: false; status: number; code: string; message: string };
 
 /** Всё, что вопросу нужно от ядра; тесты подменяют его заглушкой, жизнь — `createCoreAskPort`. */
 export interface CoreAskPort {
@@ -70,7 +71,8 @@ export interface OneShotRequest {
 
 /** Набор вопроса: поля сеанса `ask` и значения их переменных; отказ — причина человеку дословно. */
 export type AskCarryOutcome =
-  { ok: true; session?: AskSession; env?: Record<string, string> } | { ok: false; reason: string };
+  | { ok: true; session?: AskSession; env?: Record<string, string> }
+  | { ok: false; reason: string };
 
 /** Кто собирает набор для CLI вопроса и маршрутов хода (`helper-carry.ts`). */
 export type AskCarry = (input: {

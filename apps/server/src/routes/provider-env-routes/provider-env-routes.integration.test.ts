@@ -137,7 +137,7 @@ describe('provider-env роуты: codex на tmp-HOME config.toml', () => {
   it('GET читает set; PUT меняет только set, политика и mcp_servers целы', async () => {
     writeFileSync(
       cfgPath,
-      `model = "gpt-5"
+      `model = "gpt-6.1-sol"
 [shell_environment_policy]
 inherit = "all"
 set = { CI = "1" }
@@ -172,7 +172,7 @@ command = "node"
       shell_environment_policy: { inherit: string; set: Record<string, string> };
       mcp_servers: Record<string, unknown>;
     };
-    expect(parsed.model).toBe('gpt-5');
+    expect(parsed.model).toBe('gpt-6.1-sol');
     expect(parsed.shell_environment_policy.inherit).toBe('all');
     expect(parsed.shell_environment_policy.set).toEqual({ CI: '1', NEW: '2' });
     expect(parsed.mcp_servers.x).toEqual({ command: 'node' });

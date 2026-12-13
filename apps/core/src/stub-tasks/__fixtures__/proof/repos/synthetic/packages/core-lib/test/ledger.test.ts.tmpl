@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import type { Account } from '../src/account.ts';
+import { createIdSource } from '../src/ids.ts';
+import { balanceOf, emptyLedger, postTransfer } from '../src/ledger.ts';
+import { money } from '../src/money.ts';
+
+const wallet: Account = { id: 'a1', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false };
+const card: Account = { id: 'a2', name: 'Card', kind: 'card', currency: 'EUR', archived: false };
+
+describe('ledger', () => {
+  it('posts a transfer as two entries that sum to zero', () => {
+    const ids = createIdSource('tx');
+    const ledger = postTransfer(
+      emptyLedger([wallet, card]),
+      { from: 'a1', to: 'a2', amount: money(2500, 'EUR'), bookedOn: '2026-03-01', memo: 'top up' },
+      () => ids.next(),
+    );
+    expect(ledger.entries.map((e) => [e.id, e.accountId, e.amount.amountMinor])).toEqual([
+      ['tx-0001', 'a1', -2500],
+      ['tx-0002', 'a2', 2500],
+    ]);
+    expect(balanceOf(ledger, 'a1')).toEqual(money(-2500, 'EUR'));
+    expect(balanceOf(ledger, 'a2')).toEqual(money(2500, 'EUR'));
+  });
+
+  it('keeps the previous ledger untouched', () => {
+    const before = emptyLedger([wallet, card]);
+    postTransfer(
+      before,
+      { from: 'a1', to: 'a2', amount: money(1, 'EUR'), bookedOn: '2026-03-01', memo: '' },
+      () => 'x',
+    );
+    expect(before.entries).toHaveLength(0);
+  });
+
+  it('throws on an unknown account balance', () => {
+    expect(() => balanceOf(emptyLedger([wallet]), 'nope')).toThrow(/no account nope/);
+  });
+
+  it('refuses an invalid transfer with every issue named', () => {
+    expect(() =>
+      postTransfer(
+        emptyLedger([wallet]),
+        { from: 'a1', to: 'zz', amount: money(0, 'EUR'), bookedOn: '2026-13-01', memo: '' },
+        () => 'x',
+      ),
+    ).toThrow('unknown account zz; amount must be positive; not a date: 2026-13-01');
+  });
+});

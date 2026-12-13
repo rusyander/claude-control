@@ -5,12 +5,13 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { deadPortUrl } from '../../lib/__fixtures__/dead-port.ts';
 import { createGroup, upsertCase } from './store/store.ts';
 import { readRuns } from './runs-store/runs-store.ts';
 
 /**
  * M3 (g5 27.10): `run --health http://localhost:5173` записал кейсы Playwright
- * «заблокирован» — а наборы шли на `process.env.E2E_BASE_URL ?? 'https://inst.dev…'`:
+ * «заблокирован» — а наборы шли на `process.env.E2E_BASE_URL ?? 'https://stand…'`:
  * проверялся стенд, которого раннер не касается. Здесь настоящий пакет Playwright
  * (раннер из node_modules репозитория, тесты без браузера) и настоящий HTTP-стенд:
  * `--health` без адреса спрашивает адрес конфига (переменная первой), чужой адрес —
@@ -48,14 +49,6 @@ describe('tests-cli run --health: стенд — тот, куда ходит р�
   const run = (env: Record<string, string>, ...health: string[]) =>
     cli(env, 'run', '--case', 'qa:qa-001', '--fresh', '--health', ...health);
 
-  /** Порт, который только что был открыт и закрыт, — стенд «лежит». */
-  const closedPort = () =>
-    new Promise<number>((done) => {
-      const probe = createServer().listen(0, '127.0.0.1', () => {
-        const { port } = probe.address() as AddressInfo;
-        probe.close(() => done(port));
-      });
-    });
   const liveStand = async () => {
     server = createServer((_req, res) => res.writeHead(401).end());
     await new Promise<void>((done) => server!.listen(0, '127.0.0.1', () => done()));
@@ -126,7 +119,7 @@ describe('tests-cli run --health: стенд — тот, куда ходит р�
   it('--health без адреса — переменная окружения первой: её стенд лежит, кейс «заблокирован» с её адресом', async () => {
     const stand = await liveStand();
     config(stand);
-    const down = `http://127.0.0.1:${await closedPort()}`;
+    const down = await deadPortUrl();
     const ran = await run({ E2E_BASE_URL: down });
     expect(ran.code, ran.out).toBe(75);
     expect(ran.out).toContain(`Стенд: ${down} (E2E_BASE_URL)`);
@@ -136,11 +129,11 @@ describe('tests-cli run --health: стенд — тот, куда ходит р�
   });
 
   it('--health с чужим адресом — отказ до прогона, названы оба адреса, истории нет', async () => {
-    config('https://inst.dev.example.com');
+    config('https://stand.example.com');
     const ran = await run({}, 'http://localhost:5173');
     expect(ran.code).toBe(1);
     expect(ran.out).toContain('--health http://localhost:5173 — не тот стенд');
-    expect(ran.out).toContain('https://inst.dev.example.com');
+    expect(ran.out).toContain('https://stand.example.com');
     expect(readRuns(dir)).toHaveLength(0);
   });
 

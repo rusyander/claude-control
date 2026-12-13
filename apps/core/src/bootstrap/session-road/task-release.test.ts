@@ -1,12 +1,13 @@
-import { createServer, type Server } from 'node:net';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { deadPortUrl } from '../../__fixtures__/dead-port.ts';
 import { createTaskRegistry } from '../../conductor/tasks.ts';
 import { CREATED, deps, tempDir } from '../../journal/__fixtures__/journal-harness.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { createStandRegistry, createStandWatch } from '../../verifier/stand/index.ts';
 import { createSessionRoad, type RoadDeps } from './road.ts';
+import { expectNoLeaks } from '../../routes/__fixtures__/no-leaks.ts';
 
 /**
  * Конец задачи через дорогу сессии (ревью A2r5-F04, проводка): стенд ядра `task-end` снимается
@@ -18,19 +19,11 @@ import { createSessionRoad, type RoadDeps } from './road.ts';
 const root = tempDir('task-release-');
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-async function closedPortUrl(): Promise<string> {
-  const s: Server = createServer();
-  await new Promise<void>((done) => s.listen(0, '127.0.0.1', done));
-  const { port } = s.address() as { port: number };
-  await new Promise((done) => s.close(done));
-  return `http://127.0.0.1:${port}/health`;
-}
-
 describe('road releaseTask releases the core stand and detaches its watch (A2r5-F04)', () => {
   it('a stand row task-end → verified, the registry no longer watches the task', async () => {
     const registry = createTaskRegistry(join(root, 'tasks'), deps());
     const task = await registry.create(CREATED);
-    const url = await closedPortUrl();
+    const url = await deadPortUrl('/health');
     const rid = newId();
     task.append({
       kind: 'resource.created',
@@ -53,7 +46,7 @@ describe('road releaseTask releases the core stand and detaches its watch (A2r5-
 
     const released = await road.releaseTask(task);
 
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(released.verified).toEqual([{ rid, fact: expect.stringMatching(/not answering/) }]);
     expect(released.unread).toEqual([]);
     expect(stands.get(task.taskId)).toBeUndefined();

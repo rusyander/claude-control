@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { builtinKitDir } from '../../kit/service.ts';
 import { readSieveFacts } from './sieve-facts.ts';
 
@@ -52,20 +52,37 @@ const save = (cwd: string, files: Record<string, string>, date: string): void =>
   git(cwd, ['commit', '-qm', 'c'], date);
 };
 
-/** Основная получила строки в двух файлах после старта; ветка переписала оба со старой копии. */
+/**
+ * Основная получила строки в двух файлах после старта; ветка переписала оба со старой копии.
+ * Три репозитория строятся один раз (около 20 вызовов git — секунды на Windows), каждый тест
+ * получает свою копию. origin задан относительным путём: копия пушит в свой remote.git, а не в
+ * шаблон — тест, дописывающий основную, не меняет мир соседей. Сборка — в beforeAll: внутри
+ * первого теста её 5–6 с вместе с двумя пушами кита упирались в предел теста под нагрузкой.
+ */
+let template = '';
+beforeAll(() => {
+  template = buildWorld(join(ROOT, 'template'));
+});
 function world(): string {
   const base = join(ROOT, `w${++n}`);
-  const remote = join(base, 'remote.git');
+  cpSync(template, base, { recursive: true });
+  return join(base, 'work');
+}
+
+function buildWorld(base: string): string {
   const other = join(base, 'other');
   const work = join(base, 'work');
   mkdirSync(base, { recursive: true });
-  execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', '-q', '--bare', remote]);
+  execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', '-q', '--bare', 'remote.git'], {
+    cwd: base,
+  });
   execFileSync('git', ['-c', 'init.defaultBranch=main', 'init', '-q', other]);
   ident(other, 'other');
-  git(other, ['remote', 'add', 'origin', remote]);
+  git(other, ['remote', 'add', 'origin', '../remote.git']);
   save(other, { 'f.txt': 'one\ntwo\n', 'g.txt': 'g1\ng2\n' }, D.d0);
   git(other, ['push', '-q', 'origin', 'main']);
-  execFileSync('git', ['clone', '-q', remote, work]);
+  execFileSync('git', ['clone', '-q', 'remote.git', 'work'], { cwd: base });
+  git(work, ['remote', 'set-url', 'origin', '../remote.git']);
   ident(work, 'task');
   git(work, ['checkout', '-qb', 'feat']);
   save(other, { 'f.txt': 'one\ntwo\nforeign\n', 'g.txt': 'g1\ng2\nforeignG\nforeignG2\n' }, D.d3);
@@ -73,7 +90,7 @@ function world(): string {
   git(work, ['fetch', '-q', 'origin'], D.d4);
   git(work, ['rebase', '-q', 'origin/main'], D.d4);
   save(work, { 'f.txt': 'one\ntwo\nmine\n', 'g.txt': 'g1\ng2\nforeignG2\n' }, D.d4);
-  return work;
+  return base;
 }
 
 /** Причина отказа PreToolUse кита; пусто — пуш пропущен. */
@@ -131,7 +148,10 @@ describe('сито доставки берёт подтверждение пуш
     expect(moved.mechanics.foreignRemovals).toEqual(['g.txt']);
     expect(Object.keys(moved.mechanics.foreignBlame ?? {})).toEqual(['g.txt']);
     expect(moved.mechanics.foreignAcked).toEqual(['f.txt']);
-  });
+    // Два пуша кита (синхронные запуски диспетчера, каждый — десятки вызовов git) и два чтения фактов:
+    // 11,8 с даже в одиночку при соседнем прогоне на машине, а в прогонах каталога тест не укладывался
+    // в 20 с набора (красное трижды 23.11, в одиночку зелёное). Потолок — про нагрузку, не про зависание.
+  }, 90_000);
 
   it('подтверждение без отпечатка (старый кит) и чужой ветки — не в счёт', async () => {
     const work = world();

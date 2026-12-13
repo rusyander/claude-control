@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { raiseHumanPoint } from '../human/raise.ts';
 import type { SeatAnswer, SeatAsk, SeatPort } from '../schedule/schedule.types.ts';
 import { stand, type Stand } from './__fixtures__/run-harness.ts';
+import type { ConductorHooks } from './run.types.ts';
 
 /**
  * Места сеансов в исполнителе задачи (этап 11, P141) — то, что `runTask` делает с портом мест:
@@ -106,6 +107,39 @@ describe('runTask and the seat port (stage 11, P141)', () => {
     for (const wake of seats.wakes) wake();
     await s.until(() => Object.keys(s.task.state.deliveries).length === 1);
     expect(s.port.sessions.get(sessionId)!.sends).toHaveLength(2);
+    await s.stop();
+  });
+
+  it('a turn end landing while the hook pass is busy is parked on only after the turn-end hooks saw it', async () => {
+    const seats = new ScriptedSeats();
+    const seen: number[] = [];
+    let parkedSaw: number[] | null = null;
+    const release = seats.release.bind(seats);
+    seats.release = (t, stepId, why) => {
+      if (why === 'parked on a human ask') parkedSaw ??= [...seen];
+      release(t, stepId, why);
+    };
+    let gate: (() => void) | null = null;
+    // Крючок первого конца хода занят (снимок копии, git): второй конец хода приходит в эту щель.
+    const slow: ConductorHooks = {
+      async onTurnEnd(_s, turn) {
+        seen.push(turn.seq);
+        if (seen.length === 1) await new Promise<void>((r) => (gate = r));
+        return { send: [] };
+      },
+    };
+    const s = await stand(FEATURE, { model: { 'intake:0': 'hold' }, allocator: seats }, [slow]);
+    await s.until(() => s.port.sessions.size === 1);
+    const [stepId] = Object.keys(s.task.state.steps);
+    s.port.turnEnd(stepId!);
+    await s.until(() => gate !== null);
+    blocker(s, stepId!);
+    s.port.turnEnd(stepId!);
+    gate!();
+    await s.until(() => parkedSaw !== null);
+    // Место отдано после того, как крючки видели второй конец хода, — не в щели до них.
+    expect(parkedSaw).toEqual(seen.slice(0, 2));
+    expect(seen).toHaveLength(2);
     await s.stop();
   });
 

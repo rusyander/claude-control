@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро больше не отказывает модели в соседях запрещённого пути и в выводе, который CLI сохранил сам",
+    "en": "The core no longer refuses the model the neighbours of a denied path or the output the CLI saved itself"
+  },
+  "summary": {
+    "ru": "Запрет на путь пишется для Claude Code и короткими именами 8.3 (`GIT~1`). Последний сегмент такого шаблона брал буквы имени по порядку с любыми знаками между ними, поэтому запрет на ссылку `.git` в рабочей копии закрывал и `.agent-lint.log`, `registry.json`, `.gitignore` и всё под `.github`: CLI отказывал в удалении временных логов самой модели, и задача останавливалась на повторном отказе. Кроме того, длинный вывод команды CLI сохраняет в файл своего разговора и велит модели прочитать его, а судья ядра отказывал в этом чтении как в выходе за копию — почти в каждой большой задаче. Теперь последний сегмент запрещается точным именем любого регистра, коротким `~N` и хэш-формой, а сохранённый вывод своего разговора читается.",
+    "en": "A path deny is written for Claude Code in 8.3 short names too (`GIT~1`). The last segment of such a pattern took the name’s letters in order with anything between them, so the deny on the worktree’s `.git` link also closed `.agent-lint.log`, `registry.json`, `.gitignore` and everything under `.github`: the CLI refused to delete the model’s own scratch logs, and the task stopped on the repeated refusal. Besides, the CLI saves a long command output into a file of its conversation and tells the model to read it, and the core judge refused that read as leaving the copy — in almost every large task. Now the last segment is denied by its exact name in any case, its `~N` short name and its hash form, and the saved output of the session’s own conversation is readable."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Запрет на `.git` рабочей копии, дом ядра и закрытые файлы репозитория больше не ловит файлы и папки рядом, в имени которых есть те же буквы по порядку; сам путь закрыт во всех написаниях, включая короткие имена 8.3.",
+        "en": "The deny on the worktree’s `.git`, the core home and protected repository files no longer catches files and folders beside them whose names hold the same letters in order; the path itself stays closed in every spelling, 8.3 short names included."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Модель читает длинный вывод своей команды, который Claude Code сохранил в каталог `tool-results` своего разговора; вывод другого разговора, транскрипт и поиск по всему хранилищу разговоров остаются закрыты.",
+        "en": "The model reads the long output of its own command that Claude Code saved into the `tool-results` folder of its conversation; another conversation’s output, the transcript and a search over the whole conversation store stay closed."
+      }
+    }
+  ]
+}

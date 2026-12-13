@@ -1,0 +1,46 @@
+{
+  "title": {
+    "ru": "Набор панели: спор одноимённого навыка решается на странице набора, и выбор «из набора» доходит до чата",
+    "en": "Panel kit: a same-name skill clash is settled on the Kit page, and the «kit one» choice reaches the chat"
+  },
+  "summary": {
+    "ru": "Если навык с одним именем лежит и у человека, и в наборе, а тексты разные, страница набора просит выбрать и показывает «наш и ваш» рядом. Выбор «из набора» теперь слышит агент чата: ему называют, какой из двух навыков звать.",
+    "en": "When a skill of the same name lies both in the user's layer and in the kit and the texts differ, the Kit page asks for a choice and shows «ours and yours» side by side. The chat agent now hears the «kit one» choice: it is told which of the two skills to call."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": {
+        "ru": "Набор панели",
+        "en": "Panel kit"
+      },
+      "text": {
+        "ru": "Пока человек не выбрал победителя, у одноимённого навыка с разными текстами стоит блок «Нужен выбор» с кнопками «Сравнить: наш и ваш», «Оставить ваш» и «Взять из набора», а над вкладками — сколько споров ждёт выбора. Без выбора берётся навык человека, как и раньше. «Сравнить» открывает окно навыка сразу на вкладке «Разница» с пояснением, что значат «-» и «+». После выбора блок заменяется спокойным выбором победителя; при одинаковых текстах блока нет.",
+        "en": "Until the user picks a winner, a same-name skill with differing texts carries a «Choice needed» block with «Compare: ours and yours», «Keep yours» and «Use the kit one» buttons, and a line above the tabs says how many clashes wait for a choice. Without a choice the user's skill is taken, as before. «Compare» opens the skill window right on the «Difference» tab with a note on what «-» and «+» mean. After a choice the block is replaced by the calm winner picker; with identical texts there is no block."
+      },
+      "images": ["clash-before.png", "clash-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "area": {
+        "ru": "Набор панели",
+        "en": "Panel kit"
+      },
+      "text": {
+        "ru": "В режиме «Ваши и набор панели» выбор «из набора» кладёт навык набора в сеанс Claude Code рядом с одноимённым навыком человека, но раньше агент не знал, какой из двух звать, и мог взять навык человека. Теперь к инструкциям сеанса добавляется строка: какой навык, команду или субагента набора звать вместо одноимённого (на облачной и на локальной модели). Без выбора и при «ваш» строки нет, а копия набора в сеанс не попадает. Проверено на настоящем `claude` над заглушкой модели: при выборе «из набора» загружается навык набора, без выбора — навык человека.",
+        "en": "In «Yours and the panel kit» mode the «kit one» choice puts the kit skill into the Claude Code session next to the user's skill of the same name, but the agent did not know which of the two to call and could take the user's one. The session instructions now get a line saying which kit skill, command or subagent to call instead of the same-named one (on a cloud and a local model alike). With no choice or «yours» there is no line, and the kit copy stays out of the session. Checked on a real `claude` over a model stub: with «the kit one» the kit skill loads, with no choice the user's skill does."
+      }
+    },
+    {
+      "kind": "removed",
+      "area": {
+        "ru": "Группы",
+        "en": "Groups"
+      },
+      "text": {
+        "ru": "Удалён засев встроенных групп доставки: его никто не вызывал с тех пор, как ушли его маршруты и миграция при старте. Вместе с ним ушли запись о засеянных группах в состоянии панели и её перенос в снимке настроек. Уже засеянные группы и старая запись в файле состояния остаются как обычные данные.",
+        "en": "The built-in delivery group seeding is removed: nothing has called it since its routes and the start-up migration went away. Its record of seeded groups in the panel state and that record's transfer in the settings snapshot went with it. Groups already seeded and the old record in the state file stay as plain data."
+      }
+    }
+  ]
+}

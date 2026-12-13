@@ -1,0 +1,14 @@
+{
+  "//": "Only for dependency-cruiser (options.tsConfig in .dependency-cruiser.cjs): gives it the alias map without the project's extends chain.",
+  "//ts": "TypeScript 7 never reads this file. dependency-cruiser loads it through the TypeScript 5.9 library, which still accepts baseUrl; keep paths in sync with tsconfig.base.json.",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@shared/*": ["src/shared/*"],
+      "@entities/*": ["src/entities/*"],
+      "@features/*": ["src/features/*"],
+      "@pages/*": ["src/pages/*"]
+    }
+  }
+}

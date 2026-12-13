@@ -12,7 +12,7 @@ convention is the reference (e.g. `shared/lib/motion/`), not an invented duratio
 Compare, cheapest first:
 
 1. **Declared timing** — `getComputedStyle(el)` → `transitionProperty/Duration/TimingFunction/
-Delay`, `animationName/Duration/TimingFunction/IterationCount`. Deterministic, no frames
+   Delay`, `animationName/Duration/TimingFunction/IterationCount`. Deterministic, no frames
    needed. Duration and easing are AUTO-fixable (they are token-level in most design systems).
 2. **Real behaviour** — only where timing is declared or the design defines a transition:
    trigger it, sample 3-4 frames (`motion-<name>-1..4.png`), confirm it actually animates the

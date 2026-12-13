@@ -245,24 +245,47 @@ await runOnStand(
         return;
 
       // ── подготовка: маршрут-заглушка каждой задаче, все доходят до деления ─────────────────
-      for (const id of taskIds) {
-        const route = await command(id, 'set-route', {
-          scope: 'task',
-          scopeId: id,
-          allowedRoutes: [
-            { adapter: 'claude', route: { kind: 'stub', id: 'stub:stand' }, modelPattern: '*' },
-          ],
-        });
-        const model = await command(id, 'set-model', {
-          scope: 'task',
-          scopeId: id,
-          model: 'stub-model',
-          effort: null,
-          timing: 'now',
-        });
-        if (route.body?.status !== 'applied' || model.body?.status !== 'applied')
-          throw new Error(`маршрут/модель задачи ${id}: ${route.text} ${model.text}`);
-      }
+      // Ведущий начинает разведку сразу после оценки, маршрутом по умолчанию (`cli-login:claude`),
+      // и команда маршрута идёт с ним наперегонки: проигравшая задача стартует на входе CLI,
+      // которого у стенда нет, и встаёт на вопросе потерянного входа (журнал прогона 20.11:
+      // `routes.set` позже `session.started cli-login`). Маршрут ставится всем задачам разом, а
+      // такой вопрос — тоже подготовка: «вошёл заново» запускает шаг новой сессией, и её маршрут
+      // ядро берёт из набора уже с заглушкой (`compat-gate.ts`, `allowedRoutesOf`).
+      await Promise.all(
+        taskIds.map(async (id) => {
+          const route = await command(id, 'set-route', {
+            scope: 'task',
+            scopeId: id,
+            allowedRoutes: [
+              { adapter: 'claude', route: { kind: 'stub', id: 'stub:stand' }, modelPattern: '*' },
+            ],
+          });
+          const model = await command(id, 'set-model', {
+            scope: 'task',
+            scopeId: id,
+            model: 'stub-model',
+            effort: null,
+            timing: 'now',
+          });
+          if (route.body?.status !== 'applied' || model.body?.status !== 'applied')
+            throw new Error(`маршрут/модель задачи ${id}: ${route.text} ${model.text}`);
+        }),
+      );
+      const relogged = new Set();
+      /** Вопрос потерянного входа (разведка ушла раньше маршрута) — ответ «вошёл заново», раз. */
+      const reloginLost = async (list) => {
+        for (const s of list) {
+          const lost = s.open.find((a) => a.source === 'login' && !relogged.has(a.askId));
+          if (!lost) continue;
+          relogged.add(lost.askId);
+          const got = await command(s.taskId, 'answer', {
+            askId: lost.askId,
+            answer: 'Я вошёл заново — продолжить',
+          });
+          if (got.body?.status !== 'applied')
+            throw new Error(`ответ о входе задачи ${s.taskId}: ${got.text}`);
+        }
+      };
       // ── вопрос класса (`classify` в alwaysAsk): тот же источник `intake`, но не карточка ───────
       /** Открытый вопрос задачи с ключом `key(taskId)` — по виду задачи через прокладку панели. */
       const openBy = (s, key) => s.open.find((a) => a.dedupe === key(s.taskId));
@@ -271,6 +294,7 @@ await runOnStand(
         states = await Promise.all(taskIds.map((id) => taskState(stand, id)));
         if (states.every((s) => openBy(s, classKey) || openBy(s, intakeKey))) break;
         if (states.some((s) => s.state === 'failed' || s.state === 'cancelled')) break;
+        await reloginLost(states);
         await wait(1000);
       }
       const describe = (list) =>

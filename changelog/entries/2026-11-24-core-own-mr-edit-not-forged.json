@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Правка MR единицы, сделанная ядром в шаге соседней единицы, больше не считается подделкой публикации",
+    "en": "An edit of a unit's MR made by the core in a neighbouring unit's step is no longer taken for a forged publish"
+  },
+  "summary": {
+    "ru": "Когда ядро обновляет описание MR одной единицы в шаге публикации другой, например список MR группы в теле, действие записывается в журнал под другой единицей. Вернувшаяся в шаг первая единица видела правку своего MR как чужую запись под учётной записью ядра, ворота называли её подделкой публикации, единица закрывалась, а задача кончалась красной. Теперь правка MR единицы, ответ в её нити и заметка в ней, названные журналом, ожидаемы, чей бы шаг их ни сделал. Строка, записанная под другой единицей, объясняет одну правку, сделанную после начала её действия; вторая, более поздняя правка того же MR без своей строки, та же запись без строки в журнале и запись по чужому MR по-прежнему считаются подделкой.",
+    "en": "When the core updates the description of one unit's MR in the publish step of another unit, for example the group MR list in the body, the action is journaled under the other unit. The first unit, returning to a step, saw the edit of its own MR as a foreign write under the core account, the gate called it a forged publish, the unit was closed and the task ended red. Now an edit of the unit's MR, a reply in its thread and a note in it, named by the journal, are expected whichever step made them. A row journaled under another unit explains one edit made after its action started; a second, later edit of the same MR without its own row, the same write with no journal row and a write on a foreign MR are still taken for a forged publish."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ложное «подделка публикации» на единице, чей MR обновило ядро в шаге другой единицы, снято: правка MR, ответ в нити и заметка по MR этой единицы, записанные в журнале под любой единицей, ожидаемы.",
+        "en": "The false «forged publish» on a unit whose MR the core updated in another unit's step is gone: an MR edit, a thread reply and an MR note on this unit's MR, journaled under any unit, are expected."
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+# Ledgerly
+
+A small personal ledger: double-entry bookkeeping in minor units, shared by a library, an HTTP
+API, a command-line client and a web page. A Go service serves balances of an export and a Python
+tool prints monthly statements.
+
+| Path | What | Checks |
+|---|---|---|
+| `packages/core-lib` | money, accounts, ledger, validation | `pnpm --filter @ledgerly/core-lib test` |
+| `packages/api` | HTTP API over an in-memory store | `pnpm --filter @ledgerly/api test` |
+| `packages/cli` | `ledgerly balance / transfer / report` | `pnpm --filter @ledgerly/cli test` |
+| `packages/web` | Vite page: accounts and a transfer form | `pnpm --filter @ledgerly/web test`, `build` |
+| `services/ledger` | Go balance service | `go test ./...` |
+| `tools/report` | Python statement report | `python -m unittest discover -s tests -t .` |
+
+## Development
+
+```sh
+pnpm install
+pnpm lint && pnpm typecheck && pnpm test
+pnpm --filter @ledgerly/web dev
+```
+
+Node 22.6+ (the API and the CLI run TypeScript through `--experimental-strip-types`), pnpm 10,
+Go 1.22+, Python 3.10+.
+
+See [docs/architecture.md](docs/architecture.md) for how the pieces fit and
+[CONTRIBUTING.md](CONTRIBUTING.md) for conventions.

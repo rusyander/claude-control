@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Card } from '@shared/ui/card';
 import { Stack } from '@shared/ui/stack';
 import { Button } from '@shared/ui/button';
+import { FieldAction } from '@shared/ui/field-action';
 import { Icon } from '@shared/ui/icon';
 import { StatusDot } from '@shared/ui/status-dot';
 import { TextField } from '@shared/ui/text-field';
@@ -10,6 +11,7 @@ import { Typography } from '@shared/ui/typography';
 import { integrationAnchor } from '@entities/PanelAgent';
 import type { CardHealth, HealthReason } from '../../model/telegramCard';
 import { TelegramWhen } from '../TelegramWhen/TelegramWhen';
+import { TelegramHowTo, TelegramWhy } from './TelegramGuide';
 import type { TelegramCardViewProps, TelegramSetupProps } from './TelegramCard.types';
 import styles from './TelegramCard.module.scss';
 
@@ -67,7 +69,7 @@ function HealthLine({ health, connected }: { health: CardHealth; connected: bool
 function Setup({ token, onToken, maskedToken, onCheck, checking, checkLine }: TelegramSetupProps) {
   const { t } = useTranslation();
   return (
-    <Stack direction="row" align="end" gap="var(--spacing-xs)" wrap className={styles.step}>
+    <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap className={styles.step}>
       <Stack flex={1} minWidth="240px">
         <TextField
           label={`${t('telegramCard.setup.bot')} · ${t('telegramCard.setup.token')}`}
@@ -84,14 +86,16 @@ function Setup({ token, onToken, maskedToken, onCheck, checking, checkLine }: Te
           isMono
         />
       </Stack>
-      <Button variant="secondary" size="sm" onClick={onCheck} isLoading={checking}>
-        {t('telegramCard.setup.check')}
-      </Button>
-      {checkLine?.ok ? (
-        <Typography variant="caption" color="success" role="status">
-          {checkLine.text}
-        </Typography>
-      ) : null}
+      <FieldAction>
+        <Button variant="secondary" size="sm" onClick={onCheck} isLoading={checking}>
+          {t('telegramCard.setup.check')}
+        </Button>
+        {checkLine?.ok ? (
+          <Typography variant="caption" color="success" role="status">
+            {checkLine.text}
+          </Typography>
+        ) : null}
+      </FieldAction>
     </Stack>
   );
 }
@@ -99,10 +103,12 @@ function Setup({ token, onToken, maskedToken, onCheck, checking, checkLine }: Te
 /**
  * Карточка Telegram (переделка 25.10.2026 по «мешанине» владельца).
  *
- * Не подключено — два шага: бот (токен, «Проверить») и вы («Подключить», /start).
+ * Не подключено — «Зачем это», шаги по порядку (открыты), два шага: бот (токен,
+ * «Проверить») и вы («Подключить», /start), примеры сообщений (свёрнуты).
  * Подключено — главный выключатель, состояние одним словом, кому пишет, «Когда
- * звать» тремя группами, «Отправить пробное» и одно «Сохранить»; редкое — в
- * «Дополнительно». Длинные объяснения — в справке по «?».
+ * звать» тремя группами, пишут ли сюда сессии вне панели, «Отправить пробное» и
+ * одно «Сохранить»; шаги и примеры свёрнуты; редкое — в «Дополнительно».
+ * Длинные объяснения — в справке по «?».
  */
 export function TelegramCardView(props: TelegramCardViewProps) {
   const { t } = useTranslation();
@@ -136,6 +142,8 @@ export function TelegramCardView(props: TelegramCardViewProps) {
 
         {connected ? null : (
           <>
+            <TelegramWhy />
+            <TelegramHowTo open withWhy={false} />
             <Setup {...props.setup} />
             <Stack gap="var(--spacing-2xs)" className={styles.step}>
               <Typography variant="body-sm" weight="semibold" as="span">
@@ -146,6 +154,7 @@ export function TelegramCardView(props: TelegramCardViewProps) {
               </Typography>
               {props.connect}
             </Stack>
+            {props.examples}
             {props.advanced}
             {/* Ручной путь (чат и id в «Дополнительно») сохраняется тем же «Сохранить». */}
             {props.canSave ? (
@@ -173,6 +182,7 @@ export function TelegramCardView(props: TelegramCardViewProps) {
             </Stack>
             {props.reconnecting ? props.connect : null}
             <TelegramWhen draft={draft} onChange={props.onChange} />
+            {props.relayLine}
             <Stack direction="row" gap="var(--spacing-xs)" justify="end" align="center" wrap>
               {props.saveLine ? (
                 <Typography
@@ -204,6 +214,8 @@ export function TelegramCardView(props: TelegramCardViewProps) {
                 {t('telegramCard.save')}
               </Button>
             </Stack>
+            <TelegramHowTo open={false} withWhy />
+            {props.examples}
             {props.advanced}
           </>
         ) : null}

@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync в главном процессе vitest — уборка каталога прогона идёт отсюда.
+import './src/platform/fs-repair.ts';
 import {
   existsSync,
   mkdirSync,
@@ -13,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 import { cleanLiveParent } from './src/platform/__fixtures__/clean-base.ts';
-import { reapCoreProcessesUnder } from './src/platform/__fixtures__/reap-home.ts';
+import { reapRunDir } from './src/platform/__fixtures__/reap-home.ts';
 
 /**
  * Свой temp и свой дом ядра на прогон набора. Интеграционный тест ядра никогда не пишет в
@@ -61,7 +63,8 @@ const alive = (pid: number): boolean => {
  * Снимается только `vl-*`, чей владелец мёртв; каталог живого прогона не трогается. Тем же
  * правилом — `vc-*` во временной папке (`prefix`, `legacy: false`): каталог без файла владельца там
  * может оказаться чужим, и снимается только размеченный прогоном.
- * Размеченный `REAP_MARK` каталог перед сносом отдаёт процессы ядра, записанные под ним (`reap`).
+ * Размеченный `REAP_MARK` каталог перед сносом отдаёт процессы ядра, записанные под ним, и те, чья
+ * командная строка его называет (`reap`): запись тест мог снести вместе со своим стендом.
  */
 export async function sweepStaleLive(
   parent: string,
@@ -69,7 +72,7 @@ export async function sweepStaleLive(
   {
     prefix = 'vl-',
     legacy = true,
-    reap = reapCoreProcessesUnder,
+    reap = reapRunDir,
   }: { prefix?: string; legacy?: boolean; reap?: (dir: string) => Promise<unknown> } = {},
 ): Promise<string[]> {
   const removed: string[] = [];
@@ -122,7 +125,50 @@ function reclaim(dir: string): void {
   }
 }
 
+/**
+ * Переменные, которыми ВНЕШНИЙ git (хук, `git bisect run`, алиас) уводит команды в свой репозиторий,
+ * — список `git rev-parse --local-env-vars`. Десятки тестов зовут git напрямую с окружением
+ * процесса; 15.11 `git bisect run` в рабочей копии отдал набору GIT_DIR, и `git init --bare`
+ * одноразового «сервера» теста записал core.bare=true в общий config настоящего репозитория (main
+ * и все копии перестали быть рабочими деревьями), а `git commit` теста лёг в саму копию. Прогон
+ * снимает их до первого теста и возвращает в конце. GIT_INTERNAL_SUPER_PREFIX называет git образа
+ * Linux (Debian bookworm), новый git на Windows — уже нет; список — объединение обоих.
+ */
+export const GIT_LOCAL_ENV = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_CONFIG',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_GRAFT_FILE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_PREFIX',
+  'GIT_INTERNAL_SUPER_PREFIX',
+  'GIT_SHALLOW_FILE',
+  'GIT_COMMON_DIR',
+] as const;
+const droppedGit = new Map<string, string>();
+
+/** Снять переменные git из `env` (имя без регистра — Windows), вернуть снятые: имя → значение. */
+export function dropGitLocalEnv(env: NodeJS.ProcessEnv = process.env): Map<string, string> {
+  const names = new Set<string>(GIT_LOCAL_ENV);
+  const out = new Map<string, string>();
+  for (const name of Object.keys(env)) {
+    const value = env[name];
+    if (!names.has(name.toUpperCase()) || value === undefined) continue;
+    out.set(name, value);
+    delete env[name];
+  }
+  return out;
+}
+
 export async function setup(): Promise<void> {
+  for (const [name, value] of dropGitLocalEnv()) droppedGit.set(name, value);
   // Прежние `vc-*` убитых прогонов — тем же правилом, что `vl-*` (только размеченные снимаются).
   await sweepStaleLive(tmpdir(), Date.now(), { prefix: 'vc-', legacy: false }).catch(
     () => undefined,
@@ -156,10 +202,12 @@ export async function teardown(): Promise<void> {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
+  for (const [name, value] of droppedGit) process.env[name] = value;
+  droppedGit.clear();
   // Хосты сессий и звеньев отвязаны (переживают ядро по замыслу) — сносить каталог можно только
   // после них: живой хост держал каталог, и прогон оставлял его вместе с процессом (02–03.11).
-  for (const dir of [sandbox, liveSandbox])
-    if (dir) await reapCoreProcessesUnder(dir).catch(() => undefined);
+  // Хост, чью запись тест снёс вместе со стендом, находится по командной строке (12.11).
+  for (const dir of [sandbox, liveSandbox]) if (dir) await reapRunDir(dir);
   for (const dir of [sandbox, liveSandbox])
     if (dir)
       try {

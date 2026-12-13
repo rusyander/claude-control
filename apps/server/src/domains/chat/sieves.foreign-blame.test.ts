@@ -67,7 +67,7 @@ describe('пробел «чужие −»: коммит, строки и пол�
 describe('строка «чужие −» с длинным списком путей', () => {
   const files = Array.from(
     { length: 12 },
-    (_, at) => `inst-chat-ui/src/app/config/router/guards/RequireChatAccess/part-${at}/index.tsx`,
+    (_, at) => `chat-ui/src/app/config/router/guards/RequireChatAccess/part-${at}/index.tsx`,
   );
   const report = (named: readonly string[]) =>
     scanSieveBlocks(

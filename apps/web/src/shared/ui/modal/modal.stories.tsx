@@ -155,9 +155,9 @@ export const БезНижнейПанели: Story = {
           size="md"
         >
           <Stack gap="var(--spacing-xs)">
-            <Typography>claude-opus-4-8 — 18,7 млрд</Typography>
-            <Typography>claude-fable-5 — 3,5 млрд</Typography>
-            <Typography>claude-opus-4-7 — 14,3 млн</Typography>
+            <Typography>claude-opus-5-5 — 18,7 млрд</Typography>
+            <Typography>claude-fable-5-2 — 3,5 млрд</Typography>
+            <Typography>claude-sonnet-5-5 — 14,3 млн</Typography>
           </Stack>
         </Modal>
       </>

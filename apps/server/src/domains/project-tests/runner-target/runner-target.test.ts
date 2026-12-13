@@ -7,7 +7,7 @@ import { playwrightTargets, sameStand, standTargets } from './runner-target.ts';
 /** Конфиг как у пакета e2e монорепозитория: общий адрес из переменной, у проекта inst — свой. */
 const CONFIG = `import { defineConfig } from '@playwright/test';
 // baseURL: 'http://commented.example' — комментарий не адрес
-const SHARED = process.env.E2E_BASE_URL ?? 'https://inst.dev.example.com';
+const SHARED = process.env.E2E_BASE_URL ?? 'https://stand.example.com';
 export default defineConfig({
   testDir: '.',
   use: { baseURL: SHARED, trace: 'off' },
@@ -31,10 +31,10 @@ describe('runner-target: адрес стенда из конфига Playwright'
       },
       {
         testDir: 'cp',
-        url: 'https://inst.dev.example.com',
+        url: 'https://stand.example.com',
         from: 'E2E_BASE_URL не задан — по умолчанию конфига',
       },
-      { url: 'https://inst.dev.example.com', from: 'E2E_BASE_URL не задан — по умолчанию конфига' },
+      { url: 'https://stand.example.com', from: 'E2E_BASE_URL не задан — по умолчанию конфига' },
     ]);
     expect(playwrightTargets(CONFIG, { INST_URL: 'http://127.0.0.1:9000' })[0]).toEqual({
       testDir: 'inst',
@@ -61,6 +61,6 @@ describe('runner-target: адрес стенда из конфига Playwright'
   it('sameStand: localhost ≡ 127.0.0.1, порт и схема различают', () => {
     expect(sameStand('http://localhost:5173/healthz', 'http://127.0.0.1:5173')).toBe(true);
     expect(sameStand('http://localhost:5173', 'http://localhost:5174')).toBe(false);
-    expect(sameStand('https://inst.dev.example.com', 'http://localhost:5173')).toBe(false);
+    expect(sameStand('https://stand.example.com', 'http://localhost:5173')).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ import { createTaskRegistry } from '../../conductor/tasks.ts';
 import { presetStep } from '../../conductor/scenario/presets.ts';
 import {
   keyOf,
+  LEARNED_CACHE_VERSION,
   learnedCachePath,
   type JournalSamples,
   type LearnedCache,
@@ -49,7 +50,8 @@ function failedRun(taskId: string, at: number): JournalSamples {
         activeMs: 0,
         turns: 0,
         outcome: 'failed',
-        lowered: true,
+        // Проба потолка: пониженные пробы в подъём потолка не входят (P223).
+        lowered: false,
         firstPass: { sampleId: `s-${taskId}`, at, passed: false, rung: 'sonnet·high', class: null },
       },
     ],
@@ -64,7 +66,7 @@ function plant(tasksDir: string, count: number, journals: LearnedCache['journals
     mkdirSync(join(tasksDir, id), { recursive: true });
     journals[id] = failedRun(id, Object.keys(journals).length);
   }
-  const cache: LearnedCache = { version: 3, journals, resets: {} };
+  const cache: LearnedCache = { version: LEARNED_CACHE_VERSION, journals, resets: {} };
   writeFileSync(learnedCachePath(dirname(tasksDir)), JSON.stringify(cache));
 }
 

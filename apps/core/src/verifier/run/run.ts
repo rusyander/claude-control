@@ -1,12 +1,16 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { CheckLeaseEnv } from '@agentdeck/contracts/core/records';
 import type { Fact } from '@agentdeck/contracts/core/facts';
+import { fileExists } from '../../platform/copy-fs.ts';
+import { currentOs } from '../../platform/os-kind.ts';
 import { identityOfPid, type ProcessIdentity } from '../../platform/process-identity.ts';
-import { ensureDir } from '../../platform/safe-io/files.ts';
+import { ensureDir, pathExists } from '../../platform/safe-io/files.ts';
 import { removeVerified } from '../../platform/safe-io/remove.ts';
 import { spawnResolved } from '../../platform/spawn.ts';
 import { stopTree } from '../../platform/tree-stop.ts';
-import { parseFailing, passingOf } from './failing.ts';
+import { namedPathsAsync } from '../key/index.ts';
+import { outputKind, parseFailing, passingOf } from './failing.ts';
+import { locatedIn } from './located.ts';
 import type { RunDeps, RunEnd, RunLease, RunResult, RunSpec } from './run.types.ts';
 import { failedCountOf } from './verdict.ts';
 
@@ -21,6 +25,29 @@ import { failedCountOf } from './verdict.ts';
 
 export const CHECK_LEASE_ENV: CheckLeaseEnv = 'AGENTDECK_CHECK_LEASE';
 export const LOG_CAP_BYTES = 2 * 1024 * 1024;
+/** Сколько снятие дерева ждёт личность корня: чтение таблицы процессов на Windows идёт 1–2 с. */
+export const IDENTITY_WAIT_MS = 5_000;
+/** Повтор удаления каталога прогона после снятого дерева: раундов и пауза между ними (≈ 3 с всего). */
+export const TEMP_RETRY_ROUNDS = 10;
+export const TEMP_RETRY_MS = 300;
+
+/**
+ * Ожидание `p` не дольше `ms`, затем `fallback`. Проигравший гонку таймер снимается сразу, а не живёт
+ * до своего срока (F-70 r3: голый `sleep` в гонке держал таймер до 5 с после конца снятия).
+ */
+async function within<T, F = undefined>(p: Promise<T>, ms: number, fallback?: F): Promise<T | F> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<F>((done) => {
+        timer = setTimeout(() => done(fallback as F), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Голова + хвост вывода (archived store.cjs LOG_CAP): начало объясняет запуск, конец — исход. */
 export class CappedLog {
@@ -77,19 +104,57 @@ async function epochOf(deps: RunDeps, taskId: string): Promise<number | null> {
   }
 }
 
+/**
+ * Файлы строк ошибок красного вывода от корня репо: корень — каталог копии над cwd проверки
+ * (`entry.cwd` звеньев вверх), существование — по диску копии. Поле только непустое.
+ */
+function locatedField(text: string, spec: RunSpec): Pick<RunResult, 'located'> {
+  const root = copyRootOf(spec);
+  const files = locatedIn(text, { root, cwd: spec.entry.cwd }, fileExists);
+  return files.length > 0 ? { located: files } : {};
+}
+
+/** Корень копии: каталог над cwd проверки (`entry.cwd` звеньев вверх). */
+function copyRootOf(spec: RunSpec): string {
+  const up = spec.entry.cwd.split('/').filter((s) => s !== '' && s !== '.');
+  return resolve(spec.cwd, ...up.map(() => '..'));
+}
+
+/**
+ * Какие из путей, названных красным выводом, лежат в копии сейчас (от её корня, как читает свежесть
+ * записей — `freshRecords`). Свежесть по спрятанному от git имени различает «было и пропало» (граница
+ * сдвигается) и «здесь не было» (слово из названия теста под `*.local`, граница не нужна) только по
+ * этому снимку: позже узнать, лежал ли файл при прогоне, не из чего. Разбор уступает цикл ядра.
+ */
+async function namedPresentField(
+  text: string,
+  spec: RunSpec,
+): Promise<Pick<RunResult, 'namedPresent'>> {
+  const root = copyRootOf(spec);
+  const present: string[] = [];
+  // Файл или каталог (`dist/`); не читается — в снимок не берётся, как до этого поля.
+  for (const rel of await namedPathsAsync(text, root, ''))
+    if (pathExists(join(root, ...rel.split('/')))) present.push(rel);
+  return present.length > 0 ? { namedPresent: present } : {};
+}
+
 export async function runCheck(spec: RunSpec, lease: RunLease, deps: RunDeps): Promise<RunResult> {
+  // Часы — первой строкой: `startedAt + ms` обязан быть настоящим концом прогона (см. RunResult).
+  const started = deps.now();
   const temp = join(spec.tempRoot, spec.checkRunId);
   ensureDir(temp);
   const env = {
     ...spec.env,
+    // `env:` шага CI — поверх окружения прогона, как у раннера CI; аренда и временный каталог — свои.
+    ...spec.entry.env,
     [CHECK_LEASE_ENV]: lease.leaseId,
     TMPDIR: temp,
     TMP: temp,
     TEMP: temp,
   };
   const epochBefore = await epochOf(deps, spec.taskId);
-  const started = deps.now();
   const log = new CappedLog();
+  let stopping: RunEnd | null = null;
   const finish = async (
     end: RunEnd,
     exit: number | null,
@@ -98,19 +163,32 @@ export async function runCheck(spec: RunSpec, lease: RunLease, deps: RunDeps): P
   ): Promise<RunResult> => {
     const ms = deps.now() - started;
     const epochAfter = await epochOf(deps, spec.taskId);
-    const removed = removeVerified(temp);
+    let removed = removeVerified(temp);
+    // Снятое дерево отпускает рабочие каталоги не мгновенно: Windows держит каталог, пока ушедший
+    // процесс не освободит дескриптор (сирота проверки внутри каталога прогона). Недолгий повтор —
+    // иначе каталог прогона оставался бы до чужой уборки.
+    for (let round = 0; stopping && !removed.removed && round < TEMP_RETRY_ROUNDS; round += 1) {
+      await within(new Promise<void>(() => undefined), TEMP_RETRY_MS);
+      removed = removeVerified(temp);
+    }
     const text = log.text();
-    const failedCount = failedCountOf(end, spec.entry.filter?.kind, text);
+    // Итог раннера — и у проверки CI со своим повтором по имени (F9): без него флаки её красный
+    // не повторит. Только `report` (`pnpm -r`) итог не берёт: сумма по пакетам — не одно число.
+    const failedCount = failedCountOf(end, spec.entry.filter?.kind ?? spec.entry.retry?.kind, text);
+    const redEnd = end === 'exit' && exit !== 0;
     return {
       end,
       exit,
       signal,
       ms,
+      startedAt: started,
       log: text,
       logBytes: log.total,
       truncated: log.truncated,
-      failing: end === 'exit' && exit !== 0 ? parseFailing(spec.entry.filter?.kind, text) : [],
-      ...passingOf(end, spec.entry.filter?.kind, text),
+      failing: end === 'exit' && exit !== 0 ? parseFailing(outputKind(spec.entry), text) : [],
+      ...passingOf(end, outputKind(spec.entry), text),
+      ...(redEnd ? locatedField(text, spec) : {}),
+      ...(redEnd ? await namedPresentField(text, spec) : {}),
       ...(failedCount !== undefined ? { failedCount } : {}),
       standEpoch: epochAfter,
       standMoved: epochBefore !== null && epochAfter !== null && epochBefore !== epochAfter,
@@ -132,24 +210,89 @@ export async function runCheck(spec: RunSpec, lease: RunLease, deps: RunDeps): P
   const child = launched.child;
   child.stdout?.on('data', (d: Buffer) => log.push(d));
   child.stderr?.on('data', (d: Buffer) => log.push(d));
+  let release: (end: { code: number | null; signal: string | null }) => void = () => undefined;
   const closed = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
+    release = resolve;
     child.on('close', (code, signal) => resolve({ code, signal }));
     child.on('error', () => resolve({ code: null, signal: null }));
   });
-  const known =
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  // Личность читается параллельно с ударами и сроком, а не перед ними: чтение таблицы процессов на
+  // Windows идёт 1,3–1,5 с (под нагрузкой дольше), и всё это время аренда прогона не билась —
+  // короткий прогон кончался без единого удара. Нужна личность только снятию дерева, оно её ждёт.
+  const identityRead: Promise<ProcessIdentity | null> =
     child.pid === undefined
-      ? null
-      : await identityOfPid(child.pid).catch((): Fact<ProcessIdentity> => ({ unknown: 'read' }));
-  const identity: ProcessIdentity | null = known && 'value' in known ? known.value : null;
+      ? Promise.resolve(null)
+      : identityOfPid(child.pid).then(
+          (known: Fact<ProcessIdentity>) => ('value' in known ? known.value : null),
+          () => null,
+        );
 
-  let stopping: RunEnd | null = null;
   let stopped: Promise<void> = Promise.resolve();
   let residual: string | undefined;
+  /** Корень вышел и собран (`exit` пришёл): его номер больше не его. */
+  const rootGone = (): boolean => child.exitCode !== null || child.signalCode !== null;
+  /**
+   * Снятие без личности корня (F-29). Windows: `kill()` — принудительно. POSIX: корень — лидер
+   * своей группы (`ownGroup`), TERM уходит группе, через `graceMs` — KILL ей же (один TERM корню
+   * не снимал процесс, что его игнорирует, и потомков группы). После этого вывод ждётся недолго:
+   * потомок вне группы, держащий stdout, не должен держать прогон — каналы закрываются, прогон
+   * считается законченным.
+   */
+  const killBlind = async (): Promise<string> => {
+    const pid = child.pid;
+    const os = deps.os ?? currentOs();
+    const graceMs = deps.graceMs ?? 5_000;
+    if (os === 'win32' || pid === undefined) child.kill();
+    else {
+      const send = deps.killProcess ?? ((to, name) => process.kill(to, name));
+      const toGroup = (name: NodeJS.Signals): void => {
+        try {
+          send(-pid, name);
+        } catch {
+          // Группы уже нет (корень вышел и потомков нет) или она не наша — по номеру корня, но только
+          // пока корень не собран: номер собранного корня система может отдать чужому процессу, и
+          // сигнал ушёл бы ему (F-68, F-69 r3).
+          if (rootGone()) return;
+          try {
+            send(pid, name);
+          } catch {
+            // Процесса нет: снимать нечего.
+          }
+        }
+      };
+      toGroup('SIGTERM');
+      await within(exited, graceMs);
+      toGroup('SIGKILL');
+    }
+    const settled = await within(
+      closed.then(() => true),
+      Math.min(graceMs, 2_000),
+      false as const,
+    );
+    if (!settled) {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      release({ code: child.exitCode, signal: child.signalCode });
+    }
+    return os === 'win32'
+      ? 'root identity unknown: tree not swept'
+      : 'root identity unknown: process group signalled, tree not verified';
+  };
   const sweep = async (): Promise<void> => {
+    // Чтение таблицы процессов без срока (`identityOfPid`) повисло бы вместе со снятием: срок и
+    // потеря аренды остались бы без действия. Не прочиталось за срок — как не прочиталось.
+    let waiting: NodeJS.Timeout | undefined;
+    const identity = await Promise.race([
+      identityRead,
+      new Promise<null>((resolve) => {
+        waiting = setTimeout(() => resolve(null), IDENTITY_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(waiting);
     if (!identity) {
-      // Личность не прочиталась — снимаем хотя бы корень по номеру; остаток назван.
-      child.kill();
-      residual = 'root identity unknown: tree not swept';
+      // Личность не прочиталась — снимаем корень (и его группу) по номеру; остаток назван.
+      residual = await killBlind();
       return;
     }
     const report = await stopTree(identity, {

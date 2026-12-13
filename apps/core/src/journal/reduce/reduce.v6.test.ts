@@ -138,6 +138,8 @@ describe('reduce v6 (stage 4 fold, CD§10)', () => {
       source: 'request',
       verdict: 'unknown',
       evidence: [],
+      // Причина строки вердикта доходит до свёртки: у `open` доказательств нет, текст — только в ней.
+      reason: 'derived',
     });
     expect(s.extractionReview).toEqual({ complete: false, seq: 7 });
     // Состав деления — из `unit.created.splitId`: единица без деления в список не попадает.

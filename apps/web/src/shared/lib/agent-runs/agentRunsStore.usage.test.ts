@@ -43,7 +43,7 @@ const usageFrame = (toolIds: string[], seq: number, output = 200): string =>
       output,
       cacheRead: 4000,
       cacheCreation: 50,
-      model: 'claude-opus-4-8',
+      model: 'claude-opus-5-5',
       costUsd: 0.012,
       toolIds,
     },

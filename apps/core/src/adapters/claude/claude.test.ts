@@ -1,12 +1,15 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { claudeRunFacts } from '@agentdeck/providers/claude';
+import { tierLadderOf } from '@agentdeck/providers/ladder';
 import type { SessionSpec } from '../adapter.types.ts';
 import {
   bindClaudeEndpoint,
   CLAUDE_CAPS,
   CLAUDE_CHANNELS,
+  CLAUDE_RUNG_ALIAS_VARS,
   createClaudeAdapter,
   planClaude as planWithLayer,
   VENDOR_CREDENTIALS,
@@ -87,6 +90,42 @@ describe('claude adapter — endpoint binding', () => {
       ok: true,
       binding: { env: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' } },
     });
+  });
+
+  it('F-36: a route that knows only the lease model gets every rung alias pointed at it; other routes get none', () => {
+    const local = bindClaudeEndpoint(CHANNEL, { ...ENDPOINT, aliasesToModel: true });
+    if (!local.ok) throw new Error(local.code);
+    const aliasVars = [
+      'ANTHROPIC_DEFAULT_OPUS_MODEL',
+      'ANTHROPIC_DEFAULT_SONNET_MODEL',
+      'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+      'ANTHROPIC_DEFAULT_FABLE_MODEL',
+    ];
+    for (const name of aliasVars) expect(local.binding.env[name]).toBe('stub-model');
+    expect(local.binding.env.ANTHROPIC_MODEL).toBe('stub-model');
+    // Шлюз и ключ вендора: ступень обслуживает вендор — ни одной переменной, даже пустой.
+    for (const vendor of [ENDPOINT, { ...ENDPOINT, aliasesToModel: false }]) {
+      const bound = bindClaudeEndpoint(CHANNEL, vendor);
+      if (!bound.ok) throw new Error(bound.code);
+      for (const name of aliasVars) expect(Object.hasOwn(bound.binding.env, name)).toBe(false);
+    }
+  });
+
+  it('F-36: the aliased rungs the judge reads are exactly the ladder rungs, each with its own variable', () => {
+    const ladder = tierLadderOf(claudeRunFacts);
+    expect(Object.keys(CLAUDE_RUNG_ALIAS_VARS).sort()).toEqual([...(ladder?.models ?? [])].sort());
+    expect(new Set(Object.values(CLAUDE_RUNG_ALIAS_VARS)).size).toBe(ladder?.models.length);
+  });
+
+  it('the judge reads every spelling the CLI folds into an aliased rung: [1m] suffix and opusplan, lower case', () => {
+    const spellings = createClaudeAdapter().aliasedRungs ?? [];
+    for (const rung of Object.keys(CLAUDE_RUNG_ALIAS_VARS))
+      expect(spellings).toEqual(expect.arrayContaining([rung, `${rung}[1m]`]));
+    expect(spellings).toEqual(expect.arrayContaining(['opusplan', 'opusplan[1m]']));
+    expect(spellings.every((s) => s === s.toLowerCase())).toBe(true);
+    // `default` CLI не разворачивает; полный id идёт как есть.
+    expect(spellings).not.toContain('default');
+    expect(spellings.some((s) => s.startsWith('claude-'))).toBe(false);
   });
 
   it('refuses a dialect or channel the CLI does not have', () => {
@@ -202,6 +241,15 @@ describe('claude adapter — launch plan', () => {
         plain: { type: 'stdio', command: 'node', args: [] },
       },
     });
+  });
+
+  it('P141 the subagent class in the step deny takes Agent and Task off the request and into permissions.deny', () => {
+    const plan = planClaude(
+      spec({ deny: { paths: [], commands: [], mcpTools: [], tools: ['subagent'] } }),
+    );
+    expect(after(plan.args, '--disallowedTools')?.split(',')).toEqual(['Agent', 'Task']);
+    const deny = JSON.parse(plan.files['claude/settings.json']!).permissions.deny as string[];
+    expect(deny).toEqual(expect.arrayContaining(['Agent', 'Task']));
   });
 
   it('no model in the spec (CLI default model) → argv carries no --model at all', () => {
@@ -384,9 +432,14 @@ describe('claude adapter — permissions', () => {
       target: 'git',
       argv: ['git', 'push', 'origin'],
       argvExact: true,
+      shells: ['bash'],
       tool: 'Bash',
       display: 'git  push origin',
     });
+    // Инструмент PowerShell — своя оболочка: судья читает его строку как PowerShell.
+    expect(
+      mapClaudePermission({ tool: 'PowerShell', input: { command: 'git push' } }),
+    ).toMatchObject({ action: 'exec', shells: ['powershell'] });
     expect(mapClaudePermission({ tool: 'Bash', input: {} })).toMatchObject({
       target: '',
       argv: [],
@@ -425,6 +478,17 @@ describe('claude adapter — permissions', () => {
       tool: 'Skill',
       display: 'Skill pdf',
     });
+  });
+
+  // Утверждение `shells: ['bash']` держится на описании инструмента в снимке CLI: обновление снимка с
+  // другой оболочкой краснит эту строку, а не молча меняет, как судья читает строки Bash.
+  it('the Bash tool of the pinned CLI snapshot runs Git Bash', () => {
+    const tools = JSON.parse(
+      readFileSync(new URL('./__fixtures__/s8-probe.tools.json', import.meta.url), 'utf8'),
+    ) as { name: string; description: string }[];
+    const bashTool = tools.find((t) => t.name === 'Bash');
+    expect(bashTool?.description).toContain('Git Bash');
+    expect(bashTool?.description).toContain('not cmd.exe or PowerShell');
   });
 
   it('absolute rule paths: POSIX form of a Windows drive, double slash for a root path', () => {

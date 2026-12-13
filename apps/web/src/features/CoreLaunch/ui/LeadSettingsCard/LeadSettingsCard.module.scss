@@ -131,6 +131,48 @@
   cursor: pointer;
 }
 
+/* Закрытая галочка читается закрытой целиком: подпись тише, курсор не зовёт щёлкнуть. */
+.check:has(input:disabled) {
+  color: var(--color-fg-muted);
+  cursor: not-allowed;
+}
+
+.grants {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2xs);
+  padding-top: var(--spacing-2xs);
+  // Сетка строк следует ширине своего блока, а не окна: узкая колонка карточки в широком окне.
+  container: lead-grants / inline-size;
+}
+
+.grantRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) repeat(2, minmax(110px, 1fr));
+  gap: var(--spacing-xs);
+  align-items: center;
+  padding: var(--spacing-3xs) 0;
+  border-bottom: 1px solid var(--color-border);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  @container lead-grants (max-width: 520px) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+// Кольца обучения по классу: строка на (роль, класс), под ней — руки и выведенные классы.
+.rings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+}
+
 .resetGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

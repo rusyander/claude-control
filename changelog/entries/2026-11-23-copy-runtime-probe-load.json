@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Подготовка копии под нагрузкой не пропускает go mod download",
+    "en": "Copy preparation under load no longer skips go mod download"
+  },
+  "summary": {
+    "ru": "Когда машина была занята, проверка версии Go, Node или Python не успевала ответить за 5 секунд и считалась отсутствием утилиты: подготовка копии писала «go не найден» и пропускала шаг. Теперь проверка, не успевшая ответить, повторяется один раз с запасом в 30 секунд.",
+    "en": "On a busy machine the Go, Node or Python version check did not answer within 5 seconds and was taken for a missing tool: copy preparation printed «go не найден» and skipped the step. A check that times out is now retried once with 30 seconds of headroom."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Группы", "en": "Groups" },
+      "text": {
+        "ru": "Проверка утилиты при подготовке копии различает «не успела ответить» и «нет такой утилиты»: снятая по сроку проверка повторяется один раз со сроком 30 секунд, поэтому go mod download и среда Python больше не пропускаются молча на загруженной машине. Утилита, которой нет, или проверка с ошибкой по-прежнему дают ответ сразу, без повтора.",
+        "en": "The tool check of copy preparation tells «did not answer in time» from «no such tool»: a check stopped by its deadline is retried once with a 30-second deadline, so go mod download and the Python environment are no longer skipped silently on a busy machine. A missing tool or a failing check still answers at once, with no retry."
+      }
+    }
+  ]
+}

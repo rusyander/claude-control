@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: чат в копии больше не падает у проектов с именем вида PROJ-123-ui-fix",
+    "en": "Task core: a copy chat no longer fails for projects named like PROJ-123-ui-fix"
+  },
+  "summary": {
+    "ru": "Журнал ядра прячет ключи и пароли под маской. Папка копий называется «<проект>-worktrees»: хвост «-worktrees» удлинял короткое имя проекта с цифрами и заглавными буквами настолько, что маска принимала его за случайный ключ и записывала путь копии как «••••••». Ядро читает этот путь из журнала обратно, поэтому дальше git запускался в несуществующей папке, а чат в копии падал с ошибкой «копии нет». Теперь папку копий маска судит по имени проекта до «-worktrees»: путь прячется, только если спряталось бы само имя проекта. Ключ из 24 знаков и длиннее перед «-worktrees», ключи с префиксом поставщика, пары «имя=значение» и ключи внутри адресов по-прежнему прячутся. Маска панели не менялась.",
+    "en": "The core journal hides keys and passwords behind a mask. The copy folder is named «<project>-worktrees»: the «-worktrees» tail made a short project name with digits and capitals long enough for the mask to take it for a random key and write the copy path as «••••••». The core reads that path back from the journal, so git then ran in a folder that does not exist and the copy chat failed with «no copy». Now the mask judges a copy folder by the project name before «-worktrees»: the path is hidden only when the project name alone would be. A key of 24 characters or more before «-worktrees», vendor-prefixed keys, name=value pairs and keys inside URLs are still hidden. The panel mask is unchanged."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Путь копии доходит до журнала ядра без маски, когда без маски остаётся имя самого проекта, и чат в копии работает у проектов вида ACME-CRM-v2-API.",
+        "en": "A copy path reaches the core journal unmasked whenever the project name itself stays unmasked, and the copy chat works for projects like ACME-CRM-v2-API."
+      },
+      "how": {
+        "ru": "В сторону откладывается только хвост «-worktrees» и только для проверки «похоже на случайный ключ»; часть до него проверяется как раньше, остальные правила маски не менялись.",
+        "en": "Only the «-worktrees» tail is set aside, and only for the «looks like a random key» check; the part before it is checked as before, and the other mask rules are unchanged."
+      }
+    }
+  ]
+}

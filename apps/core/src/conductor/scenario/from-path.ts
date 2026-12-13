@@ -1,6 +1,5 @@
 import { registryId } from '@agentdeck/contracts/core/ids';
 import {
-  scenarioProblems,
   scenarioSchema,
   type Gate,
   type Scenario,
@@ -14,6 +13,7 @@ import {
 } from '@agentdeck/contracts/group-path';
 import { presetStep } from './presets.ts';
 import { issuesOf } from './library.ts';
+import { scenarioProblemsOf } from './problems.ts';
 import { STEP_TITLES, type TitleLang, type TitlePair } from './titles.ts';
 
 /**
@@ -198,6 +198,6 @@ export function fromPath(source: PathSource): FromPathResult {
   };
   const parsed = scenarioSchema.safeParse(candidate);
   if (!parsed.success) problems.push(...issuesOf(parsed.error));
-  else problems.push(...scenarioProblems(parsed.data));
+  else problems.push(...scenarioProblemsOf(parsed.data));
   return { scenario: problems.length === 0 && parsed.success ? parsed.data : null, problems, ids };
 }

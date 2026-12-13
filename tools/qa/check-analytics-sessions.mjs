@@ -80,7 +80,7 @@ const id = after('--session-id') ?? after('--resume') ?? after('-r') ?? randomUU
       message: {
         id: 'msg-panel',
         role: 'assistant',
-        model: 'claude-sonnet-4-5',
+        model: 'claude-sonnet-5-5',
         content: [{ type: 'text', text: 'думаю' }],
         usage: { input_tokens: 10, output_tokens: 5 },
       },
@@ -124,7 +124,7 @@ function seedTranscript(cfg, root, name, id, ageMin) {
       message: {
         id: `msg-${name}`,
         role: 'assistant',
-        model: 'claude-sonnet-4-5',
+        model: 'claude-sonnet-5-5',
         content: [{ type: 'text', text: 'готово' }],
         usage: { input_tokens: 1200, output_tokens: 300 },
       },

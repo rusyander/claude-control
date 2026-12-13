@@ -1,0 +1,26 @@
+import { addMoney, formatAmount, monthKey, money, type Ledger, type Money } from '@ledgerly/core-lib';
+import type { ParsedArgs } from '../args.ts';
+import { renderJson, renderTable } from '../format.ts';
+import { t } from '../messages.ts';
+
+/** Inflow per month and account: positive entries only, transfers between own accounts included. */
+export function monthlyInflow(ledger: Ledger): Map<string, Money> {
+  const totals = new Map<string, Money>();
+  for (const entry of ledger.entries) {
+    if (entry.amount.amountMinor <= 0) continue;
+    const key = `${monthKey(entry.bookedOn)} ${entry.accountId}`;
+    const sum = totals.get(key) ?? money(0, entry.amount.currency);
+    totals.set(key, addMoney(sum, entry.amount));
+  }
+  return new Map([...totals.entries()].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+export function reportCommand(ledger: Ledger, args: ParsedArgs): string {
+  const totals = monthlyInflow(ledger);
+  if (args.json) return renderJson(Object.fromEntries(totals));
+  const rows = [...totals.entries()].map(([key, sum]) => {
+    const [month, account] = key.split(' ');
+    return [month ?? '', account ?? '', formatAmount(sum)];
+  });
+  return `${t(args.lang, 'report.header')}\n\n${renderTable(['Month', 'Account', 'Inflow'], rows)}`;
+}

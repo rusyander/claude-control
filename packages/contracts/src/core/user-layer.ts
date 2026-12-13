@@ -63,7 +63,13 @@ export interface UserLayerInventory {
     sourcePath: string;
   }[];
   skills: { name: string; path: string; flow: SkillFlow | null; extraKeys: string[] }[];
-  /** Определения подагентов: `model` `null` — наследует (не выше модели сеанса). */
+  /**
+   * Определения подагентов. `model`: имя — модель определения; `null` — строки `model:` нет или
+   * значение пустое (модель из окружения CLI, иначе модель сеанса), у переходника без окружения выбора модели
+   * подагента (qwen) — и `model: inherit` (`agentModelOf` сворачивает слово, исход тот же);
+   * `'inherit'` — Claude хранит слово как есть: модель сеанса, если `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`
+   * не ставит модель окружения поверх определения.
+   */
   agents: { name: string; model: string | null; path: string }[];
   /** Ничего не пропускается молча (F25): непрочитанный файл назван и входит в хеш как непрочитанный. */
   unread: { path: string; reason: string }[];

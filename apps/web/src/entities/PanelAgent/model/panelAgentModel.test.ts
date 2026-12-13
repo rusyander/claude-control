@@ -26,6 +26,24 @@ const pending = (id: string, summary = 's'): PanelPendingAction => ({
 });
 
 describe('pageNavigation', () => {
+  it('доска ядра: повторённый ключ фильтра — список значений, единичный — строка', () => {
+    expect(
+      pageNavigation({
+        route:
+          '/core?view=board&insource=jira&insource=gitlab&inassignee=none&sel=filtered&prep=queue',
+      }),
+    ).toEqual({
+      to: '/core',
+      search: {
+        view: 'board',
+        insource: ['jira', 'gitlab'],
+        inassignee: 'none',
+        sel: 'filtered',
+        prep: 'queue',
+      },
+    });
+  });
+
   it('переводит focus чата в id разговора, а не в якорь', () => {
     expect(pageNavigation({ route: '/chat', focus: 'abc' })).toEqual({
       to: '/chat',

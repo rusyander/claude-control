@@ -1,0 +1,98 @@
+diff --git a/packages/api/src/handlers/transfers.ts b/packages/api/src/handlers/transfers.ts
+index 009f201..589418c 100644
+--- a/packages/api/src/handlers/transfers.ts
++++ b/packages/api/src/handlers/transfers.ts
+@@ -5,7 +5,7 @@ import {
+   validateTransfer,
+   type Transfer,
+ } from '@ledgerly/core-lib';
+-import { created, fail, isRecord, ok } from '../http.ts';
++import { created, fail, isRecord, ok, type ApiResponse } from '../http.ts';
+ import type { Router } from '../router.ts';
+ import type { Store } from '../store.ts';
+ 
+@@ -32,13 +32,30 @@ function parseTransfer(body: unknown): Transfer | string {
+ export function transferRoutes(router: Router, store: Store): void {
+   router.add('GET', '/transfers', () => ok({ entries: store.current.entries }));
+ 
+-  // TODO(proof:api-idempotency): honour an `Idempotency-Key` so a retried POST posts once.
++  const seen = new Map<string, { fingerprint: string; response: ApiResponse }>();
++
+   router.add('POST', '/transfers', (req) => {
+-    const parsed = parseTransfer(req.body);
+-    if (typeof parsed === 'string') return fail(400, parsed);
+-    const issues = validateTransfer(store.current, parsed);
+-    if (issues.length > 0) return fail(422, 'transfer rejected', issues);
+-    const ledger = store.transfer(parsed);
+-    return created({ entries: ledger.entries.slice(-2) });
++    const key = req.headers?.['idempotency-key'];
++    if (key === undefined || key === '') return postTransferOnce(store, req.body);
++    const fingerprint = JSON.stringify(req.body ?? null);
++    const earlier = seen.get(key);
++    if (earlier) {
++      if (earlier.fingerprint !== fingerprint) {
++        return fail(422, 'Idempotency-Key was already used with a different body');
++      }
++      return earlier.response;
++    }
++    const response = postTransferOnce(store, req.body);
++    seen.set(key, { fingerprint, response });
++    return response;
+   });
+ }
++
++function postTransferOnce(store: Store, body: unknown): ApiResponse {
++  const parsed = parseTransfer(body);
++  if (typeof parsed === 'string') return fail(400, parsed);
++  const issues = validateTransfer(store.current, parsed);
++  if (issues.length > 0) return fail(422, 'transfer rejected', issues);
++  const ledger = store.transfer(parsed);
++  return created({ entries: ledger.entries.slice(-2) });
++}
+diff --git a/packages/api/src/http.ts b/packages/api/src/http.ts
+index e88e214..463d39c 100644
+--- a/packages/api/src/http.ts
++++ b/packages/api/src/http.ts
+@@ -4,6 +4,8 @@ export interface ApiRequest {
+   path: string;
+   query: URLSearchParams;
+   body: unknown;
++  /** Request headers with lower-case names; absent when the caller sends none. */
++  headers?: Readonly<Record<string, string>>;
+ }
+ 
+ export interface ApiResponse {
+diff --git a/packages/api/src/server.ts b/packages/api/src/server.ts
+index 787d974..56db581 100644
+--- a/packages/api/src/server.ts
++++ b/packages/api/src/server.ts
+@@ -1,4 +1,4 @@
+-import { createServer, type IncomingMessage, type Server } from 'node:http';
++import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http';
+ import { pathToFileURL } from 'node:url';
+ import { createApp, type App } from './app.ts';
+ import { readConfig, type ApiConfig } from './config.ts';
+@@ -16,6 +16,15 @@ async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ }
+ 
++/** Node already lower-cases header names; repeated headers are joined the way HTTP allows. */
++function flatHeaders(headers: IncomingHttpHeaders): Record<string, string> {
++  const out: Record<string, string> = {};
++  for (const [name, value] of Object.entries(headers)) {
++    if (value !== undefined) out[name] = Array.isArray(value) ? value.join(', ') : value;
++  }
++  return out;
++}
++
+ export function serve(app: App, config: ApiConfig): Server {
+   return createServer(async (req, res) => {
+     const url = new URL(req.url ?? '/', `http://${config.host}`);
+@@ -32,6 +41,7 @@ export function serve(app: App, config: ApiConfig): Server {
+       path: url.pathname,
+       query: url.searchParams,
+       body,
++      headers: flatHeaders(req.headers),
+     });
+     res.writeHead(out.status, { 'content-type': 'application/json' });
+     res.end(JSON.stringify(out.body));

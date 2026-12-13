@@ -96,11 +96,19 @@ await runOnStand(
       last?.lastExit?.code === 1,
       JSON.stringify(last?.lastExit),
     );
+    // Ядро вышло само (битая настройка) — причина «вышло», а не снятие надзором по сроку.
+    check(
+      'причина ухода — выход самого ядра, не снятие по сроку',
+      last?.lastExit?.cause === 'exit' && last?.lastExit?.limitMs === null,
+      JSON.stringify(last?.lastExit),
+    );
 
     const browser = await chromium.launch();
     try {
       const page = await stand.newPage(browser);
-      await page.goto(`${stand.webUrl}/core`);
+      // С этапа 12 `/core` открывает доску (D13, b0ea8fa01); пустое состояние «Задач пока нет»,
+      // по которому шаг 3 видит ожившее ядро, — у вида «Список». Карточка сбоя есть в обоих видах.
+      await page.goto(`${stand.webUrl}/core?view=list`);
       const card = page.locator('[data-core-fault-view="fault"]');
       await card.waitFor({ timeout: 30_000 });
       const text = await card.innerText();

@@ -46,8 +46,9 @@ alone. The MR text's claims have ONE
 owner too, the SPEC lane of their group — the other lane rows them `n/a — SPEC, lane <id>`.
 
 Review agents spawn unasked (the kit delegation rule): one line before the first spawn names the plan's
-lane-rounds, waves and `lane-high`. `spawn-cost-guard` passes a tagged `lane-high` spawn — `deep-review
-r<k> lane <id>`, `deep-review verify prove-<k>` — 100 per session, the 101st asks. A lane's rounds read
+lane-rounds, waves, `lane-high` and the model mode (below). `spawn-cost-guard` passes a tagged `lane-high`
+spawn — `deep-review r<k> lane <id>`, `deep-review verify prove-<k>` — 100 per session, the 101st asks; a
+`model: 'sonnet'` spawn passes its cheaper-model door uncounted. A lane's rounds read
 disjoint chunks, so **every lane-round runs at once**: the plan prints waves of ≤6, round-major (r1 of
 every lane first); wave 1 goes out in one message, each further lane-round as a slot frees. The spawn
 prompt is the stub the plan prints — `Your full brief is <abs path> — Read it first, in one Read.` plus
@@ -67,6 +68,80 @@ X rK — c…` proves ran. A fresh agent per RERUN line, same artifact, only tho
 hint from a finding elsewhere (a round carrying another lane's findings voids the run's score). Repeat
 to exit 0; the `**Ledger:** N/M files · … rounds k of N` line goes into the report verbatim.
 
+**Passes left at the cap** — `check` also prints `PASSES lane X rK: promises, history — <command>` for a
+lane that read its chunks and ran out before those `## Passes` keys, whatever site their lines name. Run
+the command: it writes a short brief (those passes, the chunk list, the prior file's id ceiling) and prints
+its stub. Spawn it as `deep-review r<k> lane X passes`, type `lane-high`. Deliverable
+`lane-X-rK-passes.md`, header `# Lane X rK passes — c…`: new candidates and the answered keys, which leave
+the Ledger and replace the given-up lines in `Passes`. One catch-up per lane-round; what it cuts short too
+stays named in the Ledger and asks for nothing.
+
+## Model mode
+
+Which model each review subagent runs on (SKILL §2 table). The panel core pins the mode per task and
+writes it into the session brief as a tag — `[review-mode <mode> lanes=<model> twin=<model|none>
+provers=<model> green=<model|none>]`, models `sonnet` / `opus`; the tag wins over any mode word in a
+later prompt, and the brief line it ends names the preset to run. Without a tag the user's words decide:
+"strict", "thorough", "full", "deep", "on Opus" → strict; "quick", "fast", "shallow", "surface" → fast
+(the critical preset below); "economical", "overview", "on a budget" → the breadth preset below, models
+as in fast; anything else, "on Sonnet" included → mixed. `opus` = `model: 'opus'` on the spawn (lane-high is Sonnet by frontmatter; a tagged spawn with no `model` gets the session model on Claude, stays Sonnet on another vendor's model), `sonnet` = `model: 'sonnet'`.
+
+- **mixed** — `plan … --twin`: every planned lane-round is marked `[model sonnet]` in the waves, and each
+  SPEC-owning lane with docs/contract chunks gets a twin `Z<k>` over exactly those chunks,
+  `[model opus, twin of S1]` (description `deep-review r<k> lane Z<k>`). The twin owns the MR claims in its
+  own brief, never reads its original's file; `review-merge` globs its file like any lane's, `check` never
+  counts it. `review-plan prompt --plan <plan.json> --twin <lane> [--round k]` writes one twin brief later.
+  Provers of 🔴🟡❓ run on Opus, provers of 🟢 on `sonnet`.
+- **strict** — plain `plan`, every lane and prover on Opus, no twin.
+- **fast** — the critical preset below: hunters on `sonnet`, provers of 🔴🟡❓ on Opus, no twin.
+
+T2 never upgrades the mode by itself: `plan --twin` on a T2 plan prints one hint line for the user, and
+the user decides.
+
+## Critical preset — "quick", "surface"
+
+A shallow review still has two depths: EVERY critical and important place of the change checked fully,
+everything else skimmed once for drift, never dug into. Why: breadth over a 210-file MR raised no 🔴;
+a pass over the critical places afterwards found them.
+
+- Deep zones: all critical and important ones, no cap — files behind `risk-tier` markers, hubs,
+  entry-point chains, behavioural files without a test, state/graph mutations, contract and backend
+  parity, the acceptance rows as one zone. A zone = what one agent reads whole, callers included;
+  waves of ≤6.
+- Light pass: the rest (docs, help, locales, layout and styles, project-rule conformance) — one Sonnet
+  lane `deep-review r<N> lane L`, a second past its ≈95k; hunks only, no callers, no probes. It flags
+  drift (text ≠ code, locale gaps, rule breaks, renames not carried through) with `file:line` and both
+  sides quoted; its 🔴/🟡/❓ go to the same Opus provers.
+- Scratch clone at head, deps linked (junction `node_modules`, unlinked before cleanup): L1 probes run.
+- One shared brief `.agent/tmp/review-<slug>/critical-brief.md` (shas, scratch and probe dir, CI
+  status, frame files, method, deliverable `lane-D<k>.md` in the lane-report shape) + a per-zone prompt:
+  its paths and key questions (every exit, invalid state saved, undo, read-only, runner parity). A lane
+  out of context → a fresh lane on exactly what it left unread.
+- Models, Sonnet first: hunters `model: 'sonnet'`, description `deep-review r<N> lane D<k>`; every
+  🔴/🟡/❓ they raise goes to Opus provers (`review-merge merge` → `deep-review verify prove-<k>`,
+  `model: 'opus'`). Hunters record bugs, not test gaps; 🟢 kept few.
+- The verdict names both depths: "critical and important zones checked deep: <list>; the rest
+  skimmed", never "no remarks"; the `Ledger` counts light-pass files as skimmed.
+
+## Breadth preset — `plan --preset breadth`
+
+Only on the user's word ("economical", "overview", "on a budget") or as the cheaper option in the fleet
+question when the full plan exceeds `--max-rounds`; never by itself. Why: measured on one MR, 2 deep +
+6 breadth lanes raised 63 findings for ≈1.6M tokens where the full plan was 42 lane-rounds ≈6–8M; built
+by hand it lost the claims table and the severity scale, so it is a plan, not an improvisation.
+
+- Deep: lanes A and B over the same runtime-code chunks, one round each (largest code changes first, or
+  `--deep <paths>`); code past that round goes to breadth.
+- Breadth: ≤6 lanes, each remaining chunk read by exactly one — TEST (tests, translations), SPEC (docs,
+  contracts, the MR description's claims), BUILD (CI, Dockerfile, Makefile, helm, configs, styles,
+  data), CODE (leftover code). A kind too big for one lane splits into more of the same kind, zones kept
+  whole.
+- A breadth lane writes every pass row but runs only those its chunks trigger; no catch-up round.
+- Proof: each lane proves its own 🔴/🟡 (L0 cite on every path, or an L1 probe in the scratch clone); no
+  prover round. One merge agent (`review-merge merge-prompt`, spawned as `deep-review verify merge`)
+  re-proves every 🔴, dedupes, writes F-blocks and fills `header.md`.
+- The verdict says "breadth mode"; the `Ledger` counts breadth chunks with one reader.
+
 ## Lane context and tool calls
 
 Each turn re-bills the whole context, so a lane's cost is Σ per-turn context: the peak and the number
@@ -76,7 +151,8 @@ a chunk is ONE message — its pack windows, the callers and enclosing code it n
 changed symbol. The `lane-budget` hook (`hooks/lib/lane-budget.mjs`, lane subagents only) holds both:
 at the cap one line — write the deliverable as it stands, name the unread chunks, hand back (`check`
 turns them into RERUN rounds at a small context); 25k past it a firmer line; three single-read turns in
-a row → a batch line. An owner note «NO rerun rounds» / «read ALL chunks» silences the cap line.
+a row → a batch line. An owner note «NO rerun rounds» / «read ALL chunks» silences the cap line. A
+`review: …` agent has no cap of its own: it gets the batch line, and one notice past ≈150k.
 
 **Long checks are the orchestrator's, and once.** A lane runs no `mustfail`: its reverts change files
 other lanes are reading in the same clone. After the lanes return, the orchestrator runs it once —
@@ -96,12 +172,12 @@ against `git show <base>:<file>`; a `git archive` clone of base only when the ch
 
 ## The four artifact lanes
 
-| lane     | owns this artifact                                                                                                                                                                                                          | reads first                                                                         | catches                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| CONSUMER | changed symbol → every caller, sibling and parse site → the contract each relies on                                                                                                                                         | the callers outside the diff the brief lists                                        | siblings deviating, parse twice, shared-code severity                     |
-| SPEC     | frame line (ticket, epic child, spec, rule doc) and contract claim (schema, API docs, README, help — [axis-2.md](axis-2.md) §h) → code site → request on the stand → status                                                 | the contract and the frame, no hunk before them; then dependency order leaf → entry | docs ≠ code, unwalked acceptance lines, unapplied rule docs, «looks done» |
-| TEST     | entry point × trigger grid (restart · recovery · workload / cap N and N+1 · config 0 / empty / unset · sequencing · compatibility · concurrency · twice · never · half-done) × exit × channel, one must-fail input per cell | tests first, then entry points                                                      | promise × exit × channel, config surface, tests that cannot go red        |
-| AUTHZ    | role × action × layer (UI guard · route guard · API), plus each trust boundary's attacker                                                                                                                                   | route and permission maps                                                           | RBAC per flow, delegation, the attacker pass                              |
+| lane     | owns this artifact                                                                                                                                                                                                          | reads first                                    | catches                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------- |
+| CONSUMER | changed symbol → every caller, sibling and parse site → the contract each relies on                                                                                                                                         | the callers outside the diff the brief lists   | siblings deviating, parse twice, shared-code severity                     |
+| SPEC     | frame line (ticket, epic child, spec, rule doc) and contract claim (schema, API docs, README, help — [axis-2.md](axis-2.md) §h) → code site → request on the stand → status                                                 | contract + frame before any hunk; leaf → entry | docs ≠ code, unwalked acceptance lines, unapplied rule docs, «looks done» |
+| TEST     | entry point × trigger grid (restart · recovery · workload / cap N and N+1 · config 0 / empty / unset · sequencing · compatibility · concurrency · twice · never · half-done) × exit × channel, one must-fail input per cell | tests first, then entry points                 | promise × exit × channel, config surface, tests that cannot go red        |
+| AUTHZ    | role × action × layer (UI guard · route guard · API), plus each trust boundary's attacker                                                                                                                                   | route and permission maps                      | RBAC per flow, delegation, the attacker pass                              |
 
 A cell is `clean — file:line` · `finding` · `n/a — why` · `live probe needed`; the lane is done when
 no cell is empty, every file of its chunks has a ledger row, and every `## Passes` key is answered. A
@@ -112,12 +188,18 @@ their own, routed to TEST lanes only.
 The deliverable — `.agent/tmp/review-<slug>/lane-<id>[-r<k>].md` — opens with the round header (one
 Write, then Edit; never echo or a heredoc) and holds the ledger, the artifact table, `## Candidates` in
 the C-line shape of SKILL §3, and `## Passes`. **Probe hygiene**: the clone is shared by every lane, so
-a probe file is named `zz_lane<id>_r<k>_*` and deleted before hand-back.
+a probe file is named `zz_lane<id>_r<k>_*` and deleted before hand-back. A probe that must sit inside a
+package goes to the lane's own copy: `review-plan worktree --scratch <clone> --name lane-<id>-r<k>` prints
+its path (dependencies linked); the shared clone stays on head, with no stash, commit, checkout or reset.
 
 ## Chunks and windows
 
 One pass reads at most ~400 changed lines plus the context it needs; lines are the recall bound, tokens
-the context bound. Each chunk's candidates are written before the next is opened. Read the diff from
+the context bound. Each chunk's candidates are written before the next is opened. A candidate's site is
+the head file's own line, seen in a Read of that file; every other place the fix touches follows in the
+same field — `a.mdx:537 (also b.mdx:557 x.go:711)`: the merge places a candidate by that field alone. A
+pack line, `~N` or a function name is no site, and a candidate without one is the one the merge cannot
+place. Read the diff from
 `pack.diff` in the line windows the brief lists (each <10k tokens: Read `offset` = first line, `limit`
 = length) — never the whole pack, never a grep for `^diff --git` offsets; outside a plan, per file
 (`git diff <base> <head> -- <file>`). A persisted `tool-results/*.txt` — a whole MR diff the MCP could

@@ -1,0 +1,48 @@
+{
+  "title": {
+    "ru": "Круг правки после зелёной интеграции больше не заводит задачу в повторяющийся конфликт",
+    "en": "A fix round after a green integration no longer drives the task into a repeating conflict"
+  },
+  "summary": {
+    "ru": "В задаче из нескольких частей с единицей интеграции правка одной части после зелёной проверки интеграции запускала цепочку отказов. Сборка коммитов пересобирала всю ветку части от базы, и уже слитые коммиты получали новые sha. Проверка интеграции заново открывала требования, которые закрыли сами части, потому что ключ проверки в её копии не совпадал. Часть, стоявшая после других без своих коммитов, продолжала держать старую версию тех же строк. Каждый круг ворот интеграции повторял один и тот же конфликт, пока круги не кончались. Теперь интеграция сходится за следующий круг.",
+    "en": "In a multi-part task with an integration unit, a fix to one part after a green integration check started a chain of refusals. Commit composition rebuilt the whole part branch from the base, and commits already merged got new SHAs. The integration check reopened requirements the parts had closed themselves, because the check key did not match in its copy. A part placed after others with no commits of its own kept the old version of the same lines. Every integration gate round repeated the same conflict until the rounds ran out. Now the integration converges on the next round."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Повторная сборка коммитов части не переписывает коммиты, которые уже собраны или чисты: переписывается только хвост после них, поэтому слитый в интеграцию коммит остаётся предком ветки. Это держится и тогда, когда в ветку части слита база: коммиты базы не считаются коммитами части, а слияние остаётся в истории ветки. Если переписывать приходится коммит до слияния, слияние создаётся заново с теми же родителями, поэтому решённый конфликт с базой не возвращается.",
+        "en": "Recomposing a part's commits no longer rewrites commits that are already composed or clean: only the tail after them is rewritten, so a commit merged into the integration stays an ancestor of the branch. This also holds when the base has been merged into the part branch: base commits are not counted as the part's commits, and the merge stays in the branch history. When a commit before the merge has to be rewritten, the merge is re-created with the same parents, so a resolved conflict with the base does not come back."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Сообщение коммита слияния, которое пишет сессия при решении конфликта с базой, проходит то же сито текста, что и обычные коммиты: подпись авторства снимается, а слияние создаётся заново с теми же родителями, деревом и автором. Подпись, которую сборка снять не может (коммит на боковой ветке, слитой обратно в ветку части), больше не уходит в MR: публикация отказывает и отправляет часть на шаг правки, а отказ называет короткий sha и тему каждого такого коммита.Коммиты, которые уже лежат в базе на сервере и пришли слиянием базы, не публикуются и сито не проходят.",
+        "en": "A merge commit message written by the session while resolving a conflict with the base goes through the same text sieve as regular commits: an attribution trailer is removed, and the merge is re-created with the same parents, tree and author. A trailer that composition cannot remove (a commit on a side branch merged back into the part branch) no longer reaches the MR: publishing refuses and sends the part to a fix step, and the refusal names the short SHA and subject of each such commit.Commits already on the server base that came in through a base merge are not published and are not sieved."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Единица интеграции судит только требования, которыми не владеет ни одна рабочая часть, и больше не открывает заново требования, закрытые самими частями.",
+        "en": "The integration unit judges only the requirements no work part owns, and no longer reopens requirements the parts closed themselves."
+      },
+      "how": {
+        "ru": "Ключ проверки больше не зависит от времени установки пакетов и пути копии в node_modules/.modules.yaml, в том числе у вложенных пакетов рабочей области: две копии с одной установкой получают один ключ, другой набор пакетов ключ меняет. Регистр букв в пути копии не учитывается только на Windows.",
+        "en": "The check key no longer depends on the package install time and the copy path in node_modules/.modules.yaml, including nested workspace packages: two copies with the same install share one key, while a different package set changes it. Letter case in the copy path is ignored only on Windows."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Часть без своих коммитов, стоящая после других частей, переносится на их новые головы, когда их история переписана, и так при каждой новой перезаписи. Лента задачи показывает это сигналом с прежней и новой головой. Перенесённая часть проходит проверку заново и публикует только свои изменения. Часть со своими коммитами, с открытым MR, ещё работающая или с несохранёнными правками не трогается, её конфликт по-прежнему назван. Если перенос не удался, круг ворот интеграции красный с названной причиной, а копия части остаётся на прежней голове. Если ядро остановилось после переноса, но до записи в ленту, следующий круг дописывает сигнал и считает базой части новую голову.",
+        "en": "A part with no commits of its own, placed after other parts, is moved onto their new heads when their history is rewritten, and again on every later rewrite. The task feed shows this as a signal with the previous and the new head. The moved part is checked again and publishes only its own changes. A part with its own commits, an open MR, still running or with unsaved edits is left alone, and its conflict is still named. If the move fails, the integration gate round is red with the reason named, and the part's copy stays on its previous head. If the core stopped after the move but before writing to the feed, the next round writes the signal and takes the new head as the part's base."
+      }
+    }
+  ]
+}

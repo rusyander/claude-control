@@ -23,8 +23,6 @@ export const integrationsEn: Record<IntegrationsMessageCode, string> = {
   'request-forge-kind-missing':
     'Request rejected: no forge kind selected (github or gitlab) ({{field}}).',
   'request-title-missing': 'Request rejected: no title specified ({{field}}).',
-  'request-url-not-merge-request':
-    'Request rejected: the link does not look like a merge request ({{field}}).',
   'request-project-dir-missing': 'Request rejected: no project folder specified ({{field}}).',
   'request-run-missing': 'Request rejected: no run specified ({{field}}).',
   'request-publish-target': 'Request rejected: you can publish to confluence or jira ({{field}}).',
@@ -85,6 +83,12 @@ export const integrationsEn: Record<IntegrationsMessageCode, string> = {
     'Request rejected: two servers were chosen for “{{id}}” — keep one ({{field}}).',
   'integration-not-connected':
     "{{title}} is not connected: switch it on and save the token in the panel's settings.",
+  'link-connection-unknown':
+    'Request rejected: there is no connection «{{id}}» in Settings — pick another one ({{field}}).',
+  'request-connections-extra-max':
+    'Request rejected: no more than {{max}} extra connections ({{field}}).',
+  'integration-primary-not-removable':
+    '{{title}}: the primary connection cannot be removed — it can only be forgotten.',
   'tms-not-connected':
     "Test management is not connected: switch it on and save the token in the panel's settings.",
   'tms-system-not-chosen':

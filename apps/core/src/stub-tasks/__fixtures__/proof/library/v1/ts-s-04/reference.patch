@@ -1,0 +1,86 @@
+diff --git a/packages/cli/src/format.ts b/packages/cli/src/format.ts
+index c3149fe..a9a28e0 100644
+--- a/packages/cli/src/format.ts
++++ b/packages/cli/src/format.ts
+@@ -15,7 +15,24 @@ export function renderTable(header: readonly string[], rows: readonly (readonly
+   return [line(header), rule, ...rows.map(line)].join('\n');
+ }
+ 
+-// TODO(proof:cli-json-output): print `--json` output with stable key order and a trailing newline.
++/** Plain objects get their keys sorted at every depth; arrays keep their order. */
++function sortKeys(value: unknown): unknown {
++  if (Array.isArray(value)) return value.map(sortKeys);
++  if (value === null || typeof value !== 'object') return value;
++  const record = value as Record<string, unknown>;
++  return Object.fromEntries(
++    Object.keys(record)
++      .sort()
++      .map((key) => [key, sortKeys(record[key])]),
++  );
++}
++
++/** `--json` output: keys in a stable order, two-space indent, one trailing newline (diffable, pipeable). */
+ export function renderJson(value: unknown): string {
+-  return JSON.stringify(value);
++  return `${JSON.stringify(sortKeys(value), null, 2)}\n`;
++}
++
++/** Writes command output with exactly one trailing newline, whether or not the text has one. */
++export function print(text: string): void {
++  process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
+ }
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index 9215a99..8edd52d 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -4,6 +4,7 @@ import { balanceCommand } from './commands/balance.ts';
+ import { reportCommand } from './commands/report.ts';
+ import { transferCommand } from './commands/transfer.ts';
+ import { loadLedger, saveLedger } from './data.ts';
++import { print } from './format.ts';
+ import { t } from './messages.ts';
+ 
+ function main(argv: readonly string[]): number {
+@@ -12,22 +13,22 @@ function main(argv: readonly string[]): number {
+   const ledger = loadLedger(file);
+   switch (args.command) {
+     case 'balance':
+-      console.log(balanceCommand(ledger, args));
++      print(balanceCommand(ledger, args));
+       return 0;
+     case 'report':
+-      console.log(reportCommand(ledger, args));
++      print(reportCommand(ledger, args));
+       return 0;
+     case 'transfer': {
+       const ids = createIdSource('tx', ledger.entries.length + 1);
+       const today = new Date().toISOString().slice(0, 10);
+       const result = transferCommand(ledger, args, today, () => ids.next());
+       if (result.ok) saveLedger(file, result.ledger);
+-      console.log(result.output);
++      print(result.output);
+       return result.ok ? 0 : 1;
+     }
+     case 'help':
+       // TODO(proof:cli-help-text): list every command with its flags and one example each.
+-      console.log(t(args.lang, 'help.usage'));
++      print(t(args.lang, 'help.usage'));
+       return 0;
+   }
+ }
+diff --git a/packages/cli/test/format.test.ts b/packages/cli/test/format.test.ts
+index 20cf758..7fda4a6 100644
+--- a/packages/cli/test/format.test.ts
++++ b/packages/cli/test/format.test.ts
+@@ -38,7 +38,9 @@ describe('messages', () => {
+     expect(t('en', 'transfer.rejected')).toBe('Transfer rejected: {reason}');
+   });
+ 
+-  it('serialises JSON output', () => {
+-    expect(renderJson({ a: 1 })).toBe('{"a":1}');
++  it('serialises JSON output with sorted keys, indent and a trailing newline', () => {
++    expect(renderJson({ b: [{ d: 1, c: 2 }], a: 1 })).toBe(
++      '{\n  "a": 1,\n  "b": [\n    {\n      "c": 2,\n      "d": 1\n    }\n  ]\n}\n',
++    );
+   });
+ });

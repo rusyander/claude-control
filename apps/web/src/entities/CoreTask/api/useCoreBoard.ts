@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  BoardCardsReply,
   BoardEntriesReply,
   BoardEntryDraft,
   BoardMoveTo,
-  BoardReply,
 } from '@agentdeck/contracts/core/board';
 import type { BoardEntriesBody, BoardMoveBody } from '@agentdeck/contracts/core/panel-api';
 import { queryKeys } from '@shared/api/query-keys';
@@ -21,17 +21,28 @@ export const CORE_BOARD_KEY = [...queryKeys.core.all, 'board'] as const;
 export const BOARD_REFRESH_MS = 5_000;
 
 /**
+ * Вид доски панели (P259): ответ без `entries` — тела снимков тикетов панель не читает, а под
+ * девятью сотнями «Входящих» они — мегабайты на каждой перечитке.
+ */
+export const BOARD_PATH = '/board?view=cards';
+
+/** Чтение доски: один и тот же запрос у доски, шапки чата и счётчика групп. */
+export const readBoard = () => coreGet<BoardCardsReply>(BOARD_PATH);
+
+/**
  * Доска задач ядра — ОДИН запрос на раздел и шапку чата (P160: счётчик «ждёт вас» в чате и
  * полосы `/groups` читают тот же ответ). Скрытая вкладка не перечитывает (`refetchIntervalInBackground`
  * по умолчанию выключен). Ядра нет или доска не подключена — ошибка запроса, решает страница.
+ * `placeholder` — снимок прошлой доски для первой отрисовки (C3): показан, пока живой ответ в пути.
  */
-export function useCoreBoard() {
+export function useCoreBoard(placeholder?: BoardCardsReply) {
   return useQuery({
     queryKey: CORE_BOARD_KEY,
-    queryFn: () => coreGet<BoardReply>('/board'),
+    queryFn: readBoard,
     refetchInterval: BOARD_REFRESH_MS,
     retry: false,
     meta: { silentError: true },
+    ...(placeholder ? { placeholderData: placeholder } : {}),
   });
 }
 
@@ -55,7 +66,7 @@ export const GROUP_COUNT_REFRESH_MS = 60_000;
 export function useCoreGroupLaneCount(): { count: number | undefined; failed: boolean } {
   const { data, isError } = useQuery({
     queryKey: CORE_BOARD_KEY,
-    queryFn: () => coreGet<BoardReply>('/board'),
+    queryFn: readBoard,
     refetchInterval: GROUP_COUNT_REFRESH_MS,
     retry: false,
     meta: { silentError: true },
@@ -69,6 +80,8 @@ export interface BoardMoveDraft {
   taskId?: string | undefined;
   to: BoardMoveTo;
   before?: string | undefined;
+  /** Записи, которые ход `group` (или `merge`) складывает с `entryId`. */
+  entryIds?: string[] | undefined;
 }
 
 /**
@@ -95,6 +108,7 @@ export function boardMoveBody(
     ...(draft.entryId ? { entryId: draft.entryId } : { taskId: draft.taskId ?? '' }),
     to: draft.to,
     ...(draft.before ? { before: draft.before } : {}),
+    ...(draft.entryIds ? { entryIds: draft.entryIds } : {}),
     proof,
   };
 }

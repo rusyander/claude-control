@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import {
   outsideAnswerSchema,
@@ -23,6 +24,18 @@ import { humanOnlyDepsFor } from '../human-only/human-only-deps.ts';
 
 /** Самый короткий срез ожидания: хук между срезами смотрит, не ответили ли в окне. */
 const MIN_WAIT_MS = 1_000;
+/** Сколько живёт снимок хуков пересылки при неизменном файле настроек. */
+export const HOOKS_STATUS_TTL_MS = 5_000;
+
+/** Отпечаток файла настроек: время и размер; нет файла — свой знак. */
+function settingsKey(file: string): string {
+  try {
+    const stat = statSync(file);
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return 'none';
+  }
+}
 
 /**
  * Сессии вне панели — под контролем с телефона. Хук панели регистрирует
@@ -57,27 +70,77 @@ export function syncRelayHooks(ctx: ServerContext): void {
   }
 }
 
+/**
+ * Держит ли панель обещание, которое чужой мост в Telegram (свой у агента,
+ * в настройках Claude Code) читает из `enabled` вместе с файлом настройки
+ * ответов: «файл ответов включён и пересылка включена» для него значит «вопрос
+ * пошлёт панель», и сам он молчит. Поэтому при включённых в настройке ответах
+ * `enabled` правдив, только когда бот ответов правда шлёт вопросы сессий вне
+ * панели: хуки стоят (иначе панель вопроса не увидит) и опрос идёт без отказа.
+ * Отказ (тот же бот, что у агента; нет токена; 401; сеть) — «выключено», и
+ * вопрос шлёт чужой мост: дубль хуже потери не бывает. Ответы в настройке
+ * выключены — мост шлёт сам при любом `enabled`.
+ */
+function keepsPromise(
+  status: RelayHooksStatus,
+  answers: { covers: () => boolean; wanted?: () => boolean } | undefined,
+): boolean {
+  try {
+    const wanted = answers?.wanted?.() ?? true;
+    return !wanted || (status.installed && answers?.covers() === true);
+  } catch {
+    // Справка упала — обещать нечего: чужой мост пошлёт сам.
+    return false;
+  }
+}
+
 export function registerOutsideRelayRoutes(
   app: FastifyInstance,
   ctx: ServerContext,
   relay: OutsideRelay,
   /** Ход сессии вне панели кончился (`Stop` без сообщений) — для «Закончил» в Telegram. */
   turnEnded?: (sessionId: string) => void,
+  /**
+   * Ответы из Telegram: включены ли в настройке и доставляют ли вопросы и права
+   * сами (опрос бота живёт, владелец задан, бот не чужой) — `TelegramAnswersCover`.
+   */
+  answers?: { covers: () => boolean; wanted?: () => boolean },
 ): void {
   // Настройки не читаются — хуков для телефона всё равно что нет: карточка
   // покажет команду, а не пропадёт вместе с ответом 500.
+  //
+  // `GET /api/outside/relay` спрашивает чужой мост в Telegram с пределом 800 мс:
+  // опоздал ответ — мост пошлёт вопрос сам, и он придёт дважды. Поэтому ответ —
+  // из памяти: файл настроек разбирается заново, только когда сменился
+  // (время и размер) или снимку больше `HOOKS_STATUS_TTL_MS` (выключенные хуки
+  // живут в состоянии панели, а не в файле).
+  let cached: { key: string; at: number; status: RelayHooksStatus } | undefined;
   const hooksStatus = (): RelayHooksStatus => {
-    try {
-      return relayHooksStatus(ctx.location.paths.settings, ctx.store);
-    } catch {
-      return { installed: false, shortTimeout: false };
+    const file = ctx.location.paths.settings;
+    const key = settingsKey(file);
+    const now = Date.now();
+    if (cached && cached.key === key && now - cached.at < HOOKS_STATUS_TTL_MS) {
+      return cached.status;
     }
+    let status: RelayHooksStatus;
+    try {
+      status = relayHooksStatus(file, ctx.store);
+    } catch {
+      status = { installed: false, shortTimeout: false };
+    }
+    cached = { key, at: now, status };
+    return status;
   };
-  const state = (): OutsideRelayState => ({
-    enabled: ctx.store.getOutsideRelay(),
-    ...hooksStatus(),
-    command: panelRelayCommand(),
-  });
+  const state = (): OutsideRelayState => {
+    const status = hooksStatus();
+    const switchedOn = ctx.store.getOutsideRelay();
+    return {
+      enabled: switchedOn && keepsPromise(status, answers),
+      switchedOn,
+      ...status,
+      command: panelRelayCommand(),
+    };
+  };
 
   app.get('/api/outside/relay', () => state());
 
@@ -85,6 +148,7 @@ export function registerOutsideRelayRoutes(
     if (typeof req.body?.enabled !== 'boolean') return reply.code(400).send({ error: 'enabled' });
     ctx.store.setOutsideRelay(req.body.enabled);
     syncRelayHooks(ctx);
+    cached = undefined;
     return state();
   });
 
@@ -94,14 +158,17 @@ export function registerOutsideRelayRoutes(
     return { intercept: relay.register(parsed.data) };
   });
 
-  app.get<{ Params: { id: string }; Querystring: { ms?: string } }>(
+  // `own=1` — ожидание хука панели; без пометки — слежка моста агента (`OutsideRelay.noteWatch`):
+  // она открыта, пока длится этот запрос, — по её концам панель видит, что мост пропал.
+  app.get<{ Params: { id: string }; Querystring: { ms?: string; own?: string } }>(
     '/api/outside/asks/:id/wait',
     (req) => {
+      const ended = relay.noteWatch(req.params.id, req.query.own === '1');
       const asked = Number(req.query.ms);
       const ms = Number.isFinite(asked)
         ? Math.min(Math.max(asked, MIN_WAIT_MS), RELAY_WAIT_MS)
         : RELAY_WAIT_MS;
-      return relay.wait(req.params.id, ms);
+      return relay.wait(req.params.id, ms).finally(ended);
     },
   );
 
@@ -116,7 +183,11 @@ export function registerOutsideRelayRoutes(
         req.params.id,
         'answers' in parsed.data
           ? { state: 'answered', answers: parsed.data.answers }
-          : { state: 'decided', behavior: parsed.data.behavior },
+          : {
+              state: 'decided',
+              behavior: parsed.data.behavior,
+              ...(parsed.data.message ? { message: parsed.data.message } : {}),
+            },
       );
       // Запроса уже нет — его решили в окне, отпустили или он истёк. Телефон
       // должен это сказать, а не сделать вид, что решение ушло.
@@ -125,9 +196,13 @@ export function registerOutsideRelayRoutes(
     },
   );
 
-  app.post<{ Params: { id: string } }>('/api/outside/asks/:id/release', (req) => ({
-    ok: relay.release(req.params.id),
-  }));
+  // `{by:'pc'}` — хук видел ответ в окне на компьютере; иное тело — причина неизвестна.
+  app.post<{ Params: { id: string }; Body: { by?: unknown } | undefined }>(
+    '/api/outside/asks/:id/release',
+    (req) => ({
+      ok: relay.release(req.params.id, req.body?.by === 'pc' ? 'pc' : undefined),
+    }),
+  );
 
   app.get<{ Querystring: { sessionId?: string } }>('/api/outside/messages', (req, reply) => {
     const sessionId = req.query.sessionId;
@@ -151,7 +226,8 @@ export function registerOutsideRelayRoutes(
     if (!parsed.success) return reply.code(400).send({ error: 'body' });
     // Выключено — хуки отпускают всё сразу, и сообщение молча ждало бы вечно.
     if (!ctx.store.getOutsideRelay()) return reply.code(409).send({ error: 'off' });
-    return { id: relay.queue(parsed.data.sessionId, parsed.data.text).id };
+    const queued = relay.queue(parsed.data.sessionId, parsed.data.text, parsed.data.clientId);
+    return { id: queued.id, ...(queued.duplicate ? { duplicate: true } : {}) };
   });
 
   app.post<{ Body: { sessionId?: unknown; event?: unknown } }>(

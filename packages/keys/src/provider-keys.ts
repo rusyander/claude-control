@@ -1,5 +1,17 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync, renameSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  openSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { encryptSecret, decryptSecret } from './secret-crypto.ts';
 import { keysError } from './errors.ts';
@@ -45,7 +57,9 @@ function resolveMasterPassphrase(appDataDir: string): string {
   }
   const secret = randomBytes(32).toString('hex');
   mkdirSync(appDataDir, { recursive: true });
-  writeFileSync(path, secret, { encoding: 'utf8', mode: 0o600 });
+  // Ключевой файл тоже сбрасывается на диск: без него `.enc` расшифровать нечем.
+  writeFileDurable(path, secret);
+  fsyncDirectory(appDataDir);
   // На части ОС mode из writeFileSync игнорируется существующим umask — дожимаем.
   try {
     chmodSync(path, 0o600);
@@ -94,13 +108,60 @@ function writeKeyStore(appDataDir: string, store: KeyStore): void {
   const blob = encryptSecret(JSON.stringify(store), resolveMasterPassphrase(appDataDir));
 
   const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, blob, { mode: 0o600 });
   try {
-    chmodSync(tmp, 0o600);
-  } catch {
-    // см. resolveMasterPassphrase — права best-effort.
+    writeFileDurable(tmp, blob);
+    try {
+      chmodSync(tmp, 0o600);
+    } catch {
+      // см. resolveMasterPassphrase — права best-effort.
+    }
+    renameSync(tmp, path);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
   }
-  renameSync(tmp, path);
+  fsyncDirectory(appDataDir);
+}
+
+/**
+ * Коды «том не умеет fsync» (часть сетевых и FUSE-томов): запись возможна, гарантии долговечности
+ * нет — её не роняем. `EIO` и прочее — настоящий сбой диска, он выходит наружу.
+ */
+const FSYNC_UNSUPPORTED = new Set(['EINVAL', 'ENOTSUP', 'ENOSYS']);
+
+function fsyncTolerant(fd: number): void {
+  try {
+    fsyncSync(fd);
+  } catch (error) {
+    if (!FSYNC_UNSUPPORTED.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
+  }
+}
+
+/**
+ * Файл с правами 0600, чьи данные сброшены на диск (fsync) до закрытия. Без этого жёсткое
+ * выключение после переименования оставляло файл полного размера из нулей: `readKeyStore` на
+ * нём молча отдаёт `{}`, и пропадают все сохранённые ключи. Своя копия, а не `safe-io` панели:
+ * пакет не импортирует `apps/server`.
+ */
+function writeFileDurable(path: string, data: string | Buffer): void {
+  const fd = openSync(path, 'w', 0o600);
+  try {
+    writeFileSync(fd, data);
+    fsyncTolerant(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** fsync каталога после переименования; на Windows каталог как файл не открыть — там журнал NTFS. */
+function fsyncDirectory(dir: string): void {
+  if (process.platform === 'win32') return;
+  const fd = openSync(dir, 'r');
+  try {
+    fsyncTolerant(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Сохранённый в панели ключ провайдера (расшифрованный) или `undefined`. */
@@ -178,6 +239,22 @@ export function readKeyStrict(appDataDir: string, storeId: string): string | und
   if (!existsSync(path)) return undefined;
   const value = readStrictStore(appDataDir, path)[storeId];
   return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * Отпечаток хранилища на диске — файл ключей и машинный секрет: личность, размер, время правки и
+ * смены (ns); нет файла — прочерк на его месте. Запись хранилища идёт через новый файл
+ * (`writeKeyStore` → rename), поэтому другие байты — другой отпечаток. Нужен читателю, которому
+ * расшифровка на каждом обращении дорога (scrypt — десятки мс синхронно): он сверяет отпечаток.
+ * Значений не читает и не отдаёт.
+ */
+export function keyStoreStamp(appDataDir: string): string {
+  return [KEYS_FILE, MASTER_FILE]
+    .map((name) => {
+      const s = statSync(join(appDataDir, name), { bigint: true, throwIfNoEntry: false });
+      return s ? `${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}` : '-';
+    })
+    .join('|');
 }
 
 function readStrictStore(appDataDir: string, path: string): Record<string, unknown> {

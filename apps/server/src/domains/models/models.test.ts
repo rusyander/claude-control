@@ -24,16 +24,16 @@ const CATALOG = {
     id: 'anthropic',
     name: 'Anthropic',
     models: {
-      'claude-opus-4-8': {
-        id: 'claude-opus-4-8',
-        name: 'Claude Opus 4.8',
+      'claude-opus-5-5': {
+        id: 'claude-opus-5-5',
+        name: 'Claude Opus 5.5',
         family: 'claude-opus',
         release_date: '2026-05-28',
         limit: { context: 1_000_000, output: 128_000 },
       },
-      'claude-opus-5': {
-        id: 'claude-opus-5',
-        name: 'Claude Opus 5',
+      'claude-opus-6': {
+        id: 'claude-opus-6',
+        name: 'Claude Opus 6',
         family: 'claude-opus',
         release_date: '2026-07-24',
         // В настоящем каталоге это ОБЪЕКТ с описанием экспериментальных режимов,
@@ -42,9 +42,9 @@ const CATALOG = {
         reasoning: true,
         limit: { context: 1_000_000, output: 128_000 },
       },
-      'claude-sonnet-4-6': {
-        id: 'claude-sonnet-4-6',
-        name: 'Claude Sonnet 4.6',
+      'claude-sonnet-5-5': {
+        id: 'claude-sonnet-5-5',
+        name: 'Claude Sonnet 5.5',
         family: 'claude-sonnet',
         release_date: '2026-02-17',
         limit: { context: 200_000 },
@@ -57,19 +57,24 @@ const CATALOG = {
     id: 'openai',
     name: 'OpenAI',
     models: {
-      'gpt-4o-mini': {
-        id: 'gpt-4o-mini',
-        name: 'GPT-4o mini',
-        family: 'gpt-mini',
+      'gpt-6-luna': {
+        id: 'gpt-6-luna',
+        name: 'GPT-6 Luna',
+        family: 'gpt-luna',
         release_date: '2024-07-18',
       },
-      'gpt-5.4-mini': {
-        id: 'gpt-5.4-mini',
-        name: 'GPT-5.4 mini',
-        family: 'gpt-mini',
+      'gpt-7-luna': {
+        id: 'gpt-7-luna',
+        name: 'GPT-7 Luna',
+        family: 'gpt-luna',
         release_date: '2026-03-02',
       },
-      'gpt-5.6': { id: 'gpt-5.6', name: 'GPT-5.6', family: 'gpt', release_date: '2026-06-01' },
+      'gpt-6.1-sol': {
+        id: 'gpt-6.1-sol',
+        name: 'GPT-6.1 Sol',
+        family: 'gpt-sol',
+        release_date: '2026-06-01',
+      },
     },
   },
   // Чужой вендор: запрашивать его никто не будет, в кэш он попасть не должен.
@@ -87,25 +92,25 @@ describe('разбор каталога моделей', () => {
     const models = parseModelCatalog(CATALOG, ['anthropic']);
 
     expect(models.map((model) => model.id)).toEqual([
-      'claude-opus-5',
-      'claude-opus-4-8',
-      'claude-sonnet-4-6',
+      'claude-opus-6',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
     ]);
     expect(models.every((model) => model.vendor === 'anthropic')).toBe(true);
   });
 
   it('переносит только известные поля и не выдумывает недостающие', () => {
-    const opus = anthropicModels().find((model) => model.id === 'claude-opus-5');
+    const opus = anthropicModels().find((model) => model.id === 'claude-opus-6');
 
     expect(opus).toMatchObject({
-      name: 'Claude Opus 5',
+      name: 'Claude Opus 6',
       family: 'claude-opus',
       releaseDate: '2026-07-24',
       reasoning: true,
       contextLimit: 1_000_000,
       outputLimit: 128_000,
     });
-    const sonnet = anthropicModels().find((model) => model.id === 'claude-sonnet-4-6');
+    const sonnet = anthropicModels().find((model) => model.id === 'claude-sonnet-5-5');
     expect(sonnet?.outputLimit).toBeUndefined();
     // Ключ `experimental` источника в модель не переносится вовсе: это описание
     // экспериментальных РЕЖИМОВ модели, а не пометка «не для повседневной работы».
@@ -135,14 +140,14 @@ describe('автозамена модели по умолчанию', () => {
   it('поднимает пришпиленную модель до нового поколения того же семейства', () => {
     const promotion = planDefaultPromotion(
       anthropicModels(),
-      'claude-opus-4-8',
+      'claude-opus-5-5',
       '2026-07-25T00:00:00Z',
     );
 
     expect(promotion).toEqual({
-      from: 'claude-opus-4-8',
-      to: 'claude-opus-5',
-      toName: 'Claude Opus 5',
+      from: 'claude-opus-5-5',
+      to: 'claude-opus-6',
+      toName: 'Claude Opus 6',
       at: '2026-07-25T00:00:00Z',
     });
   });
@@ -160,16 +165,16 @@ describe('автозамена модели по умолчанию', () => {
     const models = anthropicModels();
 
     // Sonnet новее не стал: opus в его семейство не переезжает.
-    expect(findNewerModel(models, 'claude-sonnet-4-6')).toBeUndefined();
+    expect(findNewerModel(models, 'claude-sonnet-5-5')).toBeUndefined();
     // Самая свежая модель семейства уже стоит — менять нечего.
-    expect(findNewerModel(models, 'claude-opus-5')).toBeUndefined();
+    expect(findNewerModel(models, 'claude-opus-6')).toBeUndefined();
   });
 
   it('семейство берётся целиком, самое свежее в нём — победитель', () => {
     const models = parseModelCatalog(CATALOG, ['openai']);
 
-    expect(newestInFamily(models, 'gpt')?.id).toBe('gpt-5.6');
-    expect(newestInFamily(models, 'gpt-mini')?.id).toBe('gpt-5.4-mini');
+    expect(newestInFamily(models, 'gpt-sol')?.id).toBe('gpt-6.1-sol');
+    expect(newestInFamily(models, 'gpt-luna')?.id).toBe('gpt-7-luna');
     // Незнакомого семейства в каталоге нет — подставлять нечего.
     expect(newestInFamily(models, 'gpt-nano')).toBeUndefined();
   });
@@ -177,9 +182,9 @@ describe('автозамена модели по умолчанию', () => {
   it('модель ассистента поднимается внутри семейства, иначе остаётся зашитой', () => {
     const models = parseModelCatalog(CATALOG, ['openai']);
 
-    expect(resolveAssistantModel(models, 'gpt-4o-mini')).toBe('gpt-5.4-mini');
+    expect(resolveAssistantModel(models, 'gpt-6-luna')).toBe('gpt-7-luna');
     // Каталога нет или модель в нём не найдена — работаем на зашитом значении.
-    expect(resolveAssistantModel([], 'gpt-4o-mini')).toBe('gpt-4o-mini');
+    expect(resolveAssistantModel([], 'gpt-6-luna')).toBe('gpt-6-luna');
     expect(resolveAssistantModel(models, 'claude-3-5-sonnet-latest')).toBe(
       'claude-3-5-sonnet-latest',
     );
@@ -210,7 +215,7 @@ describe('кэш каталога', () => {
     const store = new ModelCatalogStore(dir);
     const snapshot = await store.refresh(['anthropic']);
 
-    expect(snapshot.models.map((model) => model.id)).toContain('claude-opus-5');
+    expect(snapshot.models.map((model) => model.id)).toContain('claude-opus-6');
     expect(snapshot.models.some((model) => model.vendor === 'cohere')).toBe(false);
     expect(snapshot.fetchedAt).toBeTruthy();
 
@@ -254,16 +259,16 @@ describe('кэш каталога', () => {
     expect((await store.refresh(['anthropic'])).newIds).toEqual([]);
 
     const withNewModel = structuredClone(CATALOG) as typeof CATALOG;
-    (withNewModel.anthropic.models as Record<string, unknown>)['claude-opus-6'] = {
-      id: 'claude-opus-6',
-      name: 'Claude Opus 6',
+    (withNewModel.anthropic.models as Record<string, unknown>)['claude-opus-7'] = {
+      id: 'claude-opus-7',
+      name: 'Claude Opus 7',
       family: 'claude-opus',
       release_date: '2026-09-01',
     };
     respond(withNewModel);
 
     const snapshot = await store.refresh(['anthropic'], { force: true });
-    expect(snapshot.newIds).toEqual(['claude-opus-6']);
+    expect(snapshot.newIds).toEqual(['claude-opus-7']);
   });
 
   it('обрыв сети не стирает прошлый список и не бросает исключение', async () => {
@@ -278,7 +283,7 @@ describe('кэш каталога', () => {
     );
 
     const snapshot = await store.refresh(['anthropic'], { force: true });
-    expect(snapshot.models.map((model) => model.id)).toContain('claude-opus-5');
+    expect(snapshot.models.map((model) => model.id)).toContain('claude-opus-6');
   });
 
   /**
@@ -295,7 +300,7 @@ describe('кэш каталога', () => {
       store.refresh(['openai']),
     ]);
 
-    expect(anthropic.models.map((model) => model.id)).toContain('claude-opus-5');
+    expect(anthropic.models.map((model) => model.id)).toContain('claude-opus-6');
     expect(openai.models.length).toBeGreaterThan(0);
     expect(openai.models.every((model) => model.vendor === 'openai')).toBe(true);
   });

@@ -50,13 +50,27 @@ export interface AskEntry {
   lastReminderAt: number | null;
   /** `cmdId` — команда ответа: по нему доставка ровно раз (F26). */
   answers: { text: string; seq: number; late: boolean; channel: string; cmdId: string | null }[];
+  /**
+   * Вопрос защиты бэкенда: один запуск, который открыл ответ «allow», израсходован этим вызовом
+   * (id вызова CLI или `seq:<строка>`); `null` — не израсходован (`conductor/human/permit-point.ts`).
+   */
+  spentBy: string | null;
+  /** Какой вызов израсходовал запуск (`GuardHold.bareHash`); `null` — не израсходован или старый журнал. */
+  spentCall: string | null;
 }
 
 export interface MessageEntry {
   cmdId: string;
-  stepId: string;
+  /** Шаг, которому слово адресовано; `null` — живого шага не было (возврат между шагами). */
+  stepId: string | null;
   text: string;
   seq: number;
+  /**
+   * Слово единице, а не шагу (записка возврата, доработка идущей задачи): шаг-адресат кончился
+   * без границы хода (или его не было) — слово едет следующему шагу той же единицы. `unitId`
+   * `null` — единица берётся у шага-адресата.
+   */
+  carry?: { unitId: string | null };
 }
 
 export interface ForkEntry {
@@ -123,4 +137,9 @@ export interface HumanLedger {
   coreDefaults: { class: string; basis: string; reason: string; stepId: string | null }[];
   /** Точки, на которых `report.final` уже записан: отчёт пишется раз на точку. */
   reports: string[];
+  /**
+   * Правила защиты бэкенда, увиденные в чате шага (последняя строка `decision{permit, guardRules}`
+   * по шагу — объединение всех увиденных): убрать правило посреди чата нельзя.
+   */
+  guardRules: Record<string, Record<string, unknown>>;
 }

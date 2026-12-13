@@ -27,22 +27,22 @@
       "light-ru": {
         "file": "02-closed.png",
         "width": 1628,
-        "height": 307
+        "height": 306
       },
       "light-en": {
         "file": "02-closed.en.png",
         "width": 1628,
-        "height": 307
+        "height": 306
       },
       "dark-ru": {
         "file": "02-closed.dark.png",
         "width": 1628,
-        "height": 307
+        "height": 306
       },
       "dark-en": {
         "file": "02-closed.dark.en.png",
         "width": 1628,
-        "height": 307
+        "height": 306
       }
     },
     "lanes/03-import-pick": {

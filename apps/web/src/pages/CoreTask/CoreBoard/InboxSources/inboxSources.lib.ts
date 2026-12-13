@@ -1,3 +1,4 @@
+import type { IntegrationConnection } from '@agentdeck/contracts';
 import type { ConfigView, CoreConfig } from '@agentdeck/contracts/core/config';
 import {
   INBOX_DEFAULTS,
@@ -6,7 +7,13 @@ import {
   type InboxSource,
   type InboxSystem,
 } from '@agentdeck/contracts/core/inbox';
-import type { InboxDraft, SourceDraft, SourceField, SourceProblem } from './inboxSources.types';
+import type {
+  ConnectionChoice,
+  InboxDraft,
+  SourceDraft,
+  SourceField,
+  SourceProblem,
+} from './inboxSources.types';
 
 /**
  * Окно «Источники входящих» (этап 12, I7, D16, D28): раздел `inbox` настройки ядра ↔ черновик окна.
@@ -64,33 +71,60 @@ export function reposOf(text: string): { repos: Record<string, string>; bad: str
   return { repos, bad };
 }
 
+/**
+ * Репозитории записи → папки выбранных проектов GitLab и прочие строки: строка, чей путь — один из
+ * выбранных проектов, уходит в «Локальную папку» этого проекта, остальные остаются текстом.
+ */
+function splitRepos(
+  repos: Record<string, string>,
+  projects: readonly string[],
+): { folders: Record<string, string>; rest: Record<string, string> } {
+  const folders: Record<string, string> = {};
+  const rest: Record<string, string> = {};
+  for (const [forge, local] of Object.entries(repos)) {
+    if (projects.includes(forge)) folders[forge] = local;
+    else rest[forge] = local;
+  }
+  return { folders, rest };
+}
+
 function sourceDraftOf(source: InboxSource): SourceDraft {
   const common = {
     key: nextKey(),
     id: source.id,
     system: source.system,
+    connection: source.connection ?? source.system,
     enabled: source.enabled,
     autoQueue: source.autoQueue ?? false,
-    repos: reposText(source.repos),
     bugLabels: listText(source.bugLabels),
   };
   if (source.system === 'jira') {
     return {
       ...common,
-      labels: listText(source.jira.labels),
+      projects: [...(source.jira.projects ?? [])],
+      boards: [...(source.jira.boards ?? [])],
+      labels: [...source.jira.labels],
       assignedToMe: source.jira.assignedToMe,
       jql: source.jira.jql ?? '',
       reviewerMrs: false,
       ownMrsWithThreads: false,
+      folders: {},
+      repos: reposText(source.repos),
     };
   }
+  const projects = [...(source.gitlab.projects ?? [])];
+  const { folders, rest } = splitRepos(source.repos, projects);
   return {
     ...common,
-    labels: listText(source.gitlab.issues.labels),
+    projects,
+    boards: [],
+    labels: [...source.gitlab.issues.labels],
     assignedToMe: source.gitlab.issues.assignedToMe,
     jql: '',
     reviewerMrs: source.gitlab.reviewerMrs,
     ownMrsWithThreads: source.gitlab.ownMrsWithThreads,
+    folders,
+    repos: reposText(rest),
   };
 }
 
@@ -103,38 +137,116 @@ export function draftOf(section: InboxSection | undefined): InboxDraft {
   };
 }
 
-/** Свободное имя для нового источника: имя системы, занято — с номером (`jira-2`, `jira-3`…). */
-export function freeIdOf(system: InboxSystem, taken: readonly string[]): string {
-  if (!taken.includes(system)) return system;
+/** Свободное имя для нового источника: основа, занята — с номером (`jira-2`, `jira-3`…). */
+export function freeIdOf(base: string, taken: readonly string[]): string {
+  if (!taken.includes(base)) return base;
   let n = 2;
-  while (taken.includes(`${system}-${n}`)) n += 1;
-  return `${system}-${n}`;
+  while (taken.includes(`${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
+const emptyDraft = (system: InboxSystem, id: string, connection: string): SourceDraft => ({
+  key: nextKey(),
+  id,
+  system,
+  connection,
+  enabled: true,
+  autoQueue: false,
+  projects: [],
+  boards: [],
+  labels: [],
+  assignedToMe: false,
+  jql: '',
+  reviewerMrs: false,
+  ownMrsWithThreads: false,
+  folders: {},
+  repos: '',
+  bugLabels: '',
+});
+
+/**
+ * Новый источник на основном подключении: включён, но в очередь сам ничего не ставит (D28 —
+ * `autoQueue` выключен), и ничего не читает, пока человек не назовёт метки, «назначенные» или списки.
+ */
+export function newSourceDraft(system: InboxSystem, taken: readonly string[]): SourceDraft {
+  return emptyDraft(system, freeIdOf(system, taken), system);
 }
 
 /**
- * Новый источник: включён, но в очередь сам ничего не ставит (D28 — `autoQueue` по умолчанию
- * выключен), и ничего не читает, пока человек не назовёт метки, «назначенные на меня» или списки.
+ * Источник одним нажатием на подключении из полосы «Подключённые системы»: имя — id подключения
+ * (`-2` при занятом), читает назначенное на меня (у GitLab и MR, где я ревьюер). В очередь сам —
+ * ВЫКЛЮЧЕНО всегда (D28, P183): включить может только человек, и только своей записью настройки.
  */
-export function newSourceDraft(system: InboxSystem, taken: readonly string[]): SourceDraft {
-  return {
-    key: nextKey(),
-    id: freeIdOf(system, taken),
-    system,
-    enabled: true,
-    autoQueue: false,
-    labels: '',
-    assignedToMe: false,
-    jql: '',
-    reviewerMrs: false,
-    ownMrsWithThreads: false,
-    repos: '',
-    bugLabels: '',
-  };
+export function sourceFromConnection(
+  connection: { kind: InboxSystem; id: string },
+  taken: readonly string[],
+): SourceDraft {
+  const draft = emptyDraft(connection.kind, freeIdOf(connection.id, taken), connection.id);
+  draft.assignedToMe = true;
+  if (connection.kind === 'gitlab') draft.reviewerMrs = true;
+  return draft;
+}
+
+/** «Добавить все»: по источнику на каждое пригодное подключение Jira и GitLab, имена не пересекаются. */
+export function sourcesFromConnections(
+  connections: readonly ConnectionChoice[],
+  taken: readonly string[],
+): SourceDraft[] {
+  const out: SourceDraft[] = [];
+  const names = [...taken];
+  for (const connection of connections) {
+    const { kind, id } = connection;
+    if (!connection.usable || kind === 'github') continue;
+    const draft = sourceFromConnection({ kind, id }, names);
+    names.push(draft.id);
+    out.push(draft);
+  }
+  return out;
+}
+
+/** Подключения из ответа сервера → выбор окна: только Jira, GitLab, GitHub (GitHub — серым). */
+export function connectionChoicesOf(
+  list: readonly IntegrationConnection[] | undefined,
+): ConnectionChoice[] {
+  const out: ConnectionChoice[] = [];
+  for (const c of list ?? []) {
+    if (c.kind !== 'jira' && c.kind !== 'gitlab' && c.kind !== 'github') continue;
+    out.push({
+      kind: c.kind,
+      id: c.id,
+      label: c.label,
+      host: c.host,
+      primary: c.primary,
+      usable: c.enabled && c.hasToken,
+    });
+  }
+  return out;
+}
+
+/** Имя подключения в окне: подпись человека, иначе хост; основное помечено. */
+export function connectionLabel(
+  connection: Pick<ConnectionChoice, 'label' | 'host' | 'primary'>,
+  primaryWord: string,
+): string {
+  const name = connection.label.trim() || connection.host;
+  return connection.primary ? `${name} (${primaryWord})` : name;
+}
+
+/** Своя метка из поиска: края срезаны; пусто или длиннее предела схемы (200) — не принимается. */
+export function labelOfFree(value: string): string | null {
+  const label = value.trim();
+  return label && label.length <= 200 ? label : null;
+}
+
+/** Сколько источников черновика читают это подключение. */
+export function sourcesOn(draft: InboxDraft, connection: Pick<ConnectionChoice, 'kind' | 'id'>) {
+  return draft.sources.filter((s) => s.system === connection.kind && s.connection === connection.id)
+    .length;
 }
 
 /** Читает ли источник хоть что-то: без меток, «назначенных», запроса и списков MR опрос пуст. */
 function readsSomething(draft: SourceDraft): boolean {
-  if (listOf(draft.labels).length > 0 || draft.assignedToMe) return true;
+  if (draft.labels.length > 0 || draft.assignedToMe) return true;
   if (draft.system === 'jira') return draft.jql.trim() !== '';
   return draft.reviewerMrs || draft.ownMrsWithThreads;
 }
@@ -148,6 +260,10 @@ function sourceOf(draft: SourceDraft, repos: Record<string, string>): unknown {
     ...(bugLabels.length > 0 ? { bugLabels } : {}),
     // Пишется всегда, и выключенным тоже: кто включил очередь, видно по записи настройки (P183).
     autoQueue: draft.autoQueue,
+    // Основное подключение не пишется: старая настройка и старое ядро читают её как прежде.
+    ...(draft.connection && draft.connection !== draft.system
+      ? { connection: draft.connection }
+      : {}),
   };
   if (draft.system === 'jira') {
     const jql = draft.jql.trim();
@@ -155,9 +271,11 @@ function sourceOf(draft: SourceDraft, repos: Record<string, string>): unknown {
       ...common,
       system: 'jira',
       jira: {
-        labels: listOf(draft.labels),
+        labels: [...draft.labels],
         assignedToMe: draft.assignedToMe,
         ...(jql ? { jql } : {}),
+        ...(draft.projects.length > 0 ? { projects: [...draft.projects] } : {}),
+        ...(draft.boards.length > 0 ? { boards: [...draft.boards] } : {}),
       },
     };
   }
@@ -165,7 +283,8 @@ function sourceOf(draft: SourceDraft, repos: Record<string, string>): unknown {
     ...common,
     system: 'gitlab',
     gitlab: {
-      issues: { labels: listOf(draft.labels), assignedToMe: draft.assignedToMe },
+      ...(draft.projects.length > 0 ? { projects: [...draft.projects] } : {}),
+      issues: { labels: [...draft.labels], assignedToMe: draft.assignedToMe },
       reviewerMrs: draft.reviewerMrs,
       ownMrsWithThreads: draft.ownMrsWithThreads,
     },
@@ -179,6 +298,9 @@ function fieldOf(path: readonly PropertyKey[]): SourceField {
   if (names.includes('bugLabels')) return 'bugLabels';
   if (names.includes('labels')) return 'labels';
   if (names.includes('repos')) return 'repos';
+  if (names.includes('projects')) return 'projects';
+  if (names.includes('boards')) return 'boards';
+  if (names.includes('connection')) return 'connection';
   return 'other';
 }
 
@@ -189,7 +311,8 @@ function fieldOf(path: readonly PropertyKey[]): SourceField {
 function schemaProblemOf(
   id: string,
   issue:
-    { code: string; path: readonly PropertyKey[]; maximum?: unknown; origin?: unknown } | undefined,
+    | { code: string; path: readonly PropertyKey[]; maximum?: unknown; origin?: unknown }
+    | undefined,
 ): SourceProblem {
   const field = fieldOf(issue?.path ?? []);
   if (issue?.code === 'too_big' && issue.maximum !== undefined) {
@@ -217,8 +340,14 @@ export function sectionOf(
     }
     if (seen.has(row.id)) problems.push({ code: 'duplicate', values: { id: row.id } });
     seen.add(row.id);
-    const { repos, bad } = reposOf(row.repos);
+    const { repos: typed, bad } = reposOf(row.repos);
     for (const line of bad) problems.push({ code: 'repos', values: { line } });
+    // Папки выбранных проектов поверх строк руками; у снятого с выбора проекта папка не пишется.
+    const repos = { ...typed };
+    for (const project of row.projects) {
+      const folder = row.folders[project]?.trim();
+      if (folder) repos[project] = folder;
+    }
     if (!readsSomething(row)) problems.push({ code: 'empty', values: { id: row.id } });
     const parsed = inboxSourceSchema.safeParse(sourceOf(row, repos));
     if (parsed.success) sources.push(parsed.data);

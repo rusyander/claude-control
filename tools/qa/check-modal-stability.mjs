@@ -32,7 +32,13 @@ import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { bypassOnboarding } from './bypass-onboarding.mjs';
 import { STUBBED } from './check-core-board.mjs';
-import { PANEL_PAGES, findCreateButton, openPanelPage, pageSlug } from './panel-pages.mjs';
+import {
+  CHAT_SITE_STUBBED,
+  PANEL_PAGES,
+  findCreateButton,
+  openPanelPage,
+  pageSlug,
+} from './panel-pages.mjs';
 import {
   OLD_SIZING_CSS,
   boxText,
@@ -58,6 +64,9 @@ const VIEWPORTS = [
   { label: '1440', width: 1440, height: 900 },
   { label: '400', width: 400, height: 800 },
 ];
+
+/** Запись, которую отвечают подмены разделов (доска ядра, окно сайта), а не страж. */
+const GUARD_STUBBED = new RegExp(`${STUBBED.source}|${CHAT_SITE_STUBBED.source}`);
 
 /** Окно ошибки загрузки панели: стенд перезапускался, а не окно раздела. */
 const STAND_DOWN_TITLE = 'Панель не загрузилась';
@@ -119,7 +128,7 @@ async function checkEntry(context, entry, viewport, seen) {
   // свежей вкладке (одна вкладка на весь обход выдыхается, см. audit-layout.mjs).
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const page = await context.newPage();
-    const guard = requestGuard({ stubbed: STUBBED });
+    const guard = requestGuard({ stubbed: GUARD_STUBBED });
     try {
       await bypassOnboarding(page);
       await guard.install(page);

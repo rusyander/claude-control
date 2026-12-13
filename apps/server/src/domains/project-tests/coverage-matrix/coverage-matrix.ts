@@ -8,8 +8,8 @@ import type {
 import type { AppStore } from '../../../lib/app-store/app-store.ts';
 import { toAccess } from '../../integrations/atlassian/client.ts';
 import { searchIssues } from '../../integrations/atlassian/jira.ts';
-import { linkForCwd } from '../../integrations/links.ts';
-import { readIntegrations, readToken } from '../../integrations/store/store.ts';
+import { linkForCwd, pinsForCwd } from '../../integrations/links.ts';
+import { findConnection } from '../../integrations/connections/connections.ts';
 
 /**
  * Матрица покрытия: требование → кейсы → последний результат.
@@ -189,9 +189,10 @@ async function requirementsFromJira(
   deps: CoverageDeps,
   jqlOverride?: string,
 ): Promise<JiraRequirements> {
-  const settings = readIntegrations(deps.store).jira;
-  const token = readToken(deps.appDataDir, 'jira');
-  if (!settings.enabled || !token) {
+  const jira = findConnection(deps.store, deps.appDataDir, 'jira', {
+    pin: pinsForCwd(deps.store, deps.root).jira,
+  });
+  if (!jira) {
     return {
       warning: 'Jira не подключена: показаны только требования из ссылок кейсов.',
       warningCode: 'coverage-atlassian-off',
@@ -208,7 +209,7 @@ async function requirementsFromJira(
   }
 
   try {
-    const issues = await searchIssues(toAccess(settings, token), { jql, limit: 100 });
+    const issues = await searchIssues(toAccess(jira.connection, jira.token), { jql, limit: 100 });
     return {
       issues: issues.map((issue) => ({
         key: issue.key,
@@ -268,9 +269,10 @@ export async function requirementUpdates(
   const known = keys.filter((key) => ISSUE_KEY.test(key));
   if (known.length === 0) return { updates: {} };
 
-  const settings = readIntegrations(deps.store).jira;
-  const token = readToken(deps.appDataDir, 'jira');
-  if (!settings.enabled || !token) {
+  const jira = findConnection(deps.store, deps.appDataDir, 'jira', {
+    pin: pinsForCwd(deps.store, deps.root).jira,
+  });
+  if (!jira) {
     return {
       updates: {},
       warning: 'Jira не подключена: даты требований не сверялись.',
@@ -279,7 +281,7 @@ export async function requirementUpdates(
   }
 
   try {
-    const issues = await searchIssues(toAccess(settings, token), {
+    const issues = await searchIssues(toAccess(jira.connection, jira.token), {
       jql: `key in (${known.slice(0, 100).join(', ')})`,
       limit: 100,
     });

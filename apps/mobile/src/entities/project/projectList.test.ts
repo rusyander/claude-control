@@ -97,6 +97,28 @@ describe('buildProjectLists', () => {
     expect(others).toEqual([]);
   });
 
+  // Копия на рабочем томе (`V:\wt\c\work\acme-worktrees\fix-2`) по строке пути — проект `V:/wt/c/work/acme`,
+  // которого нет в реестре; сервер знает том и называет владельца сам (`copyOf`).
+  it('копия на рабочем томе — у проекта по copyOf от сервера, не по строке пути', () => {
+    const onVolume = 'V:\\wt\\c\\work\\acme-worktrees\\fix-2';
+    const { mine, others } = buildProjectLists(registry, [
+      {
+        ...hist(onVolume, '2026-10-16T10:00:00Z', [
+          { id: 'vol', updatedAt: '2026-10-16T10:00:00Z' },
+        ]),
+        copyOf: { main: 'C:/work/acme', copy: 'fix-2' },
+      },
+    ]);
+    const acme = mine.find((entry) => entry.name === 'acme');
+    expect(acme?.chats.map((chat) => [chat.id, chat.copy])).toEqual([['vol', 'fix-2']]);
+    expect(others).toEqual([]);
+    // Тот же путь без поля (старый сервер) — чужая папка: строка пути владельца не называет.
+    const old = buildProjectLists(registry, [
+      hist(onVolume, '2026-10-16T10:00:00Z', [{ id: 'vol', updatedAt: '2026-10-16T10:00:00Z' }]),
+    ]);
+    expect(old.mine.find((entry) => entry.name === 'acme')?.chats).toEqual([]);
+  });
+
   it('порядок: свежие разговоры сверху, проекты без разговоров — по имени в конце', () => {
     const { mine } = buildProjectLists(registry, [
       hist('D:\\Work\\cleaner', '2026-10-15T10:00:00Z', [

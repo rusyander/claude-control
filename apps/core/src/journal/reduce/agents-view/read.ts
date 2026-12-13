@@ -55,6 +55,7 @@ export function agentNodeOf(fold: AgentsFold, nodeId: string): AgentNode | undef
     },
     signals: n.signals.slice(0, 50),
     briefExcerpt: n.briefExcerpt?.slice(0, 2000) ?? null,
+    ...(n.label ? { label: n.label.slice(0, 200) } : {}),
     returnExcerpt: n.returnExcerpt?.slice(0, 2000) ?? null,
     ...(n.bg?.exitCode !== undefined ? { exitCode: n.bg.exitCode } : {}),
   };

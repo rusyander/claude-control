@@ -13,7 +13,8 @@ irrelevant — except that a rule keeps its reason (§2, two registers). Prune o
 
 `node <kit>/tools/doc-policy-set.mjs --list` → mode. Fresh project → strict, no asking. Project
 with its own agent-doc layout → **ASK** first. Declined / "hands off" → `… <dir> off`, doc hooks go
-silent there · keep one extra location → `… <dir> keep <rel/root>` · undo → `… <dir> strict`.
+silent there · keep one extra location → `… <dir> keep <rel/root>` · one hands-off folder in a strict
+project → `… <dir> freeze <rel/dir>` (validator scans it for secrets only) · undo → `… <dir> strict`.
 State lives in the kit state dir (`doc-hygiene.json`, outside every project): a hands-off project gets no write, not even a
 marker. Content edits never need consent; **placement** does.
 

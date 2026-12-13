@@ -2,11 +2,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import {
+  FORWARDED_PEER_HEADER,
   newestLoopbackCore,
+  PEER_ROAD_HEADER,
   procsFileSchema,
   verifyCoreEntry,
   type CoreEntryCheckDeps,
   type ProcEntry,
+  type ROAD_REMOTE,
 } from '@agentdeck/contracts/core/procs';
 
 /**
@@ -63,7 +66,7 @@ export function verifyCore(core: CoreLocation, deps: CoreEntryCheckDeps): Promis
   return verifyCoreEntry(core.entry, deps);
 }
 
-export const FORWARDED_PEER_HEADER = 'x-agentdeck-peer-pid';
+export { FORWARDED_PEER_HEADER };
 
 export interface CoreForward {
   method: 'GET' | 'POST';
@@ -76,6 +79,12 @@ export interface CoreForward {
    * ядро сочтёт пересылку непроверенной и примет только подпись устройства.
    */
   peerPid?: number;
+  /**
+   * Запрос пришёл удалённой дорогой (пир прокладки — прокси удалённого доступа). Тогда уходит
+   * отметка `x-agentdeck-peer-road: remote` и НЕ уходит pid: ядро судит такую дорогу только по
+   * подписи устройства (P-1). Отметку, как и pid, ставит одна прокладка, клиентская не пересылается.
+   */
+  road?: typeof ROAD_REMOTE;
   /** Возобновление потока событий: последний полученный номер строки (SSE). */
   lastEventId?: string;
   signal?: AbortSignal;
@@ -88,7 +97,9 @@ export interface CoreForward {
 export function forwardToCore(core: CoreLocation, call: CoreForward): Promise<Response> {
   const headers: Record<string, string> = { authorization: `Bearer ${core.token}` };
   if (call.body !== undefined) headers['content-type'] = 'application/json';
-  if (call.peerPid !== undefined) headers[FORWARDED_PEER_HEADER] = String(call.peerPid);
+  // Отметка дороги исключает pid: оба сразу ядро не получает никогда.
+  if (call.road !== undefined) headers[PEER_ROAD_HEADER] = call.road;
+  else if (call.peerPid !== undefined) headers[FORWARDED_PEER_HEADER] = String(call.peerPid);
   if (call.lastEventId !== undefined) headers['last-event-id'] = call.lastEventId;
   return fetch(`${core.url}${call.path}`, {
     method: call.method,

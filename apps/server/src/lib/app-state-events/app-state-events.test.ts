@@ -16,6 +16,19 @@ describe('appStateDomains', () => {
     expect(appStateDomains('POST', '/api/backend-guard/remove', 200)).toEqual(['groups']);
   });
 
+  it('правка, удаление и проверка подключения системы — раздел settings (P207)', () => {
+    expect(appStateDomains('PUT', '/api/integrations/connections/jira/ops', 200)).toEqual([
+      'settings',
+    ]);
+    expect(appStateDomains('DELETE', '/api/integrations/connections/jira/ops', 200)).toEqual([
+      'settings',
+    ]);
+    expect(
+      appStateDomains('POST', '/api/integrations/connections/gitlab/b/check?x=1', 200),
+    ).toEqual(['settings']);
+    expect(appStateDomains('GET', '/api/integrations/connections', 200)).toEqual([]);
+  });
+
   // Маршрутов записи групп, выбора стороны пары и группы чата нет (этап 10): их пути — чужие.
   it('ушедшие маршруты групп, чтение, отказ и чужие маршруты — ничего', () => {
     expect(appStateDomains('GET', '/api/settings', 200)).toEqual([]);

@@ -45,6 +45,21 @@ describe('F-87 toolchainReadRoots', () => {
     }
   });
 
+  it('pnpm store: pnpm ≥11 `pnpm_config_store_dir` and pnpm 10 `npm_config_store_dir` are both roots; the default only without either', () => {
+    const storesOf = (env: Record<string, string>) =>
+      toolchainReadRoots({
+        env: { HOME: '/home/u', ...env },
+        os: 'linux',
+        execPath: '/opt/node/bin/node',
+        locate: located({}),
+      }).filter((root) => /pnpm-s|pnpm\/store/.test(root));
+    expect(storesOf({ pnpm_config_store_dir: '/pnpm-s12' })).toEqual(['/pnpm-s12']);
+    expect(
+      storesOf({ pnpm_config_store_dir: '/pnpm-s12', npm_config_store_dir: '/pnpm-s10' }),
+    ).toEqual(['/pnpm-s12', '/pnpm-s10']);
+    expect(storesOf({})).toEqual(['/home/u/.local/share/pnpm/store']);
+  });
+
   it('linux: the tool variables win over the defaults; relative values are dropped', () => {
     const roots = toolchainReadRoots({
       env: {

@@ -44,7 +44,8 @@ function assistant(
     timestamp: TS(minute),
     message: {
       id,
-      model: 'claude-opus-5-5',
+      // Модель с множителем 5 (цена входа $5): на нём посчитаны веса ниже.
+      model: 'claude-opus-4-8',
       content,
       usage: {
         input_tokens: usage.input,

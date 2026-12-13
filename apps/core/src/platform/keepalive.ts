@@ -46,7 +46,8 @@ export interface KeepaliveDeps {
 }
 
 export type KeepaliveOutcome =
-  { ok: true; path: string; notes: string[] } | { ok: false; reason: string; notes: string[] };
+  | { ok: true; path: string; notes: string[] }
+  | { ok: false; reason: string; notes: string[] };
 
 const NAME = /^[A-Za-z0-9._-]{1,64}$/;
 

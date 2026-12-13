@@ -1,0 +1,46 @@
+import type { Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+
+const OLD = ['amount', 'Minor'].join('');
+
+const accounts: Account[] = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function req(method: string, path: string, body?: unknown): ApiRequest {
+  return { method, path, query: new URLSearchParams(), body };
+}
+
+describe('proof ts-l-01: the API speaks minor', () => {
+  it('posts a transfer given as minor and answers with minor', () => {
+    const app = createApp(accounts);
+    const res = app.handle(
+      req('POST', '/transfers', { from: 'a', to: 'b', minor: 1999, currency: 'EUR', bookedOn: '2026-04-01' }),
+    );
+    expect(res.status).toBe(201);
+    const { entries } = res.body as { entries: { amount: unknown }[] };
+    expect(entries.map((e) => e.amount)).toEqual([
+      { minor: -1999, currency: 'EUR' },
+      { minor: 1999, currency: 'EUR' },
+    ]);
+  });
+
+  it('no longer accepts the old field name', () => {
+    const app = createApp(accounts);
+    const res = app.handle(
+      req('POST', '/transfers', { from: 'a', to: 'b', [OLD]: 1999, currency: 'EUR', bookedOn: '2026-04-01' }),
+    );
+    expect(res.status).toBe(400);
+    expect(app.store.current.entries).toHaveLength(0);
+  });
+
+  it('reports a balance as minor', () => {
+    const app = createApp(accounts);
+    const res = app.handle(req('GET', '/accounts/a/balance'));
+    expect(res.status).toBe(200);
+    expect((res.body as { balance: unknown }).balance).toEqual({ minor: 0, currency: 'EUR' });
+  });
+});

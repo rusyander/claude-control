@@ -1,0 +1,24 @@
+import type { CurrencyCode } from './currency.ts';
+
+export type AccountKind = 'cash' | 'card' | 'savings' | 'external';
+
+export interface Account {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  currency: CurrencyCode;
+  archived: boolean;
+}
+
+const KIND_LABELS: Record<AccountKind, string> = {
+  cash: 'Cash',
+  card: 'Card',
+  savings: 'Savings',
+  external: 'External',
+};
+
+/** `Wallet (Cash, EUR)`; archived accounts are marked so lists can grey them out. */
+export function accountLabel(account: Account): string {
+  const base = `${account.name} (${KIND_LABELS[account.kind]}, ${account.currency})`;
+  return account.archived ? `${base} [archived]` : base;
+}

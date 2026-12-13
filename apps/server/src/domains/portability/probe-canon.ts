@@ -46,6 +46,12 @@ export const PROBE_MARKS = {
   deniedContent: 'AGENTDECK-PROBE-DENIED-CONTENT-6e12b4',
   /** Имя инструмента пробного MCP-сервера: обязано оказаться в списке у модели. */
   mcpTool: 'agentdeck_probe_marker',
+  /**
+   * Приставка списка инструментов, который код пробы печатает изнутри `exec` codex на
+   * GPT-6: за ней — имена из `ALL_TOOLS` через запятую. Отложенный инструмент MCP
+   * модели заранее не назван, но в этом списке он есть, если сервер переехал.
+   */
+  toolsSeen: 'AGENTDECK-PROBE-TOOLS-SEEN=',
 } as const;
 
 /** Имя пробной переменной окружения. */

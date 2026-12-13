@@ -152,7 +152,9 @@ export interface Rule {
  */
 
 export type Script =
-  StepLike[] | StepFn | { rules?: Rule[]; steps?: StepLike[] | StepFn; fallback?: StepLike };
+  | StepLike[]
+  | StepFn
+  | { rules?: Rule[]; steps?: StepLike[] | StepFn; fallback?: StepLike };
 
 /** Запрос, как его видит `route`: заголовки — сырые (это код вызывающего, не след). */
 export interface RouteRequest {

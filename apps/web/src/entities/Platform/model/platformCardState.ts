@@ -7,7 +7,12 @@ import type { PlatformStatus } from '@agentdeck/contracts';
  * отвечает» — разные утверждения, и второе про контур, который может работать.
  */
 export type PlatformCardState =
-  'disabled' | 'unchecked' | 'ok' | 'unauthorized' | 'unreachable' | 'no-key';
+  | 'disabled'
+  | 'unchecked'
+  | 'ok'
+  | 'unauthorized'
+  | 'unreachable'
+  | 'no-key';
 
 export function platformCardState(status: PlatformStatus): PlatformCardState {
   // Признак ровно один — `active`. Тумблер контура говорит о том же самом

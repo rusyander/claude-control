@@ -59,15 +59,23 @@ const textOf = (data: SessionStreamEvent['data']): string => {
 
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-function usageOf(draft: Draft, model: string | undefined): MessageUsage | undefined {
+/**
+ * Расход ответа: числа сложены, модель — та, что поток назвал у его сообщений (последняя названная),
+ * а без неё — модель сеанса. Сеанс после смены модели на ходу назван новой; ответы до смены —
+ * своей, и цена у них своя (ре-ревью раунда 2, 🟡-R2).
+ */
+function usageOf(draft: Draft, session: string | undefined): MessageUsage | undefined {
   if (draft.usage.size === 0) return undefined;
   const sum: MessageUsage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  let named: string | undefined;
   for (const u of draft.usage.values()) {
     sum.input += u.input;
     sum.output += u.output;
     sum.cacheRead += u.cacheRead;
     sum.cacheCreation += u.cacheCreation;
+    named = u.model ?? named;
   }
+  const model = named ?? session;
   return model ? { ...sum, model } : sum;
 }
 
@@ -168,6 +176,7 @@ export function foldSessionEvents(
           cacheRead: count(data.cacheRead),
           // Ядро зовёт запись кэша `cacheWrite`, лента панели — `cacheCreation` (как `translate.ts`).
           cacheCreation: count(data.cacheWrite),
+          ...(typeof data.model === 'string' && data.model ? { model: data.model } : {}),
         });
         continue;
       }

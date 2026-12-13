@@ -2,12 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { shortNameRoot } from './__fixtures__/short-name-root.ts';
 import {
+  firstSegmentUnder,
   forWin32Api,
   longForm,
   normaliseSpelling,
   pathKey,
+  powershellPathWord,
   projectRootOf,
   samePath,
   stripLongPrefix,
@@ -48,6 +51,16 @@ describe('P52 path identity — spelling matrix per OS (no disk)', () => {
       '/srv/repo/apps/web',
     );
     expect(projectRootOf({ path: '/srv/repo' }, 'darwin')).toBe('/srv/repo');
+  });
+
+  it('first segment under a parent key: the project folder; the same path or outside → empty', () => {
+    expect(
+      firstSegmentUnder('c:\\cfg\\projects', 'c:\\cfg\\projects\\c--w\\conv\\x', 'win32'),
+    ).toBe('c--w');
+    expect(firstSegmentUnder('/cfg/projects', '/cfg/projects/c--w', 'linux')).toBe('c--w');
+    expect(firstSegmentUnder('/cfg/projects', '/cfg/projects', 'linux')).toBe('');
+    expect(firstSegmentUnder('/cfg/projects', '/cfg/other/c--w', 'linux')).toBe('');
+    expect(firstSegmentUnder('/cfg/projects', '/cfg/projects..x/c--w', 'linux')).toBe('');
   });
 
   it('P52 \\\\?\\ added only past MAX_PATH, stripped back to the plain form', () => {
@@ -114,21 +127,26 @@ describe('P52 path identity — on this disk', () => {
   });
 
   it.runIf(isWin)('P52 P22 8.3 short name expanded to the long form', () => {
+    // Под корнем, где у нового каталога есть имя 8.3: temp прогона бывает на томе без 8.3 (ReFS).
+    const holder = longForm(mkdtempSync(join(shortNameRoot(), 'paths-')));
+    onTestFinished(() => rmSync(holder, { recursive: true, force: true }));
+    const named = join(holder, 'Mixed Case Dir');
+    mkdirSync(join(named, 'inner'), { recursive: true });
     const short = execFileSync(
       'powershell.exe',
       [
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${dir.replace(/'/g, "''")}').ShortPath`,
+        `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${named.replace(/'/g, "''")}').ShortPath`,
       ],
       { encoding: 'utf8' },
     ).trim();
     // 8.3 выключен на томе — короткого имени нет, проверять нечего: это провал, а не пропуск.
     expect(short).toMatch(/~\d/);
-    expect(longForm(short)).toBe(longForm(dir));
-    expect(samePath(short, dir)).toBe(true);
-    expect(pathKey(join(short, 'inner'))).toBe(pathKey(join(dir, 'inner')));
+    expect(longForm(short)).toBe(longForm(named));
+    expect(samePath(short, named)).toBe(true);
+    expect(pathKey(join(short, 'inner'))).toBe(pathKey(join(named, 'inner')));
   });
 
   it.runIf(isWin)(
@@ -159,5 +177,18 @@ describe('P22 one long-form path pinned for every spelling', () => {
     expect([...pinned]).toEqual([longForm(dir)]);
     // Регистр с диска, а не как ввели.
     expect(longForm(dir).endsWith('Pinned Dir')).toBe(true);
+  });
+});
+
+describe('a PowerShell word is the path PowerShell itself opens on that OS', () => {
+  it.each(['linux', 'darwin'] as const)('%s: `\\` is a separator, `\\` alone is the root', (os) => {
+    expect(powershellPathWord('\\', os)).toBe('/');
+    expect(powershellPathWord('\\tmp\\x', os)).toBe('/tmp/x');
+    expect(powershellPathWord('src/a', os)).toBe('src/a');
+  });
+
+  it('win32: the word stays as written', () => {
+    expect(powershellPathWord('\\', 'win32')).toBe('\\');
+    expect(powershellPathWord('C:\\t\\x', 'win32')).toBe('C:\\t\\x');
   });
 });

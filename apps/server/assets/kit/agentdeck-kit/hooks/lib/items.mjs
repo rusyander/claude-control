@@ -82,7 +82,7 @@ export const MANIFEST = {
     'cmd-duration',
     'persisted-output-hint',
     'batch-nudge',
-    // Deep-review lane subagents only (silent elsewhere): the brief's context cap and the lane batch line.
+    // Deep-review lane and single `review:` subagents only (silent elsewhere): the context cap and the batch line.
     'lane-budget',
     'watch-keepalive',
   ],
@@ -98,7 +98,15 @@ export const MANIFEST = {
     'reply-language',
     'watch-keepalive',
   ],
-  prompt: ['figma-hint', 'verify-hard-hint', 'gate-defer-hint', 'docs-order-hint', 'skill-hint'],
+  prompt: [
+    'figma-hint',
+    'verify-hard-hint',
+    'gate-defer-hint',
+    'docs-order-hint',
+    'skill-hint',
+    // Also on synthetic prompts (PROMPT_ON_SYNTHETIC): a subagent's result arrives as one.
+    'model-fallback-hint',
+  ],
   session: [
     'context-budget',
     'project-onboard-check',
@@ -127,6 +135,8 @@ const EVENT_NAME = {
 export const TOOLS = {
   BASH: /^(Bash|PowerShell)$/,
   EDIT: /^(Write|Edit|NotebookEdit)$/,
+  /** The doc guards also judge a multi-part edit (Claude MultiEdit, OpenCode multiedit) as the sum of its parts. */
+  DOC_EDIT: /^(Write|Edit|MultiEdit|NotebookEdit)$/,
   SPAWN: /^(Agent|Task|SendMessage|Workflow)$/,
   CTX: /^(Read|Grep|Glob|TodoWrite|Bash|PowerShell)$/,
   /** A forge or tracker MCP server under any configured name, the panel's bridge included. */
@@ -158,9 +168,9 @@ export const PRE_TOOLS = {
   'bg-wait-guard': TOOLS.BASH,
   'inline-edit-guard': TOOLS.BASH,
   'import-weight-guard': TOOLS.EDIT,
-  'agent-doc-location': TOOLS.EDIT,
+  'agent-doc-location': TOOLS.DOC_EDIT,
   'review-report-guard': TOOLS.EDIT,
-  'language-guard': TOOLS.EDIT,
+  'language-guard': TOOLS.DOC_EDIT,
   'task-ledger': TOOLS.EDIT,
   'agent-prompt-guard': TOOLS.SPAWN,
   'spawn-cost-guard': TOOLS.SPAWN,
@@ -189,13 +199,21 @@ export const withRoot = (text) =>
     .join(ROOT);
 
 /**
- * The item modules of one event, in manifest order; `only` restricts to one item (standalone run);
- * `tools` (pre) = the tool names of this call — items that judge none of them are not even imported.
+ * Prompt items that also run on a synthetic or empty prompt (a task notification, a continuation);
+ * every other prompt item stays silent there, or each hint would fire on every subagent result.
  */
-async function itemsFor(event, only = null, tools = null) {
+export const PROMPT_ON_SYNTHETIC = new Set(['model-fallback-hint']);
+
+/**
+ * The item modules of one event, in manifest order; `only` restricts to one item (standalone run);
+ * `tools` (pre) = the tool names of this call — items that judge none of them are not even imported;
+ * `names` = a set the item must belong to (null = every item).
+ */
+async function itemsFor(event, only = null, tools = null, names = null) {
   const out = [];
   for (const name of MANIFEST[event] ?? []) {
     if (only && name !== only.name) continue;
+    if (names && !names.has(name)) continue;
     const reach = event === 'pre' && tools ? PRE_TOOLS[name] : null;
     if (reach && !tools.some((t) => reach.test(t))) continue;
     let mod = only?.module ?? null;
@@ -389,6 +407,17 @@ async function runPre(input, only) {
         }
       : v;
   const verdict = consent(deny ?? ask);
+  // Model routing: a spawn that names no model may get one filled in (spawn-cost-guard's `modelFill`: a
+  // review lane gets the session model, an Explore spawn in a top-tier session gets sonnet). Claude only —
+  // `updatedInput` is its hook contract and the model names are its. Rare path: the input is echoed whole.
+  // Computed before the verdict: the guard stays silent on such a spawn counting on the fill, so an `ask`
+  // another item (or the review cap) puts on the same call must carry it too, or the answer "yes" runs the
+  // spawn without the model.
+  let filled = null;
+  if (cli === 'claude' && TOOLS.SPAWN.test(String(calls[0]?.tool_name ?? ''))) {
+    const fill = items.find((i) => i.name === 'spawn-cost-guard')?.module?.modelFill;
+    filled = fill ? attempt(fill, calls[0]) : null;
+  }
   if (verdict && TOP_LEVEL_BLOCK.has(cli))
     return void write({ decision: 'block', reason: cap(withRoot(verdict.reason), CAP.pre) });
   if (verdict) {
@@ -400,10 +429,15 @@ async function runPre(input, only) {
         ...(verdict.decision === 'ask' && note
           ? { additionalContext: cap(withRoot(note), CAP.pre) }
           : {}),
+        ...(verdict.decision === 'ask' && filled ? { updatedInput: filled } : {}),
       },
     });
     return;
   }
+  if (filled)
+    return void write({
+      hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: filled },
+    });
   // A hand-installed CLI takes no context from a pre hook: Goose reads any stdout but a decision as
   // a hook failure, Kimi and the OpenCode plugin only a deny, Gemini documents none for BeforeTool.
   if (only || isHandInstalled(cli)) return;
@@ -498,11 +532,11 @@ const SESSION_COMPACT_MAX = 9000;
 const sessionMax = (input) =>
   coreStep() && input?.source === 'compact' ? SESSION_COMPACT_MAX : SESSION_MAX;
 
-async function runText(event, input, only, prompt) {
+async function runText(event, input, only, prompt, names = null) {
   const calls = event.startsWith('post-') ? normalize(input) : [input];
   const out = [];
   const group = event === 'session' && coreStep();
-  for (const item of await itemsFor(event, only)) {
+  for (const item of await itemsFor(event, only, null, names)) {
     if (group && HUMAN_SESSION.has(item.name)) continue;
     for (const call of calls) {
       if (item.tools && !item.tools.test(String(call?.tool_name ?? ''))) continue;
@@ -557,12 +591,15 @@ export async function runEvent(event, raw, only = null) {
   }
 
   let prompt = '';
+  let names = null;
   if (event === 'prompt') {
     const raw = String(input.prompt ?? '');
     prompt = isSyntheticPrompt(raw) ? '' : raw;
-    if (!prompt.trim()) return;
+    // A synthetic or empty prompt is no user speech: nothing is recorded, and only the items that
+    // exist for that moment run.
+    if (!prompt.trim()) names = PROMPT_ON_SYNTHETIC;
     // The per-session prompt store the consent gates read — infrastructure, never an item.
-    attempt(recordPrompt, input, prompt);
+    else attempt(recordPrompt, input, prompt);
   }
 
   // A post event fires only for a call the CLI actually ran: on CLIs whose transcript the kit cannot read
@@ -578,7 +615,7 @@ export async function runEvent(event, raw, only = null) {
         ...((await engineRefused(call)) ? { engine: true } : {}),
       });
 
-  const text = await runText(event, input, only, prompt);
+  const text = await runText(event, input, only, prompt, names);
   if (!text) return;
   // PreCompact output is plain text: its JSON shape is not the same on every CLI build.
   if (event === 'precompact') return void process.stdout.write(text);

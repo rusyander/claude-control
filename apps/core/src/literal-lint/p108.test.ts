@@ -14,7 +14,7 @@ const PROBE = [
   'const e = process.env.ANTHROPIC_AUTH_TOKEN;',
   "const f = 'gemini-flash-lite-2';",
   "const g = 'sonnet';",
-  "const h = 'claude-opus-4';",
+  "const h = 'claude-opus-5-5';",
   "const i = 'cli-login:qwen';",
   "const j = await import('@agentdeck/providers');",
   // Дальше — то, что НЕ должно ловиться: слово внутри фразы, комментарий, похожие имена.

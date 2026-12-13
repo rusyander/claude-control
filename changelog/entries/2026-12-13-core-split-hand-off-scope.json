@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Ядро: повтор куска при масках путей судится по самому куску, а отброшенные строки запуска и пропуск проверки названы в журнале",
+    "en": "Core: a piece retry under path masks is judged by the piece itself, and dropped launch rows and a skipped check are named in the log"
+  },
+  "summary": {
+    "ru": "У единицы с масками путей (`**`) повтор куска судился по всем файлам, включая правки родителя до передачи, поэтому чужая правка считалась ошибкой делегата. Строки запуска, которые ядро отбросило, и предпроверка разбиения, которую пришлось пропустить, не оставляли следа в журнале.",
+    "en": "For a unit with path masks (`**`) a piece retry was judged by all files, including the parent's edits before the hand-off, so a foreign edit counted as the delegate's mistake. Launch rows the core dropped and a split pre-check that had to be skipped left no trace in the log."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Передача куска", "en": "Piece hand-off" },
+      "text": {
+        "ru": "Повтор куска у единицы с масками путей судится только по файлам самого куска. Шаг передачи считается пойманным растяжкой, только если поймана его собственная попытка.",
+        "en": "A piece retry for a unit with path masks is judged only by the piece's own files. A hand-off step counts as caught by the tripwire only when its own attempt was caught."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Передача куска", "en": "Piece hand-off" },
+      "text": {
+        "ru": "Проверка вида работы (документы, переводы, настройка) судит кусок, отданный делегату, только по его правке: ссылки и файлы, которые родитель изменил до передачи, больше не ставятся делегату в вину. Ссылку, которую сломал сам делегат, проверка по-прежнему красит.",
+        "en": "The work-kind check (documents, translations, config) judges a piece handed to a delegate only by the delegate's own edit: links and files the parent changed before the hand-off are no longer charged to the delegate. A link the delegate itself broke is still flagged."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Проверки плана", "en": "Plan checks" },
+      "text": {
+        "ru": "Путь вида docs/../src/x.ts, начинающийся с «/» или с буквы диска, выходит за корень и отклоняется проверкой вида на всех путях разбора плана.",
+        "en": "A path such as docs/../src/x.ts, or one starting with \"/\" or a drive letter, leaves the root and is refused by the kind check on every plan-parsing path."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Журнал ядра", "en": "Core log" },
+      "text": {
+        "ru": "Строки запуска, которые ядро отбросило как платный или чужой маршрут, называются в журнале ядра по одной. Пропуск предпроверки разбиения называется строкой с причиной. Если снимка начала передачи нет, факт шага говорит, что он пропал.",
+        "en": "Launch rows the core dropped as a paid or foreign route are named in the core log one by one. A skipped split pre-check is named with its reason. When the hand-off start snapshot is missing, the step fact says it is gone."
+      }
+    }
+  ]
+}

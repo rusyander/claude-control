@@ -81,6 +81,41 @@ describe('сита публикатора над исходящим дерево
     ).toEqual(['untested-code:src/a.ts']);
   });
 
+  it('правка только комментариев — без untested-code; удалённая строка кода под новым комментарием — ловит', () => {
+    expect(
+      sieves({
+        changed: ['src/a.ts'],
+        additions: [{ path: 'src/a.ts', text: ' * ссылка 06 §Gate' }],
+        removals: [{ path: 'src/a.ts', text: ' * ссылка 06:64' }],
+      }),
+    ).toEqual([]);
+    // Удалённые строки судятся вместе с добавленными: код ушёл — это правка поведения.
+    expect(
+      sieves({
+        changed: ['src/a.ts'],
+        additions: [{ path: 'src/a.ts', text: '// шаг убран' }],
+        removals: [{ path: 'src/a.ts', text: 'run();' }],
+      }),
+    ).toEqual(['untested-code:src/a.ts']);
+  });
+
+  it('единица только с разрушающей миграцией: одна находка destructive-migration, без untested-code', () => {
+    const up = 'migrations/0004_drop_items_updated_at.up.sql';
+    const down = 'migrations/0004_drop_items_updated_at.down.sql';
+    expect(
+      sieves({
+        changed: [down, up],
+        added: [down, up],
+        additions: [
+          { path: up, text: 'ALTER TABLE items DROP COLUMN updated_at;' },
+          { path: down, text: 'ALTER TABLE items ADD COLUMN updated_at timestamptz;' },
+        ],
+        tracked: [down, up],
+        owns: (path) => path.startsWith('migrations/0004_'),
+      }),
+    ).toEqual([`destructive-migration:${up}`]);
+  });
+
   it('владение не задано — удаление не судится; своё удаление чисто', () => {
     expect(sieves({ deleted: ['other/b.ts'] })).toEqual([]);
     expect(sieves({ deleted: ['src/old.ts'], owns: (path) => path.startsWith('src/') })).toEqual(

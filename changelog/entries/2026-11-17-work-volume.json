@@ -1,0 +1,67 @@
+{
+  "title": {
+    "ru": "Рабочий том в Windows: временные файлы и копии — на Dev Drive",
+    "en": "Work volume on Windows: temporary files and copies on Dev Drive"
+  },
+  "summary": {
+    "ru": "Агенты, тесты и установки зависимостей пишут тысячи мелких файлов, и на системном диске каждый из них задерживает проверка Microsoft Defender. Новая карточка «Рабочий том» в «Настройках → Общие» переносит временные каталоги и копии задач и веток на Dev Drive, где Defender работает в режиме производительности, а ReFS копирует файлы блоками. Настройка есть только в Windows и по умолчанию выключена; в Linux и macOS карточка одной строкой объясняет, почему она там не нужна.",
+    "en": "Agents, tests and dependency installs write thousands of small files, and on the system drive Microsoft Defender's scan delays each of them. The new «Work volume» card in Settings → General moves temporary folders and task and branch copies to Dev Drive, where Defender runs in performance mode and ReFS copies files by blocks. The setting exists on Windows only and is off by default; on Linux and macOS the card explains in one line why it is not needed there."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Настройки", "en": "Settings" },
+      "text": {
+        "ru": "Карточка «Рабочий том»: почему так быстрее, замеры, команды PowerShell для заведения Dev Drive с кнопкой «Копировать», окно согласия с корнем и списком того, что перейдёт на том, а при работе — файловая система, метка, свободное место и порог.",
+        "en": "The «Work volume» card: why it is faster, measurements, PowerShell commands that set up Dev Drive with a «Copy» button, a consent dialog with the root and the list of what moves to the volume, and once in use — file system, label, free space and floor."
+      },
+      "images": ["card-off.png", "card-ready.png"]
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "При включённом томе каталог сессии каждого из десяти CLI, проверки, установки зависимостей и копии задач ложатся на том; том пропал, нездоров или места меньше порога — всё тихо идёт на прежние места, а карточка называет причину.",
+        "en": "With the volume on, the session folder of each of the ten CLIs, checks, dependency installs and task copies go to the volume; if the volume is gone, unhealthy or below the floor, everything quietly goes to the old places and the card names the reason."
+      },
+      "how": {
+        "ru": "Годен ли том, решает ядро: панель только показывает его вердикт, а пока ядро не отвечает, на том ничего не кладётся и переключатель недоступен. Включает том только человек — настройка записывается в настройку ядра со строгой проверкой полномочий.",
+        "en": "The core decides whether the volume is fit: the panel only shows its verdict, and while the core does not answer nothing goes to the volume and the switch is disabled. Only a human turns the volume on — the setting is written to the core setting with a strict permission check."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Копии веток, автотесты панели и проверки поломкой тоже идут на том; каталоги прогонов, оставшиеся после падения панели, убираются при следующем запуске, если им больше суток.",
+        "en": "Branch copies, panel autotests and mutation checks go to the volume too; run folders left after a panel crash are removed on the next start once they are older than a day."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Документ «Рабочий том»: карточка по кадрам, что уходит на том, как завести Dev Drive, почему только Windows, замеры и тонкости.",
+        "en": "The «Work volume» document: the card frame by frame, what goes to the volume, how to set up Dev Drive, why Windows only, measurements and fine points."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "card-off.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Карточка выключена: почему так быстрее и замеры",
+        "en": "The card is off: why it is faster and the measurements"
+      }
+    },
+    {
+      "file": "card-ready.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Том работает: файловая система, метка, свободное место и порог",
+        "en": "The volume is in use: file system, label, free space and floor"
+      }
+    }
+  ]
+}

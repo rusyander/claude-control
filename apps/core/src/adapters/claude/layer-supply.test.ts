@@ -36,6 +36,18 @@ function stand() {
   return { root, cfg, cwd, pin: { CLAUDE_CONFIG_DIR: cfg, HOME: root, USERPROFILE: root } };
 }
 
+describe('claudeLayerParts — settings', () => {
+  it('F-28: a settings file with a leading BOM is parsed as the CLI parses it, not «unparsed»', () => {
+    const s = stand();
+    const doc = { permissions: { allow: ['Bash(a)'] } };
+    const file = join(s.cfg, 'settings.json');
+    writeFileSync(file, String.fromCharCode(0xfeff) + JSON.stringify(doc));
+    expect(claudeLayerParts(s.pin, s.cwd, false).settings[file]).toEqual(doc);
+    writeFileSync(file, '{ broken');
+    expect(claudeLayerParts(s.pin, s.cwd, false).settings[file]).toEqual({ unparsed: true });
+  });
+});
+
 describe('claudeLayerSupply', () => {
   it('on: nothing re-supplied, skills off still adds the CLI flag', () => {
     expect(claudeLayerSupply(EMPTY_PARTS, 'on', 'on', 'C:/w', 'C:/p')).toMatchObject({

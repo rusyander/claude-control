@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  // Reference formatter of the frontend doctrine (oxfmt). Insert on consent; a project config of its own wins.
+  // oxfmt accepts unknown keys silently: a misspelt option is inert. The editor validates against $schema;
+  // proof that every option is read = flip each one and see files go red (references/migration.md §Formatter).
+  "printWidth": 100,
+  "tabWidth": 2,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  // oxfmt sorts package.json keys by default; off keeps the order the project chose.
+  "sortPackageJson": false,
+  // .gitignore, .git/info/exclude and lock files are skipped already. List generated or byte-exact files,
+  // each with its reason in a comment above it.
+  "ignorePatterns": [],
+}

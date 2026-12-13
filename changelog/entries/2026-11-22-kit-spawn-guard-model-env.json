@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Набор: страж стоимости предсказывает модель субагента так же, как Claude Code",
+    "en": "Kit: the cost guard predicts a subagent's model the way Claude Code does"
+  },
+  "summary": {
+    "ru": "Хуки набора выровнены с тем, как Claude Code выбирает модель субагента: учитываются `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` и `inherit`, файл настроек человека больше не читается в обход окружения. Заодно исправлены страж повторного чтения, контрольная точка перед сжатием и проверка мутациями.",
+    "en": "The kit hooks now follow how Claude Code picks a subagent's model: `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `inherit` are honoured, and the human's settings file is no longer read around the environment. The re-read guard, the checkpoint before compaction and the mutation check were fixed along the way."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Страж стоимости не знал о `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` и считал `inherit` моделью ниже верхней, поэтому субагент на верхней модели проходил без причины. Теперь при FORCE модель вызова и описания агента не учитывается, `inherit` у Explore и Plan тоже: субагент идёт на модели из `CLAUDE_CODE_SUBAGENT_MODEL`, а без неё на модели сессии. Значение переменной `inherit` означает модель сессии. Модель берётся только из окружения процесса, куда Claude Code уже переносит `env` настроек; отдельное чтение `settings.json` убрано.",
+        "en": "The cost guard did not know `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and treated `inherit` as a model below the top one, so a subagent on the top model passed with no reason. Under FORCE the call's and the definition's model are now ignored, Explore's and Plan's `inherit` included: the subagent runs the model from `CLAUDE_CODE_SUBAGENT_MODEL`, and the session model when it is unset. The variable's value `inherit` means the session model. The model is read only from the process environment, where Claude Code already puts the settings `env`; the separate read of `settings.json` is gone."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Ревью-дорожка без `model` получала модель сессии и тогда, когда сессия шла на чужой или неизвестной модели. Теперь модель сессии (псевдоним или полное имя модели Claude, с `[1m]` тоже) подставляется только для моделей Claude; на чужой или неизвестной модели дорожка идёт на Sonnet из своего описания. Вопрос стража человеку сохраняет подставленную модель.",
+        "en": "A review lane with no `model` got the session model even when the session ran a foreign or unknown model. The session model (a Claude alias or full model id, `[1m]` included) is now filled in only for Claude models; on a foreign or unknown model the lane runs on the Sonnet of its definition. The guard's question to the human keeps the filled-in model."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Чтение, которое Claude Code обрезал по числу символов, страж повторного чтения записывал как чтение всего файла. Теперь оно считается частичным. Контрольная точка перед сжатием при длинном файле прогресса сохраняет его конец, а не начало, и помечает тело файла как данные, а не указания. Проверка мутациями останавливается с ошибкой, если команда тестов не запустила выбранные тесты, вместо того чтобы считать каждую мутацию незамеченной.",
+        "en": "A read that Claude Code cut by character count was recorded by the re-read guard as a read of the whole file. It now counts as partial. With a long progress file the checkpoint before compaction keeps its end rather than its start and marks the file body as data, not instructions. The mutation check now stops with an error when the test command never ran the picked tests, instead of counting every mutation as unnoticed."
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { BUILD_FAILURE } from '../automation/native-reports.ts';
 
 /**
  * `run --base` гоняет на развилке только красное ветки (g0 25.10, F-03): ради одного
- * красного теста mod-llmbox развилка прогнала весь набор pytest — 2105 тестов, 2 мин 14 с.
+ * красного теста gateway-module развилка прогнала весь набор pytest — 2105 тестов, 2 мин 14 с.
  * Вопрос развилки — «то же ли красное было на основной», и ответ на него дают только
  * упавшие тесты ветки. Подпись (`redSignature`) — счёт упавших и первый упавший без
  * общего числа, поэтому суженный прогон с теми же падениями даёт ту же подпись, а
@@ -49,7 +49,8 @@ export interface NarrowCase {
 }
 
 export type Narrowed =
-  { line: string; runner: 'pytest' | 'go' | 'vitest'; tests: number } | { reason: string };
+  | { line: string; runner: 'pytest' | 'go' | 'vitest'; tests: number }
+  | { reason: string };
 
 // Слово или конец пути (`.venv/bin/pytest`, `Scripts\pytest.exe`), либо `python -m pytest`.
 const PYTEST =

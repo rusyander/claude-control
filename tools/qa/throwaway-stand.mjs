@@ -37,7 +37,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOP_RECORD_ENV, listenerPid, watchHops } from '../../apps/server/src/lib/hop-recorder.mjs';
 import { brandEnvName, legacyEnvName } from '../../apps/server/src/lib/brand.mjs';
@@ -48,6 +48,12 @@ import {
   readProcessTable,
   WATCH_SLACK_MS,
 } from '../../apps/server/src/lib/kill-tree.mjs';
+import { osTempBase } from './os-temp-root.mjs';
+import { markOwner, noteChild, removeOwned, sweepDeadOwners } from './stand-leftovers.mjs';
+import { reapStandOwned } from './stand-owned-procs.mjs';
+
+/** Сколько стенд ждёт чистой остановки своего ядра: снятие идущих проверок идёт до 20 с (`HALT_WAIT_MS`). */
+const CORE_STOP_WAIT_MS = 35_000;
 
 // Префиксы переменных панели — нынешний и прежний. Прежний собирает brand.mjs
 // из частей: литерал старого имени в дереве запрещён (`pnpm brand`).
@@ -157,6 +163,10 @@ export const LIVE_SESSION_CHURN = [
   // проверка покраснела на них). Запись идёт через переименование, поэтому
   // меняется и mtime самого каталога; новый файл в нём всё равно виден строкой.
   /\/\.claude\/(policy-limits\.json(\.stamp\.json)?|remote-settings\.json)$/,
+  // Переключатель аккаунтов человека (его хук в `~/.claude`) по таймеру пишет
+  // `accounts/state.json` и `.tick-stamp`; код панели и стенда этот каталог не
+  // трогает (прогон 19.11: проверка покраснела на тике переключателя).
+  /\/\.claude\/accounts(\/|$)/,
   /\/\.claude$/,
 ];
 
@@ -208,25 +218,37 @@ export function diffRealProviderDirs(before, after, { ignore = LIVE_SESSION_CHUR
 export class NotChecked extends Error {}
 
 /**
- * Точка входа pnpm (`pnpm.cjs`) из PATH оболочки, запустившей проверку. Каталог pnpm в PATH стенда
- * не попадает (в нём же лежит `claude`), поэтому `launch: 'pnpm-start'` зовёт pnpm прокладкой
- * по абсолютному пути. Нет pnpm — `undefined`.
+ * Запуск pnpm из PATH оболочки, запустившей проверку, — argv для прокладки. Каталог pnpm в PATH
+ * стенда не попадает (в нём же лежит `claude`), поэтому `launch: 'pnpm-start'` зовёт pnpm
+ * прокладкой по абсолютному пути. pnpm до 11 — JS (`bin/pnpm.cjs`, зовётся через node), pnpm 12 —
+ * нативный файл: npm кладёт `node_modules/pnpm/pnpm.exe` (POSIX — `pnpm`) рядом с обёрткой.
+ * Нет pnpm — `undefined`.
  */
-function pnpmEntry() {
-  const found = spawnSync(IS_WIN ? 'where' : 'which', ['pnpm'], { encoding: 'utf8' });
-  for (const line of String(found.stdout ?? '')
-    .split(/\r?\n/)
-    .filter(Boolean)) {
+export function pnpmEntry(lines = whichPnpm()) {
+  for (const line of lines) {
     try {
       const real = realpathSync.native(line.trim());
-      if (real.endsWith('.cjs') || real.endsWith('.js')) return real;
-      const beside = join(dirname(real), 'node_modules', 'pnpm', 'bin', 'pnpm.cjs');
-      if (existsSync(beside)) return beside;
+      if (/\.(c|m)?js$/.test(real)) return [process.execPath, real];
+      if (IS_WIN && real.toLowerCase().endsWith('.exe')) return [real];
+      const pkg = join(dirname(real), 'node_modules', 'pnpm');
+      const js = join(pkg, 'bin', 'pnpm.cjs');
+      if (existsSync(js)) return [process.execPath, js];
+      const native = join(pkg, IS_WIN ? 'pnpm.exe' : 'pnpm');
+      if (existsSync(native)) return [native];
+      // POSIX: ссылка из PATH ведёт прямо в исполняемый файл (нативный pnpm или скрипт corepack).
+      if (!IS_WIN) return [real];
     } catch {
       // строка `where` без файла — следующая
     }
   }
   return undefined;
+}
+
+function whichPnpm() {
+  const found = spawnSync(IS_WIN ? 'where' : 'which', ['pnpm'], { encoding: 'utf8' });
+  return String(found.stdout ?? '')
+    .split(/\r?\n/)
+    .filter(Boolean);
 }
 
 /**
@@ -237,7 +259,7 @@ function launchShims(dir) {
   const entry = pnpmEntry();
   if (!entry) throw new NotChecked('pnpm не найден в PATH — запуск `pnpm start` не проверить');
   mkdirSync(dir, { recursive: true });
-  const shims = { node: [process.execPath], pnpm: [process.execPath, entry] };
+  const shims = { node: [process.execPath], pnpm: entry };
   for (const [name, argv] of Object.entries(shims)) {
     const quoted = argv.map((part) => `"${part}"`).join(' ');
     if (IS_WIN) writeFileSync(join(dir, `${name}.cmd`), `@echo off\r\n${quoted} %*\r\n`);
@@ -260,16 +282,107 @@ export function codeCrash(log) {
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Свободный порт у системы: фиксированный номер свёл бы прогон с брошенной панелью прошлого. */
-export function freePort() {
-  return new Promise((done, fail) => {
+/** Срок, пока удаление каталога стенда повторяется, пока его держит ушедший процесс (EBUSY/EPERM). */
+export const REMOVE_BUDGET_MS = 10_000;
+
+/**
+ * Удаление каталога стенда с ограниченным повтором: Windows отпускает рабочий каталог и дескрипторы
+ * ушедшего процесса (ядра, сироты) с запозданием, и одна-две попытки с паузой в полсекунды проигрывали
+ * ему примерно раз в пять прогонов. Между попытками вызывается `sweep` — поиск оставшихся процессов
+ * стенда (его итог — `ownedLeft`), пауза растёт от 250 мс до 1,5 с, всего не дольше `budgetMs`.
+ * Итог: `removeError` (последняя причина) только если не вышло за весь срок.
+ */
+export async function removeWithRetry(remove, options = {}) {
+  const { sweep, budgetMs = REMOVE_BUDGET_MS, pause = wait, clock = Date.now } = options;
+  const started = clock();
+  let delay = 250;
+  let ownedLeft;
+  for (;;) {
+    try {
+      remove();
+      return { ownedLeft };
+    } catch (error) {
+      const removeError = error instanceof Error ? error.message : String(error);
+      if (clock() - started >= budgetMs) return { removeError, ownedLeft };
+      if (sweep) ownedLeft = sweep();
+      await pause(delay);
+      delay = Math.min(delay * 2, 1_500);
+    }
+  }
+}
+
+/** Первые два числа вывода: начало и второе поле (число портов у netsh, конец у Linux/macOS). */
+function twoNumbers(text) {
+  const found = String(text).match(/\d+/g);
+  return found && found.length >= 2 ? [Number(found[0]), Number(found[1])] : undefined;
+}
+
+/** Диапазон портов, которые ОС раздаёт сама; не прочитался — умолчание ОС. */
+function ephemeralRange() {
+  try {
+    if (process.platform === 'linux') {
+      const pair = twoNumbers(readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8'));
+      if (pair) return { from: pair[0], to: pair[1] };
+    } else if (process.platform === 'win32') {
+      // Вывод netsh переведён на язык системы — берутся числа, не подписи: начало и количество.
+      const out = spawnSync('netsh', ['int', 'ipv4', 'show', 'dynamicport', 'tcp'], {
+        encoding: 'latin1',
+        windowsHide: true,
+        timeout: 10_000,
+      });
+      const pair = out.status === 0 ? twoNumbers(out.stdout) : undefined;
+      if (pair) return { from: pair[0], to: pair[0] + pair[1] - 1 };
+    } else if (process.platform === 'darwin') {
+      const out = spawnSync(
+        'sysctl',
+        ['-n', 'net.inet.ip.portrange.first', 'net.inet.ip.portrange.last'],
+        { encoding: 'utf8', timeout: 10_000 },
+      );
+      const pair = out.status === 0 ? twoNumbers(out.stdout) : undefined;
+      if (pair) return { from: pair[0], to: pair[1] };
+    }
+  } catch {
+    // Нечем спросить — умолчание ОС ниже.
+  }
+  return process.platform === 'linux' ? { from: 32_768, to: 60_999 } : { from: 49_152, to: 65_535 };
+}
+
+let stableRange;
+
+/** Привязка к 127.0.0.1:port (exclusive) — и сразу закрыть; код ошибки или `undefined`. */
+function bindError(port) {
+  return new Promise((done) => {
     const probe = createServer();
-    probe.on('error', fail);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close(() => done(port));
-    });
+    probe.once('error', (error) => done(error.code ?? error.message));
+    probe.listen({ host: '127.0.0.1', port, exclusive: true }, () =>
+      probe.close(() => done(undefined)),
+    );
   });
+}
+
+/**
+ * Свободный сейчас порт ВНЕ эфемерного диапазона этой машины (тот же выбор, что
+ * `apps/core/src/__fixtures__/stable-port.ts`). Фиксированный номер свёл бы прогон с брошенной
+ * панелью прошлого; «взять у ОС порт 0 и отдать» — номер, который ОС тут же выдаёт следующему
+ * `listen(0)` или исходящему соединению, а стенд узнаёт номер раньше, чем его займёт слушатель
+ * (порт сервера, шлюз ядра в настройках). Вне диапазона его занимает только тот, кто назвал номер.
+ */
+export async function freePort() {
+  if (!stableRange) {
+    const os = ephemeralRange();
+    if (os.from - 20_000 >= 1_000) stableRange = { from: 20_000, to: os.from - 1 };
+    else if (65_535 - os.to >= 1_000) stableRange = { from: os.to + 1, to: 65_535 };
+    else stableRange = { from: 20_000, to: 65_535 };
+  }
+  const tried = [];
+  for (let pick = 0; pick < 64; pick += 1) {
+    const port =
+      stableRange.from + Math.floor(Math.random() * (stableRange.to - stableRange.from + 1));
+    const error = await bindError(port);
+    if (!error) return port;
+    tried.push(`${port}: ${error}`);
+  }
+  throw new Error(`freePort: no free port after 64 picks (${tried.slice(-5).join(', ')})`);
 }
 
 async function waitFor(url, seconds, gone = () => false) {
@@ -337,6 +450,23 @@ export async function warmFront(webUrl, { seconds = 240, parallel = 16 } = {}) {
     await Promise.all(Array.from({ length: Math.min(parallel, queue.length) }, worker));
   }
   return seen.size;
+}
+
+/**
+ * Срок перехода вкладки стенда. Прогрев (`warmFront`) лечит холодный Vite, но не загруженную
+ * машину: посреди прогона группы help (12.12, три прогона мутантов рядом) переход на раздел
+ * справки не уложился в штатные 30 с Playwright — help-006 упал на стенде, а отдельно прошёл.
+ * Срок касается только перехода; утверждения о странице ждут своё, сломанная страница падает на них.
+ */
+export const STAND_NAV_TIMEOUT_MS = 90_000;
+
+/** Новая вкладка стенда: журнал ошибок страницы и срок перехода под нагрузку. */
+export async function standPage(browser, { width = 1440, height = 950 } = {}) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  page.setDefaultNavigationTimeout(STAND_NAV_TIMEOUT_MS);
+  page.errors = [];
+  page.on('pageerror', (error) => page.errors.push(error.message));
+  return page;
 }
 
 /**
@@ -496,6 +626,17 @@ export function standCoreEnv(core, settings, panelData) {
     ...(panelData ? { AGENTDECK_PANEL_DATA: panelData } : {}),
     ...(Number.isInteger(port) && port > 0 ? { AGENTDECK_USER_GATEWAY_PORT: String(port) } : {}),
   };
+}
+
+/** Окружение ядра стенда: окружение панели и `coreEnv` поверх; ключ со значением `undefined` снят. */
+export function withCoreEnv(env, coreEnv) {
+  if (!coreEnv) return env;
+  const out = { ...env };
+  for (const [key, value] of Object.entries(coreEnv)) {
+    if (value === undefined) delete out[key];
+    else out[key] = value;
+  }
+  return out;
 }
 
 /** Имя метки жизни стенда рядом с фальшивыми CLI (`fake-cli-append.mjs` её ждёт). */
@@ -746,11 +887,23 @@ function standRecordDirs(root, now = Date.now()) {
       return;
     }
     const files = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
-    if (files.has('procs.json')) homes.push(dir);
+    const isHome = files.has('procs.json');
+    if (isHome) homes.push(dir);
     // Признак — `token`, а не `spec.json`: хост удаляет `spec.json`, прочитав его, и только потом
     // пишет `host.json`; по `spec.json` сессия в этом окне выглядела никакой, и снятие уходило,
-    // не дождавшись хоста. `token` ядро пишет первым, хост его не трогает.
-    const launch = ['token', 'spec.json'].find((f) => files.has(f));
+    // не дождавшись хоста. `token` ядро пишет первым, хост его не трогает. Дом ядра сам несёт
+    // `token` (токен самого ядра, `platform/core-home.ts`) и хоста сессии не ждёт: принятый за
+    // поднимающуюся сессию, он держал снятие все `settleMs` у любого стенда моложе
+    // `LAUNCH_FRESH_MS` (под нагрузкой — минуты вместо секунды). Дом ядра, упавший после `token` и
+    // до `procs.json`, тоже не сессия: хост лежит только в `<задача>/sessions/<id>`
+    // (`conductor-wiring/session-start.ts`) или в каталоге замера базы под ним
+    // `<задача>/sessions/<id>/base-probe` (`economy-wiring/base-start.ts`, `BASE_PROBE_DIR`: запуск
+    // пишет туда `token` первым, как у сессии), и признак читается только там.
+    const isSession =
+      basename(dirname(dir)) === 'sessions' ||
+      (basename(dir) === 'base-probe' && basename(dirname(dirname(dir))) === 'sessions');
+    const launch =
+      isHome || !isSession ? undefined : ['token', 'spec.json'].find((f) => files.has(f));
     if (launch && !['host.json', 'exit.json', 'host.err'].some((f) => files.has(f))) {
       try {
         if (now - statSync(join(dir, launch)).mtimeMs < LAUNCH_FRESH_MS) launching.push(dir);
@@ -808,6 +961,24 @@ export function reapStandTree(root, { settleMs = 15_000, impl = {} } = {}) {
 }
 
 /**
+ * Убрать каталоги стендов (и песочниц `junit-run`), чей хозяин умер, не успев убрать за собой
+ * (`stand-leftovers.mjs`): записанные процессы, процессы ядра под каталогом, сам каталог. Без
+ * аргумента — temp учётной записи ОС и `os.tmpdir()`. `only` — только каталоги этого хозяина.
+ * Удалённое и оставленное (с причиной) — в ответе и строкой в вывод.
+ */
+export function sweepDeadStands(bases = [osTempBase(), tmpdir()], { only } = {}) {
+  const result = sweepDeadOwners(bases, {
+    reap: (root) => reapStandTree(root, { settleMs: 2_000 }),
+    ...(only === undefined ? {} : { only }),
+  });
+  if (result.removed.length > 0) {
+    console.log(`стенд: убраны каталоги умерших прогонов (${result.removed.length})`);
+  }
+  for (const { root, why } of result.kept) console.log(`стенд: каталог ${root} не убран: ${why}`);
+  return result;
+}
+
+/**
  * Поднять одноразовый стенд.
  *
  * `settings` — поля `state.json → settings` до старта (мастер онбординга выключен
@@ -849,11 +1020,77 @@ export async function startStand({
   // `home` — чужой дом ядра (второй стенд на доме первого: одно ядро на дом, этап 10); такой
   // дом стенд не размечает и при снятии его ядро не трогает — им владеет первый стенд.
   core = false,
+  // Окружение ТОЛЬКО процесса ядра стенда поверх окружения панели; `undefined` снимает
+  // переменную. Прогон доказательства на настоящей модели (этап 13, `--real`) даёт ядру
+  // настоящий дом: сеансы CLI наследуют дом ядра, а вход CLI живёт только там (копировать
+  // `.credentials.json` нельзя). Панель при этом остаётся в доме стенда.
+  coreEnv = null,
   // Как запускается панель: `'node'` — сервер напрямую, `'pnpm-start'` — `pnpm start` из корня
   // (как у человека), `'dev-watch'` — сторож `pnpm dev` (`apps/server/src/lib/dev-watch.mjs`).
   launch = 'node',
+  // База каталогов стенда. По умолчанию — temp учётной записи ОС (`os-temp-root.mjs`), а не
+  // `os.tmpdir()`: TEMP человека бывает на рабочем томе, и стенд там панель не узнала бы. Строгий
+  // стенд «вне temp» (`check-deferred-human-gate.mjs`) называет свою базу явно.
+  tempBase = osTempBase(),
+  // Крючок перед удалением каталога стенда, по выбору вызывающего: `({ root, coreHome })`,
+  // синхронный. Зовётся, когда процессы стенда (ядро среди них) уже сняты, а каталог ещё цел, — на
+  // ЛЮБОМ пути удаления: `stop()`, обработчик `exit` (process.exit, SIGINT/SIGTERM) и неудачный
+  // подъём (он снимает стенд сам, до того как вызывающий получит его объект). Прогон доказательства
+  // уносит так журнал ядра `core.jsonl` с заметками до самого снятия. Ошибка крючка печатается и
+  // удаления не держит. Зовётся один раз: упавшее `stop()` удаление оставляет обработчик `exit`, и
+  // повтор на выходе крючок не запускает. `coreHome` — `''`, когда дом чужой (`core: { home }`): ядро
+  // там не это стенд заводил (второе ядро на живом доме замок отказывает), и журнал чужого живого
+  // ядра крючку не отдаётся.
+  beforeRemove = null,
 } = {}) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), `cc-${label}-`)));
+  sweepDeadStands([tempBase]);
+  const root = realpathSync.native(mkdtempSync(join(tempBase, `cc-${label}-`)));
+  /** Дом ядра для крючка: известен ниже, а обработчик `exit` ставится раньше. */
+  let hookHome = '';
+  let hookRan = false;
+  const runBeforeRemove = () => {
+    if (!beforeRemove || hookRan) return;
+    hookRan = true;
+    try {
+      beforeRemove({ root, coreHome: hookHome });
+    } catch (error) {
+      console.log(`стенд: крючок перед удалением упал: ${error?.message ?? error}`);
+    }
+  };
+  // Каталог уходит при ЛЮБОМ выходе процесса, а не только через `stop()`: брошенный `seed`,
+  // `process.exit` сценария, исключение мимо `finally`, SIGINT/SIGTERM — всё кончается событием
+  // `exit` (403 каталога `cc-*` в temp к 18.11). TerminateProcess хозяина не исполняет ничего —
+  // такой каталог по метке хозяина убирает следующий стенд (`sweepDeadStands`).
+  markOwner(root);
+  let reapOnExit = () => {};
+  let gone = false;
+  const leave = () => {
+    if (gone) return;
+    reapOnExit();
+    runBeforeRemove();
+    try {
+      removeOwned(root);
+      gone = true;
+    } catch {
+      // Занят — метка осталась, уберёт следующий стенд.
+    }
+  };
+  const onInt = () => process.exit(130);
+  // `junit-run` снимает проверку по таймауту SIGTERM-ом (POSIX): node умирает от него без `exit`.
+  const onTerm = () => process.exit(143);
+  process.once('exit', leave);
+  process.once('SIGINT', onInt);
+  process.once('SIGTERM', onTerm);
+  const detach = () => {
+    process.off('exit', leave);
+    process.off('SIGINT', onInt);
+    process.off('SIGTERM', onTerm);
+  };
+  /** Процесс стенда — в метку хозяина: сироту после TerminateProcess снимет уборка. */
+  const note = (child, spawnedAt) => {
+    if (child?.pid) noteChild(root, child.pid, spawnedAt);
+    return child;
+  };
   const home = join(root, 'home');
   const cfg = join(home, '.claude');
   const appData = join(home, 'AppData', 'Roaming');
@@ -884,6 +1121,7 @@ export async function startStand({
   );
   const foreignHome = core && typeof core.home === 'string' ? core.home : '';
   const coreHome = foreignHome || (core ? join(root, 'core-home') : '');
+  hookHome = foreignHome ? '' : coreHome;
   const supervised = Boolean(core && core.supervised);
   const hopFile = core && !supervised ? join(root, 'core-hops.json') : '';
   if (core && !foreignHome) {
@@ -895,7 +1133,15 @@ export async function startStand({
       'utf8',
     );
   }
-  if (seed) await seed({ root, home, cfg, coreHome });
+  if (seed) {
+    try {
+      await seed({ root, home, cfg, coreHome });
+    } catch (error) {
+      leave();
+      detach();
+      throw error;
+    }
+  }
 
   // Фальшивые CLI (`fakeCli: { claude: '<исходник .mjs>' }`) — первыми в PATH
   // панели: скрипт запускается этим же node через обёртку под именем CLI. Так
@@ -985,11 +1231,61 @@ export async function startStand({
   const children = [];
   let hops;
   let stopped;
+  let coreChild;
+  /** Ядро ответило на здоровье: только такое читает файл остановки (`index.ts` ядра ставит его после загрузки). */
+  let coreReady = false;
+  const coreStopFile = join(root, 'core-stop');
+  /**
+   * Чистая остановка своего ядра: файл остановки, ожидание выхода. Ядро снимает идущие проверки вместе
+   * с деревом (по метке аренды — и сирот, у которых родителя уже нет), хосты сессий и серверы
+   * маршрутов; жёсткое снятие (`taskkill /T /F`) этого не даёт — сироты проверки жили часами и держали
+   * каталог стенда. Не вышло в срок — дальше идёт жёсткое снятие, как прежде.
+   */
+  const stopCoreGracefully = async () => {
+    const child = coreChild;
+    if (!child || !coreReady || supervised || foreignHome) return;
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      writeFileSync(coreStopFile, '');
+    } catch {
+      return;
+    }
+    await new Promise((done) => {
+      const timer = setTimeout(done, CORE_STOP_WAIT_MS);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  };
+  /**
+   * Страховка: процессы, называющие каталог стенда (`stand-owned-procs.mjs`), — после всего остального
+   * снятия. Снятое и неснятое — строкой в вывод; неснятое ещё и в итоге `stop()`.
+   */
+  const reapOwned = () => {
+    const owned = reapStandOwned(root);
+    if (owned.killed.length > 0) {
+      console.log(`стенд: снято процессов стенда вне дерева: ${owned.killed.length}`);
+    }
+    if (owned.unknown) console.log(`стенд: ${owned.unknown}`);
+    // Чужой процесс, который лишь называет путь стенда (оболочка наблюдателя, `tail`), не снимается.
+    for (const id of owned.spared ?? []) {
+      console.log(
+        `стенд: pid ${id.pid} называет каталог стенда, но не снят (${id.reason}): ${id.why}`,
+      );
+    }
+    for (const id of owned.left) {
+      console.log(`стенд: не снят процесс стенда pid ${id.pid}: ${id.why}`);
+    }
+    return owned.left.map((id) => ({ role: 'stand', pid: id.pid, why: id.why }));
+  };
   /**
    * Снять стенд. Хосты сессий ядра — после панели и ядра (снятое ядро новых не запустит) и до
    * удаления каталога: живой хост держал его, и удаление падало EBUSY, унося с собой и снятие.
-   * Удаление, которое всё же не прошло, стенд не роняет — уборка не должна прятать итог
-   * проверки. Итог: `left` — процессы ядра, которые снять не вышло, `removeError` — почему
+   * Ядро сначала просят остановиться само (`stopCoreGracefully`), потом снимают деревом; что пережило
+   * и это — по имени каталога стенда в строке запуска (`reapOwned`), до удаления и ещё раз, если
+   * удаление не прошло. Удаление, которое всё же не прошло, стенд не роняет — уборка не должна
+   * прятать итог проверки. Итог: `left` — процессы, которые снять не вышло, `removeError` — почему
    * каталог остался; оба ещё и строкой в вывод.
    */
   const stop = () => {
@@ -999,16 +1295,35 @@ export async function startStand({
         rmSync(join(bin, STAND_ALIVE), { force: true });
         await wait(700);
       }
+      await stopCoreGracefully();
       for (const child of children) killTree(child);
-      const { left } = coreHome && !foreignHome ? reapStandTree(coreHome) : { left: [] };
+      const coreStand = Boolean(coreHome) && !foreignHome;
+      const { left: coreLeft } = coreStand ? reapStandTree(coreHome) : { left: [] };
+      let ownedLeft = coreStand ? reapOwned() : [];
       await wait(500);
-      let removeError;
-      try {
-        rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-      } catch (error) {
-        removeError = error instanceof Error ? error.message : String(error);
-      }
-      for (const id of left) {
+      runBeforeRemove();
+      // Обработчик `exit` остаётся, если не вышло: при выходе процесса удаление повторится. Каталог мог
+      // удержать кто-то, кого дерево не знало, — между попытками он ищется по имени каталога.
+      const removal = await removeWithRetry(
+        () => {
+          removeOwned(root);
+          gone = true;
+          detach();
+        },
+        {
+          // Хост, которого умирающее ядро запустило с запозданием, пишет запись уже после первого чтения.
+          sweep: coreStand
+            ? () => {
+                reapStandTree(coreHome, { settleMs: 1_000 });
+                return reapOwned();
+              }
+            : undefined,
+        },
+      );
+      if (removal.ownedLeft) ownedLeft = removal.ownedLeft;
+      const removeError = removal.removeError;
+      const left = [...coreLeft, ...ownedLeft];
+      for (const id of coreLeft) {
         console.log(`стенд: не снят процесс ядра (${id.role}) pid ${id.pid}: ${id.why}`);
       }
       if (removeError) console.log(`стенд: каталог ${root} не удалён: ${removeError}`);
@@ -1018,21 +1333,14 @@ export async function startStand({
   };
   // `finally` не выполняется, когда процесс уносят снаружи: без этого панель
   // переживала бы свой прогон, а отвязанные хосты сессий ядра — и панель.
-  const reap = () => {
+  // Зовётся из `leave` (событие `exit`, SIGINT/SIGTERM ведут к нему) до удаления каталога.
+  reapOnExit = () => {
     children.forEach(killTree);
-    if (coreHome && !foreignHome) reapStandTree(coreHome, { settleMs: 5_000 });
+    if (coreHome && !foreignHome) {
+      reapStandTree(coreHome, { settleMs: 5_000 });
+      reapStandOwned(root);
+    }
   };
-  process.once('exit', reap);
-  process.once('SIGINT', () => {
-    reap();
-    process.exit(130);
-  });
-  // `junit-run` снимает проверку по таймауту SIGTERM-ом: node умирает от него
-  // без `exit`, и сервер с Vite стенда жили бы дальше во временном доме.
-  process.once('SIGTERM', () => {
-    reap();
-    process.exit(143);
-  });
 
   let log = '';
   const spawnServer = () => {
@@ -1061,34 +1369,41 @@ export async function startStand({
       'exit',
       (code, signal) => (log += `\n[панель вышла: код ${code}, сигнал ${signal}]\n`),
     );
-    children.push(child);
+    children.push(note(child, Date.now()));
     return child;
   };
   let server = spawnServer();
   if (web) {
     children.push(
-      spawn(
-        process.execPath,
-        [
-          join('node_modules', 'vite', 'bin', 'vite.js'),
-          '--port',
-          String(webPort),
-          '--strictPort',
-          '--host',
-          '127.0.0.1',
-        ],
-        {
-          cwd: join(REPO, 'apps/web'),
-          env: {
-            ...env,
-            PATH: process.env.PATH ?? process.env.Path,
-            API_PORT: String(apiPort),
-            BROWSER: 'none',
+      note(
+        spawn(
+          process.execPath,
+          [
+            join('node_modules', 'vite', 'bin', 'vite.js'),
+            '--port',
+            String(webPort),
+            '--strictPort',
+            '--host',
+            '127.0.0.1',
+          ],
+          {
+            cwd: join(REPO, 'apps/web'),
+            env: {
+              ...env,
+              PATH: process.env.PATH ?? process.env.Path,
+              API_PORT: String(apiPort),
+              BROWSER: 'none',
+              // Стенд поднят над живым деревом исходников: со слежением за файлами
+              // фронт в общем клоне переставал отвечать минутами и сценарий падал на
+              // первой навигации; без слежения он отдаёт код, каким тот был при старте.
+              VITE_NO_RELOAD: '1',
+            },
+            stdio: 'ignore',
+            shell: false,
+            windowsHide: true,
           },
-          stdio: 'ignore',
-          shell: false,
-          windowsHide: true,
-        },
+        ),
+        Date.now(),
       ),
     );
   }
@@ -1113,7 +1428,28 @@ export async function startStand({
   // Ядро — после панели: готовность меряется настоящей дорогой браузера (панель → прокладка
   // → сверка строки procs.json → ядро), а не прямым запросом к порту ядра.
   let coreLog = '';
-  let coreChild;
+  /** Процесс ядра стенда на его доме; вывод — в общий журнал ядра (переживает перезапуски). */
+  function spawnCore() {
+    const child = spawn(
+      process.execPath,
+      ['--experimental-strip-types', '--no-warnings', 'src/index.ts', '--home', coreHome],
+      {
+        cwd: join(REPO, 'apps/core'),
+        env: withCoreEnv({ ...env, AGENTDECK_CORE_STOP_FILE: coreStopFile }, coreEnv),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        shell: false,
+        windowsHide: true,
+      },
+    );
+    child.stdout.on('data', (chunk) => (coreLog += chunk));
+    child.stderr.on('data', (chunk) => (coreLog += chunk));
+    child.on(
+      'exit',
+      (code, signal) => (coreLog += `\n[ядро вышло: код ${code}, сигнал ${signal}]\n`),
+    );
+    children.push(note(child, Date.now()));
+    return child;
+  }
   if (supervised) {
     // Ядро поднимает надзор панели: готовность — та же дорога браузера через прокладку.
     if (!(await waitFor(`${apiUrl}/api/core/health`, 90, () => server.exitCode !== null))) {
@@ -1131,30 +1467,14 @@ export async function startStand({
       everyMs: 300,
     });
     await hops.refresh();
-    coreChild = spawn(
-      process.execPath,
-      ['--experimental-strip-types', '--no-warnings', 'src/index.ts', '--home', coreHome],
-      {
-        cwd: join(REPO, 'apps/core'),
-        env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        shell: false,
-        windowsHide: true,
-      },
-    );
-    coreChild.stdout.on('data', (chunk) => (coreLog += chunk));
-    coreChild.stderr.on('data', (chunk) => (coreLog += chunk));
-    coreChild.on(
-      'exit',
-      (code, signal) => (coreLog += `\n[ядро вышло: код ${code}, сигнал ${signal}]\n`),
-    );
-    children.push(coreChild);
+    coreChild = spawnCore();
     if (!(await waitFor(`${apiUrl}/api/core/health`, 90, () => coreChild.exitCode !== null))) {
       await stop();
       const thrown = codeCrash(coreLog);
       if (thrown) throw new Error(`ядро стенда упало на коде ${thrown}:\n${coreLog.slice(-2000)}`);
       throw new NotChecked(`ядро стенда не поднялось:\n${coreLog.slice(-2000)}`);
     }
+    coreReady = true;
   }
 
   /** Запрос к API одноразовой панели; ответ разобран, если это JSON. */
@@ -1178,13 +1498,7 @@ export async function startStand({
     return { status: res.status, body, text };
   }
 
-  /** Новая вкладка с журналом ошибок страницы. */
-  async function newPage(browser, { width = 1440, height = 950 } = {}) {
-    const page = await browser.newPage({ viewport: { width, height } });
-    page.errors = [];
-    page.on('pageerror', (error) => page.errors.push(error.message));
-    return page;
-  }
+  const newPage = standPage;
 
   const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
 
@@ -1209,6 +1523,35 @@ export async function startStand({
     return { killedPid, pid: server.pid };
   }
 
+  /**
+   * Крах ядра стенда (этап 13, P9): SIGKILL одного процесса ядра без обработчиков выхода — хосты
+   * сессий отвязаны и живут дальше, как после падения ядра у человека. Только своё ядро стенда.
+   */
+  async function killCore() {
+    if (!coreChild || supervised) throw new Error('у стенда нет своего процесса ядра');
+    const killedPid = coreChild.pid;
+    if (coreChild.exitCode === null && coreChild.signalCode === null) {
+      const exited = new Promise((resolve) => coreChild.once('exit', resolve));
+      coreChild.kill('SIGKILL');
+      await exited;
+    }
+    return { killedPid };
+  }
+
+  /** Новый процесс ядра на том же доме; готовность — та же дорога браузера через прокладку. */
+  async function restartCore() {
+    if (!coreHome || supervised) throw new Error('у стенда нет своего процесса ядра');
+    if (coreChild && coreChild.exitCode === null && coreChild.signalCode === null)
+      throw new Error('ядро стенда ещё живо — сначала killCore()');
+    coreChild = spawnCore();
+    await hops?.refresh();
+    if (!(await waitFor(`${apiUrl}/api/core/health`, 90, () => coreChild.exitCode !== null))) {
+      throw new Error(`ядро стенда не поднялось после перезапуска:\n${coreLog.slice(-2000)}`);
+    }
+    coreReady = true;
+    return { pid: coreChild.pid };
+  }
+
   return {
     root,
     home,
@@ -1221,6 +1564,8 @@ export async function startStand({
     read,
     stop,
     restartHard,
+    killCore,
+    restartCore,
     serverPid: () => server.pid,
     // Номер процесса, который на самом деле слушает API: под `pnpm-start`/`dev-watch` это не
     // `server.pid` (тот — pnpm или сторож), а их потомок.

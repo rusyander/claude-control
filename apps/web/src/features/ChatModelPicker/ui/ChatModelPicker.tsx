@@ -80,8 +80,11 @@ export function ChatModelPicker({
   // Алиасы + конкретные модели каталога; выбранное значение остаётся в списке,
   // даже если каталог не скачался.
   const modelOptions = withCurrentValue(
-    modelSelectOptions(models ?? [], claude ? MODEL_OPTIONS : [''], (value) =>
-      value ? modelLabel(value) : t('chat.fromSettings', { value: defaultModelName }),
+    modelSelectOptions(
+      models ?? [],
+      claude ? MODEL_OPTIONS : [''],
+      (value) => (value ? modelLabel(value) : t('chat.fromSettings', { value: defaultModelName })),
+      model,
     ),
     model,
   );

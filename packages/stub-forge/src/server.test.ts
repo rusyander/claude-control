@@ -178,6 +178,49 @@ describe('stub-forge server', () => {
     expect(s.state().issueLinks).toHaveLength(1);
   });
 
+  // P212: каталог проектов и меток подключения, `scope` у задач проекта (выбор источника входящих).
+  it('serves the project catalog: paged + search, project labels, scope on project issues', async () => {
+    const projects = Array.from({ length: 45 }, (_, i) => ({
+      id: 200 + i,
+      path: i === 30 ? 'ops/Billing' : `team/p${String(i).padStart(2, '0')}`,
+      ...(i === 0 ? { labels: ['seeded'] } : {}),
+    }));
+    const s = await start({ projects });
+    type P = { id: number; path_with_namespace: string };
+    const page1 = await body<P[]>(call(s, '/api/v4/projects?per_page=20&page=1'));
+    const page3 = await body<P[]>(call(s, '/api/v4/projects?per_page=20&page=3'));
+    expect(page1).toHaveLength(20);
+    expect(page1[0]).toMatchObject({ path_with_namespace: 'ops/Billing' });
+    expect(page3).toHaveLength(5);
+    const found = await body<P[]>(call(s, '/api/v4/projects?search=billing'));
+    expect(found.map((p) => p.id)).toEqual([230]);
+
+    s.act('reviewer', {
+      type: 'issue-open',
+      title: 'mine',
+      labels: ['ui'],
+      assignees: ['publisher'],
+      project: 200,
+    } as never);
+    s.act('reviewer', {
+      type: 'issue-open',
+      title: 'theirs',
+      labels: ['infra'],
+      project: 200,
+    } as never);
+    type L = { name: string };
+    const labels = await body<L[]>(call(s, '/api/v4/projects/200/labels'));
+    expect(labels.map((l) => l.name)).toEqual(['infra', 'seeded', 'ui']);
+    expect(
+      (await body<L[]>(call(s, '/api/v4/projects/200/labels?search=IN'))).map((l) => l.name),
+    ).toEqual(['infra']);
+    type I = { title: string };
+    const all = await body<I[]>(call(s, '/api/v4/projects/200/issues'));
+    const mine = await body<I[]>(call(s, '/api/v4/projects/200/issues?scope=assigned_to_me'));
+    expect(all.map((i) => i.title).sort()).toEqual(['mine', 'theirs']);
+    expect(mine.map((i) => i.title)).toEqual(['mine']);
+  });
+
   it('pages MR discussions like GitLab: 20 by default, per_page up to 100', async () => {
     const s = await start();
     s.act('publisher', { type: 'mr-open', sourceBranch: 'f', targetBranch: 'main', title: 't' });

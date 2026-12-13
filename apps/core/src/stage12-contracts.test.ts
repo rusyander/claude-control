@@ -125,6 +125,42 @@ describe('stage 12 contracts: board', () => {
     expect(boardMoveBodySchema.safeParse({ cmdId: ID, to: 'work', proof: {} }).success).toBe(false);
   });
 
+  it('P231: entryIds only on merge and group of an entry, unique and without the entry itself; an entry takes a group id', () => {
+    const ID3 = '01920000-0000-7000-8000-00000000c123';
+    for (const to of ['merge', 'group'] as const) {
+      const move = { cmdId: ID, entryId: ID2, to, entryIds: [ID3] };
+      expect(boardMoveSchema.safeParse(move).success, to).toBe(true);
+      expect(
+        boardMoveBodySchema.safeParse({ ...move, proof: { nonce: 'n', page: ID } }).success,
+      ).toBe(true);
+      expect(boardMoveSchema.safeParse(without(move, 'entryIds')).success, `${to} bare`).toBe(
+        false,
+      );
+      expect(
+        boardMoveSchema.safeParse({ ...move, entryIds: [ID3, ID3] }).success,
+        `${to} dup`,
+      ).toBe(false);
+      expect(boardMoveSchema.safeParse({ ...move, entryIds: [ID2] }).success, `${to} self`).toBe(
+        false,
+      );
+      expect(boardMoveSchema.safeParse({ ...move, entryIds: [] }).success, `${to} empty`).toBe(
+        false,
+      );
+      expect(boardMoveSchema.safeParse({ ...move, entryId: undefined, taskId: ID }).success).toBe(
+        false,
+      );
+    }
+    // Остальные ходы списка записей не несут — `ungroup` тоже.
+    const lone = { cmdId: ID, entryId: ID2, to: 'ungroup' } as const;
+    expect(boardMoveSchema.safeParse(lone).success).toBe(true);
+    expect(boardMoveSchema.safeParse({ ...lone, entryIds: [ID3] }).success).toBe(false);
+    expect(boardMoveSchema.safeParse({ ...lone, to: 'queue', entryIds: [ID3] }).success).toBe(
+      false,
+    );
+    expect(boardEntrySchema.safeParse({ ...ENTRY, group: 'group-abc' }).success).toBe(true);
+    expect(boardEntrySchema.safeParse({ ...ENTRY, group: '' }).success).toBe(false);
+  });
+
   it('the board config section: defaults parse, inWork only 1|2|4|6, perDay 1–50 or null', () => {
     expect(CONFIG_SECTIONS).toContain('board');
     expect(CONFIG_SECTION_SCHEMAS.board).toBe(boardSectionSchema);
@@ -456,6 +492,42 @@ describe('stage 12 contracts (wave 2 skeleton S2): inbox, telegram channel, ask 
       configWidenings(
         { inbox: { sources: [source(true)], commentBack: true }, telegram: { owner: OWNER_SHA } },
         { inbox: { sources: [source(false)] }, telegram: { owner: null } },
+      ),
+    ).toEqual([]);
+  });
+
+  // P211: тождество источника — имя, система, подключение. Перенаправленный на другой экземпляр
+  // источник с автоочередью запускает задачи из чужих тикетов — названо заново; область — нет.
+  it('widening: a connection change on an auto-queue source re-emits autoQueue on; scope edits stay silent', () => {
+    const source = (over: Record<string, unknown> = {}) => ({
+      id: 'jira-main',
+      enabled: true,
+      system: 'jira' as const,
+      jira: { labels: ['bug'], assignedToMe: true },
+      repos: { PROJ: '/r/shop' },
+      autoQueue: true,
+      ...over,
+    });
+    const widen = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      configWidenings({ inbox: { sources: [source(a)] } }, { inbox: { sources: [source(b)] } });
+    expect(widen({}, { connection: 'ops' })).toEqual([
+      { section: 'inbox', detail: 'autoQueue on jira-main' },
+    ]);
+    expect(widen({ connection: 'ops' }, { connection: 'lab' })).toEqual([
+      { section: 'inbox', detail: 'autoQueue on jira-main' },
+    ]);
+    // Названное основное — то же, что без поля; снятое дополнительное — возврат к основному, тоже другой экземпляр.
+    expect(widen({}, { connection: 'jira' })).toEqual([]);
+    expect(widen({ connection: 'ops' }, {})).toEqual([
+      { section: 'inbox', detail: 'autoQueue on jira-main' },
+    ]);
+    expect(
+      widen(
+        { connection: 'ops' },
+        {
+          connection: 'ops',
+          jira: { labels: ['bug'], assignedToMe: true, projects: ['OPS'], boards: ['8'] },
+        },
       ),
     ).toEqual([]);
   });

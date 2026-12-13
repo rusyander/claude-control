@@ -12,11 +12,15 @@ import {
   type EngineHandle,
   type EngineRelease,
 } from '../../platform/container-engine.ts';
+import { markerSweep, type MarkerSweep } from '../../platform/env-marker.ts';
+import { hasValue } from '../../platform/os-kind.ts';
+import { createLivenessProbe, type Liveness } from '../../platform/process-identity.ts';
+import { TREE_MARKER_NAME } from '../../routes/local/own/server.ts';
 import type { ProcessIdentity } from '../../platform/process-table.ts';
 import {
   releasePort,
   releaseProcess,
-  releaseTmpSettled,
+  releaseCwdSettled,
   releaseWorktree,
   type ReleaseResult,
 } from '../../platform/resource-release.ts';
@@ -27,8 +31,11 @@ import { ActionFailed, runAction } from '../outbox.ts';
 import {
   asServiceContainer,
   infoOfHint,
+  journalSignals,
+  leasePending,
   parseRef,
   resourceRows,
+  routeLeases,
   startHints,
   type CacheVolumeRef,
   type ContainerHint,
@@ -48,10 +55,14 @@ import {
 export interface ReleaseDeps {
   handle?: (info: EngineInfo) => Fact<EngineHandle>;
   stopProcess?: (id: ProcessIdentity) => Promise<ReleaseResult>;
+  /** Жив ли сервер аренды по личности (по умолчанию — таблица процессов ОС). */
+  isAlive?: (id: ProcessIdentity) => Promise<Liveness>;
+  /** Поиск процессов дерева сервера аренды по метке окружения (по умолчанию — ОС). */
+  sweep?: MarkerSweep;
   health?: (url: string) => Promise<Fact<number>>;
   /** Реестр стендов: снятый стенд снимается и с наблюдения (эпоха ключа сдвигается). */
   stands?: Pick<StandRegistry, 'detach'>;
-  /** Срок, за который каталог, бывший cwd сессии, отпускают потомки CLI (по умолчанию `TMP_SETTLE_MS`). */
+  /** Срок, за который каталог, бывший cwd сессии, отпускают потомки CLI (по умолчанию `CWD_SETTLE_MS`). */
   tmpSettleMs?: number;
 }
 
@@ -180,7 +191,7 @@ export async function releaseByKind(
   deps: ReleaseDeps = {},
 ): Promise<ReleaseResult> {
   try {
-    if (row.kind === 'tmpdir') return await releaseTmpSettled(row.ref, deps.tmpSettleMs);
+    if (row.kind === 'tmpdir') return await releaseCwdSettled(row.ref, deps.tmpSettleMs);
     const v = parseRef(row.ref);
     if (!v) return { leak: `ref of ${row.kind} is not JSON` };
     switch (row.kind) {
@@ -236,6 +247,54 @@ export async function releaseRow(
   return journalResult(task, rid, await release());
 }
 
+/**
+ * Чем аренда маршрута ещё держит свой ресурс `rid`: освобождение не кончилось (прочие ресурсы
+ * аренды `live`/`released`), её хранитель (`model-server`, `pid P start S …`) не доказанно мёртв
+ * или жив процесс её дерева по метке (потомок llama-server пережил хранителя). Непрочитанное —
+ * держит. `null` — не держит: хранитель мёртв и меченых процессов дерева нет.
+ */
+async function leaseHeld(
+  task: LiveTask,
+  lease: { routeId: string; rids: string[] },
+  rid: string,
+  deps: ReleaseDeps,
+): Promise<string | null> {
+  const siblings = lease.rids.filter((r) => r !== rid);
+  const pending = leasePending(lease.rids, rid, (r) => task.state.resources[r]?.status);
+  if (pending.length > 0)
+    return `resources ${pending.join(', ')} are not released yet: released by its route`;
+  const rows = resourceRows(task);
+  // Каталог заведён до запуска сервера: процесс старше него метку дерева не несёт.
+  const dirAt = rows.find((r) => r.rid === rid)?.at;
+  for (const server of rows) {
+    if (!siblings.includes(server.rid) || server.kind !== 'model-server') continue;
+    const m = /^pid (\d+) start (\S+) /.exec(server.ref);
+    if (m) {
+      const id: ProcessIdentity = { pid: Number(m[1]), start: m[2]! };
+      const isAlive = deps.isAlive ?? ((i: ProcessIdentity) => createLivenessProbe().isAlive(i));
+      const live = await isAlive(id);
+      if (live === 'alive') return `its model server pid ${id.pid} is alive: released by its route`;
+      // Сомнение — держать: снятие удалило бы запись аренды, по которой следующее ядро найдёт сервер.
+      if (live === 'unknown')
+        return `its model server pid ${id.pid} is not proven dead (liveness unread): released by its route`;
+    }
+    // Хранитель мёртв, а его потомок (llama-server) мог пережить его — остаток «tree residual»
+    // освобождения. Дерево сервера несёт метку `AGENTDECK_TREE=<rid сервера>`: живой меченый —
+    // держать; поиск не прочитан — тоже (недоказанное — не «снято», F-64).
+    const sweep = deps.sweep ?? markerSweep();
+    const found = await sweep(
+      TREE_MARKER_NAME,
+      server.rid,
+      dirAt === undefined ? {} : { bornAfterMs: dirAt },
+    );
+    if (!hasValue(found))
+      return `its model server tree is not proven gone (${'unknown' in found ? found.unknown : 'absent'}): released by its route`;
+    if (found.value.length > 0)
+      return `its model server tree process pid ${found.value.map((p) => p.pid).join(', ')} is alive: released by its route`;
+  }
+  return null;
+}
+
 /** Команда `release-resource {rid}`: снять один ресурс и прочитать назад (P90). */
 export async function releaseResource(
   task: LiveTask,
@@ -258,6 +317,21 @@ export async function releaseResource(
       rejected: 'not-releasable',
       reason: `${row.kind} is released by its own road, not by command`,
     };
+  }
+  // Каталог аренды маршрута — cwd её сервера (у своей модели — хранителя, `keeper-0`): снятие по
+  // команде, пока маршрут аренду не освободил или пока дерево сервера не доказанно ушло, дало бы
+  // EBUSY и ложную утечку, а на Windows — удалённую запись аренды, по которой следующее ядро находит
+  // сервер. Освобождение кончилось утечкой (ядро перезапускалось), а хранитель мёртв и меченых
+  // процессов дерева нет — команда пробует: иначе каталог не снимался бы никогда.
+  const lease = routeLeases(journalSignals(task)).find((l) => l.rids.includes(rid));
+  if (lease) {
+    const held = await leaseHeld(task, lease, rid, deps);
+    if (held) {
+      return {
+        rejected: 'not-releasable',
+        reason: `${row.kind} belongs to a lease of route ${lease.routeId}: ${held}`,
+      };
+    }
   }
   if (status === 'live') task.append({ kind: 'resource.released', actor: 'core', data: { rid } });
   return journalResult(task, rid, await releaseByKind(task, row, deps));

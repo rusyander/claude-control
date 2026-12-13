@@ -16,7 +16,14 @@ export type TestRunOutcome =
       fileErrors: string[];
       exit: number | null;
     }
-  | { kind: 'not-run'; reason: string };
+  | {
+      kind: 'not-run';
+      reason: string;
+      /** vitest убит своим пределом по времени — структурный факт `runTool`, не текст причины. */
+      timedOut?: true;
+      /** Ряд не прогнан или прогон оборван сроком ступени (ставит обёртка срока вызывающего). */
+      timeUp?: true;
+    };
 
 export interface TestRunner {
   run(row: Pick<MutantPlanRow, 'spec' | 'test'>, ctx: TestRunContext): Promise<TestRunOutcome>;
@@ -34,6 +41,8 @@ export interface MutantResult {
   row: MutantPlanRow;
   outcome: MutantOutcome;
   detail: string;
+  /** Ряд не прогнан по сроку ступени: не выживший и не красный (читать `isTimeUpResult`, не текст `detail`). */
+  timeUp?: true;
 }
 
 /** Ввод-вывод мутанта: всё — платформа (P51, `core-io-only-in-platform`); тесты отказов подменяют. */
@@ -69,13 +78,22 @@ export interface RunPlanOptions {
    * окружение своего шелла — оно и так у того, кто его запустил.
    */
   env?: NodeJS.ProcessEnv;
+  /** База временной папки прогона (рабочий том, S5); нет — временный каталог системы. */
+  tempBase?: string;
 }
 
 /** Отказ всего прогона (план не читается, дерево занято, файл не вернулся) — выход 2, не итог мутанта. */
 export class MutateRefusal extends Error {
-  constructor(message: string) {
+  /**
+   * Отказ «занято»: другой прогон мутантов (этого процесса или чужой над деревом) идёт прямо
+   * сейчас, файлы не тронуты. Остальные отказы (журнал не читается, файл не вернулся) значат, что
+   * дерево могло остаться подменённым, — их нельзя принимать за «ступень не прогналась».
+   */
+  readonly busy: boolean;
+  constructor(message: string, options: { busy?: boolean } = {}) {
     super(message);
     this.name = 'MutateRefusal';
+    this.busy = options.busy ?? false;
   }
 }
 

@@ -565,18 +565,18 @@ describe('реестр провайдеров', () => {
     // быть не должно — их снимает оболочка, а здесь оболочки нет.
     expect(
       getProvider('codex').assistant?.oneShotArgs?.('P', {
-        model: 'gpt-5.3-codex',
+        model: 'gpt-6.1-sol',
         effort: 'high',
       }),
-    ).toEqual(['exec', '-m', 'gpt-5.3-codex', '-c', 'model_reasoning_effort=high', '-']);
+    ).toEqual(['exec', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort=high', '-']);
     // Незадокументированный уровень глубины не передаётся вовсе: выдуманное
     // значение уронило бы прогон, а молчание значит «как настроено у человека».
     expect(
       getProvider('codex').assistant?.oneShotArgs?.('P', {
-        model: 'gpt-5.3-codex',
+        model: 'gpt-6.1-sol',
         effort: 'xhigh',
       }),
-    ).toEqual(['exec', '-m', 'gpt-5.3-codex', '-']);
+    ).toEqual(['exec', '-m', 'gpt-6.1-sol', '-']);
     // У Gemini аналога глубины нет — флага для неё не выдумываем.
     expect(
       getProvider('gemini').assistant?.oneShotArgs?.('P', {

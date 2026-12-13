@@ -46,12 +46,12 @@ describe('selectActiveRuns', () => {
   it('несёт модель прогона, а незнающие её строки не засоряет пустым полем', () => {
     const active = selectActiveRuns(
       [
-        run({ id: 'named', status: 'running', model: 'claude-sonnet-5' }),
+        run({ id: 'named', status: 'running', model: 'claude-sonnet-5-5' }),
         run({ id: 'unnamed', status: 'running' }),
       ],
       NOW,
     );
-    expect(active.find((view) => view.id === 'named')?.model).toBe('claude-sonnet-5');
+    expect(active.find((view) => view.id === 'named')?.model).toBe('claude-sonnet-5-5');
     expect(active.find((view) => view.id === 'unnamed')).not.toHaveProperty('model');
   });
 

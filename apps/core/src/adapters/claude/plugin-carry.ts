@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { LayerRun, SessionLayerCarry } from '../adapter.types.ts';
+import { parseSettingsText } from './user-layer.ts';
 
 /**
  * Перенос слоя панели в Claude Code (G6): каталоги плагинов набора и сужение источников.
@@ -33,7 +34,8 @@ export function pluginDirProblem(dir: string): string | null {
   if (!existsSync(manifest)) return null;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(manifest, 'utf8'));
+    // BOM снимается: иначе манифест без серверов MCP отказан бы как нечитаемый.
+    parsed = parseSettingsText(readFileSync(manifest, 'utf8'));
   } catch {
     return `plugin manifest unreadable, its MCP servers cannot be ruled out: ${manifest}`;
   }

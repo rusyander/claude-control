@@ -1,12 +1,16 @@
 import type { StepDoneCall } from '@agentdeck/contracts/core/model-tools';
 import type { StepDef } from '@agentdeck/contracts/core/scenario';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { journaledSetup, unitCopyOf } from '../../conductor/copy/index.ts';
-import { installer, makeRepo } from '../../conductor/copy/__fixtures__/copy-harness.ts';
+import {
+  failingInstall,
+  installer,
+  makeRepo,
+} from '../../conductor/copy/__fixtures__/copy-harness.ts';
 import type { RedBeforeDecision } from '../../conductor/outcomes/index.ts';
 import type { StepCtx } from '../../conductor/run/run.types.ts';
 import type { TaskRegistry } from '../../conductor/tasks.ts';
@@ -101,16 +105,16 @@ function transition(
   } as never);
 }
 
-function startStep(kind: string): StepCtx & { stepId: string } {
+function startStep(kind: string, unitId = s.unitId): StepCtx & { stepId: string } {
   const stepId = newId();
   s.task.append({
     kind: 'step.started',
     actor: 'core',
-    unitId: s.unitId,
+    unitId,
     stepId,
     data: {
       stepId,
-      unitId: s.unitId,
+      unitId,
       stepKind: kind,
       stepDefId: kind,
       round: 0,
@@ -121,9 +125,9 @@ function startStep(kind: string): StepCtx & { stepId: string } {
   transition(s.task, 'step.transition', stepId, 'start', 'queued', 'running');
   return {
     taskId: s.task.taskId,
-    unitId: s.unitId,
+    unitId,
     repoKey: 'r1',
-    copyDir: unitCopyOf(s.task, s.unitId)?.dir ?? null,
+    copyDir: unitCopyOf(s.task, unitId)?.dir ?? null,
     stepId,
     def: def(kind),
     round: 0,
@@ -547,5 +551,207 @@ describe('step wiring of zone F on a real repo, copy, verifier and journal', () 
     });
     expect(unitCopyOf(s.task, unitId)).toBeDefined();
     expect(ins.calls).toHaveLength(1);
+  }, 120_000);
+
+  it('a copy whose install failed is installed again by the first step that edits it, then never again', async () => {
+    await worked();
+    const unitId = newId();
+    s.task.append({
+      kind: 'unit.created',
+      actor: 'core',
+      unitId,
+      data: {
+        unitId,
+        repoKey: 'r1',
+        branch: `agentdeck/${unitId.slice(-8)}`,
+        ownedPaths: [],
+        ...SOLO_UNIT,
+      },
+    });
+    // Гонка установщика в свежем доме (два `pnpm install` разом ставят
+    // `.tools/pnpm/<версия>`, один падает ENOENT): первый заход падает, следующие проходят.
+    const ins = installer();
+    const install = failingInstall(
+      ins,
+      1,
+      "Error: ENOENT: no such file or directory, lstat '…\\.tools\\pnpm\\10.28.0\\node_modules\\pnpm\\bin'",
+    );
+    const hooks = createWiringHooks(s.deps, {
+      copy: copyWiring({
+        registry: s.deps.registry,
+        layout: s.home,
+        profileOf: s.verifier.profile.profileOf,
+        root: join(s.root, 'copies'),
+        install,
+        env: async () => ({ PATH: process.env.PATH ?? '' }),
+      }),
+      diskFree: ROOMY,
+      background: (job) => s.jobs.push(job),
+    });
+    const ctx = { taskId: s.task.taskId, unitId, repoKey: 'r1', copyDir: null };
+    const laid = await hooks.onUnitStart!(ctx);
+    expect(laid.verdict).toEqual({ ok: true });
+    expect(journaledSetup(s.task, unitId)).toMatchObject({
+      verdict: 'failed',
+      envPrepared: false,
+      failure: { stage: 'install' },
+    });
+    expect(ins.calls).toHaveLength(1);
+    const step = (kind: string): StepCtx => ({
+      taskId: s.task.taskId,
+      unitId,
+      repoKey: 'r1',
+      copyDir: unitCopyOf(s.task, unitId)?.dir ?? null,
+      stepId: newId(),
+      def: def(kind),
+      round: 0,
+      sessionId: null,
+    });
+    // Шаг только чтения копию не трогает — установка ждёт шага правки, как отложенная.
+    await hooks.preStep!(step('research'));
+    expect(ins.calls).toHaveLength(1);
+    const work = await hooks.preStep!(step('work'));
+    expect(ins.calls).toHaveLength(2);
+    expect(journaledSetup(s.task, unitId)).toMatchObject({ envPrepared: true });
+    expect(journaledSetup(s.task, unitId)?.failure).toBeUndefined();
+    expect(work.sections.find((x) => x.id === 'copy-setup')?.text).toMatch(/^Copy setup: ready/);
+    expect(existsSync(join(unitCopyOf(s.task, unitId)?.dir ?? '', 'node_modules', 'dep'))).toBe(
+      true,
+    );
+    await hooks.preStep!(step('work'));
+    expect(ins.calls).toHaveLength(2);
+  }, 120_000);
+
+  /** Новая единица, установщик которой падает дважды; onUnitStart уже записал первый провал. */
+  async function failingTwice() {
+    await worked();
+    const unitId = newId();
+    s.task.append({
+      kind: 'unit.created',
+      actor: 'core',
+      unitId,
+      data: {
+        unitId,
+        repoKey: 'r1',
+        branch: `agentdeck/${unitId.slice(-8)}`,
+        ownedPaths: [],
+        ...SOLO_UNIT,
+      },
+    });
+    const ins = installer();
+    const install = failingInstall(ins, 2, 'Error: ENOENT .tools/pnpm race');
+    const hooks = createWiringHooks(s.deps, {
+      copy: copyWiring({
+        registry: s.deps.registry,
+        layout: s.home,
+        profileOf: s.verifier.profile.profileOf,
+        root: join(s.root, 'copies'),
+        install,
+        env: async () => ({ PATH: process.env.PATH ?? '' }),
+      }),
+      diskFree: ROOMY,
+      background: (job) => s.jobs.push(job),
+    });
+    const ctx = { taskId: s.task.taskId, unitId, repoKey: 'r1', copyDir: null };
+    await hooks.onUnitStart!(ctx);
+    expect(ins.calls).toHaveLength(1);
+    return { unitId, ins, hooks, ctx };
+  }
+
+  /** Сеанс шага открыт (`session.started`): дирижёр пишет его после preStep, до работы модели. */
+  function openSession(stepId: string): void {
+    const sessionId = newId();
+    s.task.append({
+      kind: 'session.started',
+      actor: 'core',
+      stepId,
+      sessionId,
+      data: {
+        sessionId,
+        stepId,
+        adapter: 'claude',
+        cliVersion: '1',
+        route: { kind: 'stub', id: 'stub-1' },
+        hops: [],
+        credentialKind: 'none',
+        modelAsked: 'model-a',
+        modelServed: null,
+        effort: null,
+        hostPid: process.pid,
+        hostStart: 'x',
+        cliPid: null,
+        cliStart: null,
+        cwd: unitCopyOf(s.task, s.unitId)?.dir ?? '/w',
+        argv: [],
+        resumeOf: null,
+        cacheAgeMs: null,
+      },
+    } as never);
+  }
+
+  const EDITED = 'lockfileVersion: 9.0\n# agent added dep foo\n';
+
+  /** Первый шаг правки: preStep повторяет установку (падает, хвост в задании), сеанс, правка lock-файла. */
+  async function firstWork(
+    unitId: string,
+    hooks: ReturnType<typeof createWiringHooks>,
+    ins: ReturnType<typeof installer>,
+  ): Promise<{ work: StepCtx & { stepId: string }; dir: string }> {
+    // Сеансы, что правок в этой копии не дают: шаг только чтения этой единицы, шаг правки соседней.
+    const look = startStep('research', unitId);
+    await hooks.preStep!(look);
+    openSession(look.stepId);
+    finishStep(look.stepId);
+    openSession(startStep('work').stepId);
+    expect(ins.calls).toHaveLength(1);
+    const work = startStep('work', unitId);
+    const brief = await hooks.preStep!(work);
+    expect(ins.calls).toHaveLength(2);
+    expect(brief.sections.find((x) => x.id === 'copy-setup')?.text).toContain('ENOENT');
+    openSession(work.stepId);
+    const dir = unitCopyOf(s.task, unitId)?.dir ?? '';
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), EDITED);
+    return { work, dir };
+  }
+
+  it('a retry that fails again is the last: after a done editing step nothing reinstalls and the agent lock edit stays', async () => {
+    const { unitId, ins, hooks, ctx } = await failingTwice();
+    const { work, dir } = await firstWork(unitId, hooks, ins);
+    finishStep(work.stepId);
+    const fix = await hooks.preStep!(startStep('fix', unitId));
+    expect(ins.calls).toHaveLength(2);
+    expect(fix.sections.find((x) => x.id === 'copy-setup')).toBeUndefined();
+    // Возобновление единицы зовёт ту же подготовку без отсрочки — и тоже не повторяет.
+    await hooks.onUnitStart!(ctx);
+    expect(ins.calls).toHaveLength(2);
+    expect(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8')).toBe(EDITED);
+    expect(journaledSetup(s.task, unitId)).toMatchObject({
+      verdict: 'failed',
+      installFailed: true,
+    });
+  }, 120_000);
+
+  it('the same editing step re-entered after checked-red does not reinstall and keeps the agent lock edit', async () => {
+    const { unitId, ins, hooks } = await failingTwice();
+    const { work, dir } = await firstWork(unitId, hooks, ins);
+    // Шаг ушёл на проверку, красный — снова running; дирижёр зовёт preStep того же шага ещё раз.
+    transition(s.task, 'step.transition', work.stepId, 'check', 'running', 'checking');
+    transition(s.task, 'step.transition', work.stepId, 'checked-red', 'checking', 'running');
+    await hooks.preStep!({ ...work, round: 1 });
+    expect({
+      calls: ins.calls.length,
+      lock: readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8'),
+    }).toEqual({ calls: 2, lock: EDITED });
+  }, 120_000);
+
+  it('a new editing attempt after a failed one does not reinstall and keeps the agent lock edit', async () => {
+    const { unitId, ins, hooks } = await failingTwice();
+    const { work, dir } = await firstWork(unitId, hooks, ins);
+    transition(s.task, 'step.transition', work.stepId, 'fail', 'running', 'failed');
+    await hooks.preStep!(startStep('work', unitId));
+    expect({
+      calls: ins.calls.length,
+      lock: readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8'),
+    }).toEqual({ calls: 2, lock: EDITED });
   }, 120_000);
 });

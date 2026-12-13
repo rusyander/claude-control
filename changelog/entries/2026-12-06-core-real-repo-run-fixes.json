@@ -1,0 +1,84 @@
+{
+  "title": {
+    "ru": "Ядро задач: восемь исправлений после прогона по настоящему репозиторию",
+    "en": "Core tasks: eight fixes after a run over a real repository"
+  },
+  "summary": {
+    "ru": "Прогон задачи по настоящему репозиторию закончился провалом. Модель ошиблась сама, но восемь мест в ядре сделали провал дороже и непонятнее: отказ итога прятал упавший тест, проверка с путём вместо имени теста шла впустую, два прогона тестов делили одну копию, красный частичной команды CI сразу считался дефектом, свежесть записей сбивалась словом из названия теста, причина провала задачи была устаревшей, отказ публикации не говорил, чем требование не выполнено, а своя композиция ядра выдавалась за правку человека. Все восемь исправлены, на каждое есть тест, который падал до правки.",
+    "en": "A task run over a real repository failed. The model made its own mistake, but eight places in the core made the failure costlier and harder to read: the gate refusal hid the failing test, a check given a path instead of a test name ran for nothing, two test runs shared one copy, a red of a partial CI command counted as a defect at once, record freshness was thrown off by a word from a test title, the task failure reason was stale, the publish refusal did not say why a requirement was unmet, and the core's own composition was shown as a human edit. All eight are fixed, each with a test that failed before the fix."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Отказ итоговой проверки называет первым файл упавшего теста, а не перечень соседних файлов с «+N».",
+        "en": "The final gate refusal names the failing test's file first instead of a list of neighbouring files with \"+N\"."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Путь к файлу или каталогу в поле scope проверки отклоняется с подсказкой, какую единицу назвать, — так, как её называет реестр проверок (у пакетов — имя пакета), и описание инструмента для модели говорит об этом прямо. Имя пакета, которого нет в реестре, тоже отклоняется. Раньше путь шёл как фильтр по имени теста, не находил ни одного теста и всё равно давал «красно».",
+        "en": "A file or directory path in a check's scope field is refused with a hint naming the unit to use as the check registry names it (the package name for packages), and the tool description the model reads says so. A package name missing from the registry is refused too. Before, the path ran as a test-name filter, matched no tests and still came back red."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Узкий красный прогон, в котором не нашлось ни одного теста, несёт заметку об этом.",
+        "en": "A narrow red run that matched no tests carries a note saying so."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Два прогона тестов в одной копии по общим пакетам больше не идут одновременно: второй ждёт, пока копия освободится, не падает на чужих временных файлах покрытия, а модель видит, какая проверка заняла копию. Проверка, чей процесс уже завершился, занявшей не называется.",
+        "en": "Two test runs in one copy over shared packages no longer run at once: the second waits for the copy, no longer fails on the other run's temporary coverage files, and the model sees which check holds the copy. A check whose process has already exited is not named as the holder."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Неназванный красный у команды CI, которая гоняет только часть пакетов, сначала сверяется с базой, а не сразу считается дефектом изменения. Если на базе он зелёный, команда гоняется ещё раз, ровно один раз, а не на каждом круге: зелёный повтор означает нестабильный тест, красный снова — дефект.",
+        "en": "An unnamed red of a CI command that runs only some packages is first compared with the base instead of counting as a defect of the change at once. If it is green on the base, the command runs once more, exactly once rather than on every round: a green rerun means a flaky test, red again means a defect."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Слово из названия теста, похожее на путь, больше не делает записи проверок несвежими и не запускает долгий повторный прогон. А удалённый файл из списка игнорируемых git, который был на месте при прогоне, наоборот, делает запись несвежей.",
+        "en": "A path-like word from a test title no longer makes check records stale or triggers a long rerun. A git-ignored file that was present at the run and is now deleted, on the other hand, makes the record stale."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Причина провала задачи называет предел кругов, на котором остановилась часть, и концы всех закрытых частей. Провал, после которого часть прошла, в причину больше не попадает.",
+        "en": "The task failure reason names the round cap a unit stopped at and the ends of every closed unit. A failure the unit later recovered from no longer shows up in the reason."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Отказ публикации по невыполненному требованию показывает, почему оно не принято, — например, чем ревью его опровергло, с файлом и строкой, — а не только номер требования. Длинный отказ больше не теряет условия в конце: те, что не поместились, названы числом.",
+        "en": "A publish refusal over an unmet requirement shows why it was not accepted, such as how a review refuted it, with the file and line, not just the requirement number. A long refusal no longer loses its last conditions: the ones that do not fit are counted."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Коммит, который ядро сделало само на итоге или публикации, больше не показывается следующему шагу как сдвиг HEAD человеком. Правки и коммиты человека, сделанные, пока ядро собирало проверки или ждало сервер, следующий шаг по-прежнему видит.",
+        "en": "A commit the core made itself at the gate or at publishing is no longer shown to the next step as a human moving HEAD. Edits and commits a human makes while the core gathers checks or waits for the server still reach the next step."
+      }
+    }
+  ]
+}

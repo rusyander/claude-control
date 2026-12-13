@@ -120,7 +120,7 @@ Keys you do enter are stored encrypted (AES-256-GCM) in `agentdeck/provider-keys
 
 ## Quick start
 
-**Requirements:** Node.js 22.6+ (for TypeScript type stripping), pnpm 10+, and an agent CLI on your `PATH` — by default `claude`, installed and logged in. A machine without Claude Code only needs the CLI you chose, Qwen Code for example: see [first run](docs/SETUP.md#first-run).
+**Requirements:** Node.js 22.12+ (the server needs 22.6+ for TypeScript type stripping, the vitest 5 test toolchain needs 22.12+), pnpm 12 (or pnpm 10.34.5+ / 11.10.0+, which switches to it by itself), and an agent CLI on your `PATH` — by default `claude`, installed and logged in. A machine without Claude Code only needs the CLI you chose, Qwen Code for example: see [first run](docs/SETUP.md#first-run).
 
 **On Windows, one more line, once per machine:** `git config --global core.longpaths true`. Parallel working copies live at a path longer than the original, and without permission for long paths git reports real files as deleted — `git add -A` inside such a copy would record those deletions. `pnpm run doctor` checks this and tells you if it is off; the full story is in [TROUBLESHOOTING.md → Parallel copies show files as deleted](docs/TROUBLESHOOTING.md#parallel-copies-show-files-as-deleted).
 
@@ -162,13 +162,10 @@ The full section-by-section breakdown is in [LIMITATIONS.md](docs/LIMITATIONS.md
 
 ## License
 
-[PolyForm Strict 1.0.0](LICENSE). Copyright (C) 2026 Rustam Urmanov.
+[MIT](LICENSE). Copyright (C) 2026 Rustam Urmanov.
 
-You may run the panel for personal and other noncommercial purposes. You may not change the
-source, build on it, copy it into other projects or redistribute it. Commercial use, including
-use at work inside a company, needs a separate permission from the author. The software comes
-with no warranty.
+You may use, copy, change, merge, publish and redistribute the code, including commercially,
+as long as the copyright and license notice travel with it. The software comes with no warranty.
 
-Earlier snapshots shipped under MIT, from 2026-08-05 under PolyForm Perimeter 1.0.1 and later
-under AGPL-3.0-or-later; those grants stay with the commits that carried them and do not extend
-to later versions.
+Earlier snapshots shipped under MIT, from 2026-08-05 under PolyForm Perimeter 1.0.1, then under
+AGPL-3.0-or-later and PolyForm Strict 1.0.0; since 2026-12-13 the project is under MIT again.

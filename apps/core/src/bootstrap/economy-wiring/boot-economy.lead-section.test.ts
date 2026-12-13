@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { createAdapterRegistry } from '../../adapters/index.ts';
 import { createTaskRegistry } from '../../conductor/tasks.ts';
 import { presetStep } from '../../conductor/scenario/presets.ts';
-import { learnedCachePath, type LearnedCache } from '../../economy/learned/index.ts';
+import {
+  LEARNED_CACHE_VERSION,
+  learnedCachePath,
+  type LearnedCache,
+} from '../../economy/learned/index.ts';
 import { WindowBook } from '../../economy/window/index.ts';
 import {
   CREATED,
@@ -46,7 +50,8 @@ function plantFailures(tasksDir: string, count: number): void {
           activeMs: 0,
           turns: 0,
           outcome: 'failed',
-          lowered: true,
+          // Проба потолка: пониженные пробы в подъём потолка не входят (P223).
+          lowered: false,
           firstPass: {
             sampleId: `s-${id}`,
             at: i,
@@ -67,7 +72,7 @@ function plantFailures(tasksDir: string, count: number): void {
       toolMs: {},
     };
   }
-  const cache: LearnedCache = { version: 3, journals, resets: {} };
+  const cache: LearnedCache = { version: LEARNED_CACHE_VERSION, journals, resets: {} };
   writeFileSync(learnedCachePath(dirname(tasksDir)), JSON.stringify(cache));
 }
 

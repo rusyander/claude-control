@@ -36,6 +36,13 @@ const WANTS_REREAD = /перечитай|заново|ещё раз|еще ра�
 // The CLI's marker for Bash output too large to inline: the content never reached the window.
 const PERSISTED = /persisted-output|Output too large/;
 
+// The CLI's notice that a Read was cut at its token cap: only the named lines reached the window, and
+// the notice itself asks for the next page, so a refusal of that page would trap the reader.
+const SHOWN = /showing lines (\d+)-(\d+) of \d+/;
+// The other banner of the same notice, for a file with very long lines (CLI 2.1.322): cut by characters, only
+// the head of the first requested line reached the window and the file cannot be paged by line.
+const SHOWN_CHARS = /showing the first \d+ of \d+ characters/;
+
 const norm = (p) =>
   String(p || '')
     .replace(/\\/g, '/')
@@ -171,6 +178,7 @@ export default function readDiscipline(input) {
   const records = sinceLastCompact(readTail(input.transcript_path));
   if (records.length === 0) return null; // no history to judge against
   const events = toolEvents(records);
+  const cuts = shownByRead(records);
 
   const first = files[0].want;
   const sameCall =
@@ -183,13 +191,17 @@ export default function readDiscipline(input) {
   if (WANTS_REREAD.test(currentUserPrompt(input, records))) return null;
 
   const hits = files.flatMap(({ want, stat }) => {
-    const previous = lastSuccessfulRead(events, want.file_path, input.cwd);
+    const previous = lastSuccessfulRead(events, want.file_path, input.cwd, cuts);
     // Any write to the file — by us or by anyone else — makes a re-read legitimate; a wider slice than
-    // last time is new information, a narrower or identical one is not.
-    if (!previous?.ts || stat.mtimeMs > previous.ts || !coveredBy(previous.range, want)) return [];
-    const scope = previous.range.limit
-      ? `lines ${previous.range.offset || 1}-${(previous.range.offset || 1) + previous.range.limit}`
-      : 'whole file';
+    // last time is new information, a narrower or identical one is not. The same request returns the
+    // same lines; any other request is judged against what the earlier read actually SHOWED.
+    if (!previous?.ts || stat.mtimeMs > previous.ts) return [];
+    if (!sameRange(previous.range, want) && !coveredBy(previous.shown, want)) return [];
+    const scope = previous.shown.limit
+      ? `lines ${previous.shown.offset || 1}-${(previous.shown.offset || 1) + previous.shown.limit - 1}`
+      : (previous.shown.offset || 1) > 1
+        ? `line ${previous.shown.offset} to the end`
+        : 'whole file';
     return [{ want, scope }];
   });
   if (!hits.length) return null;
@@ -209,12 +221,35 @@ export default function readDiscipline(input) {
 
 /** True when the earlier read already covers everything the new one asks for. */
 function coveredBy(prev, next) {
-  if (!prev.limit && !prev.tail) return true; // previous read took the whole file
-  if (next.tail || prev.tail) return false; // the end's position is unknown against a slice
-  if (!next.limit) return false; // now asking for the whole file — genuinely more
+  if (prev.tail) return false; // a tail's start is unknown: it covers nothing that can be named
   const prevStart = prev.offset || 1;
+  const prevEnd = prev.limit ? prevStart + prev.limit : Infinity; // no limit = to the end of the file
+  if (prevStart <= 1 && prevEnd === Infinity) return true; // previous read took the whole file
+  if (next.tail) return false; // the end's position is unknown against a slice
   const nextStart = next.offset || 1;
-  return nextStart >= prevStart && nextStart + next.limit <= prevStart + prev.limit;
+  const nextEnd = next.limit ? nextStart + next.limit : Infinity;
+  return nextStart >= prevStart && nextEnd <= prevEnd;
+}
+
+/** The identical request: it would return exactly what the earlier one did. */
+function sameRange(prev, next) {
+  if (prev.tail || next.tail) return false;
+  return (prev.offset || 1) === (next.offset || 1) && (prev.limit || 0) === (next.limit || 0);
+}
+
+/** tool_use id → the lines a Read cut by the CLI actually showed. */
+function shownByRead(records) {
+  const out = new Map();
+  for (const r of records) {
+    const a = r?.type === 'attachment' ? r.attachment : null;
+    if (a?.type !== 'read_truncation_notice' || !a.toolUseID) continue;
+    const banner = String(a.banner ?? '');
+    const m = SHOWN.exec(banner);
+    if (m && Number(m[2]) >= Number(m[1]))
+      out.set(a.toolUseID, { offset: Number(m[1]), limit: Number(m[2]) - Number(m[1]) + 1 });
+    else if (SHOWN_CHARS.test(banner)) out.set(a.toolUseID, { chars: true });
+  }
+  return out;
 }
 
 function shortName(p) {
@@ -227,7 +262,7 @@ function shortName(p) {
  * content. A failed read (missing file, permission error, our own refusal) or a Bash output persisted to
  * a file must never count as "you already have it".
  */
-function lastSuccessfulRead(events, filePath, cwd) {
+function lastSuccessfulRead(events, filePath, cwd, cuts) {
   const target = norm(filePath);
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i];
@@ -243,7 +278,14 @@ function lastSuccessfulRead(events, filePath, cwd) {
     if (!res || res.isError) continue;
     if (isRefusal(res.body)) continue;
     if (e.name === 'Bash' && PERSISTED.test(String(res.body ?? ''))) continue;
-    return { range, ts: e.ts };
+    const cut = e.name === 'Read' ? cuts?.get(e.id) : null;
+    // A character cut shows part of ONE line, the first requested: it covers no range wider than that line.
+    const shown = cut?.chars
+      ? { ...range, offset: range.offset || 1, limit: 1 }
+      : cut
+        ? { ...range, ...cut }
+        : range;
+    return { range, shown, ts: e.ts };
   }
   return null;
 }

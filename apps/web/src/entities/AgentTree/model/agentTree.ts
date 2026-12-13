@@ -164,7 +164,7 @@ export function withCoreFacts(
   return out;
 }
 
-/** `claude-haiku-4-5-20251001` → `haiku-4-5`: в узле важна линейка, не дата сборки. */
+/** `claude-<семейство>-<версия>-<ГГГГММДД>` → `<семейство>-<версия>`: в узле важна линейка, не дата сборки. */
 export function shortModel(model: string | undefined): string | undefined {
   if (!model) return undefined;
   return model.replace(/^claude-/, '').replace(/-\d{8}$/, '');

@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { own } from '../lib/own.ts';
 import type { Fact } from './os-kind.ts';
 import { resolveExecutable } from './exec-resolve.ts';
 import { isInside } from './paths.ts';
@@ -59,7 +60,7 @@ export function toolStamp(
 ): Fact<string> {
   // Явный относительный путь — от копии, как у запуска (`spawnResolved` с cwd копии): иначе ключ
   // зависел бы от каталога, где стоит ядро (B1r3-F02).
-  const found = resolveExecutable(BINARY_OF[command] ?? command, {
+  const found = resolveExecutable(own(BINARY_OF, command) ?? command, {
     env: pinEnv(env),
     cwd: copyDir,
   });

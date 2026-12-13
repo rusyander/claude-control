@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -22,7 +23,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,27 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const KIT_ROOT = resolve(HERE, '..', '..');
 /** Situational rules, shared with the skill of the same name (CLIs without hooks load it by hand). */
 export const RULES_DIR = join(KIT_ROOT, 'skills', 'situational-rules', 'references');
+
+/**
+ * The name a session calls a kit skill by, or null when it has none. The panel composes the kit per
+ * mode: in «both sets» a skill whose same-name twin lives in the user's own config yields by default
+ * and leaves the composed copy, so a hint naming `agentdeck-kit:<name>` would send the model to a skill
+ * the session never loaded. Read from what this run actually got, the rule is the panel's `kitSkillId`:
+ * kit copy here → `agentdeck-kit:<name>`; gone and the user has one → `<name>`; neither → null.
+ */
+export function skillRef(name) {
+  if (existsSync(join(KIT_ROOT, 'skills', name, 'SKILL.md'))) return `agentdeck-kit:${name}`;
+  const own =
+    process.env.CLAUDE_CONFIG_DIR ||
+    join(process.env.USERPROFILE || process.env.HOME || homedir(), '.claude');
+  return existsSync(join(own, 'skills', name, 'SKILL.md')) ? name : null;
+}
+
+/** ` Rule: skill <ref> → <cards>.` — the rule-card pointer of a hint; '' when no rules skill is loaded. */
+export function rulePointer(label, cards) {
+  const ref = skillRef('situational-rules');
+  return ref ? ` ${label}: skill ${ref} → ${cards}.` : '';
+}
 /** Every stamp, cache and per-session file the hooks keep. Override: AGENTDECK_KIT_STATE. */
 export const STATE_DIR = process.env.AGENTDECK_KIT_STATE || join(tmpdir(), 'agentdeck-kit-state');
 
@@ -57,8 +79,11 @@ const known = (v) => (KIT_CLIS.includes(v) ? v : null);
 
 /** Gemini's own event names (hooks reference): only Gemini sends them. */
 const GEMINI_EVENTS = new Set(['BeforeTool', 'AfterTool', 'BeforeAgent', 'AfterAgent']);
-/** Kimi's tool names no other CLI uses (Glob/Grep/Agent are shared with Claude, so they do not tell). */
-const KIMI_ONLY = /^(Shell|WriteFile|StrReplaceFile|ReadFile|SetTodoList)$/;
+/**
+ * Kimi Code names its tools like Claude (Bash, Edit, Write, Read, Grep, Glob, Agent), so only its
+ * `TodoList` (Claude: TodoWrite) tells; the variant's hooks pass `--cli=kimi` anyway.
+ */
+const KIMI_ONLY = /^TodoList$/;
 
 /** Which CLI sent this hook input. */
 export function cliOf(input) {
@@ -87,7 +112,7 @@ export const ASKLESS = new Set(['codex', 'gemini', 'goose', 'kimi', 'opencode'])
 /**
  * The shell's background flag as THIS CLI's model must write it, or null where the shell has none:
  * Codex's `Bash` input is `{command}` only (hooks docs), so a «run it in the background» refusal there
- * could never be obeyed. Claude and Kimi (`Shell`): `run_in_background`; Qwen and Gemini
+ * could never be obeyed. Claude and Kimi (`Bash`): `run_in_background`; Qwen and Gemini
  * (`run_shell_command`): `is_background`; Goose `shell` and OpenCode `bash` have none.
  */
 export function backgroundParam(input) {
@@ -128,15 +153,15 @@ const QWEN_TOOLS = {
  */
 const DIALECT_TOOLS = {
   gemini: { ...QWEN_TOOLS, write_todos: 'TodoWrite' },
-  // kimi-cli src/kimi_cli/tools: Shell, WriteFile, StrReplaceFile, ReadFile, Grep, Glob, SetTodoList, Agent.
+  // Kimi Code tool schema: Claude's names, the file in `path` (Edit/Write/Read), Bash `timeout` in s.
   kimi: {
-    Shell: 'Bash',
-    WriteFile: 'Write',
-    StrReplaceFile: 'Edit',
-    ReadFile: 'Read',
+    Bash: 'Bash',
+    Write: 'Write',
+    Edit: 'Edit',
+    Read: 'Read',
     Grep: 'Grep',
     Glob: 'Glob',
-    SetTodoList: 'TodoWrite',
+    TodoList: 'TodoWrite',
     Agent: 'Agent',
   },
   // goose hooks docs, «Tool Input Keys»: the developer extension's tools arrive unprefixed.
@@ -145,6 +170,7 @@ const DIALECT_TOOLS = {
     bash: 'Bash',
     write: 'Write',
     edit: 'Edit',
+    multiedit: 'MultiEdit',
     read: 'Read',
     grep: 'Grep',
     glob: 'Glob',
@@ -188,10 +214,15 @@ export function withCommon(input) {
   };
 }
 
-const joinEdits = (edit, key) =>
-  (Array.isArray(edit) ? edit : [edit])
-    .map((e) => (e && typeof e === 'object' ? String(e[key] ?? '') : ''))
-    .join('\n');
+/**
+ * True when an edit replaces every occurrence, in any CLI's spelling — the guards read only Claude's
+ * `replace_all` (Kimi Code's own spelling): OpenCode `replaceAll`, Gemini/Qwen
+ * `expected_replacements > 1`. Truthy like Claude's own check, so a model's `"true"` string counts.
+ * Same mapping as watchdog's foreign.mjs. Shared by dialectCall and the Qwen branch of normalize.
+ */
+function multiReplace(ti) {
+  return Boolean(ti.replace_all || ti.replaceAll || Number(ti.expected_replacements) > 1);
+}
 
 /** One call of a hand-installed CLI in Claude's shape: tool name, `file_path`, edit and shell fields. */
 function dialectCall(cli, input, ti) {
@@ -214,17 +245,22 @@ function dialectCall(cli, input, ti) {
     else if (cli === 'kimi' || cli === 'goose') delete tool_input.timeout;
   }
   if (name === 'Edit') {
-    if (cli === 'kimi' && ti.edit !== undefined) {
-      tool_input.old_string = joinEdits(ti.edit, 'old');
-      tool_input.new_string = joinEdits(ti.edit, 'new');
-    } else if (cli === 'goose') {
+    if (cli === 'goose') {
       tool_input.old_string = String(ti.before ?? '');
       tool_input.new_string = String(ti.after ?? '');
     } else if (cli === 'opencode') {
       tool_input.old_string = String(ti.oldString ?? '');
       tool_input.new_string = String(ti.newString ?? '');
     }
+    if (multiReplace(ti)) tool_input.replace_all = true;
   }
+  // OpenCode `multiedit {filePath, edits:[{oldString, newString, replaceAll}]}` → Claude's MultiEdit.
+  if (name === 'MultiEdit' && Array.isArray(ti.edits))
+    tool_input.edits = ti.edits.map((e) => ({
+      old_string: String(e?.old_string ?? e?.oldString ?? ''),
+      new_string: String(e?.new_string ?? e?.newString ?? ''),
+      ...(multiReplace(e ?? {}) ? { replace_all: true } : {}),
+    }));
   if (name === 'Agent' && ti.prompt === undefined && ti.task !== undefined)
     tool_input.prompt = ti.task;
   return { ...common, tool_name: name, tool_input };
@@ -268,6 +304,8 @@ export function normalize(input) {
     // Qwen's shell names its background flag `is_background` (bundle 0.25); every guard reads Claude's.
     if (name === 'Bash' && ti.is_background !== undefined && ti.run_in_background === undefined)
       tool_input.run_in_background = ti.is_background === true || ti.is_background === 'true';
+    // Qwen is Gemini's fork: its `replace` may carry `expected_replacements` instead of replace_all.
+    if (name === 'Edit' && multiReplace(ti)) tool_input.replace_all = true;
     if (name === 'Agent' && ti.prompt === undefined && ti.task !== undefined)
       tool_input.prompt = ti.task;
     return [{ ...input, tool_name: name, tool_input, agentdeck_cli: cli }];

@@ -107,7 +107,7 @@ export async function scanMechanics(input: {
     }),
     artifacts: artifactsIn({ added, ...facts }),
     envVars: await undeclaredEnv(run, cwd, diff.additions),
-    untestedCode: untestedCodeIn(paths),
+    untestedCode: untestedCodeIn(paths, [...diff.additions, ...removedLines]),
     behaviour: behaviourIn(paths),
     destructive: destructiveIn(diff.additions),
     checks: projectChecks(cwd),

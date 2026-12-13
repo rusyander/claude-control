@@ -72,6 +72,7 @@ export {
 } from './runs-store/runs-store.ts';
 export { diffRuns, diffWithPrevious, failedCases } from './compare/compare.ts';
 export {
+  automationFileOf,
   casesTouching,
   changedFiles,
   gitContext,

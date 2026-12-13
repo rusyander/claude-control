@@ -1,3 +1,4 @@
+import { PLATFORM_MARKER } from '@agentdeck/contracts/core/user-layer';
 import type { DialectId, Step, StepContext, StepFn } from '@agentdeck/stub-model';
 import type { Move, StubTask, TimedMove } from './stub-tasks.types.ts';
 
@@ -161,7 +162,41 @@ export function briefValues(body: Record<string, unknown>): { stepId?: string; c
       }
     }
   }
+  // Продолженная сессия (новый круг шага) системную часть не перечитывает: новый id шага приходит
+  // секцией `step` в сообщении платформы — последнее такое сообщение побеждает, как у модели.
+  for (const text of platformStrings(body)) {
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith(BRIEF_MARKERS.step))
+        found.stepId = trimmed.slice(BRIEF_MARKERS.step.length).trim();
+    }
+  }
   return found;
+}
+
+/**
+ * Тексты сообщений платформы в истории (метка `PLATFORM_MARKER` первой строкой), по порядку.
+ * Вывод инструментов сюда не входит: метка шага в прочитанном файле бриф не перебивает (F-84).
+ */
+function platformStrings(body: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const list of [body.messages, body.input]) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list as Record<string, unknown>[]) {
+      if (!item || typeof item !== 'object' || item.role !== 'user') continue;
+      const content = item.content;
+      const texts =
+        typeof content === 'string'
+          ? [content]
+          : Array.isArray(content)
+            ? (content as Record<string, unknown>[]).flatMap((c) =>
+                c && c.type !== 'tool_result' && typeof c.text === 'string' ? [c.text] : [],
+              )
+            : [];
+      out.push(...texts.filter((t) => t.startsWith(PLATFORM_MARKER)));
+    }
+  }
+  return out;
 }
 
 export function fill(template: string, values: { stepId?: string; copy?: string }): string {

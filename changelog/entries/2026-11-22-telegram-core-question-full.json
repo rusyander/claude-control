@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Telegram: вопрос ядра с открытыми требованиями приходит целиком",
+    "en": "Telegram: a core question with open requirements arrives in full"
+  },
+  "summary": {
+    "ru": "Вопрос «Шаг исчерпал круги» с перечнем открытых требований зоны обрезался в боте на 300 знаках: из пяти требований оставалось одно-два, остальное было видно только в панели. Теперь вопрос ядра укладывается в сообщение целиком — и с кнопками, и текстом, когда бот ответов не привязан.",
+    "en": "The «A step ran out of rounds» question with the list of open requirements of the zone was cut at 300 characters in the bot: one or two of the five requirements stayed, the rest was visible only in the panel. A core question now fits into the message in full — both with buttons and as plain text when the answers bot is not linked."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Интеграции", "en": "Integrations" },
+      "text": {
+        "ru": "Предел длины вопроса ядра в сообщении бота поднят с 300 до 1500 знаков: пять открытых требований по 120 знаков и счёт остальных читаются в Telegram так же, как в панели, в том числе когда требования записаны эмодзи (каждый занимает два знака Telegram). Вопросы агентов и сессий режутся по-прежнему на 300 знаках с пометкой «…полностью в панели».",
+        "en": "The length limit of a core question in the bot message is raised from 300 to 1500 characters: five open requirements of 120 characters each and the count of the rest read in Telegram the same way as in the panel, including requirements written in emoji (each takes two Telegram characters). Questions of agents and sessions are still cut at 300 characters with the mark «…полностью в панели»."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Интеграции", "en": "Integrations" },
+      "text": {
+        "ru": "Тот же предел действует для текстового сообщения о вопросе ядра, которое приходит, когда бот ответов не привязан: раньше оно резалось на 300 знаках. Строки, обрезанные по длине, больше не заканчиваются обломком эмодзи.",
+        "en": "The same limit now applies to the text message about a core question that arrives when the answers bot is not linked: it used to be cut at 300 characters. Lines cut by length no longer end in a broken emoji."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Справка «Ядро» сказала, что вопрос называет открытые требования номером и текстом; теперь добавлено, что текст длиннее 120 знаков обрезается с «…».",
+        "en": "The «Core» help said the question names open requirements by number and text; it now adds that a text longer than 120 characters is cut with «…»."
+      }
+    }
+  ]
+}

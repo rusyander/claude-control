@@ -170,7 +170,9 @@ function testNames(file: string): Set<string> {
   const names = new Set<string>();
   const visit = (node: ts.Node, path: string[]): void => {
     if (ts.isCallExpression(node)) {
-      const callee = node.expression;
+      // `describe.skipIf(cond)('…', fn)` — вызов вызова: имя берётся у внутреннего `describe`.
+      const outer = node.expression;
+      const callee = ts.isCallExpression(outer) ? outer.expression : outer;
       const base = ts.isPropertyAccessExpression(callee) ? callee.expression : callee;
       const name = ts.isIdentifier(base) ? base.text : '';
       const arg = node.arguments[0];

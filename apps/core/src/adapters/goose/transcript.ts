@@ -67,7 +67,8 @@ export function findGooseSession(db: string, root: string | null, id: string): T
   try {
     conn = new lib.DatabaseSync(db, { readOnly: true });
     const row = conn.prepare('SELECT working_dir FROM sessions WHERE id = ?').get(id) as
-      { working_dir?: unknown } | undefined;
+      | { working_dir?: unknown }
+      | undefined;
     if (!row) return 'absent';
     return rootMatches(row.working_dir, root) ? 'owned' : 'foreign';
   } catch {

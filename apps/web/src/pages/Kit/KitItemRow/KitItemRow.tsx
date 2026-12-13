@@ -4,11 +4,10 @@ import { Button } from '@shared/ui/button';
 import { Stack } from '@shared/ui/stack';
 import { Toggle } from '@shared/ui/toggle';
 import { Typography } from '@shared/ui/typography';
-import { SelectField } from '@shared/ui/select-field';
 import { toast } from '@shared/lib/toast';
-import { useKitConflictWinner, useToggleKitItem } from '@entities/Kit';
+import { useToggleKitItem } from '@entities/Kit';
+import { KitConflict } from '../KitConflict/KitConflict';
 import { KitGlobalActions } from '../KitGlobalActions/KitGlobalActions';
-import { insideGlobal } from '../model/globalPath';
 import type { KitItemRowProps } from './KitItemRow.types';
 import styles from './KitItemRow.module.scss';
 import { toErrorMessage } from '../../../shared/api/toErrorMessage';
@@ -17,10 +16,9 @@ import { toErrorMessage } from '../../../shared/api/toErrorMessage';
  * Строка элемента набора: что это, чьё, включено ли, как оно соотносится с
  * глобальным слоем, и действия — открыть, улучшить, перенести.
  */
-export function KitItemRow({ item, globalDir, onOpen, onImprove }: KitItemRowProps) {
+export function KitItemRow({ item, globalDir, onOpen, onCompare, onImprove }: KitItemRowProps) {
   const { t } = useTranslation();
   const toggle = useToggleKitItem();
-  const winner = useKitConflictWinner();
   const onError = (error: unknown) => toast.error(toErrorMessage(error));
 
   return (
@@ -55,23 +53,7 @@ export function KitItemRow({ item, globalDir, onOpen, onImprove }: KitItemRowPro
             {item.description}
           </Typography>
         ) : null}
-        {item.conflict ? (
-          <div className={styles.conflict}>
-            <SelectField
-              label={t('kit.item.conflict', {
-                path: insideGlobal(item.conflict.userPath, globalDir),
-              })}
-              value={item.conflict.winner}
-              options={(['user', 'kit'] as const).map((value) => ({
-                value,
-                label: t(`kit.item.winner.${value}`),
-              }))}
-              onChange={(value) =>
-                winner.mutate({ id: item.id, winner: value as 'user' | 'kit' }, { onError })
-              }
-            />
-          </div>
-        ) : null}
+        <KitConflict item={item} globalDir={globalDir} onCompare={onCompare} />
       </Stack>
     </li>
   );

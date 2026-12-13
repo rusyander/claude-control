@@ -28,7 +28,7 @@ files also go through `squawk --pg-version=17 <file>` (or its Docker image).
   rule on `Seq Scan` against a scratch DB.
 - **N+1:** a query inside a loop over rows (axis-1, cost per call).
 - **NULL:** a nullable column scanned into a non-null type fails on the first NULL row; `NOT IN
-(subquery)` returns nothing when the subquery yields a NULL. **Empty `IN ()`:** a syntax error or a
+  (subquery)` returns nothing when the subquery yields a NULL. **Empty `IN ()`:** a syntax error or a
   builder that drops the clause and returns everything.
 - **Check-then-insert:** SELECT-then-INSERT duplicates under concurrency; `FOR UPDATE` locks only rows
   that exist (no gap locks in PostgreSQL). Unique constraint + `ON CONFLICT`, or advisory lock /
@@ -45,10 +45,10 @@ files also go through `squawk --pg-version=17 <file>` (or its Docker image).
 ## API contract
 
 - **Breaking spec:** `git show $BASE:api/openapi.yaml > $S/b.yaml` then `oasdiff breaking --fail-on ERR
-$S/b.yaml api/openapi.yaml` (Docker `tufin/oasdiff`): a removed success code, a new required request
+  $S/b.yaml api/openapi.yaml` (Docker `tufin/oasdiff`): a removed success code, a new required request
   field, a new response enum value.
 - **Handler vs spec:** `schemathesis run spec.yaml --url $SVC --include-path <changed> -c
-status_code_conformance,negative_data_rejection,response_schema_conformance,ignored_auth` (exit 1 =
+  status_code_conformance,negative_data_rejection,response_schema_conformance,ignored_auth` (exit 1 =
   a finding); FastAPI in-process via `schemathesis.openapi.from_asgi`; Go white-box via
   `openapi3filter.ValidateResponse` in an overlay test.
 

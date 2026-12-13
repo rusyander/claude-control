@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { Card } from '@shared/ui/card';
 import { Button } from '@shared/ui/button';
@@ -281,7 +282,7 @@ export function ProviderPluginsPanel({ projectId }: ProviderPluginsPanelProps) {
 
           {!data.packagesReadOnly && (
             <>
-              <Stack direction="row" align="end" gap="var(--spacing-xs)" wrap>
+              <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap>
                 <Stack flex={1} minWidth={0}>
                   <TextField
                     label={t('providerPlugins.packages.field')}
@@ -292,18 +293,20 @@ export function ProviderPluginsPanel({ projectId }: ProviderPluginsPanelProps) {
                     error={packageError(duplicatePackage, invalidPackage, t)}
                   />
                 </Stack>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  leftIcon={<Icon name="plus" size={20} />}
-                  disabled={!trimmedPackage || duplicatePackage || invalidPackage}
-                  onClick={() => {
-                    setPackages([...packages, trimmedPackage]);
-                    setNewPackage('');
-                  }}
-                >
-                  {t('providerPlugins.packages.add')}
-                </Button>
+                <FieldAction>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<Icon name="plus" size={20} />}
+                    disabled={!trimmedPackage || duplicatePackage || invalidPackage}
+                    onClick={() => {
+                      setPackages([...packages, trimmedPackage]);
+                      setNewPackage('');
+                    }}
+                  >
+                    {t('providerPlugins.packages.add')}
+                  </Button>
+                </FieldAction>
               </Stack>
 
               <Stack direction="row" justify="end">

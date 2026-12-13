@@ -90,18 +90,43 @@ export const PROFILE = {
 
 /**
  * «pnpm install»: ставит модуль и переписывает lock-файл, как делает настоящий установщик;
- * `rewrites` — ещё lock-файлы глубже корня, которые он переписывает.
+ * `rewrites` — ещё lock-файлы глубже корня, которые он переписывает. Проба прогрева
+ * `pnpm --version` копию не трогает, как и настоящая: она в `probes`, а не в `calls`.
  */
 export function installer(outcome: Partial<InstallOutcome> = {}, rewrites: string[] = []) {
   const calls: InstallSpec[] = [];
+  const probes: InstallSpec[] = [];
   const install = async (spec: InstallSpec): Promise<InstallOutcome> => {
+    if (spec.args.length === 1 && spec.args[0] === '--version') {
+      probes.push(spec);
+      return { exit: 0, timedOut: false, ms: 1, output: '12.21.0' };
+    }
     calls.push(spec);
     mkdirSync(join(spec.cwd, 'node_modules', 'dep'), { recursive: true });
     writeFileSync(join(spec.cwd, 'pnpm-lock.yaml'), `${LOCK}# rewritten by install\n`);
     for (const rel of rewrites) writeFileSync(join(spec.cwd, rel), '# rewritten by install\n');
     return { exit: 0, timedOut: false, ms: 5, output: 'Done', ...outcome };
   };
-  return { calls, install };
+  return { calls, probes, install };
+}
+
+/**
+ * Установка, первые `times` заходов которой падают чисто (выход 1 в срок) с `output`; проба
+ * прогрева идёт мимо счётчика к `ins` — она копию не ставит, и провал установки остаётся провалом
+ * установки, а не пробы.
+ */
+export function failingInstall(
+  ins: ReturnType<typeof installer>,
+  times: number,
+  output: string,
+): ReturnType<typeof installer>['install'] {
+  let left = times;
+  return async (spec) => {
+    if (spec.args.length === 1 && spec.args[0] === '--version') return ins.install(spec);
+    if (left-- <= 0) return ins.install(spec);
+    ins.calls.push(spec);
+    return { exit: 1, timedOut: false, ms: 5, output };
+  };
 }
 
 export function wiring(

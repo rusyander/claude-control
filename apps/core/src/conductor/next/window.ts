@@ -48,9 +48,18 @@ export function stepClassOf(kind: StepDef['kind']): StepClass {
 
 export const exhaustedKey = (routeId: string, stepId: string): string =>
   `exhausted:${routeId}:${stepId}`;
+/**
+ * Не `budget-tokens:` — маска журнала читала это как пару «tokens: <секрет>», ключ ложился
+ * «budget-tokens:••••••», отвеченный вопрос не находился, и «Продлить?» повторялось без конца.
+ * Ключ проходит маску как есть — dedupe-keys.mask.test.ts.
+ */
 export const tokenBudgetKey = (stepId: string, limit: number): string =>
-  `budget-tokens:${stepId}:${limit}`;
-/** Область строки `budget.state` для токенов шага — та же, что пишет `budgetState` (E). */
+  `budget-tok:${stepId}:${limit}`;
+/**
+ * Область строки `budget.state` для токенов шага — та же, что пишет `budgetState` (E). Через маску журнала
+ * она проходит не «по везению букв»: `tokens:step:<id>` маска читает как секрет, и вид области внесён в
+ * `JOURNAL_KEY_FIELDS` (contracts) — доказано `journal/key-fields.mask.test.ts`.
+ */
 export const tokenScope = (stepId: string): string => tokenScopeOf(`${STEP_BUDGET_SCOPE}${stepId}`);
 
 export interface WindowGate {
@@ -64,7 +73,9 @@ export interface WindowGate {
 /** Ждёт ли попытка окна своего маршрута; `null` — окно не судит (нет маршрута или фактов). */
 export function windowGate(win: StepWindow | undefined, def: StepDef): WindowGate | null {
   if (!win) return null;
-  const got = routeWait(win.decisions as WindowDecision[], stepClassOf(def.kind));
+  const got = routeWait(win.decisions as WindowDecision[], stepClassOf(def.kind), {
+    stepDown: win.steppedDown === true,
+  });
   if (!got.wait) return null;
   return {
     wait: true,
@@ -146,6 +157,7 @@ export function windowAction(
         kind: 'stop-step',
         stepId: att.stepId,
         reason: `${END_REASON.budget}: route ${gate.routeId} exhausted, human stop`,
+        byHuman: true,
       };
     // Ответ отпустил шаг сам (`answer` → running): перевод кликом применяет исполнитель.
     const override = pendingSwitch(state, ask.answer);
@@ -205,6 +217,9 @@ export function overTokens(
   }
   const key = answerKey('budget', ask.answer);
   if (key === 'more') return extend;
-  if (key === 'stop') return { kind: 'stop-step', stepId, reason: why };
+  // Ответ человека — стоп человеком: хвост причины отличает его от стопа сценария (`delegateStopped`).
+  if (key === 'stop') {
+    return { kind: 'stop-step', stepId, reason: `${why}, human stop`, byHuman: true };
+  }
   return { kind: 'wait', reason: `token budget ask ${ask.state}` };
 }

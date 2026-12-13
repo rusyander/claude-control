@@ -9,6 +9,7 @@ import {
   type NextInput,
   type UnitView,
 } from './next.types.ts';
+import { isFusionDefId } from '../fusion/derive.ts';
 import { loginAnswerAction } from './login-answer.ts';
 import { overTokens, pendingSwitch, stepTokens, tokenLimit, windowAction } from './window.ts';
 
@@ -127,7 +128,10 @@ function overBudget(
   }
   const key = answerKey('budget', ask.answer);
   if (key === 'more') return extend;
-  if (key === 'stop') return { kind: 'stop-step', stepId, reason: why };
+  // Ответ человека — стоп человеком: хвост причины отличает его от стопа сценария (`delegateStopped`).
+  if (key === 'stop') {
+    return { kind: 'stop-step', stepId, reason: `${why}, human stop`, byHuman: true };
+  }
   return { kind: 'wait', reason: `budget ask ${ask.state}` };
 }
 
@@ -140,8 +144,14 @@ function waitingHuman(input: NextInput, def: StepDef, att: Attempt): NextAction 
   if (last.source === 'budget' && last.dedupe?.startsWith('exhausted:') === true) {
     // Исчерпанный маршрут: «ждать» — шаг в работе, но окно держит его до `clear-exhausted`;
     // вариант `model:`/`cli:` (P169) — правка задачи кликом, основание — этот вопрос.
-    if (answerKey('exhausted', last.answer) === 'stop')
-      return { kind: 'stop-step', stepId: att.stepId, reason: `${END_REASON.budget}: human stop` };
+    if (answerKey('exhausted', last.answer) === 'stop') {
+      return {
+        kind: 'stop-step',
+        stepId: att.stepId,
+        reason: `${END_REASON.budget}: human stop`,
+        byHuman: true,
+      };
+    }
     const override = pendingSwitch(input.state, last.answer);
     return {
       kind: 'answered',
@@ -164,7 +174,12 @@ function waitingHuman(input: NextInput, def: StepDef, att: Attempt): NextAction 
     // Ответ на срок: продление — то же, что `once-more`; «остановить» — шаг кончается.
     return answerKey('budget', last.answer) === 'more'
       ? { kind: 'answered', stepId: att.stepId, askId: last.askId }
-      : { kind: 'stop-step', stepId: att.stepId, reason: `${END_REASON.budget}: human stop` };
+      : {
+          kind: 'stop-step',
+          stepId: att.stepId,
+          reason: `${END_REASON.budget}: human stop`,
+          byHuman: true,
+        };
   }
   if (def.kind === 'ask-human') {
     return { kind: 'close-human-step', stepId: att.stepId, askId: last.askId };
@@ -207,6 +222,27 @@ function chatAction(input: NextInput, def: StepDef, att: Attempt): NextAction {
   return { kind: 'wait', reason: fact.turnEnd ? 'chat: waits for the human turn' : 'chat turn' };
 }
 
+/**
+ * План-кандидат (P229c) окна не ждёт, сессию из-за окна не паркует и точку 7 не поднимает: держит
+ * окно тройку слота — слот закрыт отказом маршрута, судья идёт с остальными, задача не стоит из-за
+ * чужого CLI. Одно правило и на `queued`, и на идущий шаг (окно закрывается и посреди сеанса).
+ */
+function fusionNoRoute(def: StepDef, held: NextAction | null, stepId: string): NextAction | null {
+  if (!held || !isFusionDefId(def.id)) return null;
+  if (held.kind !== 'wait' && held.kind !== 'raise' && held.kind !== 'park-session') return null;
+  const why =
+    held.kind === 'wait'
+      ? held.reason
+      : held.kind === 'raise'
+        ? 'route exhausted'
+        : 'window closed mid-session';
+  return {
+    kind: 'stop-step',
+    stepId,
+    reason: `${END_REASON.noRoute}: a fusion candidate never waits for its slot route (${why})`,
+  };
+}
+
 export function activeAction(
   input: NextInput,
   scenario: Scenario,
@@ -224,10 +260,10 @@ export function activeAction(
   const win = input.windows?.[stepId];
   if (rec.state === 'queued') {
     if (isCoreKind(def)) return { kind: 'run-core-step', stepId };
-    return (
-      windowAction(state, def, att, undefined, win) ??
-      seatWait(input, stepId) ?? { kind: 'run-step', stepId }
-    );
+    const held = windowAction(state, def, att, undefined, win);
+    const noRoute = fusionNoRoute(def, held, stepId);
+    if (noRoute) return noRoute;
+    return held ?? seatWait(input, stepId) ?? { kind: 'run-step', stepId };
   }
   if (rec.state === 'waiting-human') return waitingHuman(input, def, att);
   if (rec.state === 'round-capped') {
@@ -269,6 +305,8 @@ export function activeAction(
   const fact = live[stepId];
   // Окно маршрута раньше напоминания: ход в отказавший маршрут ничего не даст (03:157, P116).
   const held = windowAction(state, def, att, fact, win);
+  const noRoute = fusionNoRoute(def, held, stepId);
+  if (noRoute) return noRoute;
   if (held) return held;
   const seat = seatWait(input, stepId);
   if (!fact) return loginAnswerAction(state, att) ?? seat ?? { kind: 'run-step', stepId };
@@ -284,6 +322,27 @@ export function activeAction(
   }
   if (fact.turnEnd) {
     const turnSeq = fact.turnEnd.seq;
+    // Ход кончился ошибкой маршрута (модель упала, API не ответил): напоминание ушло бы в тот же
+    // отказавший маршрут и получило бы тот же отказ (прогон P11 13.11: три напоминания — три
+    // «400 model is not loaded», шаг кончился «no-outcome»). Сначала маршрут, потом ход.
+    if (fact.turnEnd.routeError !== undefined) {
+      // Сеанса уже нет (CLI ушёл после хода с ошибкой): спрашивать маршрут и слать продолжение
+      // некуда, а вывод исхода потерял бы текст ошибки. Сбой среды — `no-route`, круг не тратится.
+      if (fact.ended) {
+        return {
+          kind: 'stop-step',
+          stepId,
+          reason: `${END_REASON.noRoute}: session ended after a failed turn: ${fact.turnEnd.routeError}`,
+        };
+      }
+      return {
+        kind: 'route-retry',
+        stepId,
+        sessionId: fact.sessionId,
+        turnSeq,
+        error: fact.turnEnd.routeError,
+      };
+    }
     if (rec.remindedTurns.includes(turnSeq)) {
       return { kind: 'wait', reason: `turn ${turnSeq} already reminded` };
     }

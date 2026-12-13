@@ -13,6 +13,7 @@ import {
 import type { SplitEnv } from '../../conductor/estimate/index.ts';
 import { createTaskRegistry, type TaskRegistry } from '../../conductor/tasks.ts';
 import { CREATED, deps, fakeClock, tempDir } from '../../journal/__fixtures__/journal-harness.ts';
+import type { MaskFn } from '../../journal/journal.types.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { layoutOf, type CoreHomeLayout } from '../../platform/core-home.ts';
 import { ensureDir } from '../../platform/safe-io/files.ts';
@@ -122,22 +123,31 @@ export async function startStand(
     ask?: ApiDeps['ask'];
     reviewLink?: ApiDeps['reviewLink'];
     mcpOffers?: ApiDeps['mcpOffers'];
+    workVolume?: ApiDeps['workVolume'];
     agents?: ApiDeps['agents'];
     allocator?: ApiDeps['allocator'];
     localActivity?: ApiDeps['localActivity'];
     learned?: ApiDeps['learned'];
+    routeClasses?: ApiDeps['routeClasses'];
+    /** Этап 18 (F-377): провайдер по умолчанию D для `/v1/routes`. */
+    defaultAdapter?: ApiDeps['defaultAdapter'];
     /** Этап 12: доска задач (`conductor/board/__fixtures__/board-stand.ts`). */
     board?: ApiDeps['board'];
     /** Этап 12 (Z7): входящие (`bootstrap/inbox-wiring.ts`). */
     inbox?: ApiDeps['inbox'];
     /** Этап 12 (D29): отпечаток привязанного владельца Telegram — как у загрузки из настройки. */
     telegramOwner?: () => string | null;
+    /** Маска журнала стенда; нет — без маски. Ядро пишет журнал маской DLP (`bootstrap/secret-mask.ts`). */
+    mask?: MaskFn;
   } = {},
 ): Promise<Stand> {
   const layout = layoutOf(tasksDir ? dirname(tasksDir) : tempDir('api-'));
   ensureDir(layout.tasks);
   const clock = fakeClock();
-  const registry = createTaskRegistry(layout.tasks, deps({ clock }));
+  const registry = createTaskRegistry(
+    layout.tasks,
+    deps({ clock, ...(opts.mask ? { mask: opts.mask } : {}) }),
+  );
   // Дирижёра у стенда нет: оценка и запуск отказывают «не подключено», пока тест не отдаст среду.
   let split: SplitEnv | undefined;
   const task = await registry.create(CREATED);
@@ -185,12 +195,15 @@ export async function startStand(
     ...(opts.devices ? { devices: opts.devices } : {}),
     ...(opts.adapters ? { adapters: opts.adapters } : {}),
     ...(opts.mcpOffers ? { mcpOffers: opts.mcpOffers } : {}),
+    ...(opts.workVolume ? { workVolume: opts.workVolume } : {}),
     ...(opts.ask ? { ask: opts.ask } : {}),
     ...(opts.reviewLink ? { reviewLink: opts.reviewLink } : {}),
     ...(opts.agents ? { agents: opts.agents } : {}),
     ...(opts.allocator ? { allocator: opts.allocator } : {}),
     ...(opts.localActivity ? { localActivity: opts.localActivity } : {}),
     ...(opts.learned ? { learned: opts.learned } : {}),
+    ...(opts.routeClasses ? { routeClasses: opts.routeClasses } : {}),
+    ...(opts.defaultAdapter ? { defaultAdapter: opts.defaultAdapter } : {}),
     ...(opts.board ? { board: opts.board } : {}),
     ...(opts.inbox ? { inbox: opts.inbox } : {}),
   });

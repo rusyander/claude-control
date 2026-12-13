@@ -24,7 +24,7 @@ export function claudeModelHasAutoMode(model?: string): boolean {
   // Модель не названа — CLI берёт свою по умолчанию, а она из семейств выше.
   if (!name || name === 'default') return true;
   const segments = name.split(/[-_.:/]/);
-  // Алиас (`sonnet`) или полное имя Claude (`claude-sonnet-5`); чужая модель со
+  // Алиас (`sonnet`) или полное имя Claude (`claude-sonnet-5-5`); чужая модель со
   // словом «opus» в названии семейством Claude не является.
   if (segments.length === 1) return (AUTO_MODE_FAMILIES as readonly string[]).includes(name);
   return segments[0] === 'claude' && AUTO_MODE_FAMILIES.some((family) => segments.includes(family));

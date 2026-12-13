@@ -4,6 +4,6 @@
 import languageGuard from './lib/language-guard.mjs';
 import { runIfMain, TOOLS } from './lib/items.mjs';
 
-export const hooks = { pre: { tools: TOOLS.EDIT, run: languageGuard } };
+export const hooks = { pre: { tools: TOOLS.DOC_EDIT, run: languageGuard } };
 
 await runIfMain(import.meta.url, 'language-guard', { hooks });

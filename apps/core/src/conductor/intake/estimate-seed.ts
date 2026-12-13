@@ -1,16 +1,22 @@
 import type { EstimateFields, EstimateReply } from '@agentdeck/contracts/core/estimate';
 import type { IntakeDecision, IntakeSource } from '@agentdeck/contracts/core/intake';
 import type { ScenarioRef } from '@agentdeck/contracts/core/scenario';
+import { fusionOf } from '@agentdeck/contracts/core/lead-resolve';
+import type { LearnedTable } from '../../economy/learned/index.ts';
 import { resolveLeadSettings } from '../../economy/lead-settings/index.ts';
 import { linesAfter } from '../../journal/read-view.ts';
 import type { LiveTask } from '../../journal/resume.ts';
+import { clip } from '../../lib/clip.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { textLines } from '../../platform/encoding.ts';
 import type { LeadConfigRead } from '../classify/flow.ts';
 import { leadSettingsFor } from '../classify/flow.ts';
 import type { CreateSeed } from '../estimate/estimate.types.ts';
+import { plannersOfSet } from '../fusion/pool.ts';
 import { PROCESS_RULES } from '../lint/lint-rules.ts';
 import { acceptanceProblem, cardFromSources } from './card.ts';
+import { delegationReplyOf } from './delegation-reply.ts';
+import { fusionReplyOf } from './fusion-reply.ts';
 import { decideIntake, journalCard, journalIntakeDecision } from './judge.ts';
 import type { AcceptanceRow } from './intake.types.ts';
 import { recordedSessionWait } from './session-wait.ts';
@@ -42,7 +48,8 @@ export type LeadEstimate =
   | {
       kind: 'lead';
       seed: CreateSeed;
-      replyLead(task: LiveTask | undefined): EstimateReply['lead'];
+      /** `learned` — выученное для цены планов-кандидатов (P229d); нет — не оценены и названы. */
+      replyLead(task: LiveTask | undefined, learned?: LearnedTable | null): EstimateReply['lead'];
     };
 
 /** Сценарий ведущего: `lead` любой версии, `tracker-ticket` со второй (первая заморожена). */
@@ -66,7 +73,7 @@ function lintRows(sources: readonly IntakeSource[], request: string) {
           rule: def.rule,
           source: name,
           line: index + 1,
-          text: t.length > LINT_TEXT_MAX ? `${t.slice(0, LINT_TEXT_MAX - 1)}…` : t,
+          text: clip(t, LINT_TEXT_MAX),
           instead: def.instead,
         });
       }
@@ -196,21 +203,32 @@ export function leadEstimate(
   return {
     kind: 'lead',
     seed: {
-      created: (pinned) => {
+      created: (pinned, set) => {
         const repoKey = pinned[0]?.repoKey ?? null;
         const settings = resolveLeadSettings({ section: read.section, repoKey, machine });
         // D25: `split` в `alwaysAsk` — та же политика `confirm`, что выбирает человек: деление ждёт
         // точку 10, даже если оценка просила `auto`. Пишется в `task.created` — журнал говорит, почему.
         const confirm = settings.settings.alwaysAsk.includes('split');
+        // Слияние планов (P229) закрепляется при создании: правка настроек идущую задачу не двигает.
+        const fused = fusionOf({ section: read.section, repoKey }).fusion;
+        // …и по набору задачи: планировщик из настройки, не вошедший в набор (вход самого D, CLI
+        // пропал из PATH), кандидатов не даёт — слияние без них не закрепляется.
+        const fusion =
+          fused.enabled &&
+          fused.planners.length > 0 &&
+          (set === undefined || plannersOfSet(set.routes, set.defaultAdapter).length > 0);
         return {
-          lead: { profile: settings.settings.profile },
+          lead: {
+            profile: settings.settings.profile,
+            ...(fusion ? { fusion: true as const } : {}),
+          },
           ...(confirm ? { launchPolicy: 'confirm' as const } : {}),
         };
       },
       afterUnitZero: (task, _zero, cmdId) =>
         afterUnitZero(task, sources, maskedRequest, read, cmdId),
     },
-    replyLead: (task) => leadReplyOf(task, read),
+    replyLead: (task, learned) => leadReplyOf(task, read, learned ?? null),
   };
 }
 
@@ -221,15 +239,21 @@ export function leadEstimate(
 export function leadReplyOf(
   task: LiveTask | undefined,
   read: LeadConfigRead,
+  learned: LearnedTable | null = null,
 ): EstimateReply['lead'] {
   if (!task?.state.created?.lead) return undefined;
   const effective = leadSettingsFor(task.state, read);
+  const lines = linesAfter(task.dir, task.taskId, 0);
+  const delegation = delegationReplyOf(task.state, read, lines);
+  const fusion = fusionReplyOf(task.state, read, lines, learned);
   return {
     profile: effective.settings.profile,
     class: task.state.lead?.taskClass?.class ?? null,
     parallelism: effective.settings.parallelism,
     warnings: effective.warnings,
     // Записано на оценке (`lead-session-wait`): первый ответ и повтор читают одну строку.
-    sessionWaitMs: recordedSessionWait(linesAfter(task.dir, task.taskId, 0)),
+    sessionWaitMs: recordedSessionWait(lines),
+    ...(delegation ? { delegation } : {}),
+    ...(fusion ? { fusion } : {}),
   };
 }

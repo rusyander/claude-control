@@ -81,6 +81,15 @@ export const kitEn: typeof kitRu = {
     winner: { user: 'yours', kit: 'the kit one' },
     empty: 'Nothing in this kit section yet.',
   },
+  clash: {
+    badge: 'Choice needed',
+    title: 'One with this name exists on both sides',
+    text: 'Yours is in {{path}} and the texts differ. Until you choose, yours is used in the "Yours and the panel kit" mode.',
+    compare: 'Compare: ours and yours',
+    keepYours: 'Keep yours',
+    useKit: 'Use the kit one',
+    summary: 'Names with no choice yet: {{count}}. They are marked in the list.',
+  },
   global: {
     same: 'Same as global',
     differs: 'Differs from global',
@@ -122,6 +131,7 @@ export const kitEn: typeof kitRu = {
     diffLabel: 'Difference: global → kit',
     noDiff: 'The texts match.',
     diffTooBig: 'The text is too large for a line diff.',
+    diffHint: 'Lines marked "-" exist only in yours, lines marked "+" only in the panel kit.',
     loading: 'Reading the file…',
   },
   improveReady: 'The improvement task is in the new chat input',

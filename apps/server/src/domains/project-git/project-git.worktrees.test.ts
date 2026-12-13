@@ -22,6 +22,31 @@ import {
   worktreeDirFor,
   worktreeDirName,
 } from './project-git.ts';
+import { mirroredHolder } from '@agentdeck/contracts/copy-location';
+import { createWorkVolumeView, setWorkVolumeView } from '../work-volume/work-volume.ts';
+
+/**
+ * Где завести корень «тома» для репозитория `repo` (только Windows — рабочий том есть только
+ * там): каталог в пакете сервера, если пакет на другой букве, иначе корень первой другой буквы,
+ * куда пишется (с конца алфавита: Dev Drive обычно V:, а не системные C:/D:). `undefined` —
+ * второй буквы нет.
+ */
+function volumeBaseOffDriveOf(repo: string): string | undefined {
+  const inPackage = join(process.cwd(), 'node_modules');
+  const letterOf = (p: string) => p.slice(0, 1).toUpperCase();
+  if (letterOf(inPackage) !== letterOf(repo)) return inPackage;
+  for (const letter of 'ZYXWVUTSRQPONMLKJIHGFED') {
+    const base = `${letter}:\\`;
+    if (letter === letterOf(repo) || !existsSync(base)) continue;
+    try {
+      rmSync(mkdtempSync(join(base, '.cc-wt-probe-')), { recursive: true, force: true });
+      return base;
+    } catch {
+      // Буква есть, но писать нельзя (привод, чужой том) — следующая.
+    }
+  }
+  return undefined;
+}
 
 /**
  * Параллельные рабочие копии (группа 7). Разбор вывода и правила именования
@@ -219,6 +244,46 @@ describe.skipIf(!GIT_AVAILABLE)('копии на настоящем репози
     expect(info.worktrees[0]).toMatchObject({ isMain: true, branch: 'main' });
     expect(info.worktrees[1]).toMatchObject({ isMain: false, branch: 'feature/x' });
   });
+
+  /**
+   * Рабочий том включён (S6): новая копия ложится в зеркальный каталог под его корнем, а не рядом.
+   * На Windows зеркало бывает только между РАЗНЫМИ буквами (одна буква — репозиторий уже на томе),
+   * поэтому корень берётся на другой букве, чем репозиторий в temp: каталог в пакете сервера, если
+   * пакет на другой букве (копия на V: при temp на C:), иначе первая другая буква, куда пишется
+   * (основная копия и temp на C: — Dev Drive V:); git выкладывает копию через границу томов
+   * по-настоящему. Рабочий том есть только в Windows (17.11.2026). Подменён только ответ ядра
+   * (внешняя граница). Том выключен — прежний соседний каталог.
+   */
+  it.runIf(process.platform === 'win32')(
+    'рабочий том включён: копия — в зеркальном каталоге под его корнем; выключен — рядом',
+    async () => {
+      const base = volumeBaseOffDriveOf(dir);
+      if (base === undefined) throw new Error('no second writable drive letter for a volume root');
+      const volume = realpathSync.native(mkdtempSync(join(base, '.cc-wt-volume-')));
+      let enabled = true;
+      setWorkVolumeView(
+        createWorkVolumeView({
+          readSection: async () => ({ enabled, root: volume, minFreeBytes: 1 }),
+          ttlMs: 0,
+        }),
+      );
+      try {
+        const holder = mirroredHolder(dir, volume) as string;
+        const created = await addWorktree(dir, 'feature/vol');
+        expect(created.path).toBe(join(holder, 'feature-vol'));
+        expect(existsSync(join(created.path, 'file.txt'))).toBe(true);
+        const info = await listWorktrees(dir);
+        expect(info.worktrees.map((w) => w.branch)).toEqual(['main', 'feature/vol']);
+
+        enabled = false;
+        const beside = await addWorktree(dir, 'feature/side');
+        expect(beside.path).toBe(join(siblings, 'feature-side'));
+      } finally {
+        setWorkVolumeView(undefined);
+        dropTemp(volume);
+      }
+    },
+  );
 
   /**
    * Ключ длинных путей ставится САМОМУ репозиторию, а не только своим вызовам.

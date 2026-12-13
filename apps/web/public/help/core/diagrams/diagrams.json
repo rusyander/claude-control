@@ -9,7 +9,7 @@
       "source": "2563acadd5022b6b",
       "width": 1541,
       "height": 772,
-      "exportedAt": "2026-11-09T18:44:53.238Z"
+      "exportedAt": "2026-12-13T12:52:19.671Z"
     },
     {
       "name": "launch-to-steps",
@@ -18,7 +18,7 @@
       "source": "1bf33443d72c4c92",
       "width": 1611,
       "height": 732,
-      "exportedAt": "2026-11-09T18:44:56.300Z"
+      "exportedAt": "2026-12-13T12:52:22.644Z"
     },
     {
       "name": "lead-pipeline",
@@ -27,7 +27,7 @@
       "source": "c75ec2eee39f45a5",
       "width": 1611,
       "height": 952,
-      "exportedAt": "2026-11-09T18:44:59.500Z"
+      "exportedAt": "2026-12-13T12:52:41.934Z"
     },
     {
       "name": "board-flow",
@@ -36,7 +36,7 @@
       "source": "56b765102c789d7f",
       "width": 1611,
       "height": 842,
-      "exportedAt": "2026-11-09T18:45:02.700Z"
+      "exportedAt": "2026-12-13T12:52:44.858Z"
     },
     {
       "name": "takeover-loop",
@@ -45,7 +45,7 @@
       "source": "9c7ca9e5cb834135",
       "width": 1611,
       "height": 682,
-      "exportedAt": "2026-11-09T18:45:05.700Z"
+      "exportedAt": "2026-12-13T12:52:47.791Z"
     },
     {
       "name": "limit-window",
@@ -54,7 +54,7 @@
       "source": "d281a4ee5552b69d",
       "width": 1611,
       "height": 742,
-      "exportedAt": "2026-11-09T18:45:08.694Z"
+      "exportedAt": "2026-12-13T12:52:50.723Z"
     },
     {
       "name": "group-lanes",
@@ -63,7 +63,7 @@
       "source": "91b61283d2340ae7",
       "width": 1641,
       "height": 792,
-      "exportedAt": "2026-11-09T18:45:11.709Z"
+      "exportedAt": "2026-12-13T12:52:53.626Z"
     },
     {
       "name": "inbox-flow",
@@ -72,7 +72,7 @@
       "source": "4822414a8b0a926f",
       "width": 1611,
       "height": 812,
-      "exportedAt": "2026-11-09T18:45:14.705Z"
+      "exportedAt": "2026-12-13T12:52:56.556Z"
     },
     {
       "name": "related-merge",
@@ -81,7 +81,25 @@
       "source": "87eb3146eb50aec2",
       "width": 1611,
       "height": 762,
-      "exportedAt": "2026-11-09T18:45:17.707Z"
+      "exportedAt": "2026-12-13T12:52:59.602Z"
+    },
+    {
+      "name": "delegation-ladder",
+      "file": "delegation-ladder.png",
+      "page": 10,
+      "source": "9eb1966903014e3f",
+      "width": 1611,
+      "height": 1013,
+      "exportedAt": "2026-12-13T12:53:02.580Z"
+    },
+    {
+      "name": "fusion-plans",
+      "file": "fusion-plans.png",
+      "page": 11,
+      "source": "df4098e757f63b41",
+      "width": 1611,
+      "height": 762,
+      "exportedAt": "2026-12-13T12:53:05.664Z"
     }
   ]
 }

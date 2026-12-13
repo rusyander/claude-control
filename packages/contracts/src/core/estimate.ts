@@ -1,10 +1,17 @@
 import { z } from 'zod';
+import {
+  REVIEW_MODE_CLAIM_SOURCES,
+  REVIEW_MODE_WORD_MAX,
+  REVIEW_MODES,
+  type ReviewModePin,
+} from '../review-mode.ts';
 import { CHAT_ATTACHMENT_MAX_BYTES } from '../uploads.ts';
 import { commandIssues, commandProofSchema, type CommandIssue } from './commands.ts';
 import type { EstimateBasis } from './economy.ts';
+import type { FusionLabel, FusionVerdict } from './fusion.ts';
 import { uuidv7 } from './ids.ts';
 import { INTAKE_SOURCES_MAX, intakeSourceSchema } from './intake.ts';
-import type { LeadProfile, LeadWarning, TaskClass } from './lead.ts';
+import type { LeadProfile, LeadSource, LeadWarning, PlanFloor, TaskClass } from './lead.ts';
 import {
   GRANT_OPS,
   LAUNCH_POLICIES,
@@ -12,6 +19,7 @@ import {
   taskSessionSchema,
 } from './journal-data.ts';
 import { PRESET_IDS, scenarioRefSchema, type OverlayEntry, type ScenarioRef } from './scenario.ts';
+import type { DelegationPieceView } from './task-view.ts';
 import type { GrantConfirmation, UserLayerReport } from './user-layer.ts';
 
 /**
@@ -86,6 +94,21 @@ export const estimateFieldsSchema = z.strictObject({
     .strictObject({
       kind: z.literal('chat'),
       conversationId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
+    })
+    .optional(),
+  /**
+   * Режим моделей ревью, который назвал запуск (D3): выбор в форме или слово в тексте человека.
+   * Слово ядро сверяет само по `request` и расхождение отвергает; нет поля — решит настройка.
+   */
+  reviewMode: z
+    .strictObject({
+      mode: z.enum(REVIEW_MODES),
+      source: z.enum(REVIEW_MODE_CLAIM_SOURCES),
+      word: line(REVIEW_MODE_WORD_MAX).optional(),
+    })
+    .refine((r) => r.source !== 'words' || r.word !== undefined, {
+      path: ['word'],
+      message: 'a words claim names its word',
     })
     .optional(),
 });
@@ -193,10 +216,69 @@ export interface EstimateReply {
     parallelism: number;
     warnings: LeadWarning[];
     sessionWaitMs: number | null;
+    /**
+     * Делегирование задачи (этап 18, §5): включено ли, кем выключено силой и маршруты набора задачи
+     * с ролью `mechanical` (кроме D). Куски и ожидаемая экономия (`pieces`, `expectedSaving`)
+     * появляются в повторном ответе после деления: первый ответ их не знает — их решает суд
+     * `delegate` у каждого шага. Нет поля — делегирование не записано (выключено).
+     */
+    delegation?: {
+      enabled: boolean;
+      forcedOff: string | null;
+      routes: string[];
+      /**
+       * Куски с вердиктом суда `delegate`, уже записанным в журнале задачи (после плана), и сумма
+       * их ожидаемой экономии окна, токены бюджета (`null` — ни один не оценён). Нет полей — суд
+       * ещё не судил: первый ответ оценки идёт до плана, повтор ответа уже видит куски.
+       */
+      pieces?: DelegationPieceView[];
+      expectedSaving?: number | null;
+    };
+    /**
+     * Слияние планов (этап 18, P229d): закреплено ли у задачи, планировщики её набора
+     * (`adapter/kind:id/pattern`), классы, для которых идут кандидаты, и цена — лишние сеансы плана,
+     * p90 токенов плана проекта (`null` — ни один не оценён), без истории и без окна поставщика по
+     * именам, потолок минут. `verdict` — в повторе ответа после плана. Нет поля — не записано.
+     * `enabled` — закреплено И есть кандидаты; `pinned` — закреплено вообще: `pinned` без `enabled`
+     * (кандидатов в наборе задачи нет) отличается от «у задачи выключено» (F-101). Нет `pinned` —
+     * ответ ядра старше поля, читать по `enabled`.
+     */
+    fusion?: {
+      enabled: boolean;
+      pinned?: boolean;
+      planners: string[];
+      slots: number;
+      classes: TaskClass[];
+      cost: {
+        sessions: number;
+        tokens: number | null;
+        unpriced: string[];
+        offline: string[];
+        minutesMax: number;
+      };
+      verdict?: {
+        verdict: FusionVerdict;
+        picked: FusionLabel | null;
+        from: FusionLabel[];
+        reasons: string[];
+      };
+    };
   };
   /**
    * Этап 11 (D18, W3-18): `sources` из N пунктов — N задач одной группы; `taskId` выше — первая из
    * `taskIds`. Нет поля — оценка создала одну задачу.
    */
   group?: { groupId: string; taskIds: string[] };
+  /** Закреплённый режим моделей ревью и его источник (D3); нет поля — задача не создана. */
+  reviewMode?: ReviewModePin;
+  /**
+   * Пол модели шага плана (P213): закреплённый выбор, его источник и пол на каждом CLI набора
+   * задачи (модель `null` — модель CLI по умолчанию). Нет поля — в сценарии нет шага плана.
+   * Поднимет ли пол конкретный шаг, видно только при маршрутизации (строка `tier` журнала).
+   */
+  planFloor?: {
+    choice: PlanFloor;
+    source: LeadSource;
+    floors: { adapter: string; model: string | null; effort: string | null }[];
+  };
 }

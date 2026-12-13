@@ -1,4 +1,6 @@
-import type { CoreToolClass, PermissionAsk, RawToolCall } from '../adapter.types.ts';
+import { own } from '../../lib/own.ts';
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
+import type { CoreToolClass, PermissionAsk, RawToolCall, ShellName } from '../adapter.types.ts';
 import { argvExact } from '../argv-exact.ts';
 import { commandArgv } from '../shell-argv.ts';
 
@@ -17,8 +19,12 @@ const SEARCH_TOOLS = new Set(['Grep', 'Glob']);
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'Delete']);
 const NET_TOOLS = new Set(['WebFetch']);
 
-/** Встроенные инструменты Cursor по классам ядра (хук ядра судит по ним). */
-export const CURSOR_TOOL_NAMES: Record<CoreToolClass, string[]> = {
+/**
+ * Встроенные инструменты Cursor по классам ядра (хук ядра судит по ним). Класса `subagent` нет:
+ * спрятать инструмент от модели Cursor ядру нечем, субагента исполнителя под ведением держит отказ
+ * судьи `lead-worker`.
+ */
+export const CURSOR_TOOL_NAMES: Record<Exclude<CoreToolClass, 'subagent'>, string[]> = {
   write: ['Write'],
   edit: ['Edit', 'Write', 'Delete'],
   shell: [SHELL_TOOL],
@@ -38,7 +44,7 @@ const KIND_TOOL: Record<string, string> = {
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 export function cursorToolName(call: Record<string, unknown>): string {
-  return KIND_TOOL[text(call.kind)] ?? (text(call.title) || 'unknown');
+  return own(KIND_TOOL, text(call.kind)) ?? (text(call.title) || 'unknown');
 }
 
 /** Оболочка Cursor — системная (sh, на Windows PowerShell): точен только текст без особых знаков. */
@@ -48,16 +54,26 @@ const exact = (command: string): boolean =>
 const pathOf = (input: Record<string, unknown>): string =>
   text(input.path) || text(input.file_path) || text(input.target_file);
 
-export function mapCursorPermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить команду Cursor: на Windows какая именно — не доказано, читаются все
+ * три в полную силу. `undefined` — не названа: вне Windows судья читает по имени инструмента.
+ */
+export function cursorShells(os: OsKind = currentOs()): readonly ShellName[] | undefined {
+  return os === 'win32' ? ['powershell', 'cmd', 'bash'] : undefined;
+}
+
+export function mapCursorPermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const { tool, input } = raw;
   if (tool === SHELL_TOOL) {
     const command = text(input.command);
     const argv = commandArgv(command);
+    const shells = cursorShells(os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: exact(command),
+      ...(shells ? { shells } : {}),
       tool,
       display: command,
     };

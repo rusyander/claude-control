@@ -20,6 +20,24 @@ export type KitTwinKind = (typeof kitTwinKinds)[number];
  */
 export type KitItemOrigin = 'builtin' | 'modified' | 'added';
 
+/** Чья версия одноимённого навыка, команды или субагента побеждает: человека или набора панели. */
+export type KitWinner = 'user' | 'kit';
+
+/** Набор панели подключается флагом запуска — его навыки зовутся с этим префиксом. */
+export const KIT_SKILL_PREFIX = 'agentdeck-kit:';
+
+/**
+ * Имя, под которым сеанс зовёт навык (команду, субагента): свой у человека (`<имя>`) или набора
+ * панели (`agentdeck-kit:<имя>`). Одно правило на сервер (строка выбора сеансу в режиме «оба
+ * набора», `domains/kit/winner-line.ts`) и ядро (бриф шага «внутри скилла»).
+ * - у человека одноимённого нет — навык набора (иначе шаг ссылался бы в пустоту);
+ * - двойник есть и человек выбрал набор — навык набора;
+ * - двойник есть, выбора нет или выбран «ваш» — глобальный, как всегда было.
+ */
+export function kitSkillId(name: string, userHasTwin: boolean, winner?: KitWinner): string {
+  return userHasTwin && winner !== 'kit' ? name : `${KIT_SKILL_PREFIX}${name}`;
+}
+
 export interface KitItem {
   /** Путь файла внутри набора (`skills/read-before-edit/SKILL.md`) — он же ключ. */
   id: string;
@@ -34,7 +52,10 @@ export interface KitItem {
    */
   conflict?: {
     userPath: string;
-    winner: 'user' | 'kit';
+    /** Чья сторона берётся; пока человек не выбрал (`chosen` = false) — его глобальный. */
+    winner: KitWinner;
+    /** Человек выбрал сам. Нет — спор ещё не решён, страница набора показывает его с выбором. */
+    chosen: boolean;
     /** Текст набора и глобальный совпадают (без учёта концов строк и хвостовых пробелов). */
     same: boolean;
   };

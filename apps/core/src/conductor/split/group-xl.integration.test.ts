@@ -1,12 +1,14 @@
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { EstimateReply } from '@agentdeck/contracts/core/estimate';
+import type { EstimateBody, EstimateReply } from '@agentdeck/contracts/core/estimate';
 import type { IntakeSource } from '@agentdeck/contracts/core/intake';
 import type { TaskListItem, TaskReply } from '@agentdeck/contracts/core/panel-api';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startStand, TOKENS, type Stand } from '../../api/__fixtures__/api-harness.ts';
 import { copyWiring } from '../../bootstrap/copy-wiring.ts';
+import { rolesOf } from '../../economy/route-grants.ts';
+import { dlpSecretMask } from '../../bootstrap/secret-mask.ts';
 import { unitViewOf } from '../../bootstrap/publish-wiring/unit-view.ts';
 import { installer, PROFILE } from '../copy/__fixtures__/copy-harness.ts';
 import { unitCopyOf } from '../copy/index.ts';
@@ -14,7 +16,7 @@ import { REQUEST_ARTIFACT } from '../estimate/index.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
-import { INTEGRATION_ROLE } from '../gates/index.ts';
+import { gatePartOf, INTEGRATION_ROLE } from '../gates/index.ts';
 import { GROUP_MIXED_PROBLEM } from '../intake/index.ts';
 import { raiseHumanPoint } from '../human/raise.ts';
 import { decideNext } from '../next/next.ts';
@@ -28,12 +30,18 @@ import {
   afterAccept,
   createChildTasks,
   deliverableOf,
+  latestSplit,
+  launchChildren,
+  linesOf,
+  markEstimated,
   proposeSplit,
   XL_CHILDREN_SIGNAL,
   XL_POLL_MS,
   xlChildrenPort,
   type ProposedUnit,
 } from './index.ts';
+import type { SplitCheckDecision } from '../split-check/index.ts';
+import { waveDetail } from './xl-wave.ts';
 
 /**
  * Группа = тот же алгоритм и дети XL (этап 11, W3-18, D18) на настоящей ручке оценки и настоящем
@@ -50,7 +58,8 @@ const FILES = { 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': 'export const b
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'core-group-'));
-  stand = await startStand();
+  // Маска журнала — та же, что у ядра: детали волн детей читаются обратно из замаскированного журнала.
+  stand = await startStand(undefined, { mask: dlpSecretMask });
   env = testEnv(stand.layout.scenarios);
   env.childTasks = (parent, splitId, units, only) =>
     createChildTasks(stand.registry, env, parent, splitId, units, only);
@@ -154,7 +163,9 @@ describe('W3-18 group = the same algorithm', () => {
 
   it('F-06 a group cut after its first task whose XL split already launched children → the retry still creates the missing item task; children are never group items (reply, list)', async () => {
     const repo = gitRepo(root, 'group-xl-cut', FILES);
-    const body = estimateBody([repo], {
+    // Две части — в двух репозиториях: параллель в одном шла бы единицами задачи (s13 ts-l-01).
+    const repo2 = gitRepo(root, 'group-xl-cut-2', FILES);
+    const body = estimateBody([repo, repo2], {
       scenario: { preset: 'lead' },
       sources: [item('PROJ-20'), item('PROJ-21')],
       launchPolicy: 'auto',
@@ -177,7 +188,10 @@ describe('W3-18 group = the same algorithm', () => {
         output: { class: 'XL' },
       },
     });
-    await launched(parent, [unit(parent, 'api', 'src/a.ts'), unit(parent, 'web', 'src/b.ts')]);
+    await launched(parent, [
+      unit(parent, 'api', 'src/a.ts'),
+      unit(parent, 'web', 'src/b.ts', [], 1),
+    ]);
     const children = stand.registry
       .list()
       .filter((s) => stand.registry.view(s.taskId)?.created?.parentTaskId === parent.taskId);
@@ -214,13 +228,22 @@ describe('W3-18 group = the same algorithm', () => {
 });
 
 /** Задача ведущего на оценке, класс — решением `classify`, как пишет классификатор. */
-async function ledTask(name: string, cls: 'M' | 'L' | 'XL'): Promise<LiveTask> {
-  const repo = gitRepo(root, name, FILES);
+async function ledTask(
+  name: string,
+  cls: 'M' | 'L' | 'XL',
+  over: Partial<EstimateBody['fields']> = {},
+  repoCount = 1,
+): Promise<LiveTask> {
+  // Часть XL с параллельным соседом в одном репозитории идёт единицами задачи, не детьми
+  // (s13 ts-l-01): тесты детей, которым нужна пара параллельных частей, держат их в двух репозиториях.
+  const repos = [gitRepo(root, name, FILES)];
+  for (let i = 1; i < repoCount; i += 1) repos.push(gitRepo(root, `${name}-${i + 1}`, FILES));
   const out = await post(
-    estimateBody([repo], {
+    estimateBody(repos, {
       scenario: { preset: 'lead' },
       source: { kind: 'text', body: 'Do the goal.', fetchedAt: 1, digest: 'd'.repeat(64) },
       launchPolicy: 'auto',
+      ...over,
     }),
   );
   if (out.status !== 202) throw new Error(`estimate ${out.status}: ${JSON.stringify(out.body)}`);
@@ -241,9 +264,15 @@ async function ledTask(name: string, cls: 'M' | 'L' | 'XL'): Promise<LiveTask> {
   return task;
 }
 
-const unit = (task: LiveTask, name: string, path: string, deps: string[] = []): ProposedUnit => ({
+const unit = (
+  task: LiveTask,
+  name: string,
+  path: string,
+  deps: string[] = [],
+  repo = 0,
+): ProposedUnit => ({
   name,
-  repoKey: task.state.created!.repos[0]!.repoKey,
+  repoKey: task.state.created!.repos[repo]!.repoKey,
   ownedPaths: [path],
   deps,
   contract: false,
@@ -262,12 +291,252 @@ async function launched(task: LiveTask, units: ProposedUnit[]) {
   return afterAccept(task, outcome, env);
 }
 
+/**
+ * Запуск детей напрямую, как его делал запуск деления до s13 ts-l-01, когда детьми шли и параллельные
+ * части одного репозитория: родитель, запущенный тогда, продолжает по тем же журналу, базам
+ * зависимостей и порту детей. Настоящие `proposeSplit`, `markEstimated` и `launchChildren`; запуск
+ * `afterAccept` такое деление теперь отдаёт единицам задачи.
+ */
+async function legacyLaunched(task: LiveTask, units: ProposedUnit[]): Promise<void> {
+  const outcome = proposeSplit(
+    task,
+    units,
+    { by: 'plan', stepId: null },
+    { deliverable: deliverableOf('lead', null) },
+    env,
+  );
+  expect(outcome.decision.verdict).toBe('accepted');
+  markEstimated(task, outcome.decidedSeq);
+  const split = latestSplit(linesOf(task))!;
+  const decision = split.decision as Extract<SplitCheckDecision, { verdict: 'accepted' }>;
+  const zeros = Object.entries(task.state.units).filter(([, u]) => u.splitId === null);
+  const refused = await launchChildren(
+    task,
+    split,
+    decision,
+    zeros,
+    { seq: outcome.decidedSeq },
+    undefined,
+    { ...env, childTasks: env.childTasks! },
+  );
+  expect(refused).toBeNull();
+  taskMove(task, 'launch');
+}
+
 describe('W3-18 XL single goal → child tasks through the split launch', () => {
+  it('children inherit the parent review mode pin as is (source included), not the setting', async () => {
+    const parent = await ledTask(
+      'xl-mode',
+      'XL',
+      { reviewMode: { mode: 'strict', source: 'form' } },
+      2,
+    );
+    expect(parent.state.created?.reviewMode).toEqual({ mode: 'strict', source: 'form' });
+    await launched(parent, [
+      unit(parent, 'api', 'src/a.ts'),
+      unit(parent, 'web', 'src/b.ts', [], 1),
+    ]);
+    const kids = stand.registry
+      .list()
+      .filter((t) => stand.registry.view(t.taskId)?.created?.parentTaskId === parent.taskId);
+    expect(kids).toHaveLength(2);
+    for (const kid of kids)
+      expect(stand.registry.view(kid.taskId)?.created?.reviewMode).toEqual({
+        mode: 'strict',
+        source: 'form',
+      });
+  });
+
+  it('children inherit the parent plan floor pin (P213), not the setting changed after the parent was created', async () => {
+    env.leadConfig = () => ({ section: { defaults: { planFloor: 'strongest' } } });
+    const parent = await ledTask('xl-floor', 'XL', {}, 2);
+    expect(parent.state.created?.planFloor).toEqual({ choice: 'strongest', source: 'defaults' });
+    env.leadConfig = () => ({ section: undefined });
+    try {
+      await launched(parent, [
+        unit(parent, 'api', 'src/a.ts'),
+        unit(parent, 'web', 'src/b.ts', [], 1),
+      ]);
+    } finally {
+      delete env.leadConfig;
+    }
+    const kids = stand.registry
+      .list()
+      .filter((t) => stand.registry.view(t.taskId)?.created?.parentTaskId === parent.taskId);
+    expect(kids).toHaveLength(2);
+    for (const kid of kids)
+      expect(stand.registry.view(kid.taskId)?.created?.planFloor).toEqual({
+        choice: 'strongest',
+        source: 'defaults',
+      });
+  });
+
+  it('children take the parent CURRENT route set (routes.set after creation) and its task-scope overrides, not the setting (s13 P11: children ran on the default CLI route)', async () => {
+    const cli = (adapter: string) => ({
+      adapter,
+      route: { kind: 'cli-login' as const, id: `cli-login:${adapter}` },
+      modelPattern: '*',
+    });
+    const own = {
+      adapter: 'claude',
+      route: { kind: 'local' as const, id: 'local:own' },
+      modelPattern: '*',
+    };
+    env.allowedRoutes = () => ({ routes: [cli('claude'), cli('qwen')], level: 2 });
+    try {
+      const parent = await ledTask('xl-routes', 'XL', {}, 2);
+      expect(parent.state.created?.allowedRoutes).toEqual([cli('claude'), cli('qwen')]);
+      const cmdId = newId();
+      parent.append({
+        kind: 'routes.set',
+        actor: 'core',
+        cmdId,
+        data: { cmdId, allowedRoutes: [own], widened: [own] },
+      });
+      const pick = (field: 'model' | 'effort', value: string | null) =>
+        parent.append({
+          kind: 'override.set',
+          actor: 'core',
+          cmdId,
+          data: { cmdId, scope: 'task', scopeId: parent.taskId, field, value, timing: 'now' },
+        });
+      pick('model', 'qwen3.8:27b');
+      pick('effort', null);
+      // Правка единицы родителя — его, не детей.
+      const zero = Object.keys(parent.state.units)[0]!;
+      parent.append({
+        kind: 'override.set',
+        actor: 'core',
+        cmdId,
+        data: {
+          cmdId,
+          scope: 'unit',
+          scopeId: zero,
+          field: 'model',
+          value: 'other',
+          timing: 'now',
+        },
+      });
+      await launched(parent, [
+        unit(parent, 'api', 'src/a.ts'),
+        unit(parent, 'web', 'src/b.ts', [], 1),
+      ]);
+      const kids = stand.registry
+        .list()
+        .filter((t) => stand.registry.view(t.taskId)?.created?.parentTaskId === parent.taskId);
+      expect(kids).toHaveLength(2);
+      for (const kid of kids) {
+        const state = stand.registry.view(kid.taskId)!;
+        expect(state.created?.allowedRoutes).toEqual([own]);
+        expect(state.created?.routesSourceLevel).toBe(2);
+        expect(
+          state.overrides.map(({ scope, scopeId, field, value, timing }) => ({
+            scope,
+            scopeId,
+            field,
+            value,
+            timing,
+          })),
+        ).toEqual([
+          {
+            scope: 'task',
+            scopeId: kid.taskId,
+            field: 'model',
+            value: 'qwen3.8:27b',
+            timing: 'now',
+          },
+          { scope: 'task', scopeId: kid.taskId, field: 'effort', value: null, timing: 'now' },
+        ]);
+      }
+    } finally {
+      env.allowedRoutes = () => ({ routes: [], level: 2 });
+    }
+  });
+
+  it('F-08 children keep the parent default provider D: the foreign CLI of the set stays cross-review only in every child', async () => {
+    const cli = (adapter: string) => ({
+      adapter,
+      route: { kind: 'cli-login' as const, id: `cli-login:${adapter}` },
+      modelPattern: '*',
+    });
+    env.allowedRoutes = () => ({
+      routes: [cli('claude'), cli('qwen')],
+      level: 2,
+      defaultAdapter: 'claude',
+    });
+    try {
+      const parent = await ledTask('xl-default-d', 'XL', {}, 2);
+      expect(parent.state.created?.defaultAdapter).toBe('claude');
+      await launched(parent, [
+        unit(parent, 'api', 'src/a.ts'),
+        unit(parent, 'web', 'src/b.ts', [], 1),
+      ]);
+      const kids = stand.registry
+        .list()
+        .filter((t) => stand.registry.view(t.taskId)?.created?.parentTaskId === parent.taskId);
+      expect(kids).toHaveLength(2);
+      for (const kid of kids) {
+        const created = stand.registry.view(kid.taskId)?.created;
+        expect(created?.defaultAdapter).toBe('claude');
+        expect(
+          rolesOf(
+            created!.allowedRoutes!.find((r) => r.adapter === 'qwen')!,
+            'claude',
+          ),
+        ).toEqual(['cross-review']);
+      }
+    } finally {
+      env.allowedRoutes = () => ({ routes: [], level: 2 });
+    }
+  });
+
+  it("F-209 a child asks the settings for its own repository: the fallback level is read with the child's repoKey", async () => {
+    const keys: (string | null | undefined)[] = [];
+    env.allowedRoutes = (repoKey) => {
+      keys.push(repoKey);
+      return { routes: [], level: 2 };
+    };
+    try {
+      const parent = await ledTask('xl-repokey', 'XL', {}, 2);
+      // Родитель без записанного уровня источника: ребёнку остаётся спросить настройки.
+      (parent.state.created as { routesSourceLevel?: number }).routesSourceLevel = undefined;
+      keys.length = 0;
+      const units = [unit(parent, 'api', 'src/a.ts'), unit(parent, 'web', 'src/b.ts', [], 1)];
+      await launched(parent, units);
+      const kids = stand.registry
+        .list()
+        .filter((t) => stand.registry.view(t.taskId)?.created?.parentTaskId === parent.taskId);
+      expect(kids).toHaveLength(2);
+      const asked = keys.filter((k) => k !== undefined);
+      expect(asked.length).toBeGreaterThanOrEqual(2);
+      expect(keys.every((k) => k !== undefined && k !== null)).toBe(true);
+      expect(new Set(asked)).toEqual(new Set(units.map((u) => u.repoKey)));
+    } finally {
+      env.allowedRoutes = () => ({ routes: [], level: 2 });
+    }
+  });
+
+  it('children keep the parent model ceiling pin', async () => {
+    const parent = await ledTask('xl-ceiling', 'XL', {}, 2);
+    // Потолок кладёт создание задачи; здесь — строка того же вида, что у родителя с потолком.
+    (parent.state.created as { modelCeiling: string | null }).modelCeiling = 'claude-sonnet-5-5';
+    await launched(parent, [
+      unit(parent, 'api', 'src/a.ts'),
+      unit(parent, 'web', 'src/b.ts', [], 1),
+    ]);
+    const kids = stand.registry
+      .list()
+      .filter((t) => stand.registry.view(t.taskId)?.created?.parentTaskId === parent.taskId);
+    expect(kids).toHaveLength(2);
+    for (const kid of kids)
+      expect(stand.registry.view(kid.taskId)?.created?.modelCeiling).toBe('claude-sonnet-5-5');
+  });
+
   it('an accepted XL split of 2 parts launches 2 child tasks with parentTaskId; the parent makes no unit and finishes', async () => {
-    const parent = await ledTask('xl', 'XL');
+    const parent = await ledTask('xl', 'XL', {}, 2);
     const after = await launched(parent, [
       unit(parent, 'api', 'src/a.ts'),
-      unit(parent, 'web', 'src/b.ts'),
+      unit(parent, 'web', 'src/b.ts', [], 1),
     ]);
     expect(after).toMatchObject({ kind: 'launched', units: [] });
     const signal = lines(parent).find(
@@ -283,7 +552,26 @@ describe('W3-18 XL single goal → child tasks through the split launch', () => 
       expect(child.state.created?.groupId).toBe(`xl-${parent.taskId}`);
       expect(child.state.created?.lead).toBeDefined();
       expect(child.state.task).toBe('estimating');
+      // База ребёнка — sha родителя: строка base-pin называет ветку родителя и не предупреждает
+      // «<sha> is a local branch» (прогон этапа 13, ts-s-01).
+      const pin = lines(child).find(
+        (l) => l.kind === 'signal' && (l.data as { signal: string }).signal === 'base-pin',
+      );
+      expect(pin?.data).toMatchObject({
+        severity: 'info',
+        detail: expect.stringMatching(/^origin\/main [0-9a-f]{40}$/),
+      });
     }
+    // Запрос ребёнка называет соседнюю часть с её путями (001g: ревью ребёнка брало пункты соседей).
+    const requests = children.taskIds.map((id) =>
+      readFileSync(join(stand.registry.live(id)!.dir, REQUEST_ARTIFACT), 'utf8'),
+    );
+    const apiRequest = requests.find((r) => r.startsWith('Part "api"'))!;
+    expect(apiRequest).toContain('Other parts, each done by its own task: "web" (src/b.ts).');
+    expect(apiRequest).toContain('only the points of the request inside its owned paths');
+    expect(apiRequest).not.toContain('"api" (src/a.ts)');
+    const webRequest = requests.find((r) => r.startsWith('Part "web"'))!;
+    expect(webRequest).toContain('Other parts, each done by its own task: "api" (src/a.ts).');
     // Строка списка несёт родителя (W3-18): фильтр `parentTaskId` списка задач находит детей.
     const byParent = await get<{ tasks: TaskListItem[] }>(
       `/v1/tasks?parentTaskId=${parent.taskId}`,
@@ -318,6 +606,20 @@ describe('W3-18 XL single goal → child tasks through the split launch', () => 
     expect(view.view.parentTaskId).toBe(parent.taskId);
   });
 
+  it("a child's unit 0 owns its part's paths, not the whole repository", async () => {
+    const parent = await ledTask('xl-own-paths', 'XL');
+    await launched(parent, [
+      unit(parent, 'api', 'src/a.ts'),
+      unit(parent, 'web', 'src/b.ts', ['api']),
+    ]);
+    const api = stand.registry
+      .liveTasks()
+      .find((t) => t.state.created?.parentTaskId === parent.taskId)!;
+    const zero = Object.values(api.state.units).find((u) => u.splitId === null)!;
+    // Пути части — собственный факт единицы 0 ребёнка: суд владения видит правки в файлах соседей.
+    expect(zero.ownedPaths).toEqual(['src/a.ts']);
+  });
+
   it('an L split of the same 2 parts stays units of one task (no child task)', async () => {
     const task = await ledTask('l-units', 'L');
     const before = stand.registry.list().length;
@@ -338,14 +640,19 @@ describe('Q-2 XL parent waits for its children', () => {
     for (const r of runs.splice(0)) await r.stop();
   });
 
-  function drive(parent: LiveTask): RunHandle {
+  function drive(parent: LiveTask, idle?: (task: LiveTask) => Promise<void>): RunHandle {
+    const port = xlChildrenPort({
+      registry: stand.registry,
+      childTasks: env.childTasks!,
+      pollMs: 20,
+    });
     const run = runTask(parent, {
       hooks: [],
       scenarioOf: (ref) => presetOf(ref),
       sessions: Object.assign(new FakePort({}), { task: parent }),
       raise: (r) => raiseHumanPoint(parent, r),
       now: () => Date.now(),
-      xl: xlChildrenPort({ registry: stand.registry, childTasks: env.childTasks!, pollMs: 20 }),
+      xl: idle ? { ...port, idle } : port,
     });
     runs.push(run);
     return run;
@@ -483,6 +790,26 @@ describe('Q-2 XL parent waits for its children', () => {
     expect(last.reason).toMatch(/^child web refused at creation: .+/);
   }, 60_000);
 
+  it('creating a wave throws → the parts of that wave are refused with the error, the next read names them refused, not waiting', async () => {
+    const parent = await ledTask('xl-launch-throws', 'XL');
+    await legacyLaunched(parent, [
+      unit(parent, 'api', 'src/a.ts'),
+      unit(parent, 'web', 'src/b.ts', ['api']),
+      unit(parent, 'cli', 'src/c.ts', ['api']),
+    ]);
+    const broken = xlChildrenPort({
+      registry: stand.registry,
+      childTasks: () => Promise.reject(new Error('disk full')),
+    });
+    await broken.launch(parent, ['cli']);
+    const read = xlChildrenPort({ registry: stand.registry, childTasks: env.childTasks! });
+    expect(read.childrenOf(parent)!.children.map((c) => [c.name, c.refused])).toEqual([
+      ['api', null],
+      ['web', null],
+      ['cli', 'disk full'],
+    ]);
+  }, 60_000);
+
   it('the dependency fails → its dependent is never created; the parent fails naming the failed child with its reason and the never-started one', async () => {
     const parent = await ledTask('xl-dep-failed', 'XL');
     await launched(parent, [
@@ -532,9 +859,65 @@ describe('Q-2 XL parent waits for its children', () => {
     expect(parent.state.ended).toBe('done');
   }, 120_000);
 
+  it('part names the journal mask reads as a key–secret pair («… body key minor») → the parent finds those children in both waves, the dependents grow from the key-named head and a wave of another split is not read, the parent finishes done (s13 baseline ts-l-01: «child task not found»)', async () => {
+    const api = 'api: POST /transfers body key minor';
+    const cli = 'cli: ledger file key minor';
+    const parent = await ledTask('xl-masked-names', 'XL');
+    await legacyLaunched(parent, [
+      unit(parent, api, 'src/client.ts'),
+      unit(parent, 'web', 'src/b.ts', [api]),
+      unit(parent, cli, 'src/a.ts', [api]),
+    ]);
+    const apiChild = childOf(parent, api)!;
+    expect(apiChild).toBeDefined();
+    const port = xlChildrenPort({ registry: stand.registry, childTasks: env.childTasks! });
+    expect(port.childrenOf(parent)!.children.map((c) => [c.name, c.taskId])).toEqual([
+      [api, apiChild.taskId],
+      ['web', null],
+      [cli, null],
+    ]);
+    // Волна другого деления того же родителя: места в ней значат другие части — не читается.
+    parent.append({
+      kind: 'signal',
+      actor: 'core',
+      data: {
+        signal: XL_CHILDREN_SIGNAL,
+        severity: 'info',
+        subject: 'split-of-another-plan',
+        detail: waveDetail({
+          children: [{ unit: 1, taskId: 'no-such-child' }],
+          taskIds: ['no-such-child'],
+          problems: [],
+        }),
+      },
+    });
+    const apiHead = await workIn(apiChild, { 'src/client.ts': 'export const client = 2;\n' });
+    drive(parent);
+    endChild(apiChild, 'done');
+    await until(
+      () => childOf(parent, 'web') !== undefined && childOf(parent, cli) !== undefined,
+      'second wave created',
+    );
+    const web = childOf(parent, 'web')!;
+    const cliChild = childOf(parent, cli)!;
+    expect(web.state.created!.repos[0]!.baseRef).toBe(apiHead);
+    expect(cliChild.state.created!.repos[0]!.baseRef).toBe(apiHead);
+    const second = xlChildrenPort({ registry: stand.registry, childTasks: env.childTasks! });
+    expect(second.childrenOf(parent)!.children.map((c) => [c.name, c.taskId])).toEqual([
+      [api, apiChild.taskId],
+      ['web', web.taskId],
+      [cli, cliChild.taskId],
+    ]);
+    endChild(web, 'done');
+    endChild(cliChild, 'done');
+    await until(() => parent.state.ended !== null, 'parent ended');
+    expect(parentDecisions(parent).at(-1)).toEqual({ kind: 'finish-task' });
+    expect(parent.state.ended).toBe('done');
+  }, 120_000);
+
   it('a child after two dependencies is based on the merge of both heads; heads that conflict → the child is never created and the parent fails naming it and the conflict', async () => {
     const clean = await ledTask('xl-two-deps', 'XL');
-    await launched(clean, [
+    await legacyLaunched(clean, [
       unit(clean, 'api', 'src/client.ts'),
       unit(clean, 'lib', 'src/lib.ts'),
       unit(clean, 'web', 'src/b.ts', ['api', 'lib']),
@@ -556,7 +939,7 @@ describe('Q-2 XL parent waits for its children', () => {
     expect(readFileSync(join(webDir, 'src/lib.ts'), 'utf8')).toBe('export const lib = 1;\n');
 
     const clash = await ledTask('xl-deps-clash', 'XL');
-    await launched(clash, [
+    await legacyLaunched(clash, [
       unit(clash, 'api', 'src/client.ts'),
       unit(clash, 'lib', 'src/lib.ts'),
       unit(clash, 'web', 'src/b.ts', ['api', 'lib']),
@@ -576,9 +959,53 @@ describe('Q-2 XL parent waits for its children', () => {
       /^child web refused at creation: dependency heads conflict: src\/a\.ts \(agentdeck\/\S+ \+ agentdeck\/\S+\)/,
     );
   }, 120_000);
+
+  it('P11 ts-s-01: the parent waiting for its children with no open session calls idle (its route leases go to the children) before the children end', async () => {
+    const parent = await ledTask('xl-idle', 'XL');
+    await launched(parent, [
+      unit(parent, 'api', 'src/a.ts'),
+      unit(parent, 'web', 'src/b.ts', ['api']),
+    ]);
+    const idles: string[] = [];
+    drive(parent, async (task) => {
+      idles.push(task.taskId);
+    });
+    await until(() => idles.length > 0, 'idle called while the parent waits');
+    expect(idles[0]).toBe(parent.taskId);
+    expect(parent.state.ended).toBeNull();
+    expect(childOf(parent, 'api')!.state.ended).toBeNull();
+  }, 60_000);
 });
 
 describe('W3-18b integration unit at the split launch', () => {
+  it('XL with parallel parts in one repo (s13 ts-l-01) → units of the task + an integration unit, no child task; the part gate input exists for a part', async () => {
+    const task = await ledTask('xl-parallel', 'XL');
+    const before = stand.registry.list().length;
+    await launched(task, [
+      unit(task, 'core', 'src/a.ts'),
+      unit(task, 'go', 'src/b.ts'),
+      unit(task, 'api', 'src/c.ts', ['core']),
+      unit(task, 'cli', 'src/d.ts', ['core']),
+    ]);
+    // Ребёнок публикует один, интеграции над детьми нет: параллель в одном репозитории — единицами задачи.
+    expect(stand.registry.list().length).toBe(before);
+    expect(
+      lines(task).some(
+        (l) => l.kind === 'signal' && (l.data as { signal: string }).signal === XL_CHILDREN_SIGNAL,
+      ),
+    ).toBe(false);
+    const parts = Object.entries(task.state.units).filter(([, u]) => u.splitId !== null);
+    expect(parts).toHaveLength(5);
+    const integ = parts.filter(([, u]) => u.role === INTEGRATION_ROLE);
+    expect(integ).toHaveLength(1);
+    const others = parts.filter(([, u]) => u.role !== INTEGRATION_ROLE).map(([id]) => id);
+    expect([...integ[0]![1].after].sort()).toEqual([...others].sort());
+    const coreId = parts.find(([, u]) => u.name === 'core')![0];
+    const gate = gatePartOf(task.state, coreId);
+    expect(gate).not.toBeNull();
+    expect(gate!.siblings.flat().sort()).toEqual(['src/b.ts', 'src/c.ts', 'src/d.ts']);
+  });
+
   it('L with 2 parallel units → an integration unit, role integrate, after both, no owned paths', async () => {
     const task = await ledTask('l-parallel', 'L');
     await launched(task, [unit(task, 'api', 'src/a.ts'), unit(task, 'web', 'src/b.ts')]);
@@ -592,15 +1019,21 @@ describe('W3-18b integration unit at the split launch', () => {
     expect([...iu.after].sort()).toEqual([...others].sort());
   });
 
-  it('a chain (web after api) and an M task get no integration unit', async () => {
-    const chain = await ledTask('l-chain', 'L');
-    await launched(chain, [
-      unit(chain, 'api', 'src/a.ts'),
-      unit(chain, 'web', 'src/b.ts', ['api']),
-    ]);
-    expect(Object.values(chain.state.units).some((u) => u.role === INTEGRATION_ROLE)).toBe(false);
-    const m = await ledTask('m-parallel', 'M');
-    await launched(m, [unit(m, 'api', 'src/a.ts'), unit(m, 'web', 'src/b.ts')]);
-    expect(Object.values(m.state.units).some((u) => u.role === INTEGRATION_ROLE)).toBe(false);
+  // Две задачи — два теста: в одном тесте под чужой нагрузкой они вместе не укладывались в 20 с.
+  describe('a chain (web after api) and an M task get no integration unit', () => {
+    it('a chain (web after api)', async () => {
+      const chain = await ledTask('l-chain', 'L');
+      await launched(chain, [
+        unit(chain, 'api', 'src/a.ts'),
+        unit(chain, 'web', 'src/b.ts', ['api']),
+      ]);
+      expect(Object.values(chain.state.units).some((u) => u.role === INTEGRATION_ROLE)).toBe(false);
+    });
+
+    it('an M task with 2 parallel units', async () => {
+      const m = await ledTask('m-parallel', 'M');
+      await launched(m, [unit(m, 'api', 'src/a.ts'), unit(m, 'web', 'src/b.ts')]);
+      expect(Object.values(m.state.units).some((u) => u.role === INTEGRATION_ROLE)).toBe(false);
+    });
   });
 });

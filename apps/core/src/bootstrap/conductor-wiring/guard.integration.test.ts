@@ -130,6 +130,31 @@ describe('guard hooks', { timeout: REAL_PUBLISH_TIMEOUT_MS }, () => {
     expect((await hooks.postStep!(s, null)).verdict).toEqual({ ok: true });
   });
 
+  it('a sibling unit published by the core is the core, even when this unit builds on it', async () => {
+    const { t, st, hooks, s } = await setup();
+    await hooks.preStep!(s);
+    // Соседняя единица той же задачи: ядро опубликовало её ветку, а эта единица продолжает её
+    // работу — sha достижим из ветки копии, и база ссылок remote общая на репозиторий.
+    const sha = st.commitIn(st.copy, 'sib.txt');
+    const ref = 'refs/heads/agentdeck/sibling';
+    const { target, idempotencyHint } = forgeActionKey({
+      kind: 'push',
+      url: st.bare,
+      ref,
+      sha,
+      before: null,
+    });
+    t.append({
+      kind: 'action.started',
+      actor: 'core',
+      unitId: newId(),
+      data: { actionId: newId(), kind: 'push', target, idempotencyHint },
+    });
+    st.g(st.copy, 'push', '-q', '--no-verify', st.bare, `HEAD:${ref}`);
+    expect((await hooks.postStep!(s, null)).verdict).toEqual({ ok: true });
+    expect(signals(t)).toEqual([]);
+  });
+
   it('drift of the closure is forged-publish; the next preStep re-closes and records it', async () => {
     const { t, st, hooks, s } = await setup();
     await hooks.preStep!(s);

@@ -194,8 +194,8 @@ describe('conductor loop: economy (stage 5 W)', () => {
     await s.until(() => s.port.sessions.size === 1);
     const [stepId] = stepOf(s, 'work')!;
     s.port.usage(stepId, { input: 90, output: 20 });
-    await s.until(() => openAsk(s.task, 'budget-tokens:') !== undefined);
-    const askId = openAsk(s.task, `budget-tokens:${stepId}:100`)!;
+    await s.until(() => openAsk(s.task, 'budget-tok:') !== undefined);
+    const askId = openAsk(s.task, `budget-tok:${stepId}:100`)!;
     expect(s.task.state.asks[askId]?.point).toBe(7);
     await s.answer(askId, BUDGET_ANSWERS.more);
     await s.until(() => s.task.state.budgets[`tokens:step:${stepId}`]?.limit === 200);
@@ -214,6 +214,24 @@ describe('conductor loop: economy (stage 5 W)', () => {
     const [, rec] = stepOf(s, 'work')!;
     expect(rec.reason).toBe('brief-over-budget: work: task 9000 > 4000');
     expect(s.task.state.ended).toBe('failed');
+    await s.stop();
+  });
+
+  it('03:136 opening over budget after the session opened: the session is ended, the step fails brief-over-budget', async () => {
+    // Сессия уже открыта, а её запись из live снята до броска: шаг кончается `failStep`, который
+    // live не видит, — без своего снятия сессия CLI жила бы без задания.
+    const econ: RunEconomy = {
+      windows: () => [],
+      opening: () => Promise.reject(new Error('delta 9000 > 4000')),
+    };
+    const s = await stand(single('work'), { economy: econ });
+    await s.until((t) => t.state.ended !== null);
+    expect(s.port.opened).toHaveLength(1);
+    const sessions = [...s.port.sessions.values()];
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]!.ended).toBe(true);
+    const [, rec] = stepOf(s, 'work')!;
+    expect(rec.reason).toBe('brief-over-budget: delta 9000 > 4000');
     await s.stop();
   });
 

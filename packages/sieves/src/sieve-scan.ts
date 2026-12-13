@@ -221,9 +221,75 @@ export function destructiveIn(additions: readonly Addition[]): string[] {
   );
 }
 
-/** Код продукта, изменённый веткой, в которой не изменён ни один тест. */
-export function untestedCodeIn(changed: readonly string[]): string[] {
-  const code = changed.filter(isProductCode);
+/** Языки, где комментарий — `//`, `/* … *\/` и строки блока, начатые `*`. */
+const SLASH_COMMENTS = new Set([
+  'ts',
+  'tsx',
+  'mts',
+  'cts',
+  'js',
+  'jsx',
+  'mjs',
+  'cjs',
+  'go',
+  'java',
+  'kt',
+  'kts',
+  'swift',
+  'c',
+  'h',
+  'cc',
+  'cpp',
+  'hpp',
+  'cs',
+  'rs',
+  'dart',
+  'scala',
+  'groovy',
+  'php',
+  'css',
+  'scss',
+  'less',
+]);
+/** Языки, где комментарий — `#` (в TS/JS `#` — приватное поле, поэтому только здесь). */
+const HASH_COMMENTS = new Set(['py', 'rb', 'sh', 'bash', 'zsh', 'pl', 'r', 'ps1']);
+
+/**
+ * Строка диффа — пустая или целиком комментарий по синтаксису языка файла. Строка кода с хвостовым
+ * комментарием — код; язык не из списков (vue, svelte, html) — всегда код: точность важнее охвата,
+ * пропущенный комментарий лишь оставляет находку, как было.
+ */
+export function isCommentLine(path: string, text: string): boolean {
+  const line = text.trim();
+  if (line === '') return true;
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+  if (HASH_COMMENTS.has(ext)) return line.startsWith('#');
+  if (!SLASH_COMMENTS.has(ext)) return false;
+  return (
+    line.startsWith('//') ||
+    line.startsWith('/*') ||
+    line.startsWith('*/') ||
+    line === '*' ||
+    line.startsWith('* ')
+  );
+}
+
+/**
+ * Код продукта, изменённый веткой, в которой не изменён ни один тест. Миграции и схемы (вид
+ * `data`) сюда не входят: их проверка — прогон миграции вверх и вниз, а не тестовый файл рядом.
+ * Файл, у которого все добавленные и удалённые строки — комментарии или пустые, поведения не
+ * меняет и теста не требует (задача «поправь ссылки в комментариях» иначе упиралась бы в сито,
+ * а шаг исправления полез бы в тест вопреки задаче). Файл без строк в `lines` (переименование,
+ * двоичный) — по-прежнему код.
+ */
+export function untestedCodeIn(changed: readonly string[], lines: readonly Addition[]): string[] {
+  const commentsOnly = (path: string): boolean => {
+    const own = lines.filter((line) => line.path === path);
+    return own.length > 0 && own.every((line) => isCommentLine(path, line.text));
+  };
+  const code = changed.filter(
+    (path) => isProductCode(path) && !touchKinds([path]).has('data') && !commentsOnly(path),
+  );
   if (code.length === 0 || changed.some(isTestPath)) return [];
   return unique(code);
 }

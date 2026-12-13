@@ -23,6 +23,6 @@ describe('createStepCost', () => {
   });
 
   it('модель Claude — цена по её тарифу', () => {
-    expect(withCost(answer('claude-opus-4-8')).usage?.costUsd).toBeGreaterThan(0);
+    expect(withCost(answer('claude-opus-5-5')).usage?.costUsd).toBeGreaterThan(0);
   });
 });

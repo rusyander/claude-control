@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
+import { mirroredHolder } from '@agentdeck/contracts/copy-location';
+import { createWorkVolumeView, setWorkVolumeView } from '../../work-volume/work-volume.ts';
 import { listProjects } from './ChatProjects.ts';
 
 /**
@@ -49,7 +51,7 @@ describe('listProjects', () => {
         cwd,
         message: {
           role: 'assistant',
-          model: 'claude-opus-4-8',
+          model: 'claude-opus-5-5',
           content: [{ type: 'text', text: 'ответ' }],
         },
       },
@@ -160,4 +162,38 @@ describe('listProjects', () => {
       rmSync(real, { recursive: true, force: true });
     }
   });
+
+  /**
+   * Копия ветки на рабочем томе (S6) приходит телефону с полем `copyOf` — чья копия и её имя;
+   * копия рядом с репозиторием — тоже; обычная папка — без поля. Корень тома знает общий вид тома
+   * (ответ ядра — внешняя граница, подменён).
+   */
+  // Рабочий том есть только в Windows (17.11.2026): раскладка — пути Windows.
+  it.runIf(process.platform === 'win32')(
+    'копия рядом и копия на рабочем томе несут copyOf своего проекта, обычная папка — нет',
+    async () => {
+      const volumeRoot = 'V:\\wt';
+      const main = 'C:\\work\\app';
+      const view = createWorkVolumeView({
+        readSection: async () => ({ enabled: false, root: volumeRoot }),
+      });
+      await view.ready();
+      setWorkVolumeView(view);
+      try {
+        const onVolume = join(mirroredHolder(main, volumeRoot) as string, 'fix-x');
+        const beside = `${main}-worktrees\\feature-a`;
+        writeTranscript('enc-vol', 's-vol', onVolume, { mtime: new Date('2026-07-18T12:00:00Z') });
+        writeTranscript('enc-side', 's-side', beside, { mtime: new Date('2026-07-18T11:00:00Z') });
+        writeTranscript('enc-main', 's-main', main, { mtime: new Date('2026-07-18T10:00:00Z') });
+        const byPath = new Map(listProjects(projectsDir).map((p) => [p.path, p.copyOf]));
+        const mainSlashed = main.replace(/\\/g, '/');
+        expect(byPath.get(onVolume)).toEqual({ main: mainSlashed, copy: 'fix-x' });
+        expect(byPath.get(beside)).toEqual({ main: mainSlashed, copy: 'feature-a' });
+        expect(byPath.has(main)).toBe(true);
+        expect(byPath.get(main)).toBeUndefined();
+      } finally {
+        setWorkVolumeView(undefined);
+      }
+    },
+  );
 });

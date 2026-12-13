@@ -269,16 +269,20 @@ describe('Kimi Code: [[hooks]] PreToolUse / Stop', () => {
     ...extra,
   });
 
-  it('Shell с sed -i — отказ формой permissionDecision deny (её Kimi и читает)', () => {
+  it('Bash с sed -i — отказ формой permissionDecision deny (её Kimi и читает)', () => {
     const payload = kimi('km-sed', {
       hook_event_name: 'PreToolUse',
-      tool_name: 'Shell',
+      tool_name: 'Bash',
       tool_input: { command: SED, timeout: 60 },
       tool_call_id: 'k1',
     });
     expect(denied(run('pre', payload, 'kimi'))).toMatch(/inline-edit-guard/);
-    // Без --cli: имя Shell есть только у Kimi.
-    expect(denied(run('pre', { ...payload, session_id: 'km-sed2' }))).toMatch(/inline-edit-guard/);
+  });
+
+  it('без --cli Kimi узнаётся по TodoList — имени, которого у Claude нет', async () => {
+    const { cliOf } = await lib();
+    expect(cliOf({ hook_event_name: 'PreToolUse', tool_name: 'TodoList' })).toBe('kimi');
+    expect(cliOf({ hook_event_name: 'PreToolUse', tool_name: 'Bash' })).toBe('claude');
   });
 
   it('«спросить» у Kimi не блокирует — становится отказом с просьбой спросить в чате', () => {
@@ -301,8 +305,8 @@ describe('Kimi Code: [[hooks]] PreToolUse / Stop', () => {
       'pre',
       kimi(s, {
         hook_event_name: 'PreToolUse',
-        tool_name: 'StrReplaceFile',
-        tool_input: { path: `${PROJECT}/src/a.ts`, edit: { old: 'a = 1', new: 'a = 2' } },
+        tool_name: 'Edit',
+        tool_input: { path: `${PROJECT}/src/a.ts`, old_string: 'a = 1', new_string: 'a = 2' },
       }),
       'kimi',
     );
@@ -316,28 +320,35 @@ describe('Kimi Code: [[hooks]] PreToolUse / Stop', () => {
     ).toBe('');
   });
 
-  it('StrReplaceFile со списком правок и Shell timeout в секундах — поля Claude', async () => {
+  it('Edit/Write/Read с path, TodoList и Bash timeout в секундах — поля Claude', async () => {
     const { normalize, backgroundParam, hasShellTimeout } = await lib();
-    const [edit] = normalize({
-      hook_event_name: 'PreToolUse',
-      tool_name: 'StrReplaceFile',
-      tool_input: {
-        path: 'src/a.ts',
-        edit: [
-          { old: 'a', new: 'b' },
-          { old: 'c', new: 'd' },
-        ],
-      },
-    });
-    expect(edit).toMatchObject({
-      tool_name: 'Edit',
-      tool_input: { file_path: 'src/a.ts', old_string: 'a\nc', new_string: 'b\nd' },
-    });
-    const shell = { hook_event_name: 'PreToolUse', tool_name: 'Shell', tool_input: {} };
-    const call = normalize({ ...shell, tool_input: { command: 'x', timeout: 300 } })[0]!;
-    expect((call.tool_input as Record<string, unknown>).timeout).toBe(300_000);
-    expect(backgroundParam(shell)).toBe('run_in_background');
-    expect(hasShellTimeout(shell)).toBe(false);
+    const prev = process.env.AGENTDECK_KIT_CLI;
+    process.env.AGENTDECK_KIT_CLI = 'kimi';
+    try {
+      const pre = (tool_name: string, tool_input: object) =>
+        normalize({ hook_event_name: 'PreToolUse', tool_name, tool_input })[0]!;
+      expect(pre('Edit', { path: 'src/a.ts', old_string: 'a', new_string: 'b' })).toMatchObject({
+        tool_name: 'Edit',
+        tool_input: { file_path: 'src/a.ts', old_string: 'a', new_string: 'b' },
+      });
+      expect(pre('Write', { path: 'src/b.ts', content: 'x' })).toMatchObject({
+        tool_name: 'Write',
+        tool_input: { file_path: 'src/b.ts', content: 'x' },
+      });
+      expect(pre('Read', { path: 'src/c.ts' })).toMatchObject({
+        tool_input: { file_path: 'src/c.ts' },
+      });
+      expect(pre('TodoList', { todos: [] })).toMatchObject({ tool_name: 'TodoWrite' });
+      const shell = { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {} };
+      expect(pre('Bash', { command: 'x', timeout: 300 }).tool_input).toMatchObject({
+        timeout: 300_000,
+      });
+      expect(backgroundParam(shell)).toBe('run_in_background');
+      expect(hasShellTimeout(shell)).toBe(false);
+    } finally {
+      if (prev === undefined) delete process.env.AGENTDECK_KIT_CLI;
+      else process.env.AGENTDECK_KIT_CLI = prev;
+    }
   });
 });
 
@@ -475,7 +486,7 @@ describe('cmd-duration по диалектам: mustfail --files — не изв
         hook_event_name: 'PreToolUse',
         session_id: session,
         cwd: PROJECT,
-        tool_name: 'Shell',
+        tool_name: 'Bash',
         tool_input: { command, timeout: 60 },
         tool_call_id: `k-${session}`,
       }),
@@ -536,7 +547,7 @@ const SHELLS: { cli: string; call: (s: string, c: string, cwd?: string) => objec
       hook_event_name: 'BeforeTool',
     }),
   },
-  { cli: 'kimi', call: (s, c, cwd) => ({ ...shell('Shell')(s, c, cwd), tool_call_id: `k-${s}` }) },
+  { cli: 'kimi', call: (s, c, cwd) => ({ ...shell('Bash')(s, c, cwd), tool_call_id: `k-${s}` }) },
   {
     cli: 'opencode',
     call: (s, c, cwd) => ({ ...shell('bash')(s, c, cwd), tool_use_id: `call-${s}` }),
@@ -579,7 +590,7 @@ describe('git-guard по диалектам: merge-tree --quiet отклонён
  */
 describe('inline-edit-guard по диалектам: cd $S/… раскрывает переменную той же команды (P-22)', () => {
   const py = `python - <<'EOF'\nopen('handlers.go','w').write('x')\nEOF`;
-  const SCRATCH = `W=${PROJECT}; S=$W/.agent/tmp/r/scratch; cd $S/inst-auth; ${py}`;
+  const SCRATCH = `W=${PROJECT}; S=$W/.agent/tmp/r/scratch; cd $S/auth-svc; ${py}`;
   const SOURCE = `W=${PROJECT}; S=$W/src; cd $S; ${py}`;
 
   for (const { cli, call } of SHELLS) {
@@ -605,7 +616,7 @@ describe('gate-at-end у чужих CLI: запуск без post-хука не 
     { cli: 'qwen', tool: 'run_shell_command', bg: 'is_background' },
     { cli: 'codex', tool: 'Bash', extra: { turn_id: 't' } },
     { cli: 'opencode', tool: 'bash' },
-    { cli: 'kimi', tool: 'Shell', bg: 'run_in_background' },
+    { cli: 'kimi', tool: 'Bash', bg: 'run_in_background' },
     { cli: 'goose', tool: 'shell', goose: true },
     { cli: 'gemini', tool: 'run_shell_command', bg: 'is_background' },
   ];
@@ -688,9 +699,9 @@ describe('post-хук оболочки у каждого варианта наб
     expect(postShell(goose.hooks.PostToolUse, 'shell')).toBe(true);
   });
 
-  it('Kimi: [[hooks]] PostToolUse по Shell; OpenCode: tool.execute.after зовёт post-any', () => {
+  it('Kimi: [[hooks]] PostToolUse по Bash; OpenCode: tool.execute.after зовёт post-any', () => {
     const kimi = read('kimi/hooks.toml');
-    expect(kimi).toMatch(/event = "PostToolUse"\nmatcher = "\^Shell\$"\ncommand = "[^\n]*post-any/);
+    expect(kimi).toMatch(/event = "PostToolUse"\nmatcher = "\^Bash\$"\ncommand = "[^\n]*post-any/);
     const opencode = read('opencode/plugins/agentdeck-kit.js');
     expect(opencode).toMatch(/'tool\.execute\.after'[\s\S]*?dispatch\('post-any'/);
   });
@@ -712,7 +723,7 @@ describe('судьи гейта 26.10 по диалектам: node --check, gat
     'timeout 900 node scripts/check_frontend_tests.mjs > .agent/tmp/t2.log 2>&1',
     'CI=1 FORCE_COLOR=0 node ./scripts/check_frontend_tests.mjs > .agent/tmp/t3.log 2>&1',
     `cd ${project} && node "scripts/check_frontend_tests.mjs" > .agent/tmp/t4.log 2>&1`,
-    'cd inst-admin-ui && node ../scripts/check_frontend_tests.mjs > ../t5.log 2>&1',
+    'cd admin-ui && node ../scripts/check_frontend_tests.mjs > ../t5.log 2>&1',
   ];
   // `run`: поля запуска гейта — фон, где он есть; OpenCode фона не знает, ему — таймаут в 600 с.
   type Shape = { cli: string; tool: string; run: object; goose?: boolean; extra?: object };
@@ -720,7 +731,7 @@ describe('судьи гейта 26.10 по диалектам: node --check, gat
     { cli: 'qwen', tool: 'run_shell_command', run: { is_background: true } },
     { cli: 'codex', tool: 'Bash', run: {}, extra: { turn_id: 't' } },
     { cli: 'opencode', tool: 'bash', run: { timeout: 600_000 } },
-    { cli: 'kimi', tool: 'Shell', run: { run_in_background: true } },
+    { cli: 'kimi', tool: 'Bash', run: { run_in_background: true } },
     { cli: 'goose', tool: 'shell', run: {}, goose: true },
     { cli: 'gemini', tool: 'run_shell_command', run: { is_background: true } },
   ];
@@ -810,9 +821,7 @@ describe('rule-injector по диалектам: окно правила тек�
   mkdirSync(join(copy, '.git'), { recursive: true });
   afterAll(() => rmSync(copy, { recursive: true, force: true }));
   const CHILD = { AGENTDECK_STEP_KIND: 'implement' };
-  const UI = join(copy, 'inst-admin-ui/src/pages/users/CreateRolePage/index.tsx')
-    .split('\\')
-    .join('/');
+  const UI = join(copy, 'admin-ui/src/pages/users/CreateRolePage/index.tsx').split('\\').join('/');
   // Стенограмма в формате самого CLI: записей Claude в ней нет.
   const foreignTranscript = (cli: string) => {
     const path = join(dir, `p29-${cli}-transcript.jsonl`);
@@ -948,7 +957,7 @@ describe('rule-injector по диалектам: окно правила тек�
 });
 
 /**
- * P-31 (gor-1063 #90): гейт, которому отказала проверка движка Node (`npm error code EBADENGINE`, «Гейт рассчитан
+ * P-31 (PROJ-1063 #90): гейт, которому отказала проверка движка Node (`npm error code EBADENGINE`, «Гейт рассчитан
  * на Node 22…, запущен на v24»), ни одной проверки не прогнал — это не прогон гейта, и повтор на нужном Node без
  * правок не «nothing was edited since». У Claude набор читает это из стенограммы; у чужого CLI — из того, что
  * видит его post-хук: тело ответа (под любым ключом диалекта — читатель обходит все поля, кроме входа вызова) и
@@ -982,7 +991,7 @@ describe('gate-at-end по диалектам: отказ движка Node — 
     },
     {
       cli: 'kimi',
-      tool: 'Shell',
+      tool: 'Bash',
       run: { run_in_background: true },
       body: (t) => ({ tool_output: t }),
     },

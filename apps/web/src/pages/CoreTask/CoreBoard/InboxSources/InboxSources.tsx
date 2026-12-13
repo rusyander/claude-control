@@ -1,18 +1,26 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConfigView } from '@agentdeck/contracts/core/config';
-import type { InboxSystem } from '@agentdeck/contracts/core/inbox';
 import { boardMoveRefusalOf, type BoardMoveRefusal } from '@entities/CoreTask';
+import { useIntegrationConnections } from '@entities/Integration';
 import { Button } from '@shared/ui/button';
-import { Icon } from '@shared/ui/icon';
 import { Modal } from '@shared/ui/modal';
 import { SelectField } from '@shared/ui/select-field';
 import { Stack } from '@shared/ui/stack';
 import { Toggle } from '@shared/ui/toggle';
 import { Typography } from '@shared/ui/typography';
 import { useInboxConfig, useSaveInbox } from '../Inbox/inboxApi';
-import { draftOf, newSourceDraft, pollChoices, sectionOf } from './inboxSources.lib';
-import type { InboxDraft, SourceDraft } from './inboxSources.types';
+import { ConnectionStrip } from './ConnectionStrip';
+import {
+  connectionChoicesOf,
+  draftOf,
+  pollChoices,
+  sectionOf,
+  sourceFromConnection,
+  sourcesFromConnections,
+  sourcesOn,
+} from './inboxSources.lib';
+import type { ConnectionChoice, InboxDraft, SourceDraft } from './inboxSources.types';
 import { SourceEditor } from './SourceEditor';
 
 const P = 'coreInbox.sources';
@@ -27,15 +35,20 @@ interface InboxSourcesProps {
  * Окно «Источники входящих» (этап 12, I7, D16, D28): черновик раздела `inbox` и его запись целиком
  * через `POST /v1/config` от отпечатка настройки, с которой окно открыто. Настройку записали мимо
  * окна — ядро отвечает 409, окно показывает причину и «Перечитать настройку», а не перетирает.
- * GitHub виден в выборе системы, но не выбирается: входящих у него нет.
+ * Источник добавляется из полосы «Подключённые системы» (P207): GitHub там виден серым — входящих
+ * у него нет. Новый источник никогда не ставит в очередь сам (D28).
  */
 export function InboxSources({ view, onClose }: InboxSourcesProps) {
   const { t } = useTranslation();
   const config = useInboxConfig();
   const save = useSaveInbox();
+  const connectionsQuery = useIntegrationConnections();
+  const connections = useMemo(
+    () => connectionChoicesOf(connectionsQuery.data),
+    [connectionsQuery.data],
+  );
   const [base, setBase] = useState(view);
   const [draft, setDraft] = useState<InboxDraft>(() => draftOf(view.doc.inbox));
-  const [system, setSystem] = useState<InboxSystem>('jira');
   const [error, setError] = useState<BoardMoveRefusal | null>(null);
   const result = sectionOf(draft);
   const issues = base.issues.filter((issue) => issue.section === 'inbox');
@@ -45,17 +58,32 @@ export function InboxSources({ view, onClose }: InboxSourcesProps) {
       ...prev,
       sources: prev.sources.map((s) => (s.key === key ? { ...s, ...patch } : s)),
     }));
-  const addSource = () =>
+  const addSource = ({ kind, id }: ConnectionChoice) => {
+    if (kind === 'github') return;
     setDraft((prev) => ({
       ...prev,
       sources: [
         ...prev.sources,
-        newSourceDraft(
-          system,
+        sourceFromConnection(
+          { kind, id },
           prev.sources.map((s) => s.id),
         ),
       ],
     }));
+  };
+  const addAll = () =>
+    setDraft((prev) => ({
+      ...prev,
+      sources: [
+        ...prev.sources,
+        ...sourcesFromConnections(
+          connections,
+          prev.sources.map((s) => s.id),
+        ),
+      ],
+    }));
+  const canAddAll =
+    draft.sources.length === 0 && connections.some((c) => c.usable && c.kind !== 'github');
   const removeSource = (key: string) =>
     setDraft((prev) => ({ ...prev, sources: prev.sources.filter((s) => s.key !== key) }));
 
@@ -114,6 +142,14 @@ export function InboxSources({ view, onClose }: InboxSourcesProps) {
             {t(`${P}.issue`, { reason: issue.reason })}
           </Typography>
         ))}
+        <ConnectionStrip
+          connections={connections}
+          loading={connectionsQuery.isPending}
+          failed={connectionsQuery.isError}
+          countOf={(c) => sourcesOn(draft, c)}
+          onAdd={addSource}
+          onAddAll={canAddAll ? addAll : undefined}
+        />
         {draft.sources.length === 0 && (
           <Typography variant="body-sm" color="subtle" as="p" data-inbox-sources-empty>
             {t(`${P}.empty`)}
@@ -124,33 +160,11 @@ export function InboxSources({ view, onClose }: InboxSourcesProps) {
             key={source.key}
             draft={source}
             index={index}
+            connections={connections}
             onChange={(patch) => patchSource(source.key, patch)}
             onRemove={() => removeSource(source.key)}
           />
         ))}
-        <Stack direction="row" gap="var(--spacing-sm)" align="end" wrap>
-          <Stack flex={1} minWidth="220px">
-            <SelectField
-              label={t(`${P}.system`)}
-              value={system}
-              onChange={(value) => setSystem(value as InboxSystem)}
-              options={[
-                { value: 'jira', label: t(`${P}.systems.jira`) },
-                { value: 'gitlab', label: t(`${P}.systems.gitlab`) },
-                { value: 'github', label: t(`${P}.systems.github`), disabled: true },
-              ]}
-              hint={t(`${P}.githubNote`)}
-            />
-          </Stack>
-          <Button
-            variant="secondary"
-            leftIcon={<Icon name="plus" size={16} />}
-            onClick={addSource}
-            data-inbox-add
-          >
-            {t(`${P}.add`)}
-          </Button>
-        </Stack>
         <Stack direction="row" gap="var(--spacing-md)" align="end" wrap>
           <Stack minWidth="160px">
             <SelectField

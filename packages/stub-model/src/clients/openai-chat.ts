@@ -144,7 +144,8 @@ export function readChatJson(body: Record<string, unknown>): Reply {
   if (body.error) return { kind: 'error', midStream: false, ...errorOf(body.error, failJson) };
   if (body.object !== 'chat.completion') failJson(`object ${String(body.object)}`);
   const choice = (Array.isArray(body.choices) ? body.choices[0] : undefined) as
-    Record<string, unknown> | undefined;
+    | Record<string, unknown>
+    | undefined;
   if (!choice) failJson('completion without choices');
   const message = choice!.message as Record<string, unknown> | undefined;
   if (message?.role !== 'assistant') failJson('message role');

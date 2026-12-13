@@ -1,0 +1,15 @@
+{
+  "id": "go-s-01",
+  "title": "Сервис остатков на Go: фильтр /balances по валюте",
+  "prompt": "GET /balances в services/ledger отдаёт все счета. Нужен параметр currency: GET /balances?currency=USD отдаёт в balances и в overdrawn только счета в этой валюте (валюту никто не держит — оба списка пустые). Без параметра — как сейчас. Если параметр задан, но это не ровно три заглавные латинские буквы (в том числе пустой), — 400 с телом {\"error\": \"currency must be three upper-case letters\"}. Одна строчка про параметр в README сервиса.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "inbox",
+  "ticket": "PROJ-144",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

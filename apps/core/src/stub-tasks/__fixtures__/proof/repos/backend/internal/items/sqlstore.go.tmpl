@@ -1,0 +1,87 @@
+package items
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+)
+
+// SQL is a Store over the items table (migrations/0001_create_items.up.sql). The driver is
+// registered by the deployment build; this package only speaks database/sql with $n placeholders.
+type SQL struct {
+	db *sql.DB
+}
+
+// NewSQL wraps an open database.
+func NewSQL(db *sql.DB) *SQL { return &SQL{db: db} }
+
+const itemColumns = "id, sku, name, quantity, created_at, updated_at"
+
+func scanItem(row interface{ Scan(...any) error }) (Item, error) {
+	var it Item
+	err := row.Scan(&it.ID, &it.SKU, &it.Name, &it.Quantity, &it.CreatedAt, &it.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Item{}, ErrNotFound
+	}
+	return it, err
+}
+
+// List returns the items ordered by id.
+func (s *SQL) List(ctx context.Context) ([]Item, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT "+itemColumns+" FROM items ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Item
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// Get returns one item or ErrNotFound.
+func (s *SQL) Get(ctx context.Context, id int64) (Item, error) {
+	return scanItem(s.db.QueryRowContext(ctx, "SELECT "+itemColumns+" FROM items WHERE id = $1", id))
+}
+
+// Create inserts an item; the unique index on sku reports duplicates.
+func (s *SQL) Create(ctx context.Context, d Draft) (Item, error) {
+	it, err := scanItem(s.db.QueryRowContext(ctx,
+		"INSERT INTO items (sku, name, quantity) VALUES ($1, $2, $3) RETURNING "+itemColumns,
+		d.SKU, d.Name, d.Quantity))
+	return it, duplicate(err)
+}
+
+// Update replaces an item's fields.
+func (s *SQL) Update(ctx context.Context, id int64, d Draft) (Item, error) {
+	it, err := scanItem(s.db.QueryRowContext(ctx,
+		"UPDATE items SET sku = $2, name = $3, quantity = $4, updated_at = now() WHERE id = $1 RETURNING "+itemColumns,
+		id, d.SKU, d.Name, d.Quantity))
+	return it, duplicate(err)
+}
+
+// Delete removes an item.
+func (s *SQL) Delete(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM items WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// duplicate maps the unique-violation of items_sku_key to ErrDuplicateSKU.
+func duplicate(err error) error {
+	if err != nil && strings.Contains(err.Error(), "items_sku_key") {
+		return ErrDuplicateSKU
+	}
+	return err
+}

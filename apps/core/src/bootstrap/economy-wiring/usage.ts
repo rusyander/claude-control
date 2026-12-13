@@ -22,6 +22,26 @@ function modelOf(event: UsageEvent, served: string | null, asked: string | null)
   return 'unknown';
 }
 
+/**
+ * Имя хода, отличное от просимого только регистром, — просимое. Сервер маршрута мог знать модель
+ * под своим именем (`RouteEndpoint.model`: маршрутизатор llama-server 11583 зовёт `qwen3.8:27b`
+ * `qwen3.8:27B`), сеанс шёл к нему с этим именем, и поток называет его же. Траты, строка
+ * `model-served` и вид агентов считают модель по имени запроса: иначе одна модель стала бы двумя.
+ * Регистр — то же правило, по которому ядро нашло имя (`matchRouterId`) и по которому суд подмены
+ * признаёт модель той же (`route-mismatch.ts`). Другое имя — как есть: это уже не та модель.
+ */
+export function withAskedName(
+  task: LiveTask,
+  binding: SessionBinding,
+  event: UsageEvent,
+): UsageEvent {
+  const asked = Object.hasOwn(task.state.sessions, binding.sessionId)
+    ? task.state.sessions[binding.sessionId]!.modelAsked
+    : null;
+  if (!event.model || !asked || event.model === asked) return event;
+  return event.model.toLowerCase() === asked.toLowerCase() ? { ...event, model: asked } : event;
+}
+
 // Ключи обеих строк: поле, появившееся только в новой (окно сессии), — уже не повтор.
 const same = (a: Row, b: Row): boolean =>
   ([...new Set([...Object.keys(a), ...Object.keys(b)])] as (keyof Row)[]).every(

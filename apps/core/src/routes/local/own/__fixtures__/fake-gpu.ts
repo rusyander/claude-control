@@ -89,6 +89,16 @@ export async function liveRunnerFiles(vramDir: string): Promise<RunnerFile[]> {
   });
 }
 
+/**
+ * «Падение» раннера с кодом 1 на любой системе. SIGTERM раннер отрабатывает штатно (код 0) —
+ * маршрутизатор читает это как уход, не сбой; на Windows `process.kill` снимает с кодом 1, поэтому
+ * разница видна только вне Windows (прогон в Linux 17.11: «router never listed the crash»). SIGKILL
+ * дал бы выход без кода (`exit -1` в списке) — вне Windows раннер на SIGUSR2 сам выходит с кодом 1.
+ */
+export function crashRunner(pid: number): void {
+  process.kill(pid, process.platform === 'win32' ? 'SIGKILL' : 'SIGUSR2');
+}
+
 export function fakeGpu(
   vramDir: string,
   seen: (pid: number) => void = () => undefined,

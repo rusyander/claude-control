@@ -20,20 +20,15 @@ import { forgeOfPanel } from '../panel-forge.ts';
 import type { ForgeAccess } from '../publish-wiring/attempt.ts';
 import { outboxPort } from '../publish-wiring/outbox-port.ts';
 import { unitViewOf } from '../publish-wiring/unit-view.ts';
-import {
-  findingsBrief,
-  mrContextBrief,
-  redact,
-  reviewSummaryComment,
-  type Finding,
-} from './comment.ts';
+import { findingsOf } from '../conductor-wiring/fix-brief.ts';
+import { mrContextBrief, redact, reviewSummaryComment } from './comment.ts';
 import { openReviewLink, type ReviewLinkOpenOutcome } from './open.ts';
 
 /**
  * Проводка ревью MR по ссылке (этап 10, F8): открытие задачи по ссылке (`open`) и крючки
  * дирижёра для сценария `review-link@1`:
- * - перед разбором и ревью — база диффа и открытые нити MR (секция `threads`), перед правкой —
- *   замечания ревью (секция `findings`);
+ * - перед разбором и ревью — база диффа и открытые нити MR (секция `threads`); замечания ревью
+ *   перед правкой (секция `findings`) кладёт общий бриф правки любой задаче (`fix-brief.ts`);
  * - публикация — итог ревью заметкой в MR через outbox `mr-comment` (повтор находит свою заметку
  *   по хешу тела, второй не будет), затем пуш только при ответе «отправить»: тогда шаг отдаётся
  *   публикатору (`null`), иначе итог — «опубликовано» без пуша.
@@ -69,41 +64,6 @@ export function panelForgeFor(panelAppData: string | null | undefined) {
   };
 }
 
-/**
- * Замечания последнего круга ревью единицы: каждое сданное ревью после последней правки, что
- * началась до последнего ревью (первое ревью и второе, `review-cross`), — по последней попытке
- * каждого шага, без повторов (файл, строка, текст). Раньше бралось одно последнее ревью, и при
- * втором ревью в MR уходили только его замечания (этап 12, W3-D).
- */
-function findingsOf(task: LiveTask, unitId: string): Finding[] {
-  const steps = Object.values(task.state.steps).filter((st) => st.unitId === unitId);
-  const reviews = steps
-    .filter((st) => st.stepKind === 'review' && st.state === 'done')
-    .sort((a, b) => b.startedSeq - a.startedSeq);
-  const last = reviews[0];
-  if (!last) return [];
-  const fixedAt = Math.max(
-    0,
-    ...steps
-      .filter((st) => st.stepKind === 'fix' && st.startedSeq < last.startedSeq)
-      .map((st) => st.startedSeq),
-  );
-  const latestPerDef = new Map<string, (typeof reviews)[number]>();
-  for (const st of reviews)
-    if (st.startedSeq > fixedAt && !latestPerDef.has(st.stepDefId))
-      latestPerDef.set(st.stepDefId, st);
-  const seen = new Set<string>();
-  const out: Finding[] = [];
-  for (const st of [...latestPerDef.values()].sort((a, b) => a.startedSeq - b.startedSeq))
-    for (const f of st.claim?.call.findings ?? []) {
-      const key = `${f.file}|${f.line}|${f.text}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(f);
-    }
-  return out;
-}
-
 const why = (f: { unknown: string } | { absent: true } | { unsupported: string }): string =>
   'unknown' in f ? f.unknown : 'absent' in f ? 'absent' : f.unsupported;
 
@@ -121,15 +81,15 @@ export function createReviewLinkWiring(
     const mrIid = publicationOf(task.state, s.unitId).mr?.mrIid ?? review.mrIid;
     const view = await unitViewOf(task, s.unitId, git);
     const access = 'value' in view ? forgeFor(view.value.url) : null;
-    const threads = !access
-      ? 'value' in view
-        ? `no forge configured for ${view.value.url}`
-        : view.unknown
-      : await access.port.threads(mrIid);
+    const unread = 'value' in view ? `no forge configured for ${view.value.url}` : view.unknown;
+    const threads = access ? await access.port.threads(mrIid) : unread;
+    // Описание — у форжа сейчас, не снимок открытия: автор мог поправить его между кругами.
+    const mr = access ? await access.port.mr(mrIid) : unread;
     const text = mrContextBrief({
       url: review.url,
       reviewBase: review.reviewBase,
       targetBranch: review.targetBranch,
+      mr: typeof mr === 'string' ? mr : 'value' in mr ? mr.value : why(mr),
       threads:
         typeof threads === 'string' ? threads : 'value' in threads ? threads.value : why(threads),
     });
@@ -143,13 +103,8 @@ export function createReviewLinkWiring(
       const section = await contextSection(task, s);
       return { verdict: OK, sections: section ? [section] : [] };
     }
-    if (s.def.kind === 'fix') {
-      const text = findingsBrief(findingsOf(task, s.unitId));
-      return {
-        verdict: OK,
-        sections: text ? [{ id: 'findings', text: deps.registry.mask(text).text, from: FROM }] : [],
-      };
-    }
+    // Замечания в бриф правки кладёт общий крючок (`conductor-wiring/lead.ts` → `fix-brief.ts`):
+    // здесь второй секции `findings` нет.
     return { verdict: OK, sections: [] };
   };
 
@@ -176,7 +131,9 @@ export function createReviewLinkWiring(
     const access = forgeFor(view.value.url);
     if (!access) return `no forge configured for ${view.value.url}`;
     const lang = task.state.created?.lang === 'en' ? 'en' : 'ru';
-    const raw = deps.registry.mask(reviewSummaryComment(findingsOf(task, s.unitId), lang)).text;
+    const raw = deps.registry.mask(
+      reviewSummaryComment(findingsOf(task.state, s.unitId), lang),
+    ).text;
     const config = await loadPublishTextConfig(deps.coreHome);
     if (!('value' in config)) return `publish text config: ${why(config)}`;
     const sieved = sieveText('reply', raw, {

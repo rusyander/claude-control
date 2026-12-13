@@ -14,7 +14,7 @@ Ask the user via interactive choice which groups to apply. No approval → deliv
    (`go test -cover`, `vitest --coverage`, `pytest --cov`) drops never-executed files at once. Then per
    function you will restructure, one mutant of its observable result (wrong-but-typed return, dropped
    field, inverted branch): `node <kit>/tools/mustfail.mjs --cmd "<narrowed test>" --mutants
-.agent/tmp/mutants.json` — it writes, runs, restores byte-exact and runs the identity control itself.
+   .agent/tmp/mutants.json` — it writes, runs, restores byte-exact and runs the identity control itself.
    Only `RED` with the named test is a net; `GREEN`, `RED·build` (compile error, «no tests») = NO NET.
    No net → a characterization test first (odd outputs included — they are the behaviour), or the file
    keeps to «safe now». Plain `mustfail` (revert to base) does not apply: a reverted refactor is supposed

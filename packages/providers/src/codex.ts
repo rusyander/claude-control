@@ -1,3 +1,4 @@
+import { family } from './model-family.ts';
 import type { CliRunFacts } from './types.ts';
 
 /** Codex (OpenAI). Источник — каталог панели `providers/catalog/codex.ts` до переезда. */
@@ -30,7 +31,27 @@ export const codexRunFacts: CliRunFacts = {
   // их снимает оболочка, а argv уходит без неё.
   effort: { argv: ['-c', 'model_reasoning_effort={effort}'], values: ['low', 'medium', 'high'] },
   modelVendors: ['openai'],
-  // Обе ступени — модели самого Codex: младшая (быстрая) кодовая и старшая. Флагман общего
-  // назначения не берём — подбор понижает, а не меняет линейку.
-  modelLadder: ['gpt-codex-spark', 'gpt-codex'],
+  // Семейства текущей линейки Codex снизу вверх: Luna, Terra, Sol (Sol — модель CLI по
+  // умолчанию). Astra стоит выше умолчания и в лестницу не входит: подбор понижает и выше
+  // модели по умолчанию не поднимается. С каждой ступенью настоящий CLI прошёл пробу переноса
+  // против заглушки модели 16.11.2026 (`check-portability-probe-live.mjs codex`, `codex-cli
+  // 0.169.0`: gpt-6-luna, gpt-6.1-terra, gpt-6.1-sol, а также gpt-6-astra и умолчание CLI) —
+  // это форма запроса и инструменты, а не ответ настоящей модели. Прежний
+  // `run_failed` на них был заглушкой пробы, а не моделью: на GPT-6 CLI кладёт инструменты не
+  // в `tools`, а элементом `additional_tools` в `input` (`portability/probe-stub.ts`).
+  // Прежние кодовые семейства (gpt-codex, gpt-codex-spark) Codex снял.
+  modelLadder: ['gpt-luna', 'gpt-terra', 'gpt-sol'],
+  // Класс модели Codex по умолчанию (этап 18) — Sol, старшее семейство лестницы и модель по
+  // умолчанию (Astra выше, но не умолчание): приор, человек правит его настройкой. Ступеней ядра
+  // нет намеренно: `modelLadder` — семейства каталога, не имена `--model` (полные имена несут
+  // версию), и ступени лестницы из них вышли бы выдуманными. Класс семейства по имени —
+  // `modelClassNames`: младшие Luna и Terra не проходят пол `strong`, выдуманное имя — `unknown`
+  // (F-111); класс назвать иначе может человек строкой класса своей модели.
+  defaultCapability: 'strong',
+  modelClassNames: [
+    ...family('luna', 'light'),
+    ...family('terra', 'standard'),
+    ...family('sol', 'strong'),
+    ...family('astra', 'frontier'),
+  ],
 };

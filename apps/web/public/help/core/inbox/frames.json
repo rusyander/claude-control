@@ -8,22 +8,22 @@
       "file": "01-row.png",
       "masked": 0,
       "width": 1628,
-      "height": 100,
-      "shotAt": "2026-11-09T11:36:27.199Z",
+      "height": 99,
+      "shotAt": "2026-11-15T12:08:02.878Z",
       "text": "Входящие из трекера 2 источника · выключено: 1 · опрос раз в 5 мин Источники Найти в трекере",
       "seal": {
-        "png": "dc682ec471d6212d",
+        "png": "dc49512d62fe8a64",
         "text": "338ff3acd306d4c4"
       },
       "en": {
         "file": "01-row.en.png",
         "masked": 0,
         "width": 1628,
-        "height": 100,
-        "shotAt": "2026-11-09T11:36:41.097Z",
+        "height": 99,
+        "shotAt": "2026-11-15T12:08:20.876Z",
         "text": "Inbox from the tracker 2 sources · off: 1 · polled every 5 min Sources Find in the tracker",
         "seal": {
-          "png": "136681c5e6ea930f",
+          "png": "f25339d0d9f407fa",
           "text": "e37a332f2a3021db"
         }
       },
@@ -31,11 +31,11 @@
         "file": "01-row.dark.png",
         "masked": 0,
         "width": 1628,
-        "height": 100,
-        "shotAt": "2026-11-09T11:36:47.426Z",
+        "height": 99,
+        "shotAt": "2026-11-15T12:08:29.507Z",
         "text": "Входящие из трекера 2 источника · выключено: 1 · опрос раз в 5 мин Источники Найти в трекере",
         "seal": {
-          "png": "d6f913dfaba05e2d",
+          "png": "536fc8922519435e",
           "text": "338ff3acd306d4c4"
         }
       },
@@ -43,11 +43,11 @@
         "file": "01-row.dark.en.png",
         "masked": 0,
         "width": 1628,
-        "height": 100,
-        "shotAt": "2026-11-09T11:36:54.339Z",
+        "height": 99,
+        "shotAt": "2026-11-15T12:08:37.478Z",
         "text": "Inbox from the tracker 2 sources · off: 1 · polled every 5 min Sources Find in the tracker",
         "seal": {
-          "png": "1fa48d0fd4afe163",
+          "png": "8dd5196db846b33a",
           "text": "e37a332f2a3021db"
         }
       }
@@ -59,22 +59,22 @@
       "masked": 0,
       "width": 912,
       "height": 752,
-      "shotAt": "2026-11-09T11:36:28.161Z",
-      "text": "Источники входящих Ядро само опрашивает эти источники и кладёт новые тикеты во «Входящие» доски — одна запись на тикет. В очередь их ставите вы, пока у источника не включено «Сам в очередь». Jira Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Сам в очередь: jira Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Метки Через запятую; тикет с любой из меток попадёт во «Входящие». Только назначенные на меня: jira Свой запрос JQL Вместо меток. Запрос судит сам трекер — через модель он не идёт. Репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». GitLab Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Сам в очередь: gitlab Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Метки задач Через запятую; тикет с любой из меток попадёт во «Входящие». Задачи, назначенные на меня: gitlab MR, где я ревьюер: gitlab Мои MR с открытыми обсуждениями: gitlab Репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». Система источника Jira GitLab GitHub — не поддерживается GitHub: входящие не поддерживаются — только Jira и GitLab. Добавить источник Опрос раз в 1 мин раз в 5 мин раз в 15 мин раз в 30 мин раз в 60 мин Ответ в тикет После открытия MR ядро оставит в тикете одну строку со ссылкой на него. Отмена Сохранить",
+      "shotAt": "2026-11-15T12:08:07.361Z",
+      "text": "Источники входящих Ядро само опрашивает эти источники и кладёт новые тикеты во «Входящие» доски — одна запись на тикет. В очередь их ставите вы, пока у источника не включено «Сам в очередь». Подключённые системы Jira · tracker.acme.test (основное) tracker.acme.test · источников: 1 Добавить источник Jira · Эксплуатация ops.acme.test · источников: 0 Добавить источник Jira · old.acme.test old.acme.test · выключено или без ключа Открыть в Настройках GitLab · gitlab.acme.test (основное) gitlab.acme.test · источников: 1 Добавить источник GitHub · github.acme.test (основное) github.acme.test · входящие не поддерживаются Jira Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Подключение tracker.acme.test (основное) Эксплуатация old.acme.test Сам в очередь: jira Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Проекты Не выбрано Выбрать Пусто — весь сайт. Доски Не выбрано Выбрать Тикеты из фильтра доски; вместе с проектами — любое из двух. Метки agent Выбрать Из меток системы; своей метки нет в списке — наберите её в поиске. Тикет с любой из меток попадёт во «Входящие». Только назначенные на меня: jira Свой запрос JQL Репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». GitLab Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Подключение gitlab.acme.test (основное) Сам в очередь: gitlab Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Проекты Не выбрано Выбрать Пусто — весь сайт. Метки задач Не выбрано Выбрать Из меток системы; своей метки нет в списке — наберите её в поиске. Тикет с любой из меток попадёт во «Входящие». Задачи, назначенные на меня: gitlab MR, где я ревьюер: gitlab Мои MR с открытыми обсуждениями: gitlab Другие репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». Опрос раз в 1 мин раз в 5 мин раз в 15 мин раз в 30 мин раз в 60 мин Ответ в тикет После открытия MR ядро оставит в тикете одну строку со ссылкой на него. Отмена Сохранить",
       "seal": {
-        "png": "be9abb363d772d58",
-        "text": "8e77ab064143b882"
+        "png": "a46334102fc817af",
+        "text": "4b48e0a57af5b754"
       },
       "en": {
         "file": "02-sources.en.png",
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:41.918Z",
-        "text": "Inbox sources The core polls these sources itself and puts new tickets into the board Inbox — one entry per ticket. You queue them, unless the source has \"Queue by itself\" on. Jira Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Queue by itself: jira New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Labels Comma-separated; a ticket with any of them reaches the Inbox. Only assigned to me: jira Own JQL query Instead of labels. The tracker itself judges the query — it never passes through a model. Repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. GitLab Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Queue by itself: gitlab New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Issue labels Comma-separated; a ticket with any of them reaches the Inbox. Issues assigned to me: gitlab MRs where I review: gitlab My MRs with open threads: gitlab Repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. Source system Jira GitLab GitHub — not supported GitHub: the inbox is not supported — Jira and GitLab only. Add a source Polling every 1 min every 5 min every 15 min every 30 min every 60 min Reply in the ticket Once the MR is open the core leaves one line in the ticket with its link. Cancel Save",
+        "shotAt": "2026-11-15T12:08:21.812Z",
+        "text": "Inbox sources The core polls these sources itself and puts new tickets into the board Inbox — one entry per ticket. You queue them, unless the source has \"Queue by itself\" on. Connected systems Jira · tracker.acme.test (primary) tracker.acme.test · sources: 1 Add a source Jira · Эксплуатация ops.acme.test · sources: 0 Add a source Jira · old.acme.test old.acme.test · off or without a key Open in Settings GitLab · gitlab.acme.test (primary) gitlab.acme.test · sources: 1 Add a source GitHub · github.acme.test (primary) github.acme.test · inbox not supported Jira Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Connection tracker.acme.test (primary) Эксплуатация old.acme.test Queue by itself: jira New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Projects None chosen Choose Empty — the whole site. Boards None chosen Choose Tickets from the board filter; together with projects — either one. Labels agent Choose From the system labels; your label is not listed — type it in the search. A ticket with any of them reaches the Inbox. Only assigned to me: jira Own JQL query Repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. GitLab Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Connection gitlab.acme.test (primary) Queue by itself: gitlab New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Projects None chosen Choose Empty — the whole site. Issue labels None chosen Choose From the system labels; your label is not listed — type it in the search. A ticket with any of them reaches the Inbox. Issues assigned to me: gitlab MRs where I review: gitlab My MRs with open threads: gitlab Other repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. Polling every 1 min every 5 min every 15 min every 30 min every 60 min Reply in the ticket Once the MR is open the core leaves one line in the ticket with its link. Cancel Save",
         "seal": {
-          "png": "6cb93be83fc45446",
-          "text": "58100f0bf08e810c"
+          "png": "b5912c2709642b68",
+          "text": "4861bf4ac1013def"
         }
       },
       "dark": {
@@ -82,11 +82,11 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:48.212Z",
-        "text": "Источники входящих Ядро само опрашивает эти источники и кладёт новые тикеты во «Входящие» доски — одна запись на тикет. В очередь их ставите вы, пока у источника не включено «Сам в очередь». Jira Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Сам в очередь: jira Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Метки Через запятую; тикет с любой из меток попадёт во «Входящие». Только назначенные на меня: jira Свой запрос JQL Вместо меток. Запрос судит сам трекер — через модель он не идёт. Репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». GitLab Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Сам в очередь: gitlab Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Метки задач Через запятую; тикет с любой из меток попадёт во «Входящие». Задачи, назначенные на меня: gitlab MR, где я ревьюер: gitlab Мои MR с открытыми обсуждениями: gitlab Репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». Система источника Jira GitLab GitHub — не поддерживается GitHub: входящие не поддерживаются — только Jira и GitLab. Добавить источник Опрос раз в 1 мин раз в 5 мин раз в 15 мин раз в 30 мин раз в 60 мин Ответ в тикет После открытия MR ядро оставит в тикете одну строку со ссылкой на него. Отмена Сохранить",
+        "shotAt": "2026-11-15T12:08:30.493Z",
+        "text": "Источники входящих Ядро само опрашивает эти источники и кладёт новые тикеты во «Входящие» доски — одна запись на тикет. В очередь их ставите вы, пока у источника не включено «Сам в очередь». Подключённые системы Jira · tracker.acme.test (основное) tracker.acme.test · источников: 1 Добавить источник Jira · Эксплуатация ops.acme.test · источников: 0 Добавить источник Jira · old.acme.test old.acme.test · выключено или без ключа Открыть в Настройках GitLab · gitlab.acme.test (основное) gitlab.acme.test · источников: 1 Добавить источник GitHub · github.acme.test (основное) github.acme.test · входящие не поддерживаются Jira Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Подключение tracker.acme.test (основное) Эксплуатация old.acme.test Сам в очередь: jira Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Проекты Не выбрано Выбрать Пусто — весь сайт. Доски Не выбрано Выбрать Тикеты из фильтра доски; вместе с проектами — любое из двух. Метки agent Выбрать Из меток системы; своей метки нет в списке — наберите её в поиске. Тикет с любой из меток попадёт во «Входящие». Только назначенные на меня: jira Свой запрос JQL Репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». GitLab Имя источника Латиница в нижнем регистре, цифры и дефис; по имени и ключу тикета ядро узнаёт повтор. Подключение gitlab.acme.test (основное) Сам в очередь: gitlab Новые записи этого источника пойдут в очередь сами; доказательство старта — эта запись настройки. Выключите — запись вернётся во «Входящие» с причиной. Проекты Не выбрано Выбрать Пусто — весь сайт. Метки задач Не выбрано Выбрать Из меток системы; своей метки нет в списке — наберите её в поиске. Тикет с любой из меток попадёт во «Входящие». Задачи, назначенные на меня: gitlab MR, где я ревьюер: gitlab Мои MR с открытыми обсуждениями: gitlab Другие репозитории Строка на проект: «путь на форже = локальная папка». Без строки задача встанет с причиной «нет локального репозитория». Метки дефекта Через запятую; пусто — «bug». Такой тикет идёт пресетом «исправить дефект». Опрос раз в 1 мин раз в 5 мин раз в 15 мин раз в 30 мин раз в 60 мин Ответ в тикет После открытия MR ядро оставит в тикете одну строку со ссылкой на него. Отмена Сохранить",
         "seal": {
-          "png": "b8512d758e8ab000",
-          "text": "8e77ab064143b882"
+          "png": "980289e171d2e3a7",
+          "text": "4b48e0a57af5b754"
         }
       },
       "darkEn": {
@@ -94,11 +94,11 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:55.168Z",
-        "text": "Inbox sources The core polls these sources itself and puts new tickets into the board Inbox — one entry per ticket. You queue them, unless the source has \"Queue by itself\" on. Jira Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Queue by itself: jira New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Labels Comma-separated; a ticket with any of them reaches the Inbox. Only assigned to me: jira Own JQL query Instead of labels. The tracker itself judges the query — it never passes through a model. Repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. GitLab Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Queue by itself: gitlab New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Issue labels Comma-separated; a ticket with any of them reaches the Inbox. Issues assigned to me: gitlab MRs where I review: gitlab My MRs with open threads: gitlab Repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. Source system Jira GitLab GitHub — not supported GitHub: the inbox is not supported — Jira and GitLab only. Add a source Polling every 1 min every 5 min every 15 min every 30 min every 60 min Reply in the ticket Once the MR is open the core leaves one line in the ticket with its link. Cancel Save",
+        "shotAt": "2026-11-15T12:08:38.424Z",
+        "text": "Inbox sources The core polls these sources itself and puts new tickets into the board Inbox — one entry per ticket. You queue them, unless the source has \"Queue by itself\" on. Connected systems Jira · tracker.acme.test (primary) tracker.acme.test · sources: 1 Add a source Jira · Эксплуатация ops.acme.test · sources: 0 Add a source Jira · old.acme.test old.acme.test · off or without a key Open in Settings GitLab · gitlab.acme.test (primary) gitlab.acme.test · sources: 1 Add a source GitHub · github.acme.test (primary) github.acme.test · inbox not supported Jira Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Connection tracker.acme.test (primary) Эксплуатация old.acme.test Queue by itself: jira New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Projects None chosen Choose Empty — the whole site. Boards None chosen Choose Tickets from the board filter; together with projects — either one. Labels agent Choose From the system labels; your label is not listed — type it in the search. A ticket with any of them reaches the Inbox. Only assigned to me: jira Own JQL query Repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. GitLab Source name Lowercase latin letters, digits and hyphens; the name plus the ticket key is how the core spots a repeat. Connection gitlab.acme.test (primary) Queue by itself: gitlab New entries of this source queue themselves; the start proof is this settings write. Turn it off and the entry returns to the Inbox with the reason. Projects None chosen Choose Empty — the whole site. Issue labels None chosen Choose From the system labels; your label is not listed — type it in the search. A ticket with any of them reaches the Inbox. Issues assigned to me: gitlab MRs where I review: gitlab My MRs with open threads: gitlab Other repositories One line per project: \"forge path = local folder\". Without a line the task stops with \"no local repository\". Bug labels Comma-separated; empty means \"bug\". Such a ticket runs the \"fix a bug\" preset. Polling every 1 min every 5 min every 15 min every 30 min every 60 min Reply in the ticket Once the MR is open the core leaves one line in the ticket with its link. Cancel Save",
         "seal": {
-          "png": "4f85d7b226fb57c4",
-          "text": "58100f0bf08e810c"
+          "png": "ac019a76bbb0ee7e",
+          "text": "4861bf4ac1013def"
         }
       }
     },
@@ -109,10 +109,10 @@
       "masked": 0,
       "width": 912,
       "height": 752,
-      "shotAt": "2026-11-09T11:36:32.776Z",
+      "shotAt": "2026-11-15T12:08:12.236Z",
       "text": "Найти в трекере Источник jira gitlab (выключен) Запрос JQL или ключ задачи; пусто — запрос самого источника. Через модель запрос не идёт. Найти Выбрать все PROJ-1 задача · Story Проверить вход по ссылке agent PROJ-2 задача · Bug Кнопка «Сохранить» не гаснет agent PROJ-3 задача · Story Экспорт заказов в CSV agent Во входящие (2)",
       "seal": {
-        "png": "0bf454efb8889b87",
+        "png": "6c1cae48965daea3",
         "text": "f4dd246a540fa119"
       },
       "en": {
@@ -120,10 +120,10 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:43.129Z",
+        "shotAt": "2026-11-15T12:08:23.108Z",
         "text": "Find in the tracker Source jira gitlab (off) Query JQL or an issue key; empty means the source own query. The query never passes through a model. Find Pick all PROJ-1 issue · Story Check the login link agent PROJ-2 issue · Bug The Save button stays enabled agent PROJ-3 issue · Story Export orders to CSV agent To the inbox (2)",
         "seal": {
-          "png": "53e675ee440b693c",
+          "png": "2445f111ea1a6869",
           "text": "205f534d38b0b1d8"
         }
       },
@@ -132,10 +132,10 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:49.390Z",
+        "shotAt": "2026-11-15T12:08:31.756Z",
         "text": "Найти в трекере Источник jira gitlab (выключен) Запрос JQL или ключ задачи; пусто — запрос самого источника. Через модель запрос не идёт. Найти Выбрать все PROJ-1 задача · Story Проверить вход по ссылке agent PROJ-2 задача · Bug Кнопка «Сохранить» не гаснет agent PROJ-3 задача · Story Экспорт заказов в CSV agent Во входящие (2)",
         "seal": {
-          "png": "8e84812f0e2f0026",
+          "png": "bf0d653a1588e13f",
           "text": "f4dd246a540fa119"
         }
       },
@@ -144,10 +144,10 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:56.393Z",
+        "shotAt": "2026-11-15T12:08:39.651Z",
         "text": "Find in the tracker Source jira gitlab (off) Query JQL or an issue key; empty means the source own query. The query never passes through a model. Find Pick all PROJ-1 issue · Story Check the login link agent PROJ-2 issue · Bug The Save button stays enabled agent PROJ-3 issue · Story Export orders to CSV agent To the inbox (2)",
         "seal": {
-          "png": "96267014db46ef23",
+          "png": "59f5d24cc45eecfc",
           "text": "205f534d38b0b1d8"
         }
       }
@@ -159,10 +159,10 @@
       "masked": 0,
       "width": 912,
       "height": 752,
-      "shotAt": "2026-11-09T11:36:36.993Z",
+      "shotAt": "2026-11-15T12:08:16.574Z",
       "text": "PROJ-1: экспорт заказов в CSV Входящие Стадия Входящие Состояние во входящих Остановка до плана Класс и профиль нет данных Источник трекер PROJ-1 Запуск с доски Ход по единицам нет данных Агенты нет данных Расход нет данных Оценка до запуска нет данных MR нет данных Сценарий Задача из трекера Создана 8 нояб. 2026 г., 14:00 Запущена нет данных Сценарий Новая возможность Исправление ошибки Рефакторинг Только ревью Задача из трекера Ведущий Каким сценарием запись запустится. Сменить можно, пока задача не стартовала. Ходы карточки В очередь Отклонить",
       "seal": {
-        "png": "efd8454718f5887b",
+        "png": "50e6bfcb3afbc83c",
         "text": "e155b20b3ffce131"
       },
       "en": {
@@ -170,10 +170,10 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:43.923Z",
+        "shotAt": "2026-11-15T12:08:23.993Z",
         "text": "PROJ-1: export orders to CSV Inbox Stage Inbox State in the inbox Stop at the plan Class and profile no data Source tracker PROJ-1 Launch from the board Progress by unit no data Agents no data Spend no data Estimate before launch no data MR no data Scenario Tracker ticket Created Nov 8, 2026, 02:00 PM Started no data Scenario New feature Bug fix Refactoring Review only Tracker ticket Lead Which scenario the entry starts with. You can change it until the task has started. Card moves To queue Reject",
         "seal": {
-          "png": "a587c89b717eaf8c",
+          "png": "e928c8d02b1fe6b2",
           "text": "1760cdec395788bc"
         }
       },
@@ -182,10 +182,10 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:50.194Z",
+        "shotAt": "2026-11-15T12:08:32.639Z",
         "text": "PROJ-1: экспорт заказов в CSV Входящие Стадия Входящие Состояние во входящих Остановка до плана Класс и профиль нет данных Источник трекер PROJ-1 Запуск с доски Ход по единицам нет данных Агенты нет данных Расход нет данных Оценка до запуска нет данных MR нет данных Сценарий Задача из трекера Создана 8 нояб. 2026 г., 14:00 Запущена нет данных Сценарий Новая возможность Исправление ошибки Рефакторинг Только ревью Задача из трекера Ведущий Каким сценарием запись запустится. Сменить можно, пока задача не стартовала. Ходы карточки В очередь Отклонить",
         "seal": {
-          "png": "e107b3b204fef4b7",
+          "png": "451803571736455e",
           "text": "e155b20b3ffce131"
         }
       },
@@ -194,10 +194,10 @@
         "masked": 0,
         "width": 912,
         "height": 752,
-        "shotAt": "2026-11-09T11:36:57.224Z",
+        "shotAt": "2026-11-15T12:08:40.522Z",
         "text": "PROJ-1: export orders to CSV Inbox Stage Inbox State in the inbox Stop at the plan Class and profile no data Source tracker PROJ-1 Launch from the board Progress by unit no data Agents no data Spend no data Estimate before launch no data MR no data Scenario Tracker ticket Created Nov 8, 2026, 02:00 PM Started no data Scenario New feature Bug fix Refactoring Review only Tracker ticket Lead Which scenario the entry starts with. You can change it until the task has started. Card moves To queue Reject",
         "seal": {
-          "png": "7dfefcf1f8f06b98",
+          "png": "6ade728e39fad4d6",
           "text": "1760cdec395788bc"
         }
       }

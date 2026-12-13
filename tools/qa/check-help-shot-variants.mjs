@@ -85,6 +85,8 @@ async function shotsOnPage(page) {
   return page.locator('main img[data-shot]').evaluateAll((nodes) =>
     nodes.map((img) => ({
       shot: img.getAttribute('data-shot'),
+      // Кадр может жить в описи другой темы (кадр «Входящих» ядра на странице «Интеграции»).
+      topic: img.getAttribute('data-shot-topic'),
       src: img.getAttribute('src'),
       variant: img.getAttribute('data-variant'),
       width: img.getAttribute('width'),
@@ -134,6 +136,19 @@ await runOnStand({ label: 'help-shot-variants' }, async (stand, check) => {
       const wrong = [];
       for (const topic of topics) {
         await openTopic(page, stand.webUrl, topic);
+        // Настройки приходят отдельным запросом: на медленном стенде страница
+        // ещё в теме/языке по умолчанию, когда картинки уже нарисованы. Ждём
+        // записанную пару, прежде чем судить; не дождались — судим как есть.
+        await page
+          .waitForFunction(
+            ([t, l]) =>
+              document.documentElement.dataset.theme === t &&
+              document.documentElement.lang.startsWith(l),
+            [theme, lang],
+            { timeout: 10_000 },
+          )
+          .catch(() => undefined);
+        await wait(200);
         const applied = await page.evaluate(() => [
           document.documentElement.dataset.theme,
           document.documentElement.lang,
@@ -144,7 +159,7 @@ await runOnStand({ label: 'help-shot-variants' }, async (stand, check) => {
         }
         for (const shot of await shotsOnPage(page)) {
           total += 1;
-          const want = expectedFor(topic, shot.shot, theme, lang);
+          const want = expectedFor(shot.topic ?? topic, shot.shot, theme, lang);
           if (want.variant === label) exact += 1;
           const got = `${shot.src} [${shot.variant}] ${shot.width}×${shot.height}`;
           const expected = `${want.src} [${want.variant}] ${want.width ?? null}×${want.height ?? null}`;
@@ -231,7 +246,7 @@ await runOnStand({ label: 'help-shot-variants' }, async (stand, check) => {
         const after = await shotsOnPage(page);
         const switched = after.filter((shot, i) => shot.src !== before[i]?.src).length;
         const wantDark = after.filter(
-          (shot) => expectedFor(SAMPLE, shot.shot, 'dark', lang).src === shot.src,
+          (shot) => expectedFor(shot.topic ?? SAMPLE, shot.shot, 'dark', lang).src === shot.src,
         ).length;
         check(
           `${label} → dark без перезагрузки: кадры сменили файл на тёмный`,

@@ -1,4 +1,5 @@
 import type { AgentEndHow, BgEndHow, BgKind } from '@agentdeck/contracts/core/agents';
+import { own } from '../../lib/own.ts';
 import type { AdapterEvent, BgStartedEvent } from '../adapter.types.ts';
 
 /**
@@ -116,7 +117,7 @@ export function sdkTaskLine(
   fields: Record<string, unknown>,
   kindOf: (fields: Record<string, unknown>) => Pick<TaskLine, 'kind' | 'typeName'>,
 ): TaskLine | null {
-  const phase = typeof subtype === 'string' ? PHASES[subtype] : undefined;
+  const phase = typeof subtype === 'string' ? own(PHASES, subtype) : undefined;
   const taskId = str(fields.task_id);
   if (!phase || !taskId) return null;
   const patch = isObj(fields.patch) ? fields.patch : {};
@@ -293,11 +294,14 @@ export class TaskTracker {
           subagentType: agent
             ? (line.subagentType ?? str(input.subagent_type))
             : (line.typeName ?? 'unknown'),
+          // Только просимая модель: без параметра её выбрали frontmatter, env или наследование.
+          // Ответившая — в расходе субагента (`turn.usage.model`), её вписывает свёртка агентов.
           model: str(input.model),
           effort: str(input.effort),
           background,
           depth: line.depth,
           brief: line.prompt ?? str(input.prompt) ?? line.description,
+          label: line.description ?? str(input.description),
         },
       ];
     }
@@ -353,7 +357,7 @@ export class TaskTracker {
           type: 'agent.ended',
           cliTaskId: task.itemId,
           toolUseId: task.toolUseId,
-          how: AGENT_HOW[status] ?? 'lost',
+          how: own(AGENT_HOW, status) ?? 'lost',
           usage: line?.usage ?? null,
           summary,
         },
@@ -366,7 +370,7 @@ export class TaskTracker {
     out.push({
       type: 'bg.ended',
       itemId: task.itemId,
-      how: BG_HOW[status] ?? 'lost',
+      how: own(BG_HOW, status) ?? 'lost',
       ...(exitCode !== undefined ? { exitCode } : {}),
       ...(task.endTime !== null ? { endedAt: task.endTime } : {}),
       ...(summary ? { summary } : {}),

@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро: модель субагента из окружения сверяется с потолком задачи",
+    "en": "Core: a subagent model taken from the environment is checked against the task ceiling"
+  },
+  "summary": {
+    "ru": "Субагент без модели в вызове и в определении считался работающим на модели сессии и пропускался без проверки. На деле Claude Code запускает такой субагент на модели из CLAUDE_CODE_SUBAGENT_MODEL, если переменная задана. Теперь ядро выбирает модель субагента в том же порядке, что и CLI, и сверяет её с потолком задачи.",
+    "en": "A subagent with no model in the call or in its definition was taken to run on the session model and allowed unchecked. Claude Code actually runs such a subagent on the model from CLAUDE_CODE_SUBAGENT_MODEL when that variable is set. The core now picks the subagent model in the same order as the CLI and checks it against the task ceiling."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Если модель субагента из окружения выше потолка задачи или её нет на лестнице моделей (например, имя локальной модели), вызов субагента отклоняется. В причине отказа и разрешения указано, откуда взята модель: из вызова, из определения, из переменной окружения (с файлом настроек) или из CLAUDE_CODE_SUBAGENT_MODEL_FORCE. Если окружение не прочиталось, вызов тоже отклоняется. Определение с model: inherit по-прежнему работает на модели сессии, переменная окружения на него не влияет.",
+        "en": "When the subagent model from the environment is above the task ceiling or is not on the model ladder (a local model name, for example), the subagent call is refused. Both refusals and approvals name where the model came from: the call, the definition, the environment variable (with its settings file) or CLAUDE_CODE_SUBAGENT_MODEL_FORCE. A call is also refused when the environment could not be read. A definition with model: inherit still runs on the session model, and the variable does not affect it."
+      },
+      "how": {
+        "ru": "Порядок выбора как в Claude Code: модель вызова, затем модель определения, затем CLAUDE_CODE_SUBAGENT_MODEL, затем модель сессии; CLAUDE_CODE_SUBAGENT_MODEL_FORCE отменяет модель вызова и определения. Окружение складывается так же, как его видит процесс CLI: окружение запуска, поверх него env из загруженных файлов настроек (пользователь, проект, локальные) и настройки ядра. Файлы перечитываются при каждой проверке.",
+        "en": "The order matches Claude Code: the call model, then the definition model, then CLAUDE_CODE_SUBAGENT_MODEL, then the session model; CLAUDE_CODE_SUBAGENT_MODEL_FORCE overrides the call and definition models. The environment is assembled the way the CLI process sees it: the launch environment, then env from the loaded settings files (user, project, local) and the core's settings on top. The files are re-read on every check."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Встроенные агенты Claude Code проверяются по собственной модели. Explore и Plan работают на модели сессии, и переменная окружения больше не приводит к ложному отказу. statusline-setup работает на sonnet и отклоняется, если потолок задачи ниже. Собственное определение с тем же именем, что у встроенного агента, заменяет встроенное.",
+        "en": "Claude Code's built-in agents are checked against their own model. Explore and Plan run on the session model, so the environment variable no longer causes a false refusal. statusline-setup runs on sonnet and is refused under a lower task ceiling. A user definition with the same name as a built-in agent replaces the built-in one."
+      },
+      "how": {
+        "ru": "Модели встроенных агентов взяты из сборки Claude Code 2.1.322. Агент, которого нет среди определений пользователя и проекта, проверяется по этому списку.",
+        "en": "The built-in agent models come from the Claude Code 2.1.322 build. An agent that is not among the user and project definitions is checked against this list."
+      }
+    }
+  ]
+}

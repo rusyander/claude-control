@@ -5,6 +5,9 @@ import {
   estimateStepCost,
   findEntry,
   longCacheRate,
+  promptTokensOf,
+  modelFactor,
+  UNKNOWN_FACTOR,
   BUILT_IN_ENTRIES,
   type ModelPricing,
   type PricingEntry,
@@ -20,13 +23,35 @@ import {
  * 4.1 — завышение втрое на каждом прогоне. Отсюда акцент тестов на том, что
  * версии не путаются между собой.
  *
- * Встроенные ставки за миллион токенов (снимок прайса на 19.07.2026):
+ * Встроенные ставки за миллион токенов (снимок прайса на 15.11.2026):
+ *   opus 5.5   → input 4,  output 20, cacheRead 0.2, cacheWrite 5
  *   opus 4.8   → input 5,  output 25, cacheRead 0.5, cacheWrite 6.25
  *   opus 4.1   → input 15, output 75, cacheRead 1.5, cacheWrite 18.75
- *   sonnet 5   → input 2,  output 10 (вводная цена по 31.08.2026), дальше 3/15
+ *   sonnet 5   → input 2,  output 10 (объявленный подъём до 3/15 отменён)
+ *   haiku 5.5  → input 0.1, output 0.5 на запросах до 100 тыс. токенов, дальше 0.5/2.5
  *   haiku 4.5  → input 1,  output 5,  cacheRead 0.1, cacheWrite 1.25
  * fallback (модель не из линейки Claude) = стандартные ставки sonnet 3/15.
  */
+
+/**
+ * Строки со сроком действия — механизм смены цены по расписанию. Во встроенном
+ * прайсе таких строк больше нет (подъём Sonnet 5 отменён), поэтому сам механизм
+ * проверяется на отдельной таблице с той парой, что была объявлена.
+ */
+const DATED: PricingEntry[] = [
+  {
+    id: 'claude-sonnet-5',
+    label: 'Claude Sonnet 5',
+    price: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+    until: '2026-08-31',
+  },
+  {
+    id: 'claude-sonnet-5',
+    label: 'Claude Sonnet 5',
+    price: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+    from: '2026-09-01',
+  },
+];
 
 /** Нулевой набор токенов — заполняем только нужные поля в конкретном тесте. */
 const NO_TOKENS = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
@@ -73,7 +98,7 @@ describe('findEntry — сопоставление модели со строк�
 
   it('незнакомая версия откатывается на самую свежую модель семейства', () => {
     const entry = findEntry('claude-opus-9-9-20990101', BUILT_IN_ENTRIES, AT);
-    expect(entry?.id).toBe('claude-opus-4-8');
+    expect(entry?.id).toBe('claude-opus-5-5');
   });
 
   it('модель не из линейки Claude не находится вовсе', () => {
@@ -83,7 +108,7 @@ describe('findEntry — сопоставление модели со строк�
 
   describe('цены со сроком действия', () => {
     it('до конца срока действует вводная цена Sonnet 5 ($2/$10)', () => {
-      const entry = findEntry('claude-sonnet-5', BUILT_IN_ENTRIES, AT);
+      const entry = findEntry('claude-sonnet-5', DATED, AT);
       expect(entry?.price).toEqual<ModelPricing>({
         input: 2,
         output: 10,
@@ -93,7 +118,7 @@ describe('findEntry — сопоставление модели со строк�
     });
 
     it('после срока — обычная цена ($3/$15)', () => {
-      const entry = findEntry('claude-sonnet-5', BUILT_IN_ENTRIES, AFTER_INTRO);
+      const entry = findEntry('claude-sonnet-5', DATED, AFTER_INTRO);
       expect(entry?.price).toEqual<ModelPricing>({
         input: 3,
         output: 15,
@@ -104,7 +129,136 @@ describe('findEntry — сопоставление модели со строк�
 
     it('последний день срока ещё считается вводным', () => {
       const lastDay = Date.parse('2026-08-31T23:00:00.000Z');
-      expect(findEntry('claude-sonnet-5', BUILT_IN_ENTRIES, lastDay)?.price.input).toBe(2);
+      expect(findEntry('claude-sonnet-5', DATED, lastDay)?.price.input).toBe(2);
+    });
+
+    it('встроенный Sonnet 5 стоит $2 и в августе, и в сентябре: подъём отменён', () => {
+      expect(findEntry('claude-sonnet-5', BUILT_IN_ENTRIES, AT)?.price.input).toBe(2);
+      expect(
+        findEntry('claude-sonnet-5', BUILT_IN_ENTRIES, AFTER_INTRO)?.price,
+      ).toEqual<ModelPricing>({ input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5 });
+      expect(BUILT_IN_ENTRIES.filter((entry) => entry.id === 'claude-sonnet-5')).toHaveLength(1);
+    });
+  });
+
+  describe('текущие модели — у каждой своя строка', () => {
+    it.each<[string, ModelPricing]>([
+      ['claude-opus-5-5', { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
+      ['claude-opus-5', { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 }],
+      ['claude-fable-5-2', { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 }],
+      ['claude-mythos-5-2', { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 }],
+      ['claude-fable-5-1', { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 }],
+      ['claude-mythos-5-1', { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 }],
+      ['claude-sonnet-5-5', { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
+    ])('%s', (model, price) => {
+      const entry = findEntry(`${model}[1m]`, BUILT_IN_ENTRIES, AFTER_INTRO);
+      expect(entry?.id).toBe(model);
+      expect(entry?.price).toEqual(price);
+    });
+  });
+
+  describe('идентификатор строки совпадает только целиком, а не подстрокой', () => {
+    // `claude-fable-5[1m]` приводится к `claude-fable-5-1m`, а дата выхода
+    // `-20260301` начинается с `-2`: поиск подстрокой отдавал им строки Fable 5.1
+    // и 5.2 — кэш вчетверо дешевле, ввод и вывод на пятую часть.
+    const ids = [...new Set(BUILT_IN_ENTRIES.map((entry) => entry.id))];
+    const forms = (id: string): string[] => [
+      id,
+      `${id}[1m]`,
+      `${id}-20260301`,
+      `${id}@20260301`,
+      `${id}-latest`,
+      `anthropic/${id}`,
+      `us.anthropic.${id}-20260301-v1:0`,
+    ];
+
+    it.each(ids.flatMap((id) => forms(id).map((model) => [model, id])))('%s → %s', (model, id) => {
+      expect(findEntry(model, BUILT_IN_ENTRIES, AFTER_INTRO)?.id).toBe(id);
+    });
+
+    it('Fable 5 и Mythos 5 с окном [1m] и датой считаются по своей цене, а не по 5.1 или 5.2', () => {
+      for (const family of ['fable', 'mythos']) {
+        const own = findEntry(`claude-${family}-5`, BUILT_IN_ENTRIES, AFTER_INTRO)?.price;
+        expect(own).toEqual<ModelPricing>({
+          input: 10,
+          output: 50,
+          cacheRead: 1,
+          cacheWrite: 12.5,
+        });
+        expect(findEntry(`claude-${family}-5[1m]`, BUILT_IN_ENTRIES, AFTER_INTRO)?.price).toEqual(
+          own,
+        );
+        expect(
+          findEntry(`claude-${family}-5-20260301`, BUILT_IN_ENTRIES, AFTER_INTRO)?.price,
+        ).toEqual(own);
+      }
+    });
+
+    it('Opus 4 с окном [1m] и под псевдонимом -4-0 — это Opus 4, а не Opus 4.1 или семейство', () => {
+      expect(findEntry('claude-opus-4[1m]', BUILT_IN_ENTRIES, AFTER_INTRO)?.id).toBe(
+        'claude-opus-4',
+      );
+      expect(findEntry('claude-opus-4-0', BUILT_IN_ENTRIES, AFTER_INTRO)?.id).toBe('claude-opus-4');
+      expect(findEntry('claude-sonnet-4-0', BUILT_IN_ENTRIES, AFTER_INTRO)?.id).toBe(
+        'claude-sonnet-4',
+      );
+    });
+
+    it('порядок строк прайса не важен: короткий id не перехватывает длинный', () => {
+      const reversed = [...BUILT_IN_ENTRIES].reverse();
+      for (const id of ids) expect(findEntry(`${id}[1m]`, reversed, AFTER_INTRO)?.id, id).toBe(id);
+    });
+
+    it('незнакомая младшая версия не прилипает к строке старшей, а уходит в свежую модель семейства', () => {
+      expect(findEntry('claude-fable-5-3', BUILT_IN_ENTRIES, AFTER_INTRO)?.id).toBe(
+        'claude-fable-5-2',
+      );
+      expect(findEntry('claude-opus-4-9', BUILT_IN_ENTRIES, AFTER_INTRO)?.id).toBe(
+        'claude-opus-5-5',
+      );
+    });
+  });
+
+  describe('ступень по размеру запроса (Haiku 5.5)', () => {
+    const BASE: ModelPricing = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
+    const HIGH: ModelPricing = { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625 };
+
+    it.each<[string, number | undefined, ModelPricing]>([
+      ['99 999 — базовая', 99_999, BASE],
+      ['ровно 100 000 — ещё базовая', 100_000, BASE],
+      ['100 001 — дорогая', 100_001, HIGH],
+      ['размер неизвестен — базовая', undefined, BASE],
+    ])('%s', (_title, promptTokens, price) => {
+      const entry = findEntry('claude-haiku-5-5', BUILT_IN_ENTRIES, AT, promptTokens);
+      expect(entry?.id).toBe('claude-haiku-5-5');
+      expect(entry?.price).toEqual(price);
+    });
+
+    it('размер запроса = вход + чтение кэша + запись кэша', () => {
+      expect(promptTokensOf({ input: 1, cacheRead: 60_000, cacheCreation: 40_000 })).toBe(100_001);
+      const tokens = { input: 1, output: M, cacheRead: 60_000, cacheCreation: 40_000 };
+      const promptTokens = promptTokensOf(tokens);
+      // Дорогая ступень: 1×0.5 + 1М×2.5 + 60 000×0.05 + 40 000×0.625 (за миллион).
+      expect(estimateCost('claude-haiku-5-5', tokens, { at: AT, promptTokens })).toBeCloseTo(
+        (0.5 + 2.5 * M + 0.05 * 60_000 + 0.625 * 40_000) / M,
+        10,
+      );
+      // Без размера — базовая ступень, хотя сумма та же.
+      expect(estimateCost('claude-haiku-5-5', tokens, { at: AT })).toBeCloseTo(
+        (0.1 + 0.5 * M + 0.01 * 60_000 + 0.125 * 40_000) / M,
+        10,
+      );
+    });
+
+    it('порядок строк в прайсе не важен: дорогая ступень первой не перехватывает короткие запросы', () => {
+      const reversed = [...BUILT_IN_ENTRIES].reverse();
+      expect(findEntry('claude-haiku-5-5', reversed, AT, 99_999)?.price).toEqual(BASE);
+      expect(findEntry('claude-haiku-5-5', reversed, AT)?.price).toEqual(BASE);
+      expect(findEntry('claude-haiku-5-5', reversed, AT, 100_001)?.price).toEqual(HIGH);
+    });
+
+    it('незнакомая haiku откатывается на базовую ступень Haiku 5.5', () => {
+      expect(findEntry('claude-haiku-9-9', BUILT_IN_ENTRIES, AT)?.price).toEqual(BASE);
     });
   });
 });
@@ -112,10 +266,10 @@ describe('findEntry — сопоставление модели со строк�
 describe('getPricing', () => {
   it('берёт цену актуальной модели, когда указано только семейство', () => {
     expect(getPricing('opus', { at: AT })).toEqual<ModelPricing>({
-      input: 5,
-      output: 25,
-      cacheRead: 0.5,
-      cacheWrite: 6.25,
+      input: 4,
+      output: 20,
+      cacheRead: 0.2,
+      cacheWrite: 5,
     });
   });
 
@@ -381,9 +535,9 @@ describe('estimateCost', () => {
   describe('момент расчёта', () => {
     it('исторический расход считается по цене, действовавшей тогда', () => {
       const tokens = { ...NO_TOKENS, output: M };
-      // Вводная цена Sonnet 5 — $10 за миллион вывода, после 31.08.2026 — $15.
-      expect(estimateCost('claude-sonnet-5', tokens, { at: AT })).toBe(10);
-      expect(estimateCost('claude-sonnet-5', tokens, { at: AFTER_INTRO })).toBe(15);
+      // Таблица со сменой цены по расписанию: $10 за миллион вывода по 31.08, дальше $15.
+      expect(estimateCost('claude-sonnet-5', tokens, { at: AT, entries: DATED })).toBe(10);
+      expect(estimateCost('claude-sonnet-5', tokens, { at: AFTER_INTRO, entries: DATED })).toBe(15);
     });
   });
 
@@ -503,5 +657,28 @@ describe('estimateStepCost — цена шага в ленте чата', () => 
     ]) {
       expect(estimateStepCost(model, input, { at: AT }), model).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('modelFactor — window weight of a model (shared by panel and core)', () => {
+  it('aliases take the newest of the family (opus=4, sonnet=2, haiku=0.1), full ids their version, unknown=5', () => {
+    expect(modelFactor('opus')).toBe(4);
+    expect(modelFactor('claude-opus-5-5')).toBe(4);
+    expect(modelFactor('claude-opus-4-8')).toBe(5);
+    expect(modelFactor('sonnet')).toBe(2);
+    expect(modelFactor('claude-sonnet-5')).toBe(2);
+    expect(modelFactor('claude-sonnet-4-6')).toBe(3);
+    expect(modelFactor('haiku')).toBe(0.1);
+    expect(modelFactor('claude-haiku-4-5')).toBe(1);
+    expect(modelFactor('claude-fable-5')).toBe(10);
+    expect(modelFactor(undefined)).toBe(UNKNOWN_FACTOR);
+    expect(modelFactor(null)).toBe(5);
+    expect(modelFactor('gpt-5')).toBe(5);
+  });
+
+  it('version, not family: Opus 4.1 weighs three times Opus 4.8; cached answer is stable', () => {
+    expect(modelFactor('claude-opus-4-1')).toBe(15);
+    expect(modelFactor('CLAUDE-OPUS-4-1')).toBe(15);
+    expect(modelFactor('claude-opus-4-1')).toBe(15);
   });
 });

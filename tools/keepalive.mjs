@@ -41,6 +41,9 @@
  * Ядро задач сторож не трогает: его поднимает и перезапускает сама панель (надзор, этап 10),
  * а при входе без панели — автозапуск ядра (переключатель в разделе «Задачи ядра»).
  */
+// Первым: починка fs.rmSync (Node 23.0–24.13, Windows) до загрузки остального кода — пути
+// %APPDATA%, temp и проекта с нелатинскими буквами иначе молча остаются на диске.
+import '../packages/fs-repair/src/install.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -64,7 +67,25 @@ import {
   resolveBrandDir,
 } from '../apps/server/src/lib/brand.mjs';
 import { describeRecord, listenerPid, watchHops } from '../apps/server/src/lib/hop-recorder.mjs';
-import { killChildProcessTree, killProcessTree } from '../apps/server/src/lib/kill-tree.mjs';
+import {
+  killChildProcessTree,
+  killChildProcessTreeAsync,
+  killProcessTree,
+  killProcessTreeAsync,
+  PATIENT_SNAPSHOT_TIMEOUT_MS,
+  readProcessTableAsync,
+} from '../apps/server/src/lib/kill-tree.mjs';
+import { BASE_GRACE_MS, withinGrace } from './keepalive-grace.mjs';
+import {
+  beginLaunch,
+  dropStaleListener as dropStaleListenerOf,
+  ownTreeOf,
+  recordOnAnswer,
+  restartHalf,
+  shouldStartTick,
+  stopUnitAsync,
+  stopUnitSync,
+} from './keepalive-restart.mjs';
 import {
   bootTime,
   launchApp,
@@ -91,9 +112,21 @@ const UNITS = [
   { id: 'web', port: Number(process.env.WEB_PORT ?? 8888), filter: '@agentdeck/web' },
 ];
 
-const PROBE_MS = 20_000;
-/** Холодный старт vite и dev-сторожа API — секунды, но на занятой машине десятки. */
-const GRACE_MS = 90_000;
+/**
+ * Шаг опроса и сжатие времени паузы — только для проверки сторожа отдельным процессом
+ * (`keepalive-wiring.process.test.ts`): сутки пауз и 20-секундных опросов там не ждут. В работе
+ * переменных нет: опрос 20 с, пауза настоящая.
+ */
+const PROBE_MS = Number(process.env.AGENTDECK_KEEPALIVE_PROBE_MS) || 20_000;
+const TIME_SCALE = Number(process.env.AGENTDECK_KEEPALIVE_TIME_SCALE) || 1;
+/** Опрос, идущий дольше, считается потерянным: зависший `await` не должен останавливать сторож навсегда. */
+const TICK_STUCK_MS = 600_000;
+/**
+ * Обычная стартовая пауза (холодный старт vite и dev-сторожа API — секунды, на занятой
+ * машине десятки). Перезапуск решает `withinGrace`: сразу после загрузки системы и пока
+ * свой процесс жив, но ни разу не ответил, пауза длиннее (`keepalive-grace.mjs`).
+ */
+const GRACE_MS = BASE_GRACE_MS;
 const FAILS_TO_RESTART = 2;
 const BACKOFF_MIN_MS = 15_000;
 const BACKOFF_MAX_MS = 300_000;
@@ -173,8 +206,8 @@ function pidAlive(pid) {
  * тестового прогона сняла самого сторожа. `spawnedAt` — когда номер точно был
  * тем, за кем следим: занявший его позже чужой процесс не трогаем.
  */
-function killTree(pid, spawnedAt) {
-  killProcessTree(pid, { group: !WIN, spawnedAt });
+async function killTree(pid, spawnedAt) {
+  await killProcessTreeAsync(pid, { group: !WIN, spawnedAt, patientSnapshot: true });
 }
 
 // Кто слушает порт (`listenerPid`, из `hop-recorder.mjs`) нужен дважды: у стенда, взятого под
@@ -220,9 +253,10 @@ const HOP_POLL_MS = 250;
 function hopsAfterStart(unit, stalePid) {
   const ticket = {};
   unit.hopTicket = ticket;
-  const deadline = Date.now() + GRACE_MS;
+  // Срок — по монотонным часам: откат настенных не растягивает опрос слушателя (F-157).
+  const deadline = performance.now() + GRACE_MS / TIME_SCALE;
   const poll = () => {
-    if (unit.hopTicket !== ticket || Date.now() > deadline) return;
+    if (unit.hopTicket !== ticket || performance.now() > deadline) return;
     const pid = listenerPid(unit.port);
     if (pid && pid !== stalePid) {
       unit.hopTicket = null;
@@ -256,11 +290,10 @@ function start(unit, stalePid = 0) {
   });
 
   unit.child = child;
-  unit.startedAt = Date.now();
+  // Запись дерева прежнего запуска к новому не относится: новая заполнится на первом ответе.
+  beginLaunch(unit, Date.now());
   // Новый процесс половины — новый pid звена: записать, как только он займёт порт.
   hopsAfterStart(unit, stalePid);
-  unit.failures = 0;
-  unit.stderrLines = 0;
 
   // Поток ошибок пишем в журнал, но с потолком: иначе первый же сломанный
   // импорт превратит журнал в лог сборки и утопит в себе историю перезапусков.
@@ -285,11 +318,74 @@ function start(unit, stalePid = 0) {
  * не трогаем: этим же путём идёт выход по Ctrl+C, а забирать с собой живую
  * панель, которую подняли руками, сторож не вправе.
  */
-function stop(unit) {
-  const child = unit.child;
-  unit.child = null;
+function stop(unit, { patient = false } = {}) {
   // Свой дочерний: номер держит libuv, пока он жив, — время сверять не нужно.
-  if (child) killChildProcessTree(child, { group: !WIN });
+  // При перезапуске ждём снимок дольше: не вышедший за 15 с он оставлял бы внуков
+  // (vite, dev-сторож API) живыми, а те занимали порт перед заменой. Ctrl+C ждать не должен.
+  // Процесс, который асинхронное снятие ещё не закончило (`unit.stopping`), снимается тоже (F-105).
+  stopUnitSync(unit, (child, options) => killChildProcessTree(child, options), {
+    group: !WIN,
+    patientSnapshot: patient,
+  });
+}
+
+/**
+ * `stop` для перезапуска: снимок и снятие асинхронны, цикл событий сторожа (таймеры, Ctrl+C) не
+ * замирает на 15–75 с, пока PowerShell отвечает (F-160, F-367). Выход (`shutdown`) остаётся на
+ * синхронном `stop`: после него процесс всё равно кончается.
+ */
+function stopAsync(unit, { patient = false } = {}) {
+  return stopUnitAsync(unit, (child, options) => killChildProcessTreeAsync(child, options), {
+    group: !WIN,
+    patientSnapshot: patient,
+  });
+}
+
+/**
+ * После снятия дерева порт половины должен быть свободен. Занят — значит, потомок прежнего
+ * запуска пережил снятие (снимок так и не вышел): добиваем его, иначе замена упадёт с
+ * «порт занят» и сторож закрутится в цикле перезапусков. Зовётся только когда у половины
+ * был СВОЙ процесс: чужому слушателю порта стенда, взятого под наблюдение, тут не место.
+ */
+function dropStaleListener(unit) {
+  // Слушатель порта — остаток НАШЕГО запуска, только если снимок дерева, записанный при жизни
+  // половины, его называет (потомок записанного процесса с тем же временем создания). Порт мог
+  // занять и тот, кого поднял человек руками, пока наша обёртка уже вышла (F-128, F-447).
+  return dropStaleListenerOf(unit, {
+    listenerPid,
+    pidAlive,
+    readTable: () => readProcessTableNow(true),
+    log,
+    killTree,
+    wallNow: Date.now,
+    selfPid: process.pid,
+  });
+}
+
+/**
+ * Снимок процессов машины или `undefined`; `patient` — ждать дольше (перезапуск, не опрос).
+ * Асинхронный: сторож не глохнет на PowerShell (F-160).
+ */
+function readProcessTableNow(patient = false) {
+  return readProcessTableAsync(
+    process.platform,
+    WIN && patient ? PATIENT_SNAPSHOT_TIMEOUT_MS : undefined,
+  );
+}
+
+/**
+ * Записать дерево СВОЕГО запуска половины (`pid → created`), пока оно живо: после выхода
+ * обёртки `pnpm`/`cmd` внуки теряют родителя, и доказать, чьи они, можно только по записи.
+ * Записи копятся: у дерева, выросшего после первой записи, новые процессы дописываются.
+ */
+async function recordTree(unit) {
+  const rootPid = unit.child?.pid;
+  if (!rootPid) return;
+  const table = await readProcessTableNow();
+  if (!table) return;
+  unit.known ??= new Map();
+  for (const [pid, created] of ownTreeOf(table, rootPid)) unit.known.set(pid, created);
+  log(`${unit.id}: дерево запуска записано (${unit.known.size} процессов)`);
 }
 
 /**
@@ -298,26 +394,28 @@ function stop(unit) {
  * под ними выживает — и на первой же правке файла снова займёт порт, теперь уже
  * дерясь за него со свежим стендом. Поэтому перед подъёмом замены добиваем его.
  */
-function dropAdopted(unit) {
+async function dropAdopted(unit) {
   const pid = unit.adoptedPid;
   unit.adoptedPid = 0;
   if (!pid || !pidAlive(pid)) return;
   log(`${unit.id}: добиваю остаток прежнего стенда (pid ${pid})`);
-  killTree(pid, unit.adoptedAt);
+  await killTree(pid, unit.adoptedAt);
 }
 
 function restart(unit) {
-  const wait = unit.backoffMs ?? BACKOFF_MIN_MS;
-  if (unit.nextStartAt && Date.now() < unit.nextStartAt) return;
-  const port = unit.silentPort || unit.port;
-  log(`${unit.id}: порт ${port}${port === unit.port ? '' : ' (шлюз)'} молчит — перезапуск`);
-  // Молчит шлюз — порт половины ещё слушает прежний процесс: его pid звеном не считается.
-  const stalePid = listenerPid(unit.port);
-  stop(unit);
-  dropAdopted(unit);
-  start(unit, stalePid);
-  unit.backoffMs = Math.min(wait * 2, BACKOFF_MAX_MS);
-  unit.nextStartAt = Date.now() + wait;
+  return restartHalf(unit, {
+    // Пауза после перезапуска — по монотонным часам: откат настенных не блокирует перезапуск (F-157).
+    now: () => performance.now(),
+    log,
+    listenerPid,
+    recordTree,
+    stop: stopAsync,
+    dropAdopted,
+    dropStaleListener,
+    start,
+    backoffMin: BACKOFF_MIN_MS,
+    backoffMax: BACKOFF_MAX_MS,
+  });
 }
 
 /**
@@ -410,15 +508,27 @@ async function tick() {
     unit.silentPort = silent;
     if (alive) {
       unit.failures = 0;
+      // Первый ответ нового запуска: дерево уже поднялось — записать его, пока обёртка жива;
+      // не записалось (снимок не пришёл) — повторить на следующих здоровых опросах (F-158).
+      await recordOnAnswer(unit, recordTree);
       if (!unit.healthySince) unit.healthySince = Date.now();
       if (Date.now() - unit.healthySince > HEALTHY_RESET_MS) unit.backoffMs = BACKOFF_MIN_MS;
       continue;
     }
     unit.healthySince = 0;
     // Молодой процесс ещё поднимается — это не смерть, это старт.
-    if (unit.startedAt && Date.now() - unit.startedAt < GRACE_MS) continue;
+    const now = Date.now();
+    const young = withinGrace({
+      now,
+      startedAt: unit.startedAt,
+      bootAt: bootTime(now, uptime()),
+      childAlive: Boolean(unit.child),
+      answered: Boolean(unit.answered),
+      speedup: TIME_SCALE,
+    });
+    if (young) continue;
     unit.failures = (unit.failures ?? 0) + 1;
-    if (unit.failures >= FAILS_TO_RESTART) restart(unit);
+    if (unit.failures >= FAILS_TO_RESTART) await restart(unit);
   }
   // Окно — только когда отвечают обе половины: раньше оно показало бы ошибку.
   if (appPending && UNITS.every((unit) => unit.silentPort === 0)) openAppOnce();
@@ -692,8 +802,18 @@ if (mode === '--install') {
   // Стенд, взятый под наблюдение, уже слушает: его звенья — сразу, не через 20 с.
   checkHops();
 
+  // Перезапуск половины асинхронен и может длиться дольше такта: следующий опрос не накладывается —
+  // но и не ждёт вечно опроса, застрявшего на не вернувшемся `await` (F-436).
+  let tickStartedAt;
   const timer = setInterval(() => {
-    void tick();
+    const startedAt = performance.now();
+    if (!shouldStartTick(tickStartedAt, startedAt, TICK_STUCK_MS)) return;
+    if (tickStartedAt !== undefined)
+      log('опрос идёт дольше предела — считаю потерянным, начинаю новый');
+    tickStartedAt = startedAt;
+    void tick().finally(() => {
+      if (tickStartedAt === startedAt) tickStartedAt = undefined;
+    });
   }, PROBE_MS);
 
   const shutdown = () => {

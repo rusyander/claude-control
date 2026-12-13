@@ -104,7 +104,7 @@ export class RpcSession {
     try {
       await connection.send(out.key, `${out.line}\n`);
     } catch (error) {
-      if (!(error instanceof InputRefused)) this.connection = null;
+      if (!(error instanceof InputRefused)) this.dropConnection(connection);
       throw error;
     }
     this.record({ t: 'control', id: requestId });
@@ -181,16 +181,38 @@ export class RpcSession {
 
   private connect(): Promise<HostConnection> {
     if (this.stopping) return Promise.reject(new Error('session stopping'));
+    // Канал, закрытый с той стороны (срок ack, сброс хостом), не отдаётся: отправка на нём упала бы без повода.
+    if (this.connection?.isGone) this.dropConnection();
     if (this.connection) return Promise.resolve(this.connection);
     this.connecting ??= (async () => {
       const attached = await attachSession(this.dir);
       if (attached.state !== 'live') throw new Error(`session not live: ${attached.state}`);
+      // Сессию закрыли или она кончилась, пока шло подключение: канал не берётся и закрывается —
+      // иначе он донёс бы до CLI ход, которому закрытие уже отказало (F-14).
+      if (this.closed || this.finished) {
+        attached.session.close();
+        throw new Error(this.closed ? 'session closed' : 'session ended');
+      }
       this.connection = attached.session;
       return attached.session;
     })().finally(() => {
       this.connecting = null;
     });
     return this.connecting;
+  }
+
+  /**
+   * Канал хоста не годится (обрыв, срок ack): закрыть и забыть, следующая отправка подключается заново.
+   * `failed` — канал, на котором упала запись: если насос уже подключился заново, поздний сбой
+   * старого канала новый не закрывает (F-42).
+   */
+  private dropConnection(failed?: HostConnection): void {
+    if (failed && failed !== this.connection) {
+      failed.close();
+      return;
+    }
+    this.connection?.close();
+    this.connection = null;
   }
 
   private record(line: Parameters<typeof appendIoRecord>[1]): void {
@@ -225,7 +247,7 @@ export class RpcSession {
             ]);
             continue;
           }
-          this.connection = null;
+          this.dropConnection(connection);
           return;
         }
       }
@@ -242,10 +264,14 @@ export class RpcSession {
         try {
           connection = await this.connect();
         } catch (error) {
+          // Очередь опустошили, пока шло подключение: отказ уже отдан, а первой может стоять чужая отправка.
+          if (this.queue[0] !== next) continue;
           this.queue.shift();
           next.fail(error instanceof Error ? error : new Error(String(error)));
           continue;
         }
+        // Очередь опустошили, пока шло подключение (закрытие, остановка, конец): отказ уже отдан (F-14).
+        if (this.closed || this.finished || this.queue[0] !== next) continue;
         this.queue.shift();
         const out = this.dialect.turn(next.text, next.cmdId, next.uuid);
         try {
@@ -267,7 +293,7 @@ export class RpcSession {
           this.record({ t: 'ack', cmdId: next.cmdId });
         } catch (error) {
           if (error instanceof InputRefused) this.dialect.forget(next.cmdId);
-          else this.connection = null;
+          else this.dropConnection(connection);
           next.fail(error instanceof Error ? error : new Error(String(error)));
         }
       }

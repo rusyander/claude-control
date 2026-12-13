@@ -8,6 +8,7 @@ import type {
   ProjectTestStatus,
 } from '@agentdeck/contracts';
 import { PROJECT_TEST_STATUSES } from '@agentdeck/contracts';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { Button } from '@shared/ui/button';
 import { Icon } from '@shared/ui/icon';
@@ -294,7 +295,7 @@ export function TestFilterBar({
 
           {/* «У меня N минут» отмечает кейсы, а не запускает прогон: запуск остаётся
           той же кнопкой пульта, и человек успевает посмотреть, что ему набрали. */}
-          <Stack direction="row" gap="var(--spacing-xs)" align="end" wrap>
+          <Stack direction="row" gap="var(--spacing-xs)" align="start" wrap>
             <div className={styles.budget}>
               <TextField
                 label={t('tests.risk.budget')}
@@ -303,18 +304,20 @@ export function TestFilterBar({
                 onChange={setMinutes}
               />
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Icon name="calendar" size={16} />}
-              disabled={budgetMinutes(minutes) === undefined}
-              onClick={() => {
-                const value = budgetMinutes(minutes);
-                if (value !== undefined) onPickBudget(value);
-              }}
-            >
-              {t('tests.risk.budgetApply')}
-            </Button>
+            <FieldAction>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Icon name="calendar" size={16} />}
+                disabled={budgetMinutes(minutes) === undefined}
+                onClick={() => {
+                  const value = budgetMinutes(minutes);
+                  if (value !== undefined) onPickBudget(value);
+                }}
+              >
+                {t('tests.risk.budgetApply')}
+              </Button>
+            </FieldAction>
           </Stack>
         </Stack>
       )}

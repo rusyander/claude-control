@@ -25,6 +25,7 @@ export function loginAnswerAction(state: TaskFoldState, att: Attempt): NextActio
       kind: 'stop-step',
       stepId: att.stepId,
       reason: `${END_REASON.stopped}: login lost, human stop`,
+      byHuman: true,
     };
   const override = switchAnswerOf(ask.answer);
   if (!override) return null;

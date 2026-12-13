@@ -1,0 +1,49 @@
+stages:
+  - check
+  - build
+
+variables:
+  PNPM_HOME: /root/.local/share/pnpm
+
+.node:
+  image: node:22-bookworm
+  before_script:
+    - corepack enable
+    - pnpm install --frozen-lockfile
+
+lint:
+  extends: .node
+  stage: check
+  script:
+    - pnpm lint
+    - pnpm typecheck
+
+test:
+  extends: .node
+  stage: check
+  script:
+    - pnpm test
+
+web-build:
+  extends: .node
+  stage: build
+  script:
+    - pnpm build
+  artifacts:
+    paths:
+      - packages/web/dist/
+
+ledger-service:
+  image: golang:1.27
+  stage: check
+  script:
+    - cd services/ledger
+    - go vet ./...
+    - go test ./...
+
+report-tool:
+  image: python:3.15-slim
+  stage: check
+  script:
+    - cd tools/report
+    - python -m unittest discover -s tests -t .

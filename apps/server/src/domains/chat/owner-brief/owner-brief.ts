@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   OWNER_REQUEST_END,
@@ -7,6 +7,7 @@ import {
 } from '@agentdeck/contracts/quality-floor';
 import type { SieveReportRow } from '@agentdeck/contracts/sieves';
 import { RUN_DIR, ensureRunDir } from '../../../lib/run-dir/run-dir.ts';
+import { writeTextFile } from '../../../lib/safe-io/safe-io.ts';
 
 /**
  * Слова владельца и сданные строки отчёта — файлом в копии (живая группа 26.10,
@@ -94,9 +95,7 @@ export function writeOwnerBrief(cwd: string, input: OwnerBriefInput): string | u
     own.push(`## Sieves of the current stage${suffix}\n\n${input.sieves.trim()}\n`);
   }
   ensureRunDir(cwd);
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, [head, ...others, ...own].join('\n'));
-  renameSync(temp, file);
+  writeTextFile(file, [head, ...others, ...own].join('\n'), { preserveForm: false });
   return OWNER_BRIEF;
 }
 

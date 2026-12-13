@@ -33,6 +33,12 @@ export function commandArgv(command: string): string[] {
     }
     if (c === '\\' && i + 1 < command.length) {
       const next = command[i + 1] as string;
+      // Перенос строки (вне '…'): bash убирает `\` с переводом строки до разбора. Без этого `\`
+      // оставался словом argv — корнем диска в Windows, и судья отказывал команде в две строки.
+      if (next === '\n' || (next === '\r' && command[i + 2] === '\n')) {
+        i += next === '\n' ? 1 : 2;
+        continue;
+      }
       const escapes =
         quote === '"'
           ? next === '"' || next === '\\' || next === '$' || next === '`'

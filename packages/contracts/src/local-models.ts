@@ -55,9 +55,24 @@ export type ModelCodingKind = (typeof modelCodingKinds)[number];
 export const modelQuantSchema = object({
   /** Метка квантования: `Q4_K_M`, `UD-Q4_K_XL`, `IQ4_NL`, `Q8_0`. */
   id: string().min(1),
-  /** Имя файла в корне репозитория. */
+  /** Имя файла в репозитории: в корне или в папке квантования (`UD-IQ4_XS/…-00001-of-00002.gguf`). */
   file: string().min(1),
+  /** Размер скачивания: у квантования из нескольких файлов — сумма всех частей. */
   sizeBytes: number().int().positive(),
+  /**
+   * Все части квантования, разрезанного на файлы `-0000N-of-0000M`, по порядку; первая
+   * совпадает с `file` (по ней llama.cpp находит остальные), сумма — `sizeBytes`.
+   * Нет поля — квантование одним файлом.
+   */
+  parts: array(object({ file: string().min(1), sizeBytes: number().int().positive() }))
+    .min(2)
+    .optional(),
+  /**
+   * Байт таблицы вложений по слоям (PLE) внутри файлов квантования. llama.cpp читает её
+   * лениво с диска, поэтому в память карты и оперативную память она не попадает, хотя
+   * входит в размер скачивания. Нет поля — таблицы нет.
+   */
+  pleBytes: number().int().nonnegative().optional(),
   /**
    * Настоящее квантование файла, когда `id` — служебная метка (слой, забранный из
    * Ollama): прочитано из заголовка GGUF (`general.file_type`), например `Q4_K_M`.
@@ -112,6 +127,8 @@ export const catalogModelSchema = object({
   paramsB: number().positive(),
   /** Активных на токен, млрд (у плотной модели равно `paramsB`). */
   activeParamsB: number().positive(),
+  /** Параметров в таблице вложений по слоям (PLE), млрд; входят в `paramsB`, но с диска читаются лениво. */
+  pleParamsB: number().positive().optional(),
   arch: modelArchSchema,
   /** Предел контекста модели, токенов. */
   contextMax: number().int().positive(),
@@ -177,6 +194,8 @@ export const catalogModelSchema = object({
     ...model,
     /** Размер скачивания выбранного по умолчанию квантования, байт. */
     sizeBytes: chosen?.sizeBytes ?? 0,
+    /** Байт ленивой таблицы вложений в выбранном по умолчанию квантовании; нет таблицы — нет поля. */
+    ...(chosen?.pleBytes !== undefined ? { pleBytes: chosen.pleBytes } : {}),
     /** Байт кеша на токен при f16 — им растёт память с контекстом. */
     kvBytesPerToken: kvBytesPerTokenOf(model.arch),
   };
@@ -317,26 +336,56 @@ export function quantSizeOf(model: CatalogModel, quantId?: string): number {
   return model.quants.find((quant) => quant.id === quantId)?.sizeBytes ?? model.sizeBytes;
 }
 
-/** Память под модель с контекстом `context` и выбранным квантованием, ГБ. */
-/** Модель с размером выбранного квантования вместо размера по умолчанию — для арифметики подбора. */
-export function withQuant(model: CatalogModel, quantId?: string): CatalogModel {
-  return quantId ? { ...model, sizeBytes: quantSizeOf(model, quantId) } : model;
+/**
+ * Байт ленивой таблицы вложений по слоям в квантовании; квантование не найдено —
+ * значение модели по умолчанию (так же, как у `quantSizeOf`).
+ */
+export function quantPleOf(model: CatalogModel, quantId?: string): number {
+  const quant = model.quants.find((item) => item.id === quantId);
+  return quant ? (quant.pleBytes ?? 0) : (model.pleBytes ?? 0);
 }
 
+/** Размер весов, которые лежат в памяти устройства: файл без ленивой таблицы вложений. */
+export function deviceWeightsBytes(sizeBytes: number, pleBytes = 0): number {
+  return Math.max(0, sizeBytes - pleBytes);
+}
+
+/** Модель с размером выбранного квантования вместо размера по умолчанию — для арифметики подбора. */
+export function withQuant(model: CatalogModel, quantId?: string): CatalogModel {
+  if (!quantId) return model;
+  // Таблица берётся у выбранного квантования: у квантования без неё ключ убирается,
+  // а не остаётся от умолчания — иначе из его размера вычлось бы чужое.
+  const chosen: CatalogModel = { ...model, sizeBytes: quantSizeOf(model, quantId) };
+  const ple = quantPleOf(model, quantId);
+  if (ple > 0) chosen.pleBytes = ple;
+  else delete chosen.pleBytes;
+  return chosen;
+}
+
+/** Память под модель с контекстом `context` и выбранным квантованием, ГБ. */
 export function modelNeedGb(
   model: CatalogModel,
   context: number,
   kvCache: KvCacheType = 'q8_0',
   quantId?: string,
 ): number {
-  const weights = quantSizeOf(model, quantId) / GB;
+  // Таблица вложений по слоям (PLE) в вес не входит: llama.cpp b11583 читает её
+  // лениво с диска (`TENSOR_READ_LAZY`), поэтому она ни в видеопамяти, ни резидентно
+  // в оперативной — только в файловом кеше.
+  const weights = deviceWeightsBytes(quantSizeOf(model, quantId), quantPleOf(model, quantId)) / GB;
   const kv = (model.kvBytesPerToken * context * KV_FACTOR[kvCache]) / GB;
   return weights + kv + RUNTIME_OVERHEAD_GB + (model.mtp ? MTP_OVERHEAD_GB : 0);
 }
 
 /** Байт, читаемых на один сгенерированный токен. */
 function bytesPerTokenGb(model: CatalogModel): number {
-  return (model.sizeBytes / GB) * (model.activeParamsB / model.paramsB);
+  // Таблица вложений читается по одной строке на слой и на токен — на скорость она
+  // не влияет; доля активных параметров считается от остальных весов.
+  const denseParams = model.paramsB - (model.pleBytes ? (model.pleParamsB ?? 0) : 0);
+  const params = denseParams > 0 ? denseParams : model.paramsB;
+  return (
+    (deviceWeightsBytes(model.sizeBytes, model.pleBytes) / GB) * (model.activeParamsB / params)
+  );
 }
 
 function round(value: number): number {
@@ -356,7 +405,7 @@ export function estimateTokensPerSec(
   offloadGb = 0,
 ): [number, number] {
   const perToken = bytesPerTokenGb(model);
-  const weights = model.sizeBytes / GB;
+  const weights = deviceWeightsBytes(model.sizeBytes, model.pleBytes) / GB;
   const moe = model.activeParamsB < model.paramsB * 0.5;
   const efficiency = moe ? MOE_EFFICIENCY : DENSE_EFFICIENCY;
   const share = weights > 0 ? Math.min(1, offloadGb / weights) : 0;
@@ -969,7 +1018,12 @@ export const LOCAL_REPLY_RESERVE_TOKENS = 4_096;
 
 /** Этап хода локальной модели — тот же набор, что у ленты звена (`HopActivityPhase`). */
 export type LocalActivityPhase =
-  'idle' | 'starting' | 'loading' | 'queued' | 'prompt' | 'generating';
+  | 'idle'
+  | 'starting'
+  | 'loading'
+  | 'queued'
+  | 'prompt'
+  | 'generating';
 
 /**
  * Что чат видит о локальной модели (`GET /api/local-models/activity`, L6): какой сервер стоит,

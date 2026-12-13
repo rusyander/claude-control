@@ -182,7 +182,7 @@ describe('provider-mcp роуты Ф8: cursor и opencode на tmp-HOME', () => 
       JSON.stringify(
         {
           $schema: 'https://opencode.ai/config.json',
-          model: 'anthropic/claude-sonnet-4',
+          model: 'anthropic/claude-sonnet-5-5',
           mcp: {
             srv: { type: 'local', command: ['bun', 'x', 'srv'], enabled: true, futureField: 1 },
           },
@@ -210,7 +210,7 @@ describe('provider-mcp роуты Ф8: cursor и opencode на tmp-HOME', () => 
     });
     expect(put.statusCode).toBe(200);
     const parsed = JSON.parse(readFileSync(cfgPath, 'utf8'));
-    expect(parsed.model).toBe('anthropic/claude-sonnet-4');
+    expect(parsed.model).toBe('anthropic/claude-sonnet-5-5');
     expect(parsed.mcp.srv).toEqual({
       type: 'local',
       command: ['bun', 'x', 'srv2'],

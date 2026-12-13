@@ -19,6 +19,7 @@ export {
   deliverableOf,
   isLedTask,
   isSplitPoint,
+  precheckSplitPoint,
   runSoloWithoutSplitPoint,
   runSplitPoint,
   type SplitPointResult,
@@ -34,6 +35,7 @@ export {
   afterAccept,
   humanActorOf,
   launchable,
+  launchChildren,
   launchSplit,
   markEstimated,
   proposedOfClaim,
@@ -41,4 +43,4 @@ export {
   repoKeyFor,
 } from './split.ts';
 export type * from './split.types.ts';
-export { hasParallelPair, integrationUnitsOf } from './integration.ts';
+export { hasParallelPair, integrationUnitsOf, partsNeedIntegration } from './integration.ts';

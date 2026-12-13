@@ -1,6 +1,6 @@
 ---
 name: ticket-delivery
-description: 'v1 delivery conveyor, superseded by ticket-delivery-2 — only when a panel group or the user names ticket-delivery v1.'
+description: 'Use when a panel group or the user names ticket-delivery v1 — the v1 delivery conveyor, superseded by ticket-delivery-2.'
 ---
 
 # Ticket → an MR that is ready to merge
@@ -42,10 +42,9 @@ after the MR only a reviewer thread or a target conflict reopens the task.
 git branch/checkout/commit/push/fetch · on a target CONFLICT only: `rebase` onto the trunk, then
 `push --force-with-lease` to this ticket's own branch · creating and updating the MR · tracker
 assign, comment, link and the §1 move to in-progress (every LATER status change asks — §12) · the
-frontend code the fix needs · **backend** (Go/Python/SQL/Helm/CI) only after ONE yes, asked in §1 —
-the global read-only default holds until then; a no → the frontend part ships, the backend fix is
-named at `file:line` in the report · review subagents in §9 as `deep-review` plans them, nowhere else. A
-project's own grants (a standing backend yes, say) still apply under this skill.
+frontend code the fix needs · **backend** code (Go/Python/SQL/Helm/CI) the fix needs, verified
+locally by its own tests (kit rule `rules/safety.md`) · review subagents in §9 as `deep-review` plans
+them, nowhere else.
 
 Never authorised: merging · deleting a branch, tag, issue or page · any other force-push (bare
 `--force`, `+refspec`, a branch not this ticket's) · DDL or any data write. DB stays

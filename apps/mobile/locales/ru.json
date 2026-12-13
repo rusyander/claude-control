@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Камера нужна, чтобы считать QR-код спаривания с панелью.",
+    "NSPhotoLibraryUsageDescription": "Фотографии нужны, чтобы приложить снимок экрана к задаче агенту.",
+    "NSMicrophoneUsageDescription": "Микрофон нужен, чтобы надиктовать задачу агенту вместо набора текста.",
+    "NSSpeechRecognitionUsageDescription": "Распознавание речи превращает надиктованное в текст задачи.",
+    "NSLocalNetworkUsageDescription": "AgentDeck подключается к панели на вашем компьютере в локальной сети."
+  }
+}

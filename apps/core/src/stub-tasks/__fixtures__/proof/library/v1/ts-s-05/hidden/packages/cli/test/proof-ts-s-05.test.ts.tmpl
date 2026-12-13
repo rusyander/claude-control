@@ -1,0 +1,70 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const cliDir = fileURLToPath(new URL('..', import.meta.url));
+// Своя пустая книга: help не должен зависеть от ledger.json в каталоге запуска.
+const work = mkdtempSync(join(tmpdir(), 'ledgerly-help-'));
+const data = join(work, 'none.json');
+
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+function run(args: string[]) {
+  return spawnSync(
+    process.execPath,
+    ['--experimental-strip-types', 'src/index.ts', ...args, '--data', data],
+    { cwd: cliDir, encoding: 'utf8' },
+  );
+}
+
+/** Help itself exits 0. */
+function cli(...args: string[]): string {
+  const result = run(args);
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout;
+}
+
+const COMMANDS = ['balance', 'transfer', 'report'];
+const FLAGS = ['--from', '--to', '--amount', '--date', '--memo', '--data', '--json', '--lang'];
+
+function expectFullHelp(text: string): void {
+  const lines = text.split('\n');
+  for (const command of COMMANDS) {
+    // Команда названа в строке справки (в любой раскладке) и имеет пример запуска.
+    expect(text).toMatch(new RegExp(`\\b${command}\\b`));
+    expect(text).toMatch(new RegExp(`ledgerly ${command}\\b`));
+  }
+  for (const flag of FLAGS) expect(text).toContain(flag);
+  // Пример transfer: все три флага со значением в одной строке, в любом порядке.
+  const example = lines.some(
+    (line) =>
+      /ledgerly transfer\b/.test(line) &&
+      ['--from', '--to', '--amount'].every((flag) => new RegExp(`${flag} \\S+`).test(line)),
+  );
+  expect(example, 'one `ledgerly transfer` line with --from, --to and --amount values').toBe(true);
+}
+
+describe('CLI help', () => {
+  it('lists every command, every flag and an example per command', { timeout: 30_000 }, () => {
+    expectFullHelp(cli('help'));
+  });
+
+  it('is the same for an unknown command', { timeout: 30_000 }, () => {
+    // The request pins the text, not the exit code or the stream: exit 1/2 and stderr are usual for an unknown command.
+    const unknown = run(['frobnicate']);
+    const help = run(['help']);
+    expect(help.status).toBe(0);
+    expect(unknown.stdout + unknown.stderr).toBe(help.stdout + help.stderr);
+  });
+
+  it('speaks Russian with --lang ru and keeps commands and flags', { timeout: 30_000 }, () => {
+    const en = cli('help');
+    const ru = cli('help', '--lang', 'ru');
+    expectFullHelp(ru);
+    expect(ru).toMatch(/[а-яё]{4,}/i);
+    expect(ru).not.toBe(en);
+  });
+});

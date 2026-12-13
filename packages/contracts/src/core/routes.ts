@@ -1,5 +1,7 @@
 import type { Dialect, LoginKind } from '@agentdeck/providers/types';
+import type { Capability } from './capability.ts';
 import type { Fact, UnknownAction } from './facts.ts';
+import type { LeadRole } from './lead.ts';
 import type { CREDENTIAL_KINDS, LIMIT_KINDS, RESOURCE_KINDS, ROUTE_KINDS } from './journal-data.ts';
 
 /**
@@ -63,10 +65,34 @@ export interface RouteCaps {
   sessionCap?: number;
 }
 
+/**
+ * Маршрут знает модель аренды только под её собственным именем (F-36): привязка переходника
+ * направляет имена ступеней CLI (`sonnet`, `opus`) в модель аренды (`BoundEndpoint.aliasesToModel`),
+ * а судья подагента считает их моделью сеанса. Возможность — по виду маршрута и по модели аренды
+ * (11 §Two axes), не по имени провайдера:
+ * - `local` — всегда: локальный сервер, свой или человека, ведёт ту модель, что ему отдана, а
+ *   маршрутизатор llama-server ищет имя точно и на чужое отвечает 404;
+ * - `api-key`, `gateway` — когда у модели аренды нет ранга на лестнице CLI (`leaseIsRung` ложно): адрес
+ *   панели бывает локальным сервером на loopback (`api-key`), пресеты шлюза — llama.cpp, Ollama,
+ *   vLLM, а звено шлюза отдаёт имя модели как есть (подмена картой — только при выборе модели
+ *   сеанса), так что полное имя ступени дошло бы до сервера, который его не знает. Модель аренды —
+ *   ступень (модель вендора CLI): вендор обслужит именно ту ступень, которую судья ранжирует;
+ * - `cli-login` (адреса нет) и `stub` (подставной маршрут тестов) — никогда.
+ */
+export function aliasesToLeaseModel(kind: RouteKind, leaseIsRung: boolean): boolean {
+  if (kind === 'local') return true;
+  return (kind === 'api-key' || kind === 'gateway') && !leaseIsRung;
+}
+
 // ── Факты маршрута (01 §Facts, 11 таблица R:PR-03) ────────────────────────────────────
 
 export type RouteFactName =
-  'availability' | 'models' | 'limit' | 'price' | 'credential' | 'context';
+  | 'availability'
+  | 'models'
+  | 'limit'
+  | 'price'
+  | 'credential'
+  | 'context';
 
 /** Каждое чтение маршрута объявляет класс чтения и действие на `unknown` (01 §Facts, P111). */
 export interface RouteFactDecl {
@@ -81,12 +107,55 @@ export interface RouteAvailability {
   state: 'up' | 'startable';
 }
 
+/**
+ * Откуда класс способности модели видит панель (этап 18, §5): `provider` — факт поставщика CLI,
+ * `you` — назван человеком (конфиг маршрута или строка настройки машины), `project` — файл проекта
+ * опустил класс, `learned` — обучение понизило (разжалован делегат), `none` — класс не назван.
+ */
+export const ROUTE_CLASS_SOURCES = ['provider', 'you', 'project', 'learned', 'none'] as const;
+export type RouteClassSource = (typeof ROUTE_CLASS_SOURCES)[number];
+
+/**
+ * Класс способности модели маршрута и его источник (P201, P230). `why` — шаги разрешения класса
+ * (английская проза ядра) и пометки, которые экран добавляет для строк, неприменимых к этому маршруту
+ * (например, строка машины только для другого переходника); `projects` — проекты, чья строка настройки называет другой
+ * класс этой модели (замена всей строки делегирования проектом, P203); `demoted` — причины
+ * разжалования делегата обучением для пар (проект, роль) — тогда `source: 'learned'`, а класс
+ * остаётся тем, что назван: суд `delegate` снимает маршрут для пары, а не меняет класс модели.
+ */
+export interface RouteModelClass {
+  class: Capability;
+  source: RouteClassSource;
+  why: string[];
+  projects?: { repoKey: string; class: Capability }[];
+  demoted?: RouteModelDemotion[];
+}
+
+/**
+ * Одно разжалование делегата обучением: `why` — строка суда дословно; `basis` — на чём суд держится:
+ * `route` — собственные пробы модели на маршруте, `capability` — пробы моделей того же класса (у
+ * холодной модели своих проб мало). От основания зависит, какие ключи сбрасывать, чтобы вернуть модель.
+ */
+export interface RouteModelDemotion {
+  why: string;
+  basis: 'route' | 'capability';
+  /**
+   * Охват, в котором суд разжаловал (F-174): проект и роль ключа обучения. Суд снимает делегата
+   * только для этой пары — в другом проекте или другой роли модель куски получает. Нет — ответ
+   * ядра старше этого поля: охват не назван.
+   */
+  project?: string;
+  role?: LeadRole;
+}
+
 export interface RouteModel {
   id: ModelId;
   sizeBytes?: number;
   contextTokens?: number;
   tools?: boolean;
   images?: boolean;
+  /** Этап 18: класс способности для экрана маршрутов; нет — ядро класс не разрешало. */
+  capability?: RouteModelClass;
 }
 
 export type RouteLimit =
@@ -98,7 +167,10 @@ export type RouteLimit =
 
 /** Цена: деньги — только по таблице; подписка — единицы окна, локальная — время карты (11 R:PR-06). */
 export type RoutePrice =
-  { unit: 'money'; source: string } | { unit: 'window' } | { unit: 'gpu-time' } | { unit: 'none' };
+  | { unit: 'money'; source: string }
+  | { unit: 'window' }
+  | { unit: 'gpu-time' }
+  | { unit: 'none' };
 
 /** Доступ — только НАЛИЧИЕ и вид; значение никогда (11 §Policy, P111). */
 export interface RouteCredential {
@@ -134,6 +206,13 @@ export interface RouteEndpoint {
   baseUrl: string;
   dialect: Dialect;
   keyRef: KeyRef | null;
+  /**
+   * Имя модели аренды у ЭТОГО сервера, если оно не совпадает с именем запроса: маршрутизатор
+   * llama-server (сборка 11583) перечисляет `qwen3.8:27b` как `qwen3.8:27B` и ищет имя точно.
+   * Только для провода — его получает CLI сеанса; журнал, траты и каталог держат имя запроса.
+   * Нет — сервер знает модель под именем запроса.
+   */
+  model?: string;
 }
 
 export interface RouteAcquireSpec {
@@ -150,12 +229,32 @@ export interface RouteAcquireSpec {
   release?: ResourceRelease;
   /** Ожидание слота и запуск прерываемы (`AbortSignal`; контракты без типов DOM и node). */
   signal?: AbortLike;
+  /**
+   * Не вставать в очередь слота: место занято — отказ `local_slot_busy` сразу (F-118). Для сеанса
+   * делегата: суд видел место свободным, а занять его успели позже — шаг уходит на провайдера по
+   * умолчанию, а не ждёт карту. Маршрут без очереди слота флаг не читает.
+   */
+  noWait?: boolean;
 }
 
 export interface AbortLike {
   readonly aborted: boolean;
+  /** Причина снятия (`AbortSignal.reason`); `CORE_STOP_ABORT` — ядро останавливается, задача живёт. */
+  readonly reason?: unknown;
   addEventListener(type: 'abort', listener: () => void): void;
   removeEventListener(type: 'abort', listener: () => void): void;
+}
+
+/**
+ * Причина снятия подготовки при остановке ядра (`stop('keep')`): задача не кончилась, её шаг
+ * начнёт следующее ядро. Маршрут держит то, что следующему ядру нужно найти (место в очереди
+ * слота), и не считает такое снятие отказом от ожидания.
+ */
+export const CORE_STOP_ABORT = 'core-stop';
+
+/** Снятие пришло от остановки ядра, а не от конца или отмены задачи. */
+export function isCoreStop(signal: AbortLike | undefined): boolean {
+  return signal?.aborted === true && signal.reason === CORE_STOP_ABORT;
 }
 
 export type ResourceRelease = 'step-end' | 'unit-end' | 'task-end' | { keep: string };
@@ -197,6 +296,20 @@ export interface RouteRecorder {
   created(resource: RouteResource): void | Promise<void>;
   verified(rid: string, fact: string): void | Promise<void>;
   leak(rid: string, reason: string): void | Promise<void>;
+  /** Сигнал маршрута человеку (строка `signal` журнала задачи); нет — сигнал не пишется. */
+  signal?(record: RouteSignalRecord): void | Promise<void>;
+}
+
+/**
+ * Сигналы, которые пишет сам маршрут: закрытый список (id из каталога ядра). `model-crashed` —
+ * модель аренды своего сервера упала под живым маршрутизатором; деталь называет сбой и исход
+ * перезагрузки на той же аренде. Предмет — имя модели запроса.
+ */
+export interface RouteSignalRecord {
+  signal: 'model-crashed';
+  severity: 'warn';
+  subject: string;
+  detail: string;
 }
 
 export interface RouteLease {
@@ -225,8 +338,13 @@ export interface Route {
    * и порт отвечает пробе здоровья. Иначе `null` и решение класса `endpoint` в журнал через
    * `record`: мёртвый сервер или номер, ушедший чужому процессу на том же порту, адреса не дают.
    * `null` у `cli-login` — адреса нет вовсе, CLI идёт своим входом (решения нет).
+   * `signal` — снятая задача прерывает долгую подготовку адреса (перезагрузка упавшей модели).
    */
-  endpoint(lease: RouteLease, record: RouteRecorder): Promise<RouteEndpoint | null>;
+  endpoint(
+    lease: RouteLease,
+    record: RouteRecorder,
+    signal?: AbortLike,
+  ): Promise<RouteEndpoint | null>;
   release(lease: RouteLease, record: RouteRecorder): Promise<ReleaseOutcome>;
   /**
    * Чистая остановка ядра: освободить всё, что маршрут держит (свои аренды и вернувшиеся после
@@ -307,6 +425,8 @@ export const REFUSAL_CODES = [
   'adapter_not_built',
   /** У CLI нет ни хука до вызова, ни оверлея запретов — защиту ядра не поставить (03:60, P81). */
   'no_core_hook',
+  /** Место карты своей модели занято, а запрос просил не ждать (`noWait`, сеанс делегата; F-118). */
+  'local_slot_busy',
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 

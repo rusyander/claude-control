@@ -180,30 +180,40 @@ describe('ход агента панели с телефона', () => {
   // кадры, и живой ход обрывался (а сервер его останавливал).
   it('возврат из фона: просроченный таймер не рвёт живой ход', async () => {
     const encoder = new TextEncoder();
-    const alive = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(
-          encoder.encode(frame({ kind: 'start', conversationId: 'c1', providerId: 'claude' })),
-        );
-        setTimeout(
-          () =>
-            setImmediate(() => {
-              // «Фон»: поток JS стоит дольше двух порогов тишины подряд.
-              const until = Date.now() + 150;
-              while (Date.now() < until) {
-                // занято
-              }
-              // Кадр, пришедший «пока спали», доходит уже после просроченного
-              // таймера тишины — как при возврате приложения на экран.
-              setTimeout(() => {
-                controller.enqueue(encoder.encode(frame({ kind: 'done', reply: 'Готово.' })));
-                controller.close();
-              }, 0);
-            }),
-          5,
-        );
+    let slept = false;
+    const alive = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(frame({ kind: 'start', conversationId: 'c1', providerId: 'claude' })),
+          );
+        },
+        // Ход ждёт следующий кадр (при нулевом запасе pull зовётся только под
+        // ожидающее чтение): таймер тишины взводится в этом же такте.
+        pull(controller) {
+          if (slept) return;
+          slept = true;
+          // Срок «сна» раньше срока тишины, поэтому под нагрузкой, когда к фазе
+          // таймеров просрочены оба, сон всё равно идёт первым. Сон прямо в
+          // таймере: через setImmediate он уходил в фазу после таймеров, и
+          // таймер тишины успевал сработать до сна — настоящая тишина, обрыв.
+          setTimeout(() => {
+            // «Фон»: поток JS стоит дольше двух порогов тишины подряд.
+            const until = Date.now() + 150;
+            while (Date.now() < until) {
+              // занято
+            }
+            // Кадр, пришедший «пока спали», доходит уже после просроченного
+            // таймера тишины — как при возврате приложения на экран.
+            setTimeout(() => {
+              controller.enqueue(encoder.encode(frame({ kind: 'done', reply: 'Готово.' })));
+              controller.close();
+            }, 0);
+          }, 5);
+        },
       },
-    });
+      { highWaterMark: 0 },
+    );
     fetchMock.mockResolvedValue(new Response(alive));
     const outcome = await runPanelAgent(
       { messages: [{ role: 'user', content: 'x' }], context: { route: 'phone' } },

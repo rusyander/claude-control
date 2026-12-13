@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import {
+  archiveAccount,
+  balanceOf,
+  createIdSource,
+  emptyLedger,
+  LedgerError,
+  money,
+  postTransfer,
+  type Account,
+  type Ledger,
+} from '../src/index.ts';
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+  { id: 'old', name: 'Old card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function funded(): Ledger {
+  const ids = createIdSource('tx');
+  return postTransfer(
+    emptyLedger(accounts),
+    { from: 'cash', to: 'card', amount: money(500, 'EUR'), bookedOn: '2026-03-01', memo: '' },
+    () => ids.next(),
+  );
+}
+
+function codeOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(LedgerError);
+    return (error as LedgerError).code;
+  }
+  throw new Error('expected a LedgerError');
+}
+
+describe('proof ts-l-03: archiveAccount', () => {
+  it('archives an empty account into a new ledger', () => {
+    const before = funded();
+    const after = archiveAccount(before, 'old');
+    expect(after.accounts.get('old')?.archived).toBe(true);
+    expect(before.accounts.get('old')?.archived).toBe(false);
+    expect(after.entries).toEqual(before.entries);
+    expect(after.accounts.get('cash')).toEqual(before.accounts.get('cash'));
+  });
+
+  it('refuses an account that still holds money', () => {
+    const ledger = funded();
+    expect(codeOf(() => archiveAccount(ledger, 'card'))).toBe('account-not-empty');
+    expect(codeOf(() => archiveAccount(ledger, 'cash'))).toBe('account-not-empty');
+    expect(ledger.accounts.get('card')?.archived).toBe(false);
+  });
+
+  it('refuses an unknown account', () => {
+    expect(codeOf(() => archiveAccount(funded(), 'nope'))).toBe('unknown-account');
+  });
+
+  it('changes nothing when the account is already archived', () => {
+    const once = archiveAccount(funded(), 'old');
+    const twice = archiveAccount(once, 'old');
+    expect(twice.accounts.get('old')?.archived).toBe(true);
+    expect([...twice.accounts.values()]).toEqual([...once.accounts.values()]);
+    expect(balanceOf(twice, 'old')).toEqual(money(0, 'EUR'));
+  });
+
+  it('keeps the archived account out of new transfers', () => {
+    const ids = createIdSource('tx', 10);
+    const ledger = archiveAccount(funded(), 'old');
+    expect(() =>
+      postTransfer(
+        ledger,
+        { from: 'card', to: 'old', amount: money(100, 'EUR'), bookedOn: '2026-03-02', memo: '' },
+        () => ids.next(),
+      ),
+    ).toThrow(LedgerError);
+  });
+});

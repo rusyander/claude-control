@@ -10,6 +10,7 @@ import { absent, readFact } from '../../lib/facts/read-fact.ts';
 import type { ReadClassName } from '../../lib/facts/read-classes.ts';
 import { createExclusive, listDir, readBytesSync } from '../../platform/safe-io/files.ts';
 import { isPresetId } from './presets.ts';
+import { reservedIdProblems } from './problems.ts';
 
 /**
  * Библиотека сценариев человека: `<дом ядра>/scenarios/<id>@<v>.json`, каждая версия пишется
@@ -51,9 +52,11 @@ export function parseScenarioText(text: string): ParsedScenario {
     return { ok: false, reason: `not JSON: ${(error as Error).message}` };
   }
   const parsed = scenarioSchema.safeParse(json);
-  return parsed.success
-    ? { ok: true, scenario: parsed.data }
-    : { ok: false, reason: issuesOf(parsed.error).join('; ') };
+  if (!parsed.success) return { ok: false, reason: issuesOf(parsed.error).join('; ') };
+  const reserved = reservedIdProblems(parsed.data);
+  return reserved.length > 0
+    ? { ok: false, reason: reserved.join('; ') }
+    : { ok: true, scenario: parsed.data };
 }
 
 export type LibraryRead =

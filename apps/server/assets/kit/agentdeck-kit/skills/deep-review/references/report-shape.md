@@ -12,7 +12,12 @@ fixes — is in the user's language. **Written by `review-merge.mjs assemble`** 
 `review-plan.mjs skeleton` with every header line below, the computable ones filled, then the `--fill
 header.md` applied — each `**Key:** value` line replaces the skeleton's, each `## Section` body lands
 under that heading — then the gate; refused → `<out>.draft.md` plus the problems, never a file at the
-guarded path. A run without lanes starts from `node <kit>/tools/review-plan.mjs skeleton --plan
+guarded path. `header.md` carries only what no tool computes — title, current head, `Radius`,
+`Coverage`, `Acceptance`, `Verified`, `Live`, `Taken on trust`, and the sections "What was checked",
+"Verdict on the stated", "Out of scope", "Done well". Assemble builds the skeleton, fills `Ledger`,
+`Passes` / `Classes` from the lanes, `Dropped` from the kills, renumbers F-01… (🔵 first), computes
+`Summary` / `Score`, and runs the report gate: refused → fix `header.md` and rerun. A run without lanes
+starts from `node <kit>/tools/review-plan.mjs skeleton --plan
 <plan.json> --tier <T>` (a `plan --scratch none` sizes only) and fills its `⟨fill: …⟩` blanks in one
 Write. The guard checks the file at Write, and at Stop when a shell command wrote it. Refused: a missing `Tier` · `Radius` · `Verified` · `Taken on trust` · `Score`; a
 finding without `Where` / `Axis` / `Status` (a one-line 🟢 carries them inline, §6); a 🔴/🟡 without
@@ -21,7 +26,8 @@ finding without `Where` / `Axis` / `Status` (a one-line 🟢 carries them inline
 — fewer than N is a coverage gap); T2 with a `Live` line naming
 fewer than two variation classes and no "not run — <why>"; a T2 🔴/🟡 naming no rung (`L1`…`L4`, or
 `L0 — <why>`); T1/T2 without `Coverage`, without all eight `Passes` keys, without a counted
-`Acceptance` or `Ledger`, or with a `Classes` line short of its six keys; "no blocking findings", LGTM
+`Acceptance` or `Ledger`, an `Acceptance` without the description count, or with a `Classes` line
+short of its six keys; "no blocking findings", LGTM
 or "ready to merge" while `Coverage` names a gap or `Ledger` counts short; a pass that struck nothing
 and says nothing (`**Dropped:** none — <why>`). An `Edit` of an older report may only fail to remove
 what the file has.
@@ -32,7 +38,7 @@ new ones continue the numbering; a `fixed` it meets is confirmed the way it was 
 ## Order — the reader stops early, so order is the deliverable
 
 1. **What was checked** — the coverage ledger per zone, one verdict row per radius consumer (`checked
-at file:line` · `unaffected, because …` · `not checked`), the acceptance matrix, the commands run.
+   at file:line` · `unaffected, because …` · `not checked`), the acceptance matrix, the commands run.
    Each candidate that died under proof: one `- ✗` line naming the paths its defence covered.
 2. **Verdict on the stated** — does it do what the MR says; bugs genuinely fixed, with evidence.
 3. **Findings** — the 🔵 security block first, then 🔴 · 🟡 · ❓.
@@ -41,8 +47,8 @@ at file:line` · `unaffected, because …` · `not checked`), the acceptance mat
 6. **Nits** — every 🟢, ONE line each, fields inline (the guard reads exactly this; a heading block is
    accepted too, never needed):
    `- F-NN 🟢 <thesis> — **Where:** \`file:line\` · **Axis:** <axis> · **Status:** open`.
-A bold field line right under it (`- **Thread:** …`) stays that nit's. Only 🟢: a one-line 🔴/🟡/❓
-is refused — they owe `Evidence` and the card fields below.
+   A bold field line right under it (`- **Thread:** …`) stays that nit's. Only 🟢: a one-line 🔴/🟡/❓
+   is refused — they owe `Evidence` and the card fields below.
 
 ## Skeleton
 
@@ -58,7 +64,8 @@ is refused — they owe `Evidence` and the card fields below.
 new parsers (`rg 'Unmarshal|parse'` 0) · registries — role×action 6×9 · deviance — 3 queries to
 `sessions` · claims — detector differential 1125 lines · history — `git log -S'maskAll'` · attacker —
 long input, `%2F`, replay
-**Acceptance:** 14 criteria — met 9 · partly 2 · not met 1 · uncheckable 1 · out of frame 1
+**Acceptance:** 14 criteria — met 9 · partly 2 · not met 1 · uncheckable 1 · out of frame 1 · description 6
+claims — true 3 · partly 1 · false 1 · uncheckable 1
 **Ledger:** 461/461 files · lanes 4 · rounds 3 of 3 · remainder estimate ≈6 (`review-plan.mjs check`)
 **Classes:** siblings — `rg 'limit' svc/send.go` 2 → F-01 · parity — 3 calls compared · hang — n/a:
 response holds no one-time data · before gate — `limiter.go:40` · environment — n/a · contract —

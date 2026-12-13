@@ -1,0 +1,26 @@
+{
+  "title": {
+    "ru": "Своя модель с MTP больше не падает на длинном разговоре на видеокарте NVIDIA",
+    "en": "An own model with MTP no longer crashes in a long conversation on an NVIDIA card"
+  },
+  "summary": {
+    "ru": "С черновиком MTP (предсказание нескольких токенов) сервер модели llama.cpp при продолжении разговора из частично переиспользованного кеша обращался к чужой памяти видеокарты и падал с «illegal memory access» на 30–35 тысячах токенов — задача теряла модель посреди работы. Ошибка воспроизводится и на сборке, которую llama.cpp считает исправленной. Теперь модель поднимается без черновика: генерация медленнее, но разговор доходит до конца окна.",
+    "en": "With the MTP draft (multi-token prediction) the llama.cpp model server, when a conversation continued from a partly reused cache, read foreign GPU memory and crashed with «illegal memory access» at 30–35 thousand tokens — the task lost its model mid-work. The bug also reproduces on the build llama.cpp considers fixed. Now the model starts without the draft: generation is slower, but the conversation reaches the end of the window."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Модель со слоем MTP запускается без черновика на любой сборке llama.cpp: на установленной панелью b11583 он падал в каждом длинном разговоре, на более новой b12366 — в одном прогоне из двух. Черновик вернётся, когда найдётся сборка, на которой он не падает ни разу.",
+        "en": "A model with an MTP layer starts without the draft on any llama.cpp build: on b11583, which the panel installs, it crashed in every long conversation, on the newer b12366 in one run out of two. The draft comes back once a build is found where it never crashes."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Оценки памяти и скорости в каталоге своих моделей считаются без черновика MTP — так, как модель на самом деле поднимется: без надбавки памяти под слой и без ускорения генерации.",
+        "en": "Memory and speed estimates in the own-model catalog are computed without the MTP draft — the way the model actually starts: no memory surcharge for the layer and no generation speed-up."
+      }
+    }
+  ]
+}

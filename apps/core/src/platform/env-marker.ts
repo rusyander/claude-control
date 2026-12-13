@@ -187,8 +187,14 @@ async function windowsMarked(
   helper: (op: HelperOp, plan: string) => Promise<ToolRun>,
   scope: MarkerSweepScope,
 ): Promise<Fact<ProcessIdentity[]>> {
-  const first = await winScan(wanted, helper);
-  if ('unknown' in first) return first;
+  let first = await winScan(wanted, helper);
+  // Сбой самого помощника (PowerShell не уложился под нагрузкой, вывод оборван) — второй запуск:
+  // один сбой — не доказательство живой сироты; не ответил и второй — сомнение, как было.
+  if ('unknown' in first) {
+    await new Promise((done) => setTimeout(done, SETTLE_MS));
+    first = await winScan(wanted, helper);
+    if ('unknown' in first) return first;
+  }
   const verdict = judgeWinEnviron(first, scope);
   if (!('unknown' in verdict) || first.read === 0) return verdict;
   await new Promise((done) => setTimeout(done, SETTLE_MS));

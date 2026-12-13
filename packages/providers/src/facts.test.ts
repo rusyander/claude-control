@@ -62,7 +62,7 @@ const EXPECTED: Record<string, Expected> = {
     vars: [],
     file: ['codex-toml', 'openai-compat', 'responses'],
     vendors: ['openai'],
-    ladder: ['gpt-codex-spark', 'gpt-codex'],
+    ladder: ['gpt-luna', 'gpt-terra', 'gpt-sol'],
   },
   gemini: {
     name: 'Gemini CLI',

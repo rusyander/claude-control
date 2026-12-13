@@ -1,0 +1,108 @@
+{
+  "title": {
+    "ru": "Ядро задач проверяет проект на npm под Windows и точнее переносит проверки из CI",
+    "en": "The core checks an npm project on Windows and imports CI checks more faithfully"
+  },
+  "summary": {
+    "ru": "Прогон ядра на настоящем репозитории с npm, pnpm и CI на GitHub Actions упирался в отказы, которые никакой правкой кода не снимались. Под Windows ядро не умело запустить сам npm: лаунчер `npm.cmd` из установки node имеет свою форму, не похожую на обёртки пакетов, и каждая проверка на npm получала «нет вердикта: окружение». Теперь лаунчер разбирается, и npm запускается как node со своим `npm-cli.js` без оболочки.",
+    "en": "A core run on a real repository with npm, pnpm and GitHub Actions CI hit refusals no code change could clear. On Windows the core could not launch npm itself: the `npm.cmd` launcher of a node install has its own form, unlike package wrappers, and every npm check got «no verdict: environment». Now the launcher is parsed, and npm runs as node with its own `npm-cli.js`, without a shell."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Под Windows `npm` и `npx` из установки node запускаются без оболочки: лаунчер разбирается целиком, обновлённый глобально npm берётся так же, как его выбрал бы сам лаунчер. Нераспознанная обёртка `.cmd` больше не обрывает поиск, если рядом лежит разбираемая `.ps1` того же инструмента.",
+        "en": "On Windows `npm` and `npx` of a node install run without a shell: the launcher is parsed whole, and a globally updated npm is picked the way the launcher itself would pick it. An unrecognised `.cmd` wrapper no longer ends the search when a parsable `.ps1` of the same tool sits beside it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка, перенесённая из GitHub Actions, запускается с `env:` своего шага, задания и workflow (шаг важнее задания, задание важнее workflow). Раньше окружение терялось, и шаг с переключателем набора гонял совсем другой набор тестов. Значение-выражение `${{ … }}` вне CI не вычислить, поэтому такая переменная не задаётся и называется в заметках профиля. Тот же argv с другим окружением — отдельная проверка со своим ключом записи.",
+        "en": "A check imported from GitHub Actions runs with the `env:` of its step, job and workflow (step over job, job over workflow). The environment used to be lost, and a step with a suite switch ran a different test set. An `${{ … }}` expression cannot be evaluated off CI, so such a variable is left unset and named in the profile notes. The same argv with another environment is a separate check with its own record key."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Шаги задания GitHub Actions, которое берёт артефакты других заданий (`actions/download-artifact`), больше не становятся проверками: их входы существуют только на CI, и вне его такой шаг краснел на любом дереве, а задача упиралась в неисправимый «дефект». Отброшенные шаги называются в заметках профиля. `timeout-minutes` шага или задания переходит в проверку: первый прогон без истории получает срок не меньше объявленного CI, поэтому набор, которому CI даёт 40 минут, не снимается на 30-й.",
+        "en": "Steps of a GitHub Actions job that takes artifacts of other jobs (`actions/download-artifact`) no longer become checks: their inputs exist only on CI, off CI such a step was red on any tree, and the task stalled on an unfixable «defect». The dropped steps are named in the profile notes. The `timeout-minutes` of a step or job is carried into the check: a first run with no history gets a deadline no shorter than the CI-declared one, so a suite CI gives 40 minutes is no longer cut at minute 30."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Команда CI по пакетам с селектором `--filter` / `-F`, который выбирает не все пакеты (`!@scope/core`, одно имя, `./каталог`), больше не превращается в проверку на каждом пакете: исключённый в CI пакет не становится обязательным для задачи. Такая команда идёт своей проверкой ровно в том виде, в каком её гоняет CI. Непонятый селектор (например, `...[origin/main]`) оставляет прежнее поведение и называется в заметках профиля.",
+        "en": "A CI command over packages with a `--filter` / `-F` selector that picks not every package (`!@scope/core`, a single name, `./dir`) no longer turns into a check on every package: a package CI excludes is no longer required for the task. Such a command runs as its own check, exactly as CI runs it. A selector that is not understood (e.g. `...[origin/main]`) keeps the old behaviour and is named in the profile notes."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка из CI, чей раннер тестов запущен не в штатной форме (`vitest run --coverage…`, `go test -race ./...`, `pnpm -r --filter … test`), называет упавшие тесты по своему выводу. Прогон по-прежнему идёт целиком. Раньше такой красный оставался без имён тестов, и даже красный в нетронутом коде засчитывался задаче как дефект. Теперь упавший тест вне изменения ведёт к прогону базы. В выводе `pnpm -r` снимается приставка пакета, а путь теста считается от каталога пакета.",
+        "en": "A CI check whose test runner runs in a non-standard form (`vitest run --coverage…`, `go test -race ./...`, `pnpm -r --filter … test`) names its failing tests from its own output. The run still covers everything. Such a red used to carry no test names, so even a red in untouched code was charged to the task as a defect. Now a failing test outside the change leads to a base run. In `pnpm -r` output the package prefix is stripped, and a test path is taken from the package directory."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Прогон базы, в котором раннер упал до первого теста и не назвал ни одного упавшего, больше не доказывает, что тесты финала на базе зелёные. Раньше такой красный финала засчитывался задаче как дефект, и шёл шаг исправления кода, которому нечего было исправлять. Теперь это класс «окружение» с номером записи базы в причине. Правило для финала без имён тестов не изменилось.",
+        "en": "A base run whose runner died before the first test and named no failing test no longer proves the final's tests are green on the base. Such a final red used to be charged to the task as a defect, with a code-fix step that had nothing to fix. Now it is classed as environment, with the base record id in the reason. The rule for a final with no test names is unchanged."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Прогон базы в воркспейсе pnpm 12 доходит до тестов. Раньше `pnpm -r` отказывался запускаться в дереве базы, потому что корневой `node_modules` там был ссылкой на зависимости копии, и каждый прогон базы падал до первого теста. Теперь `node_modules` базы — настоящий каталог со ссылками на записи копии. Соседний пакет воркспейса берётся из дерева базы, а не с финала копии, так что тест базы проверяет код базы. Если ссылку снять не удалось, дерево базы остаётся на месте и не удаляется сквозь неё в зависимости копии.",
+        "en": "A base run in a pnpm 12 workspace reaches its tests. `pnpm -r` used to refuse to start in the base tree because the root `node_modules` there was a link to the copy's dependencies, so every base run died before the first test. Now the base `node_modules` is a real directory of links to the copy's entries. A sibling workspace package comes from the base tree, not from the copy's final code, so a base test checks base code. If a link cannot be removed, the base tree stays in place and is never deleted through it into the copy's dependencies."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Нестабильный тест в проверке, которая гоняет весь набор и не умеет повторить один тест (команда из CI), больше не блокирует публикацию навсегда. Если тот же тест прошёл в другом законченном прогоне той же проверки на том же содержимом, он считается нестабильным, а не дефектом задачи. Остальные красные судятся как раньше. У проверки с узким повтором правило не изменилось.",
+        "en": "A flaky test in a check that runs the whole suite and cannot rerun a single test (a CI command) no longer blocks publishing forever. If the same test passed in another complete run of that check on the same content, it counts as flaky, not as a defect of the task. The remaining reds are judged as before. A check with narrow retries keeps its rule."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка из CI, где vitest, jest, pytest или `go test` запущены со своими флагами, теперь повторяет упавшие тесты по имени, как и проверка в штатной форме. Повтор идёт той же командой CI с фильтром имён раннера и без порога покрытия, а основной прогон остаётся ровно таким, как в CI. Если тест прошёл в повторе, он считается нестабильным и уходит в карантин. Если выборка не нашла ни одного теста, повтор ничего не доказывает. Для команд, где такой повтор не собрать (свой фильтр имён в команде, cargo, скрипт пакета), профиль называет причину.",
+        "en": "A CI check that runs vitest, jest, pytest or `go test` with its own flags now retries its failed tests by name, like a check in the plain form. The retry runs the same CI command with the runner's name filter and no coverage threshold, while the main run stays exactly as in CI. A test that passes on retry counts as flaky and goes to quarantine. A retry whose selection matched no test proves nothing. For commands where such a retry cannot be built (an own name filter in the command, cargo, a package script), the profile names the reason."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Итоговая проверка больше не объявляет дефектом задачи нестабильный тест, который упал рядом со старыми красными тестами. Если на финале красны и тесты, красные ещё на базе, и тест, который на базе не падал, повторяется только этот последний, по имени и до двух раз. Прошёл в повторе — он нестабилен и уходит в карантин, а старые красные остаются в итоговом отчёте. Не прошёл — это дефект, как раньше. Для команды CI вида `pnpm -r --filter … test` тест повторяется в своём пакете, если скрипт тестов пакета — сам раннер без своих флагов; про остальные пакеты профиль пишет заметку. Упавший describe vitest теперь тоже считается названным красным, а вывод раннера внутри текста ошибки больше не принимается за упавший тест.",
+        "en": "The final check no longer calls a flaky test a defect of the task when it fails next to old red tests. When the final run is red with tests that were already red on the base plus a test that passed on the base, only that last test is retried, by name and at most twice. If it passes on retry, it counts as flaky and goes to quarantine, while the old reds stay in the final report. If it fails again, it is a defect as before. For a CI command like `pnpm -r --filter … test`, the test is retried inside its own package when that package's test script is the plain runner with no flags of its own; the profile adds a note for the other packages. A failed vitest describe now also counts as a named red, and runner output quoted inside an error message is no longer taken for a failed test."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка из CI вида `pnpm -r … test` больше не судит по половине набора. pnpm по умолчанию бросает остальные пакеты, как только один упал, и красные тесты брошенных пакетов оставались без имени, а прогон выглядел законченным. Теперь проверка идёт с `--no-bail`: вердикт тот же, но каждый пакет доходит до своего итога. Прогон, брошенный на середине, больше не считается законченным: по нему не повторяют тесты по имени, он не доказывает нестабильность теста, а его короткая длительность не укорачивает срок следующего прогона — раньше следующий полный прогон снимался посреди тестов. Упавшие тесты vitest с меткой проекта (`FAIL  shared  src/… > …`) теперь тоже названы.",
+        "en": "A CI check like `pnpm -r … test` no longer judges by half of the suite. By default pnpm abandons the remaining packages as soon as one fails, so the red tests of the abandoned packages stayed unnamed while the run looked complete. The check now runs with `--no-bail`: the verdict is the same, but every package reaches its own summary. A run abandoned midway no longer counts as complete: its tests are not retried by name, it does not prove a test flaky, and its short duration no longer shortens the deadline of the next run, which used to cut the next full run off in the middle of its tests. Failed vitest tests carrying a project label (`FAIL  shared  src/… > …`) are now named too."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Итоговая проверка больше не бросает долгий фоновый прогон той же проверки на полпути. Если проверку на новом ключе уже гнал фоновый прогон, ожидание обрывалось через 10 минут: держатель объявлялся зависшим, свой прогон слота не получал, и итог называл запись отсутствующей, хотя держатель был жив. Теперь ожидание длится не меньше срока прогона самого держателя — по истории этой проверки, а без неё по умолчанию или по бюджету из CI.",
+        "en": "The final check no longer abandons a long background run of the same check halfway. When a background run was already running the check at a new key, the wait gave up after 10 minutes: the holder was declared stuck, the own run got no slot, and the outcome called the record missing while the holder was still alive. The wait now lasts at least as long as the holder's own run deadline, taken from this check's history, or from the default or the CI budget when there is none."
+      }
+    }
+  ]
+}

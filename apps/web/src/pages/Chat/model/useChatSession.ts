@@ -23,6 +23,7 @@ import { visibleChats } from '../lib/visibleChats';
 import { runViewChat } from '../lib/runViewChat';
 import { childOfRun } from '../lib/childOfRun';
 import { runForUrl } from '../lib/runForUrl';
+import { useDraftListRetry } from './useDraftListRetry';
 
 export interface ChatSessionInput {
   /** Все разговоры из истории Claude Code — по ним находится «повзрослевший» чат. */
@@ -250,10 +251,12 @@ export function useChatSession({ chats }: ChatSessionInput): ChatSession {
   }, [ws.state.activeTabId]);
 
   // Новый чат становится настоящим после первого ответа: тогда Claude Code
-  // выдаёт sessionId, и разговор находится в списке.
+  // выдаёт sessionId, и разговор находится в списке. Следующий ход того же
+  // черновика — сразу, как список его принёс, не дожидаясь конца (`runViewChat`).
+  const continues = run.continuesSession === true;
   useEffect(() => {
     if (activeChat) return;
-    const created = runViewChat(chats, run.sessionId, isRunning);
+    const created = runViewChat(chats, run.sessionId, isRunning, continues);
     if (!created) return;
 
     // Ключ контекста меняется с `home`/`project:…` на `chat:<id>`. Переносим на
@@ -272,7 +275,22 @@ export function useChatSession({ chats }: ChatSessionInput): ChatSession {
     writeUrl(created.id);
     refresh(created.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run.sessionId, isRunning, chats, activeChat]);
+  }, [run.sessionId, isRunning, continues, chats, activeChat]);
+
+  // Список пришёл без разговора черновика (ядро молча пропускает запись, что не прочлась) —
+  // перечитать его ещё несколько раз, а не ждать десятисекундного опроса. Только у черновика
+  // «Нового чата» (`new-…`): показанный из пульта чужой прогон в списке может не появиться никогда.
+  useDraftListRetry({
+    awaiting:
+      draftId?.startsWith('new-') === true &&
+      !activeChat &&
+      Boolean(run.sessionId) &&
+      chats !== undefined &&
+      !chats.some((chat) => chat.id === run.sessionId) &&
+      (!isRunning || continues),
+    key: `${draftId ?? ''}:${run.sessionId ?? ''}`,
+    refresh: () => refresh(),
+  });
 
   const startNewChat = (): void => {
     // Разговор, которого вкладка ждала из списка, больше не нужен: человек

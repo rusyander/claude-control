@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -11,6 +10,7 @@ import {
   type PanelActionResult,
   type PanelPendingAction,
 } from '@agentdeck/contracts/panel-agent';
+import { deadPort } from '../../lib/__fixtures__/dead-port.ts';
 import type { AnyPanelAction } from './registry.ts';
 import type { MemoryContours } from '../../domains/platform/contours/__fixtures__/memory-contours.ts';
 import {
@@ -173,16 +173,6 @@ const human = async (options: InjectOptions) => {
   return response;
 };
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => resolve(typeof address === 'object' && address ? address.port : 0));
-    });
-  });
-
 /** Каталог заглушек впереди PATH: каждая отказывает, ничего не скачав. */
 function blockedToolsDir(): string {
   const dir = join(home, 'sweep-bin');
@@ -208,7 +198,7 @@ function seedExtraStores(config: string, project: string): void {
     sessionId: CHAT_TITLE,
     timestamp: '2026-09-28T11:00:00.000Z',
     cwd: project,
-    message: role === 'user' ? { role, content } : { role, model: 'claude-sonnet-4-5', content },
+    message: role === 'user' ? { role, content } : { role, model: 'claude-sonnet-5-5', content },
   });
   write(
     join(transcripts, `${CHAT_TITLE}.jsonl`),
@@ -313,9 +303,9 @@ beforeAll(async () => {
   registerAccessGate(instance, access);
   registerEmptyBodyGuard(instance);
   registerCodedErrors(instance);
-  // Порт шлюза — свободный, не 5179: случайный запрос не должен дойти до живого ядра на машине.
+  // Порт шлюза — мёртвый, не 5179: случайный запрос не должен дойти до живого ядра на машине.
   contours = memoryContours();
-  contours.setUserGateway(listeningGateway(await freePort()));
+  contours.setUserGateway(listeningGateway(await deadPort()));
   const runtime = createRuntime(ctx, 'http://127.0.0.1:1', { contours });
   shutdown = () => runtime.shutdown();
   for (const register of buildRouteTable(runtime, access)) register(instance, ctx);

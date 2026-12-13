@@ -149,6 +149,15 @@ export const composedEn: Record<ComposedMessageCode, string> = {
     "Long run: {{count}} old stream frames were dropped from the panel's memory. The full conversation is in the chat history once the turn ends.",
   'chat-stop-unconfirmed-notice':
     "The agent process ({{pid}}) could not be stopped: without a process snapshot the panel cannot verify that this number is still the agent's, and it never touches a foreign process. The run stays running — press Stop again; after a panel restart it is picked up again.",
+  'chat-model-words-notice': 'Task model — {{model}}: named in the words "{{phrase}}".',
+  'chat-model-words-live-notice':
+    'Model {{model}} named in the words "{{phrase}}": the CLI of the running conversation switched to it — it answers from the next turn.',
+  'chat-model-words-next-notice':
+    'Model {{model}} named in the words "{{phrase}}", but the running conversation did not take it: {{reason}}. The next turns keep the previous model; the next task of this conversation takes it — after "Stop".',
+  'chat-model-words-pending-notice':
+    'Model {{model}} named in the words "{{phrase}}", but the core has not switched it yet: the CLI changes the model only at the end of a turn with no tools open. Until then the turns keep the previous model; the outcome comes as a note in the next turn of this conversation.',
+  'chat-model-words-refused-notice':
+    'The core did not accept model {{model}} from the words: {{reason}}. The turn keeps the previous model.',
   'split-group-run-not-started': 'the run did not start',
   'sieve-gap-conflicts':
     'integration sieve: merging with fresh main conflicts in {{files}} — rebase the branch onto fresh main and resolve the conflict',

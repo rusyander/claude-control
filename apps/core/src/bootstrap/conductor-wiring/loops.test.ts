@@ -1,9 +1,11 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AdapterRegistry, CliAdapter, SessionHandle } from '../../adapters/index.ts';
 import type { ConductorHooks } from '../../conductor/run/run.types.ts';
 import { seedSession } from '../../conductor/model-tools/__fixtures__/seed.ts';
-import { writeLibraryScenario } from '../../conductor/scenario/index.ts';
+import { libraryFile, scenarioText, writeLibraryScenario } from '../../conductor/scenario/index.ts';
+import { readJournalLines } from '../../journal/read-lines.ts';
 import { createTaskRegistry, type TaskRegistry } from '../../conductor/tasks.ts';
 import {
   CREATED,
@@ -34,6 +36,7 @@ interface Stand {
   loops: Loops;
   notes: { event: string; data: Record<string, unknown> }[];
   calls: string[];
+  scenariosDir: string;
 }
 
 const opened: Stand[] = [];
@@ -54,6 +57,7 @@ function fakeRoad(calls: string[]): SessionRoad {
     started: () => undefined,
     contextFor: () => ({}) as never,
     layerInventory: () => null,
+    consult: async () => null,
     attach: (input: RoadAttach) => {
       calls.push(`attach:${input.sessionId}:${input.resumed === true}`);
       return {
@@ -68,6 +72,10 @@ function fakeRoad(calls: string[]): SessionRoad {
     searchPath: async () => '',
     releaseTask: async (task) => {
       calls.push(`release:${task.taskId}`);
+      return { verified: [], leaks: [], unread: [] };
+    },
+    releaseLeases: async (task) => {
+      calls.push(`release-leases:${task.taskId}`);
       return { verified: [], leaks: [], unread: [] };
     },
   } as SessionRoad;
@@ -120,7 +128,7 @@ async function loopsOn(
     // Обход по таймеру — редко: тест будит его сам, строкой журнала или `sweep()`.
     options: { sweepMs: 60_000, pin: () => ({}) },
   });
-  const s = { registry, loops, notes, calls };
+  const s = { registry, loops, notes, calls, scenariosDir };
   opened.push(s);
   return s;
 }
@@ -318,6 +326,51 @@ describe('product loops over the live task registry', () => {
     await s.loops.sweep();
     await s.loops.sweep();
     expect(ends).toEqual([drafted.taskId, running.taskId]);
+  });
+
+  it('P70 a scenario edited under a live runner is read from the library: the runner resolves v2, never «scenario.missing»', async () => {
+    const s = await stand();
+    const task = await draft(s.registry);
+    await s.loops.sweep();
+    launch(task);
+    await until(() => s.loops.running().includes(task.taskId), 'runner');
+    await until(() => Object.keys(task.state.steps).length > 0, 'first step on v1');
+    // Команда `edit-scenario` пишет новую версию в библиотеку и строку правки — после старта
+    // исполнителя, чья заготовка сценариев читалась один раз при старте.
+    const v2 = { ...MINI_SCENARIO, version: MINI_SCENARIO.version + 1, title: 'правка' };
+    await writeLibraryScenario(s.scenariosDir, v2);
+    const from = { id: MINI_SCENARIO.id, version: MINI_SCENARIO.version };
+    const to = { id: v2.id, version: v2.version };
+    task.append({
+      kind: 'scenario.edited',
+      actor: 'core',
+      data: { cmdId: newId(), from, to, diff: {}, applyNow: false },
+    });
+    // Строка правки будит исполнителя: круг после неё ищет сценарий по ожидающей ссылке.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(s.notes.filter((n) => n.event === 'scenario.missing')).toEqual([]);
+  });
+
+  it('F-74 a library version saved before the reserved-id ban is stopped with its reason, never slept on «scenario.missing»', async () => {
+    const s = await stand();
+    // Версия до запрета: шаг с id, который ядро выдаёт само, лежит в библиотеке под той же ссылкой.
+    const reserved = {
+      ...MINI_SCENARIO,
+      steps: MINI_SCENARIO.steps.map((step) => ({ ...step, id: 'hand-off-1' })),
+    };
+    writeFileSync(libraryFile(s.scenariosDir, MINI_SCENARIO), scenarioText(reserved));
+    const task = await draft(s.registry);
+    await s.loops.sweep();
+    launch(task);
+    await until(() => task.state.ended !== null, 'the task is stopped');
+    expect(task.state.ended).toBe('failed');
+    const signal = readJournalLines(task.dir, task.taskId).lines.find(
+      (l) => l.kind === 'signal' && (l.data as { signal: string }).signal === 'scenario-unreadable',
+    );
+    const detail = (signal?.data as { detail?: string } | undefined)?.detail ?? '';
+    expect(detail).toContain('hand-off-1');
+    expect(detail).toContain('rename the step');
+    expect(s.notes.filter((n) => n.event === 'scenario.missing')).toEqual([]);
   });
 
   it('a runner-less end stops the sessions the journal still holds open, then runs the end hooks', async () => {

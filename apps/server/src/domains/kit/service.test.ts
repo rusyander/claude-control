@@ -18,6 +18,7 @@ import { SESSION_APPEND_MAX } from '@agentdeck/contracts/core/session-carry';
 import {
   GUARD_HOOKS,
   GUARD_TWINS,
+  KIT_CLAUDE_MODEL_ENV,
   KIT_VARIANT_ENV,
   KitRefusal,
   KitService,
@@ -348,12 +349,55 @@ describe('выключение и конфликт имён', () => {
     expect(items.find((entry) => entry.id === SKILL)?.conflict).toEqual({
       userPath: join(claudeDir, 'skills', 'read-before-edit', 'SKILL.md'),
       winner: 'user',
+      chosen: false,
       same: false,
     });
     expect(items.find((entry) => entry.id === COMMAND)?.conflict?.winner).toBe('user');
     expect(items.filter((entry) => entry.conflict)).toHaveLength(2);
     kit.setWinner(SKILL, 'kit');
-    expect(kit.describe().items.find((entry) => entry.id === SKILL)?.conflict?.winner).toBe('kit');
+    const chosen = kit.describe().items.find((entry) => entry.id === SKILL)?.conflict;
+    expect(chosen).toMatchObject({ winner: 'kit', chosen: true });
+    // Выбор «ваш» — тоже выбор: спор решён, хотя победитель тот же, что по умолчанию.
+    kit.setWinner(SKILL, 'user');
+    expect(kit.describe().items.find((entry) => entry.id === SKILL)?.conflict).toMatchObject({
+      winner: 'user',
+      chosen: true,
+    });
+  });
+
+  it('«оба набора» у Claude: выбор «набор» — строка сеансу, какой из двух звать; без выбора и «ваш» — строки нет', () => {
+    mkdirSync(join(claudeDir, 'skills', 'read-before-edit'), { recursive: true });
+    writeFileSync(join(claudeDir, 'skills', 'read-before-edit', 'SKILL.md'), 'мой навык');
+    mkdirSync(join(claudeDir, 'commands'), { recursive: true });
+    writeFileSync(join(claudeDir, 'commands', 'review.md'), 'моя команда');
+    const kit = service();
+    kit.setMode('claude', 'hybrid');
+    const line = (local = false) =>
+      kit.runExtras({ provider: 'claude', local, hasSources: false }).append;
+    expect(line()).toBeUndefined();
+    kit.setWinner(SKILL, 'kit');
+    expect(line()).toContain(
+      'skill: use `agentdeck-kit:read-before-edit`, not `read-before-edit`.',
+    );
+    // Команда зовётся с косой чертой; выбор по навыку её не касается, пока не выбран свой.
+    expect(line()).not.toContain('review');
+    kit.setWinner(COMMAND, 'kit');
+    expect(line()).toContain('command: use `/agentdeck-kit:review`, not `/review`.');
+    // Локальная модель с набором — та же строка (сеанс видит те же два навыка).
+    expect(line(true)).toBe(line());
+    // Выключенный элемент набора в сеанс не едет — и звать его некому.
+    kit.setEnabled(COMMAND, false);
+    expect(line()).not.toContain('review');
+    // «Только наш»: источника `user` нет, спорить не с кем.
+    kit.setMode('claude', 'ours');
+    expect(line()).toBeUndefined();
+    kit.setMode('claude', 'hybrid');
+    kit.setWinner(SKILL, 'user');
+    expect(line()).toBeUndefined();
+    // Двойник у человека пропал — выбор остался в состоянии, но спора нет.
+    kit.setWinner(SKILL, 'kit');
+    rmSync(join(claudeDir, 'skills', 'read-before-edit'), { recursive: true, force: true });
+    expect(line()).toBeUndefined();
   });
 });
 
@@ -423,7 +467,7 @@ describe('runExtras: что получает прогон', () => {
     const result = extras('claude');
     expect(result).toEqual({
       args: ['--plugin-dir', effective('hybrid')],
-      env: { [KIT_VARIANT_ENV]: 'standard' },
+      env: { [KIT_VARIANT_ENV]: 'standard', ...KIT_CLAUDE_MODEL_ENV },
     });
     expect(existsSync(join(effective('hybrid'), '.claude-plugin', 'plugin.json'))).toBe(true);
     expect(existsSync(join(effective('hybrid'), 'hooks', 'hooks.json'))).toBe(true);
@@ -468,7 +512,11 @@ describe('runExtras: что получает прогон', () => {
       CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '10000',
     });
     service().setMode('claude', 'ours');
-    expect(extras('claude').env).toEqual({ [KIT_VARIANT_ENV]: 'standard', ...OURS_CLAUDE_CAPS });
+    expect(extras('claude').env).toEqual({
+      [KIT_VARIANT_ENV]: 'standard',
+      ...KIT_CLAUDE_MODEL_ENV,
+      ...OURS_CLAUDE_CAPS,
+    });
     service().setMode('claude', 'hybrid');
     expect(extras('claude').env).not.toHaveProperty('BASH_MAX_OUTPUT_LENGTH');
     expect(extras('claude', true).env).not.toHaveProperty(
@@ -476,6 +524,19 @@ describe('runExtras: что получает прогон', () => {
     );
     service().setMode('claude', 'global');
     expect(extras('claude').env).toEqual({});
+  });
+
+  // Страж набора судит субагента по предсказанной модели; без этой переменной general-purpose
+  // пошёл бы на модель сеанса и страж отказал бы ему.
+  it('субагенты по умолчанию на Sonnet: переменная едет в «наш» и «оба», не на локальную модель и не в «глобальные»', () => {
+    expect(KIT_CLAUDE_MODEL_ENV).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' });
+    service().setMode('claude', 'ours');
+    expect(extras('claude').env).toMatchObject(KIT_CLAUDE_MODEL_ENV);
+    expect(extras('claude', true).env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL');
+    service().setMode('claude', 'hybrid');
+    expect(extras('claude').env).toMatchObject(KIT_CLAUDE_MODEL_ENV);
+    service().setMode('claude', 'global');
+    expect(extras('claude').env).not.toHaveProperty('CLAUDE_CODE_SUBAGENT_MODEL');
   });
 
   it('гибрид: одноимённый навык человека побеждает — навыка набора в сборке нет; выбор «набор» возвращает его', () => {

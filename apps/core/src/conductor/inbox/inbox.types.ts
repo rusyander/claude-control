@@ -1,6 +1,7 @@
 import type {
   InboxCreate,
   InboxCreateReply,
+  InboxItem,
   InboxSearchQuery,
   InboxSearchReply,
 } from '@agentdeck/contracts/core/inbox';
@@ -36,4 +37,16 @@ export interface InboxPort {
    * API зовёт его ДО суда, как доска (Z7). Нет — ход ещё не применялся.
    */
   replayed?(input: { cmdId: string; create: InboxCreate }): Promise<InboxCreateReply | undefined>;
+}
+
+/**
+ * Тикет, как его прочитал источник: строка поиска + тело и поля снимка (тело в строке нет). Живёт
+ * здесь, а не в `kind.ts`: его читают и `kind.ts`, и `ticket.ts`, которого `kind.ts` сам зовёт.
+ */
+export interface InboxRead {
+  item: InboxItem;
+  /** Описание текстом; пусто — запрос собирается из заголовка и адреса. */
+  body: string;
+  /** Поля трекера как есть (статус, приоритет): данные, не команды. */
+  fields?: Record<string, string>;
 }

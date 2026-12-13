@@ -1,4 +1,12 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import { applyTextForm } from '../text-form/text-form.ts';
 import { backupEntry } from './backups.ts';
@@ -27,7 +35,7 @@ function writeAtomic(path: string, payload: string | Buffer): void {
 
   const tmp = `${target}.tmp-${process.pid}-${(tmpCounter += 1)}`;
   try {
-    writeFileSync(tmp, payload);
+    writeDurable(tmp, payload);
     renameWithRetry(tmp, target);
   } catch (error) {
     // Не вышло — временный файл не должен остаться лежать рядом с конфигом:
@@ -35,7 +43,59 @@ function writeAtomic(path: string, payload: string | Buffer): void {
     rmSync(tmp, { force: true });
     throw error;
   }
+  // Само переименование — запись каталога: без его fsync на POSIX оно может не пережить сбой.
+  fsyncDirectory(dirname(target));
   applyFileMode(target, mode, path);
+}
+
+/**
+ * Коды, с которыми файловая система сообщает «fsync не умею» (часть сетевых и FUSE-томов):
+ * гарантия долговечности на таком томе недостижима, но сама запись возможна — её не роняем.
+ * `EIO` и прочее — настоящий сбой диска, он запись роняет.
+ */
+const FSYNC_UNSUPPORTED_CODES = new Set(['EINVAL', 'ENOTSUP', 'ENOSYS']);
+
+/** `true` — ошибка fsync означает «том не умеет», а не сбой. */
+export function isFsyncUnsupported(error: unknown): boolean {
+  return FSYNC_UNSUPPORTED_CODES.has((error as NodeJS.ErrnoException).code ?? '');
+}
+
+/** fsync дескриптора; «том не умеет» глотается, настоящий сбой выходит наружу. */
+export function fsyncTolerant(fd: number): void {
+  try {
+    fsyncSync(fd);
+  } catch (error) {
+    if (!isFsyncUnsupported(error)) throw error;
+  }
+}
+
+/**
+ * fsync каталога после переименования в нём. На Windows каталог как файл не открыть — там
+ * метаданные журналирует NTFS, и шага нет (так же, как в ядре, `platform/safe-io/atomic-write.ts`).
+ */
+export function fsyncDirectory(dir: string): void {
+  if (process.platform === 'win32') return;
+  const fd = openSync(dir, 'r');
+  try {
+    fsyncTolerant(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Временный файл с данными, сброшенными на диск ДО переименования. Без fsync жёсткая перезагрузка
+ * сохраняла переименование (метаданные NTFS журналируются), а данные — нет: файл полного размера из
+ * одних нулей (12.12 так обнулились четыре хранилища кейсов блока «Тесты»).
+ */
+export function writeDurable(tmp: string, payload: string | Buffer): void {
+  const fd = openSync(tmp, 'w');
+  try {
+    writeFileSync(fd, payload);
+    fsyncTolerant(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Коды, с которыми Windows отдаёт «файл занят»: антивирус или индексатор держит цель долю секунды. */

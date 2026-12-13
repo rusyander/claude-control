@@ -1,4 +1,12 @@
-export { priceOf, ratesOf, spendOf, turnsOfLines, versionPrice, windowUnits } from './price.ts';
+export {
+  priceOf,
+  ratesOf,
+  spendOf,
+  turnsOfLines,
+  versionPrice,
+  weightedWindowUnits,
+  windowUnits,
+} from './price.ts';
 export type {
   PricedTurn,
   PriceTable,

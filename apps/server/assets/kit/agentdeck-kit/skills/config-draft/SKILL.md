@@ -1,6 +1,6 @@
 ---
 name: config-draft
-description: "Use when adding or changing an agent rule, hook or skill (global or project layer): draft in the user's language → gate → compressed English final → proved write."
+description: "Use when adding or changing an agent rule, hook or skill (global or project layer): draft in the user's language → gate → English final → proved write."
 ---
 
 # config-draft — an intent turned into a proved config change
@@ -9,6 +9,10 @@ Scope: the agent's instruction layers — the CLI's instruction file (`CLAUDE.md
 `QWEN.md`, …), its skills, hooks and settings, globally or in a repo's own config folder. Two
 approvals, one write, one proof. The user states the intent in their language; what ships is
 compressed English, pruned, and demonstrated working.
+
+Small fix carve-out: an in-place Edit (≤15 lines) of an existing file, made as part of the user's
+own task, skips both gates — make it and name it in the report. Gates stay for unprompted captures,
+new or retired files, rewrites, and settings permissions, hooks wiring or permission-mode rules.
 
 ## 1. Classify — which layer carries the meaning
 

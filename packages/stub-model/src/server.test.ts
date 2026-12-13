@@ -68,9 +68,18 @@ describe('bind', () => {
   });
 
   it('a caller-chosen port is used as is', async () => {
-    const port = await freePort();
-    const stub = await start({ port });
-    expect(stub.port).toBe(port);
+    // Номер выбран до привязки: в этом окне его может занять соседний воркер (EADDRINUSE) —
+    // тогда другой номер, не больше 5 раз. Любая другая ошибка — сразу наверх.
+    for (let attempt = 1; ; attempt += 1) {
+      const port = await freePort();
+      try {
+        const stub = await start({ port });
+        expect(stub.port).toBe(port);
+        return;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt >= 5) throw error;
+      }
+    }
   });
 
   it.each([RESERVED_PORTS.from, 5178, 5179, RESERVED_PORTS.to])('port %i is refused', (port) => {

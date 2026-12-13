@@ -286,6 +286,37 @@ export async function readProcessFacts(
 }
 
 /**
+ * Имя образа ОДНОГО процесса: быстрый вопрос «кто это», когда нужна не вся таблица (прокладка
+ * к ядру спрашивает его на каждой команде — `readProcessFacts` с CIM занимает секунду).
+ * `string` — имя; `null` — такого процесса уже нет; `undefined` — ОС не ответила (вызывающий
+ * не гадает: имя неизвестно, значит и дорога не доказана).
+ */
+export async function readProcessName(
+  pid: number,
+  platform: string = process.platform,
+  exec: Exec = execText,
+): Promise<string | null | undefined> {
+  if (!Number.isInteger(pid) || pid <= 0) return undefined;
+  if (platform === 'win32') {
+    const text = await exec('tasklist', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh']);
+    return text === undefined ? undefined : (parseTasklist(text).get(pid)?.name ?? null);
+  }
+  const text = await exec('ps', [
+    '-p',
+    String(pid),
+    '-o',
+    'pid=',
+    '-o',
+    'ppid=',
+    '-o',
+    'uid=',
+    '-o',
+    'comm=',
+  ]);
+  return text === undefined ? undefined : (parsePs(text, false).get(pid)?.name ?? null);
+}
+
+/**
  * Прокси удалённого доступа на этой машине: Tailscale Serve проксирует на
  * loopback, и тот конец соединения держит служба `tailscaled`. Телефон отвечает
  * через неё — ничего другого в удалённом пути не принимается.

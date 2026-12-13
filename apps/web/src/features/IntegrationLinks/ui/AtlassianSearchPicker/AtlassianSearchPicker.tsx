@@ -29,13 +29,14 @@ export function AtlassianSearchPicker({
   chosen,
   onChoose,
   onClear,
+  connection = '',
 }: AtlassianSearchPickerProps) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
 
-  const jira = useJiraSearch(kind === 'jira' ? query : '');
-  const confluence = useConfluenceSearch(kind === 'confluence' ? query : '');
+  const jira = useJiraSearch(kind === 'jira' ? query : '', connection);
+  const confluence = useConfluenceSearch(kind === 'confluence' ? query : '', connection);
   const source = kind === 'jira' ? jira : confluence;
 
   const rows =

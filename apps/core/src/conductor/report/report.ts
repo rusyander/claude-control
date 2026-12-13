@@ -7,6 +7,7 @@ import {
 } from '@agentdeck/contracts/core/report';
 import type { RequirementVerdict } from '@agentdeck/contracts/core/journal';
 import { sha256OfText } from '../../journal/line.ts';
+import { clip } from '../../lib/clip.ts';
 import { TASK_FILES } from '../../journal/journal.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { writeFileAtomic } from '../../platform/safe-io/atomic-write.ts';
@@ -23,8 +24,7 @@ import type { ReportInput, WriteReportOutcome } from './report.types.ts';
  * из проекции журнала; тело ложится артефактом по sha256, в журнале `report.final` со ссылкой.
  */
 
-const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
-const nonEmpty = (s: string, max: number) => cut(s.trim() || '—', max);
+const nonEmpty = (s: string, max: number) => clip(s.trim() || '—', max);
 
 const SUGGESTION_KINDS = FINAL_REPORT_SUGGESTIONS as readonly string[];
 
@@ -56,7 +56,7 @@ export function buildFinalReport(ledger: HumanLedger, input: ReportInput): Final
     .map(([requirementId, r]) => ({
       requirementId,
       ordinal: r.ordinal,
-      text: cut(r.text, 16_000),
+      text: clip(r.text, 16_000),
       verdict: r.verdict as RequirementVerdict,
       evidence: r.evidence,
     }))
@@ -68,7 +68,7 @@ export function buildFinalReport(ledger: HumanLedger, input: ReportInput): Final
       question: nonEmpty(f.question, 2000),
       options: f.options.map((o) => nonEmpty(o, 300)),
       chosen: nonEmpty(f.chosen, 300),
-      reason: cut(f.reason, 1000),
+      reason: clip(f.reason, 1000),
     })),
     ...ledger.coreDefaults.map((c) => ({
       stepId: c.stepId,
@@ -76,7 +76,7 @@ export function buildFinalReport(ledger: HumanLedger, input: ReportInput): Final
       question: nonEmpty(`How to decide «${c.class}» before its model exists`, 2000),
       options: [nonEmpty(c.basis, 300)],
       chosen: nonEmpty(c.basis, 300),
-      reason: cut(c.reason, 1000),
+      reason: clip(c.reason, 1000),
     })),
   ];
   const unverified = [

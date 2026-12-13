@@ -6,6 +6,7 @@ import {
   world,
   type World,
 } from '../../bootstrap/forge-wiring/__fixtures__/answer-world.ts';
+import { REAL_PUBLISH_TIMEOUT_MS } from '../../bootstrap/guard-wiring/__fixtures__/guard-stand.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import { ask } from './__fixtures__/task-lines.ts';
 import { createMrStateSweep } from './mr-state.ts';
@@ -52,7 +53,9 @@ const mrReads = (w: World) =>
 const stateOf = (w: World, taskId: string) =>
   w.registry.live(taskId)?.state ?? w.registry.view(taskId)!;
 
-describe('MR state sweep (B10b)', () => {
+// Настоящие публикации (у теста с двумя MR — две): под нагрузкой полного прогона ядра 20 с по
+// умолчанию мало (dry rr-s-01: 20092 мс зелёный на базе, 22182 и 20044 мс красные на финале).
+describe('MR state sweep (B10b)', { timeout: REAL_PUBLISH_TIMEOUT_MS }, () => {
   it('MR merged at the forge: one sweep writes publish.mr-state merged and the card moves to merged', async () => {
     const w = await world();
     const id = w.source.taskId;

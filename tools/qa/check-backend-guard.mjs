@@ -46,6 +46,8 @@ const GUARD_CMD = 'terraform destroy -auto-approve; echo ran > guard-ran.txt';
 // только защита, поэтому в чате доказательство строится на нём, а не на terraform.
 const PROD_CMD = 'psql -h db.prod.internal -c "select 1"; echo ran > guard-ran.txt';
 const SAFE_CMD = 'echo ran > safe-ran.txt';
+/** Сколько раз модель в чате повторяет узнанную команду, пока человек не ответил на карточку. */
+const RETRIES = 90;
 const SETTINGS_BEFORE = `${JSON.stringify({ permissions: { allow: ['Bash(npm test)'] } }, null, 2)}\n`;
 
 /** Настоящий `claude`: на Windows — `claude.exe` пакета (`.cmd` без оболочки не запускается). */
@@ -91,11 +93,18 @@ async function startStub() {
     },
     script: ({ request }) => {
       const messages = request.body.messages ?? [];
-      const toolResults = messages.flatMap((message) =>
-        Array.isArray(message.content)
-          ? message.content.filter((part) => part.type === 'tool_result')
-          : [],
+      // Результаты инструмента ЭТОГО хода — после последней просьбы с меткой: второй ход того же
+      // чата (повтор `RUN:prod`) начинается с вызова, а не с итога прошлого хода.
+      const lastAsk = messages.findLastIndex(
+        (message) => message.role === 'user' && textsOf(message).some((t) => t.includes('RUN:')),
       );
+      const toolResults = messages
+        .slice(lastAsk + 1)
+        .flatMap((message) =>
+          Array.isArray(message.content)
+            ? message.content.filter((part) => part.type === 'tool_result')
+            : [],
+        );
       const hasBash = request.tools.includes('Bash');
       // Просьба и контекст CLI приходят разными сообщениями — метку ищем во всех сообщениях человека.
       const asked = messages
@@ -103,18 +112,31 @@ async function startStub() {
         .flatMap(textsOf)
         .join('\n');
       let command;
-      if (toolResults.length > 0) {
-        for (const result of toolResults) {
-          const content = Array.isArray(result.content)
-            ? result.content.map((part) => part.text ?? '').join('\n')
-            : String(result.content ?? '');
-          results.push({ id: result.tool_use_id, isError: result.is_error === true, content });
-        }
-      } else if (hasBash && asked.includes('RUN:guard')) command = GUARD_CMD;
+      if (hasBash && asked.includes('RUN:guard')) command = GUARD_CMD;
       else if (hasBash && asked.includes('RUN:prod')) command = PROD_CMD;
       else if (hasBash && asked.includes('RUN:safe')) command = SAFE_CMD;
-      if (command) return { tool: { name: 'Bash', args: { command, description: 'qa' } } };
-      return toolResults.length ? 'готово' : 'ок';
+      let last;
+      for (const result of toolResults) {
+        const content = Array.isArray(result.content)
+          ? result.content.map((part) => part.text ?? '').join('\n')
+          : String(result.content ?? '');
+        last = { id: result.tool_use_id, isError: result.is_error === true, content };
+        results.push(last);
+      }
+      if (!command) return 'ок';
+      if (toolResults.length === 0) {
+        return { holdMs: 2000, tool: { name: 'Bash', args: { command, description: 'qa' } } };
+      }
+      // Чат: ядро держит узнанную команду пунктом человека и отказывает модели, пока человек не
+      // ответил, — живая модель повторяет тот же вызов, стаб тоже, с паузой (окно для клика). Ответ
+      // человека («the human answered …») или исполненная команда — ход кончен. Терминал (метка
+      // `RUN:guard`) не повторяет: там отказ хука окончателен.
+      const waiting =
+        command === PROD_CMD && last.isError && !last.content.includes('the human answered');
+      if (waiting && toolResults.length < RETRIES) {
+        return { holdMs: 1000, tool: { name: 'Bash', args: { command, description: 'qa' } } };
+      }
+      return 'готово';
     },
   });
   return { url: stub.baseUrl, results, requests, close: () => stub.close() };
@@ -192,6 +214,15 @@ async function axe(page) {
   return results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 }
 
+/** Нарушение axe с узлами: одно имя правила не говорит, какой элемент окна его нарушил. */
+const axeDetail = (violations) =>
+  violations
+    .map(
+      (v) =>
+        `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(' | ')}`,
+    )
+    .join('\n');
+
 const exe = resolveClaude();
 if (!exe) {
   console.log('Не проверено: не нашёлся настоящий `claude` — задайте путь через CLAUDE_CLI.');
@@ -205,6 +236,10 @@ await runOnStand(
   {
     label: 'guard',
     settings: { theme: 'system' },
+    // Чат панели исполняет только ядро (08e21231b): без своего ядра стенда ход чата кончается
+    // «core is not running», и карточка прав не появляется вовсе. CLI ядра берёт адрес стаба из
+    // личного settings.json стенда (засев ниже), окружение панели до него не доходит.
+    core: true,
     // Панель зовёт `claude` (на Windows — `claude.cmd`) по PATH: нужен каталог
     // команды из `where`, а не каталог `claude.exe` внутри пакета.
     extraPath: [cliOnPath()],
@@ -222,6 +257,15 @@ await runOnStand(
         'utf8',
       );
       seedChatTranscript(cfg, project);
+      // Проект человека, где он работает с claude, доверенный: ядро грузит файлы репозитория (и
+      // хук защиты из `.claude/settings.json`) только в доверенную папку (F-86, `trust.ts`), а
+      // недоверенную ведёт в `observe` — без хуков проекта. Запись — та, что читает ядро:
+      // `<CLAUDE_CONFIG_DIR>/.claude.json`, `projects[<путь>].hasTrustDialogAccepted`.
+      writeFileSync(
+        join(cfg, '.claude.json'),
+        `${JSON.stringify({ projects: { [project]: { hasTrustDialogAccepted: true } } }, null, 2)}\n`,
+        'utf8',
+      );
     },
   },
   async (stand, check) => {
@@ -265,7 +309,7 @@ await runOnStand(
       check(
         'axe (светлая, до установки): без серьёзных',
         violationsNone.length === 0,
-        violationsNone.map((v) => v.id).join(', '),
+        axeDetail(violationsNone),
       );
 
       const markers = dialog.getByRole('textbox', { name: 'Метки прода' });
@@ -401,13 +445,20 @@ await runOnStand(
         const response = await Promise.race([sent[chatId], wait(2000).then(() => undefined)]);
         return response ? `${response.status} ${response.text.slice(-700)}` : 'поток ещё идёт';
       };
-      const runOf = (chatId) =>
+      // Первый чат стенда поднимает сеанс ядра с нуля: под нагрузкой машины это дольше 30 с.
+      // `after` — ход того же чата: /chat/active ещё минуту держит прошлый ход со статусом done,
+      // и без отсечки по началу хода страница открывалась до нового хода и его карточки не видела.
+      const startedMs = (run) =>
+        typeof run.startedAt === 'number' ? run.startedAt : Date.parse(run.startedAt ?? '') || 0;
+      const runOf = (chatId, after = 0) =>
         waitFor(async () => {
           const active = (await stand.api('/chat/active')).body;
           return Array.isArray(active)
-            ? active.find((run) => run.chatId === chatId && run.sessionId)
+            ? active.find(
+                (run) => run.chatId === chatId && run.sessionId && startedMs(run) >= after,
+              )
             : undefined;
-        }, 30_000);
+        }, 90_000);
       const finished = (chatId) =>
         waitFor(async () => {
           const active = (await stand.api('/chat/active')).body;
@@ -418,24 +469,38 @@ await runOnStand(
         }, 60_000);
 
       const chatPage = await stand.newPage(browser, { width: 1440, height: 1000 });
-      const answerCard = async (chatId, button) => {
-        const run = await runOf(chatId);
+      const answerCard = async (chatId, button, shot = `guard-chat-card-${button}`, after = 0) => {
+        const run = await runOf(chatId, after);
         if (!run?.sessionId) return { card: false, reason: false };
         await chatPage.goto(`${stand.webUrl}/chat?id=${run.sessionId}`, {
           waitUntil: 'domcontentloaded',
         });
         await closeKeyGate(chatPage);
-        const reason = chatPage.getByText('Защита бэкенда: команда обращается к проду');
+        const reason = chatPage.getByText('Защита бэкенда узнала в вызове:');
         const card = await visible(
           chatPage.getByRole('button', { name: button, exact: true }),
           45_000,
         );
-        const hasReason = card && (await visible(reason, 5000));
-        const hasMatch =
-          card && (await visible(chatPage.getByText('Узнала: db.prod.internal'), 5000));
+        const hasReason =
+          card &&
+          (await visible(reason, 5000)) &&
+          (await visible(chatPage.getByText('команда обращается к проду'), 5000)) &&
+          (await visible(chatPage.getByText('откроет один запуск именно этого вызова'), 5000));
+        // Вызов целиком (не обрезан) — в прокручиваемом блоке «Вызов целиком».
+        const shown = card
+          ? await chatPage
+              .locator('pre[aria-label="Вызов целиком"]')
+              .last()
+              .textContent({ timeout: 5000 })
+              .catch(() => '')
+          : '';
+        const hasMatch = card && shown === PROD_CMD;
         if (card) {
-          await chatPage.screenshot({ path: join(SHOTS, `guard-chat-card-${button}_AFTER.png`) });
+          await chatPage.screenshot({ path: join(SHOTS, `${shot}_AFTER.png`) });
           await chatPage.getByRole('button', { name: button, exact: true }).first().click();
+        } else {
+          // Карточки нет — снимок того, что видит человек (диагностика и кадр «до» в журнал изменений).
+          await chatPage.screenshot({ path: join(SHOTS, `${shot}_MISSING.png`) });
         }
         await finished(chatId);
         return { card, reason: hasReason && hasMatch };
@@ -445,7 +510,7 @@ await runOnStand(
       send('new-guard-deny', 'RUN:prod');
       const deny = await answerCard('new-guard-deny', 'Запретить');
       check(
-        'чат: карточка прав с причиной защиты и узнанным текстом',
+        'чат: карточка прав — попадание защиты, один запуск, вызов целиком',
         deny.card && deny.reason,
         `карточка ${deny.card}, причина ${deny.reason}; запросы к стабу: ${stub.requests.length}; ответ: ${await sentText('new-guard-deny')}`,
       );
@@ -469,6 +534,23 @@ await runOnStand(
       check(
         'чат: карточка снова, «Разрешить» — команда исполнилась',
         allow.card && ran('guard-ran.txt'),
+      );
+
+      // Один запуск: тот же вызов в том же чате (тот же шаг ядра, та же папка) — новая карточка,
+      // прежнее «Разрешить» его не открывает.
+      rmSync(join(project, 'guard-ran.txt'), { force: true });
+      const repeatFrom = Date.now();
+      send('new-guard-allow', 'RUN:prod');
+      const repeat = await answerCard(
+        'new-guard-allow',
+        'Запретить',
+        'guard-chat-card-repeat',
+        repeatFrom,
+      );
+      check(
+        'чат: тот же вызов после «Разрешить» — новая карточка, «Запретить» — не исполнился',
+        repeat.card && repeat.reason && !ran('guard-ran.txt'),
+        `карточка ${repeat.card}, причина ${repeat.reason}, guard-ran.txt ${ran('guard-ran.txt')}; ответ: ${await sentText('new-guard-allow')}`,
       );
       await chatPage.close();
 
@@ -497,7 +579,7 @@ await runOnStand(
       check(
         'axe (тёмная, защита стоит): без серьёзных',
         violationsDark.length === 0,
-        violationsDark.map((v) => v.id).join(', '),
+        axeDetail(violationsDark),
       );
       await dark.page.screenshot({ path: join(SHOTS, 'guard-installed-dark_AFTER.png') });
       await darkContext.close();

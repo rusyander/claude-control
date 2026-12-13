@@ -30,6 +30,13 @@ Playwright `--repeat-each`), add stress (CPU throttling, parallel workers), narr
 50% is debuggable, 1% is not. Record the rate — `k/N red` — before the fix; the fix is proven by 0/N
 at the same N, never by one green run.
 
+**Time box — first written finding within ~20 min** (one run spent 2.5 h rerunning one flaky test
+40× with no interim report). The rate is ONE batch (one loop command, output to a file, background if
+long), not serial foreground reruns. After it — or at ~20 min, whichever first — write the interim
+finding where the caller reads it (report / progress file): `k/N`, the root you suspect from the list
+below, the next probe. No conclusion by then → record "not reproduced at N" or "rate k/N, root open",
+move on to the other work and come back only with a new probe, never with more reruns.
+
 Usual roots, checked in this order:
 
 - **Order dependence** — green alone, red in the full file: state leaks between tests (module-level

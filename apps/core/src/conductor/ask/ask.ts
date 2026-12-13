@@ -4,15 +4,21 @@ import { sniffAgentImage } from '@agentdeck/contracts/agent-images';
 import { ASK_PRESET } from '@agentdeck/contracts/core/ask';
 import type { ScenarioRef } from '@agentdeck/contracts/core/scenario';
 import { decideTier } from '../../economy/tier.ts';
+import type { TierCapture } from '../../economy/tier-capture.types.ts';
 import type { OverrideRow } from '../../economy/tier.types.ts';
-import { allowedRoutesOf } from '../../journal/reduce/fold-view.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { createExclusive } from '../../platform/safe-io/files.ts';
 import type { SetRoutePorts } from '../commands/commands.types.ts';
 import { decideSetRoute } from '../commands/set-route.ts';
 import { REQUEST_ARTIFACT, taskOfOrigin, type SplitEnv } from '../estimate/index.ts';
-import { resolveScenario, scenarioPrecedence } from '../scenario/index.ts';
+import {
+  contourVerdict,
+  judgedSetOf,
+  resolveScenario,
+  scenarioPrecedence,
+  type JudgedSetPorts,
+} from '../scenario/index.ts';
 import { envNamesProblems } from '../task-env/index.ts';
 import type { TaskRegistry } from '../tasks.ts';
 import type { AskBridgeBook } from './bridge-book.ts';
@@ -39,7 +45,8 @@ const ASK_REF: ScenarioRef = { id: ASK_PRESET, version: 1 };
 const SET_ROUTE_LEVEL = 2;
 
 export type AskOutcome =
-  { status: 200 | 202; reply: AskReply } | { status: 422; problems: string[] };
+  | { status: 200 | 202; reply: AskReply }
+  | { status: 422; problems: string[] };
 
 export function replayAsk(registry: TaskRegistry, cmdId: string): AskReply | undefined {
   const known = taskOfOrigin(registry, cmdId);
@@ -101,7 +108,16 @@ function askJournalOf(
 }
 
 /** Переходник панели — судом `tier` над пробной строкой: тот же суд, что у `set-cli` (G9). */
-function adapterProblem(task: LiveTask, adapter: string): string | null {
+function adapterProblem(
+  task: LiveTask,
+  adapter: string,
+  capture: TierCapture | undefined,
+  /**
+   * Контур, живой реестр маршрутов и лестницы загрузки — те же, что у суда шага (`judgedSetOf`); нет портов —
+   * набор задачи как есть.
+   */
+  ports: SetRoutePorts | undefined,
+): string | null {
   const { state } = task;
   if (!state.created) return 'task is not created';
   const trial: OverrideRow[] = [
@@ -114,15 +130,26 @@ function adapterProblem(task: LiveTask, adapter: string): string | null {
       value: adapter,
     },
   ];
-  const d = decideTier({
-    taskId: state.taskId,
-    unitId: null,
-    stepId: null,
-    stepModel: { tier: 'ceiling' },
-    allowed: allowedRoutesOf(state),
-    ceiling: state.created.modelCeiling,
-    overrides: trial,
-  });
+  const judged: JudgedSetPorts = {
+    ...(ports?.contour ? { contour: ports.contour } : {}),
+    ...(ports?.registry ? { registry: ports.registry } : {}),
+    ...(ports?.ladders ? { ladders: ports.ladders } : {}),
+  };
+  const { base, contoured } = judgedSetOf(state, judged);
+  const d = decideTier(
+    {
+      taskId: state.taskId,
+      unitId: null,
+      stepId: null,
+      stepModel: { tier: 'ceiling' },
+      ceiling: state.created.modelCeiling,
+      overrides: trial,
+      ...base,
+    },
+    'ask-adapter',
+    capture,
+  );
+  contourVerdict(d, contoured);
   return d.ok ? null : `adapter ${adapter}: ${d.reasons.join('; ')}`;
 }
 
@@ -170,6 +197,8 @@ export async function createAskTask(
   env: SplitEnv,
   bridges: AskBridgeBook,
   routePorts?: () => SetRoutePorts | undefined,
+  /** Снятие входа суда переходника для корпуса (этап 13, P205); нет — без снятия. */
+  tierCapture?: TierCapture,
 ): Promise<AskOutcome> {
   const known = taskOfOrigin(registry, body.cmdId);
   if (known) return { status: 200, reply: { taskId: known, replayed: true } };
@@ -193,6 +222,8 @@ export async function createAskTask(
     if (!decided.ok) {
       return { status: 422, problems: decided.reasons.map((r) => `${decided.code}: ${r}`) };
     }
+    // Набор, выбранный человеком явно (уровень 2), — согласие на все его тройки: D не назван,
+    // роли не судятся (этап 18), иначе выбранный в панели чужой CLI отказал бы шагу разговора.
     routes = { routes: decided.allowedRoutes, level: SET_ROUTE_LEVEL };
   }
   const task = await registry.create({
@@ -207,6 +238,7 @@ export async function createAskTask(
     requirementsSource: REQUEST_ARTIFACT,
     allowedRoutes: routes.routes,
     routesSourceLevel: routes.level,
+    ...(routes.defaultAdapter ? { defaultAdapter: routes.defaultAdapter } : {}),
     origin: { cmdId },
     launchPolicy: 'auto',
     ciWait: false,
@@ -241,7 +273,7 @@ export async function createAskTask(
     data: { decisionId: newId(), ...scenarioPrecedence(scenario, routes) },
   });
   if (fields.adapter) {
-    const problem = adapterProblem(task, fields.adapter);
+    const problem = adapterProblem(task, fields.adapter, tierCapture, routePorts?.());
     if (problem) {
       failCreated(task, cmdId, problem);
       bridges.drop(task.taskId);

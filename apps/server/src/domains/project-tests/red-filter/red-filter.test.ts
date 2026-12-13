@@ -7,12 +7,12 @@ import { readRuns } from '../runs-store/runs-store.ts';
 import { branchRedTests, narrowToRed, pytestNodeId } from './red-filter.ts';
 
 /**
- * F-03 (g0 25.10): `run --base` прогнал весь набор pytest mod-llmbox (2105 тестов, 2 мин 14 с),
+ * F-03 (g0 25.10): `run --base` прогнал весь набор pytest gateway-module (2105 тестов, 2 мин 14 с),
  * чтобы классифицировать один красный тест. Здесь — цепочка, по которой развилка теперь
  * берёт только красное ветки: импорт отчёта пишет упавшие тесты кейса в запись прогона,
  * из записи они становятся node id pytest / `-run` Go / `-t` vitest в строке развилки.
  */
-const DIR = 'mod-llmbox/tests';
+const DIR = 'gateway-module/tests';
 const RED_TEST = 'test_chart_from_dataframe_becomes_png_under_sandbox_limits';
 // Команда группы g0 из разбора (15:16:23), с файлом кейса, который `run` дописал в конец.
 const G0_CMD = `set PYTHONPATH=C:/r/.agent/tmp/pyshim&& pytest ${DIR} -q --junitxml="C:/t/junit.xml" ${DIR}/`;
@@ -26,7 +26,7 @@ describe('red-filter: развилка гоняет только красное 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'red-filter-'));
     for (const file of [
-      'mod-llmbox/pyproject.toml',
+      'gateway-module/pyproject.toml',
       `${DIR}/test_code_run_libraries.py`,
       `${DIR}/test_tool_loop.py`,
       `${DIR}/sub/test_deep.py`,
@@ -44,9 +44,9 @@ describe('red-filter: развилка гоняет только красное 
         cases: [
           {
             id: 'llm-001',
-            title: 'mod-llmbox',
+            title: 'gateway-module',
             steps: [],
-            automation: { status: 'automated', file: `${DIR}/`, suite: 'mod-llmbox.tests' },
+            automation: { status: 'automated', file: `${DIR}/`, suite: 'gateway-module.tests' },
             status: 'unknown',
           },
         ],
@@ -116,7 +116,7 @@ describe('red-filter: развилка гоняет только красное 
   it('node id: classname от корня модуля, от корня проекта, подкаталог, класс; файл вне каталога — нет', () => {
     const id = (owner: string, name = 'test_x') => pytestNodeId(DIR, { owner, name }, exists);
     expect(id('tests.test_code_run_libraries')).toBe(`${DIR}/test_code_run_libraries.py::test_x`);
-    expect(id('mod-llmbox.tests.test_tool_loop.TestA')).toBe(
+    expect(id('gateway-module.tests.test_tool_loop.TestA')).toBe(
       `${DIR}/test_tool_loop.py::TestA::test_x`,
     );
     expect(id('test_tool_loop')).toBe(`${DIR}/test_tool_loop.py::test_x`);
@@ -136,7 +136,11 @@ describe('red-filter: развилка гоняет только красное 
       narrowToRed('pytest -q --junitxml=r.xml', [{ key: 'k', file: DIR, tests: ok }], exists),
     ).toMatchObject({ reason: expect.stringContaining('нет каталога кейса') });
     expect(
-      narrowToRed(`cd mod-llmbox && pytest tests`, [{ key: 'k', file: DIR, tests: ok }], exists),
+      narrowToRed(
+        `cd gateway-module && pytest tests`,
+        [{ key: 'k', file: DIR, tests: ok }],
+        exists,
+      ),
     ).toMatchObject({ reason: expect.stringContaining('меняет каталог') });
     expect(
       narrowToRed(`pytest ${DIR} -k slow`, [{ key: 'k', file: DIR, tests: ok }], exists),
@@ -149,7 +153,7 @@ describe('red-filter: развилка гоняет только красное 
       { name: 'TestCallLLMRetries/500', owner: 'example.com/m/pipeline' },
       { name: 'TestWS', owner: 'example.com/m/ws' },
     ];
-    const cases = [{ key: 'k', file: 'inst-api/internal/', tests }];
+    const cases = [{ key: 'k', file: 'svc-api/internal/', tests }];
     const line =
       '(cd a && go test -json ./... || echo -) && (cd b && go test -json ./... || echo -)';
     expect(narrowToRed(line, cases, exists, 'win32')).toEqual({

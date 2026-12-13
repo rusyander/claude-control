@@ -1,0 +1,6 @@
+import { ok } from '../http.ts';
+import type { Router } from '../router.ts';
+
+export function healthRoutes(router: Router, now: () => Date): void {
+  router.add('GET', '/health', () => ok({ status: 'ok', time: now().toISOString() }));
+}

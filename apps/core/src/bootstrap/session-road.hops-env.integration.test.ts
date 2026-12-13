@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { RouteEndpoint } from '@agentdeck/contracts/core/routes';
+import type { RouteEndpoint, RouteLease, RouteRecorder } from '@agentdeck/contracts/core/routes';
 import { claudeRunFacts } from '@agentdeck/providers/claude';
 import { startStubModel, type RouteRequest, type StubModel } from '@agentdeck/stub-model';
 import type { StepCtx } from '../conductor/run/run.types.ts';
@@ -17,6 +17,9 @@ import { CREATED, tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import type { LiveTask } from '../journal/resume.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
 import { createApiKeyRoute } from '../routes/api-key/api-key.ts';
+import { createRouterClient } from '../routes/local/own/client.ts';
+import type { OwnContext } from '../routes/local/own/route/context.ts';
+import { createOwnEndpoint } from '../routes/local/own/route/reads.ts';
 import { createRouteRegistry } from '../routes/registry.ts';
 import { roadStart } from './__fixtures__/road-start.ts';
 import { bootCore, type BootedCore } from './boot.ts';
@@ -39,6 +42,9 @@ const HOP_KEY = j('llama', '-access-', 'w2b-0123456789');
 const DIRECT_KEY = j('plain', '-direct-', 'w2b-9876543210');
 const HOP_VAR = 'LLAMA_ACCESS';
 const DIRECT_VAR = 'MODEL_ACCESS';
+/** Имя запроса и имя, под которым его перечисляет маршрутизатор 11583 (метка заглавными). */
+const ASKED_MODEL = 'stub-model:27b';
+const WIRE_MODEL = 'Stub-Model:27B';
 
 let stub: StubModel;
 let core: BootedCore;
@@ -50,7 +56,7 @@ const seen: RouteRequest[] = [];
 function envRoute(
   routeId: string,
   apiKind: 'openai-compat' | 'anthropic',
-  endpoint: () => RouteEndpoint,
+  endpoint: (lease: RouteLease) => RouteEndpoint | Promise<RouteEndpoint | null>,
 ) {
   return createApiKeyRoute({
     profile: {
@@ -61,14 +67,50 @@ function envRoute(
       keyChannel: 'hop-injected',
     },
     credentialPresent: () => true,
-    hopEndpoint: async () => endpoint(),
+    hopEndpoint: async (lease) => endpoint(lease),
   });
+}
+
+const silent: RouteRecorder = {
+  decision: () => undefined,
+  created: () => undefined,
+  verified: () => undefined,
+  leak: () => undefined,
+};
+
+/**
+ * Адрес настоящей фабрики `local:own` (`createOwnEndpoint`) над заглушкой как маршрутизатором:
+ * живость и держатель аренды подменены, список `/models` и клиент маршрутизатора — настоящие.
+ * Так звено получает ровно ту форму адреса, которую отдаёт своя модель (`keyRef: null`, `model`).
+ */
+function ownEndpointOver(origin: string) {
+  const held = {
+    router: {
+      origin,
+      port: Number(new URL(origin).port),
+      identity: { pid: process.pid, start: 'test' },
+      marker: 'm',
+      client: createRouterClient(origin),
+    },
+    dialect: 'openai-chat',
+  };
+  const ctx = {
+    options: { workRoot: 'unused' },
+    id: 'local:own',
+    held: { get: () => held },
+    liveness: async () => ({ live: 'alive' }),
+  } as unknown as OwnContext;
+  const endpoint = createOwnEndpoint(ctx);
+  return (lease: RouteLease) => endpoint(lease, silent);
 }
 
 beforeAll(async () => {
   stub = await startStubModel({
-    script: ['bridged env answer', 'direct env answer'],
+    script: ['bridged env answer', 'direct env answer', 'wire env answer'],
     route: (request) => {
+      // Пути маршрутизатора для фабрики своей модели: здоровье и список под именем 11583.
+      if (request.path === '/health') return { body: { status: 'ok' } };
+      if (request.path === '/models') return { body: { data: [{ id: WIRE_MODEL }] } };
       seen.push(request);
       return undefined;
     },
@@ -85,6 +127,8 @@ beforeAll(async () => {
         dialect: 'openai-chat',
         keyRef: { kind: 'env', name: HOP_VAR },
       })),
+      // Адрес своей модели (`createOwnEndpoint`, имя 11583 в `model`) за звеном перевода.
+      envRoute('api-key:endpoint:wire-env', 'openai-compat', ownEndpointOver(stub.baseUrl)),
       // Тот же диалект, звено не нужно: ключ `env` идёт в окружение CLI (так задумано).
       envRoute('api-key:endpoint:direct-env', 'anthropic', () => ({
         baseUrl: stub.baseUrl,
@@ -106,7 +150,7 @@ afterAll(async () => {
   await stub?.close();
 });
 
-async function prepareOn(routeId: string) {
+async function prepareOn(routeId: string, model?: string) {
   const task: LiveTask = await core.registry.create({
     ...CREATED,
     allowedRoutes: [
@@ -125,6 +169,7 @@ async function prepareOn(routeId: string) {
   const start = {
     ...base,
     routeId,
+    ...(model ? { model } : {}),
     pin: { ...base.pin, [HOP_VAR]: HOP_KEY, [DIRECT_VAR]: DIRECT_KEY },
   };
   const prepared = await core.road.prepare(start);
@@ -213,6 +258,29 @@ describe('env keyRef on the session road (W2b follow-up)', () => {
     expect(envOf(got.env, DIRECT_VAR)).toBe(DIRECT_KEY);
     const brief = await briefWith(task, p, `ключ в тексте задачи: ${DIRECT_KEY}`);
     expect(brief).not.toContain(DIRECT_KEY);
+    await session.end('tree');
+  }, 120_000);
+
+  it('the own-route endpoint factory behind a hop: the CLI sends the router id, the upstream gets it; the journal keeps the asked name', async () => {
+    const before = seen.length;
+    const { task, p, dump } = await prepareOn('api-key:endpoint:wire-env', ASKED_MODEL);
+    expect(p.hops).toHaveLength(1);
+    const { session, got } = await launchAndRead(p, dump);
+    const sent = got.argv[got.argv.indexOf('--model') + 1];
+    expect(sent).toBe(WIRE_MODEL);
+    expect(envOf(got.env, 'ANTHROPIC_MODEL')).toBe(WIRE_MODEL);
+    const response = await fetch(`${envOf(got.env, 'ANTHROPIC_BASE_URL')}/v1/messages`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'anthropic-version': '2023-06-01',
+        authorization: `Bearer ${envOf(got.env, 'ANTHROPIC_AUTH_TOKEN')}`,
+      },
+      body: JSON.stringify({ ...anthropicBody('hi'), model: sent }),
+    });
+    expect(response.status).toBe(200);
+    expect(seen.slice(before).at(-1)?.body?.model).toBe(WIRE_MODEL);
+    expect(task.state.sessions[p.start.sessionId]?.modelAsked).toBe(ASKED_MODEL);
     await session.end('tree');
   }, 120_000);
 

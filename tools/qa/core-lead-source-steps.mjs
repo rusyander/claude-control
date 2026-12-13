@@ -10,6 +10,14 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+/**
+ * Срок любого ожидания, что идёт через число страницы и суд полномочий ядра (запись настройки
+ * и её перечитывание, снимок трекера, ссылки оценки группы, лента ходов до разбора): на
+ * загруженной машине (параллельные прогоны) один такой ответ длится 7 с и больше. Общий для
+ * обоих скриптов, чтобы один и тот же шаг не получал разные сроки в одном прогоне.
+ */
+export const SAVE_TIMEOUT = 60_000;
+
 const fake = (...parts) => parts.join('');
 
 /** Выдуманные секреты тикета: каждый — форма, которую ловит общий детектор `@agentdeck/dlp`. */
@@ -88,7 +96,7 @@ async function readKey(page, form, key) {
   await form.getByLabel('Ключ задачи трекера').fill(key);
   const answered = page.waitForResponse(
     (r) => r.url().includes('/core-intake/tracker-snapshot') && r.url().includes(key),
-    { timeout: 20_000 },
+    { timeout: SAVE_TIMEOUT },
   );
   await form.locator('[data-source-tracker-read]').click();
   await answered.catch(() => undefined);
@@ -134,9 +142,9 @@ export async function checkTrackerReRead(page, form, check) {
 /** Строки потока событий задачи до решения `intake` (тот же поток, что читает лента панели). */
 export async function eventsUntilIntake(page, taskId) {
   return page.evaluate(
-    async ({ id }) => {
+    async ({ id, limit }) => {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 20_000);
+      const timer = setTimeout(() => ctrl.abort(), limit);
       let buf = '';
       try {
         const res = await fetch(`/api/core/tasks/${encodeURIComponent(id)}/events`, {
@@ -167,7 +175,7 @@ export async function eventsUntilIntake(page, taskId) {
         ctrl.abort();
       }
     },
-    { id: taskId },
+    { id: taskId, limit: SAVE_TIMEOUT },
   );
 }
 
@@ -273,7 +281,7 @@ export async function checkItemsAsGroup({ page, form, stand, check, estimate, it
   const links = page.locator('[data-estimate-group] [data-estimate-group-task] a');
   await links
     .first()
-    .waitFor({ timeout: 20_000 })
+    .waitFor({ timeout: SAVE_TIMEOUT })
     .catch(() => undefined);
   const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   check(
@@ -353,7 +361,7 @@ function configReread(page) {
   return page
     .waitForResponse(
       (r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/core/config',
-      { timeout: 20_000 },
+      { timeout: SAVE_TIMEOUT },
     )
     .then((r) => r.status())
     .catch(() => 0);
@@ -377,7 +385,7 @@ export async function checkDraftKeptAcrossCards(block, card, check) {
   await mcp.locator('[data-mcp-picks-save]').click();
   const saved = await mcp
     .locator('[data-mcp-picks-saved]')
-    .waitFor({ timeout: 20_000 })
+    .waitFor({ timeout: SAVE_TIMEOUT })
     .then(() => true)
     .catch(() => false);
   const refetched = await reread;
@@ -406,7 +414,7 @@ export async function checkPicksKeptAcrossCards(block, card, check) {
   await card.locator('[data-lead-save]').click();
   const saved = await card
     .locator('[data-lead-saved]')
-    .waitFor({ timeout: 20_000 })
+    .waitFor({ timeout: SAVE_TIMEOUT })
     .then(() => true)
     .catch(() => false);
   const refetched = await reread;

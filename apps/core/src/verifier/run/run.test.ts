@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,11 +121,60 @@ describe('check runner (04:15, D§3.8, P40)', () => {
     }
   });
 
+  it('F3b entry env (CI step env) reaches the check process over the pinned env; lease and temp stay the core own', async () => {
+    const s = spec(['env', '0'], {
+      entry: {
+        ...ENTRY,
+        env: {
+          AGENTDECK_CI_STEP: 'alone',
+          PINNED_BY_PROFILE: 'step',
+          AGENTDECK_CHECK_LEASE: 'step-lease',
+          TMP: 'step-tmp',
+          TEMP: 'step-tmp',
+          TMPDIR: 'step-tmp',
+        },
+      },
+    });
+    const result = await runCheck(s, lease(), deps());
+    const seen = JSON.parse(result.log.trim()) as Record<string, string | null>;
+    expect(seen.ciStep).toBe('alone');
+    expect(seen.pinned).toBe('step');
+    expect(seen.lease).toBe('lease-abc');
+    expect(resolve(seen.tmp!)).toBe(resolve(join(s.tempRoot, s.checkRunId)));
+    expect(verdictOf(result)).toEqual({ kind: 'pass' });
+  });
+
   it('red exit parses failing tests, collect errors are not tests, verdict fail(red)', async () => {
     const result = await runCheck(spec(['vitest-red']), lease(), deps());
     expect(result.exit).toBe(1);
     expect(result.failing).toEqual([{ file: 'src/a.test.ts', name: 'outer > breaks on x' }]);
     expect(verdictOf(result)).toEqual({ kind: 'fail', reason: 'red' });
+  });
+
+  it('a red run records which named paths exist in the copy at its end; green and nameless runs record none', async () => {
+    const s = spec(['vitest-red']);
+    mkdirSync(join(s.cwd, 'src'), { recursive: true });
+    // Лог называет src/a.test.ts и src/b.test.ts; в копии лежит только первый.
+    writeFileSync(join(s.cwd, 'src', 'a.test.ts'), 'x');
+    const red = await runCheck(s, lease(), deps());
+    expect(red.namedPresent).toEqual(['src/a.test.ts']);
+    const none = await runCheck(spec(['vitest-red']), lease(), deps());
+    expect(none).not.toHaveProperty('namedPresent');
+    const green = await runCheck(spec(['env', '0']), lease(), deps());
+    expect(green).not.toHaveProperty('namedPresent');
+  });
+
+  it('F5 a ci: entry with report and no filter still names its failing tests; without either — red with no names', async () => {
+    const { filter: _narrow, ...whole } = ENTRY;
+    const named = await runCheck(
+      spec(['vitest-red'], { entry: { ...whole, report: 'vitest' } }),
+      lease(),
+      deps(),
+    );
+    expect(named.failing).toEqual([{ file: 'src/a.test.ts', name: 'outer > breaks on x' }]);
+    const bare = await runCheck(spec(['vitest-red'], { entry: whole }), lease(), deps());
+    expect(bare.failing).toEqual([]);
+    expect(verdictOf(bare)).toEqual({ kind: 'fail', reason: 'red' });
   });
 
   it('P40 deadline (p95 x3) stops the whole tree, grandchild included; aborted is not red', async () => {
@@ -217,6 +266,10 @@ describe('check runner pure parts', () => {
       pytest: [
         'FAILED tests/t.py::TestA::test_b - assert 1\nERROR tests/u.py\n',
         [{ file: 'tests/t.py', name: 'TestA::test_b' }],
+      ],
+      unittest: [
+        'FAIL: test_b (tests.t.TestA.test_b)\nERROR: test_m (unittest.loader._FailedTest.test_m)\n',
+        [{ file: 'tests/t.py', name: 'tests.t.TestA.test_b' }],
       ],
       go: ['--- FAIL: TestThing (0.01s)\n', [{ name: 'TestThing' }]],
       cargo: ['test mod::it_works ... FAILED\n', [{ name: 'mod::it_works' }]],
@@ -341,6 +394,7 @@ describe('check runner pure parts', () => {
         ['TestA::test_b[1]', 'test_c'],
         ['-k', '(TestA and test_b) or (test_c)'],
       ],
+      unittest: [['tests.t.TestA.test_b', 'tests.t.TestA.test_b'], ['tests.t.TestA.test_b']],
       dotnet: [['Ns.Cls.M(1)'], ['FullyQualifiedName~Ns.Cls.M\\(1\\)']],
       maven: [['a.b.Cls.m', 'm2(a.b.Cls)'], ['a.b.Cls#m,a.b.Cls#m2']],
       gradle: [['ClsTest > method()'], ['ClsTest.method']],
@@ -367,6 +421,8 @@ describe('check runner pure parts', () => {
       ['playwright', '  2 passed (3s)\n  1 flaky\n', 3],
       ['pytest', '===== 1 passed, 4 deselected in 0.10s =====\n', 1],
       ['pytest', '===== 5 deselected in 0.10s =====\n', 0],
+      ['unittest', 'Ran 3 tests in 0.001s\n\nOK (skipped=1)\n', 2],
+      ['unittest', 'Ran 0 tests in 0.000s\n\nNO TESTS RAN\n', 0],
       ['go', 'ok  \tpkg/a\t0.1s\n', 1],
       ['go', 'ok  \tpkg/a\t0.1s [no tests to run]\n', 0],
       ['cargo', 'test result: ok. 0 passed; 0 failed; 0 ignored\n', 0],
@@ -393,7 +449,14 @@ describe('check runner pure parts', () => {
       note: expect.stringMatching(/summary not found/),
     });
     const red = { kind: 'fail', reason: 'red' } as const;
-    expect(narrowVerdict(red, { kind: 'vitest', log: '' })).toEqual({ verdict: red });
+    // F11: красный узкого прогона без имени и без итога — раннер не дошёл до тестов.
+    expect(narrowVerdict(red, { kind: 'vitest', log: '' })).toMatchObject({
+      verdict: { kind: 'no-verdict', reason: 'env' },
+      note: expect.stringMatching(/no summary/),
+    });
+    expect(narrowVerdict(red, { kind: 'vitest', log: '      Tests  1 failed (1)\n' })).toEqual({
+      verdict: red,
+    });
   });
 
   it('deadline is learned p95 x3 with a floor; no history gets the generous default', () => {

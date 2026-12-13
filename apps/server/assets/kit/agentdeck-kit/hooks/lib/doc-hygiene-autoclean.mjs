@@ -12,7 +12,16 @@
 //    days; past that it is erased too — archive/ is a waiting room, not a graveyard;
 //  - operation ceiling + kill-switch AGENTDECK_KIT_DOC_AUTOCLEAN=0 (CLAUDE_DOC_AUTOCLEAN=0 too);
 //  - any error is swallowed: session start must never fail because of cleanup.
-import { readdirSync, statSync, existsSync, rmSync, mkdirSync, renameSync } from 'node:fs';
+import {
+  readdirSync,
+  statSync,
+  lstatSync,
+  existsSync,
+  rmSync,
+  mkdirSync,
+  renameSync,
+  readFileSync,
+} from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { BUDGET, TTL_D, hygieneDisabled } from './doc-policy.mjs';
 import { reviewInventory } from './doc-daily-review.mjs';
@@ -39,10 +48,14 @@ const norm = (p) => resolve(p).split(sep).join('/');
 /** Allow an operation ONLY when the path sits inside some `.agent/`. */
 const insideAgent = (p) => `${norm(p)}/`.includes('/.agent/');
 
+// lstat, never stat: a link (symlink or Windows junction) counts as itself, its target is never walked.
+// A review sandbox in .agent/tmp linking node_modules of a whole checkout made every session start walk
+// hundreds of thousands of entries. rmSync removes a link without following it, so the link is all
+// there is to measure or age.
 function sizeOf(p) {
   try {
-    const st = statSync(p);
-    if (st.isFile()) return st.size;
+    const st = lstatSync(p);
+    if (!st.isDirectory()) return st.size;
     let s = 0;
     for (const e of readdirSync(p, { withFileTypes: true })) s += sizeOf(join(p, e.name));
     return s;
@@ -51,19 +64,26 @@ function sizeOf(p) {
   }
 }
 
-function newestMtime(p) {
+/**
+ * Newest mtime in the tree at `p`. With `cutoff`, the walk stops at the first entry newer than it — the
+ * callers only ask «older than the TTL?», and one fresh file already answers no.
+ */
+function newestMtime(p, cutoff = Infinity) {
   try {
-    const st = statSync(p);
-    if (st.isFile()) return st.mtimeMs;
+    const st = lstatSync(p);
     let m = st.mtimeMs;
+    if (!st.isDirectory() || m > cutoff) return m;
     for (const e of readdirSync(p, { withFileTypes: true })) {
-      m = Math.max(m, newestMtime(join(p, e.name)));
+      m = Math.max(m, newestMtime(join(p, e.name), cutoff));
+      if (m > cutoff) return m;
     }
     return m;
   } catch {
     return NOW; // cannot tell — treat as fresh, leave it alone
   }
 }
+/** Nothing in the tree at `p` changed within the last `days`. */
+const staleFor = (p, days) => NOW - newestMtime(p, NOW - days * DAY) > days * DAY;
 
 function hardRemove(p) {
   if (!insideAgent(p) || ops++ > MAX_OPS) return false;
@@ -93,11 +113,25 @@ function moveToTrash(root, p) {
 function cleanRoot(root) {
   // 1. tmp/ — disposable, delete for good
   const tmp = join(root, 'tmp');
+  // An entry the checkpoint or the ledger still names is live work (plan of record, a paused agent's
+  // report), not a buffer — kept while named (the 7-day purge once took two such files).
+  const pinned = ['PROGRESS.md', 'TASKS.md', join('..', 'TASKS.md')]
+    .map((f) => {
+      try {
+        return readFileSync(join(root, f), 'utf8');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+  const named = (n) =>
+    new RegExp(`tmp/${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`).test(pinned);
   if (existsSync(tmp)) {
     for (const e of readdirSync(tmp, { withFileTypes: true })) {
       const p = join(tmp, e.name);
       try {
-        if (NOW - newestMtime(p) > TMP_TTL_D * DAY && hardRemove(p)) tmpDeleted += 1;
+        if (named(e.name)) continue;
+        if (staleFor(p, TMP_TTL_D) && hardRemove(p)) tmpDeleted += 1;
       } catch {
         /* skip */
       }
@@ -111,7 +145,7 @@ function cleanRoot(root) {
       if (!e.isDirectory()) continue;
       const p = join(shots, e.name);
       try {
-        if (NOW - newestMtime(p) > SHOT_TTL_D * DAY && moveToTrash(root, p)) quarantined += 1;
+        if (staleFor(p, SHOT_TTL_D) && moveToTrash(root, p)) quarantined += 1;
       } catch {
         /* skip */
       }
@@ -125,7 +159,7 @@ function cleanRoot(root) {
     for (const e of readdirSync(backup, { withFileTypes: true })) {
       const p = join(backup, e.name);
       try {
-        if (NOW - newestMtime(p) > BACKUP_TTL_D * DAY && hardRemove(p)) purged += 1;
+        if (staleFor(p, BACKUP_TTL_D) && hardRemove(p)) purged += 1;
       } catch {
         /* skip */
       }
@@ -142,7 +176,7 @@ function cleanRoot(root) {
       if (/^ARCHIVE\.md$/i.test(e.name)) continue;
       const p = join(archive, e.name);
       try {
-        if (NOW - newestMtime(p) > ARCHIVE_TTL_D * DAY && hardRemove(p)) purged += 1;
+        if (staleFor(p, ARCHIVE_TTL_D) && hardRemove(p)) purged += 1;
       } catch {
         /* skip */
       }
@@ -155,7 +189,7 @@ function cleanRoot(root) {
     for (const e of readdirSync(trash, { withFileTypes: true })) {
       const p = join(trash, e.name);
       try {
-        if (NOW - newestMtime(p) > TRASH_TTL_D * DAY && hardRemove(p)) purged += 1;
+        if (staleFor(p, TRASH_TTL_D) && hardRemove(p)) purged += 1;
       } catch {
         /* skip */
       }

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { isAbsolutePath } from '../../platform/paths.ts';
 import { canonicalTarget } from './target-path.ts';
-import type { ReadScope, ReadScopeInput, ReadScopeRefusal } from './permit.types.ts';
+import type { ReadScope, ReadScopeInput, ReadScopeRefusal, SessionSpill } from './permit.types.ts';
 
 /**
  * Сборщик области чтения сеанса (F-87, 06 §Session permissions) — чистая функция без диска:
@@ -37,6 +37,27 @@ function accept(list: readonly string[], refused: ReadScopeRefusal[]): string[] 
   return out;
 }
 
+/** Имя одного сегмента без разделителей, `.` и `..`: id разговора и имя каталога вывода. */
+const SEGMENT_CHARS = new Set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-');
+function oneSegment(name: string): boolean {
+  return (
+    name !== '.' && name !== '..' && name !== '' && [...name].every((c) => SEGMENT_CHARS.has(c))
+  );
+}
+
+/** Место вывода CLI принято, если хранилище абсолютно, а id разговора и каталог — по сегменту. */
+function acceptSpill(
+  spill: SessionSpill | undefined,
+  refused: ReadScopeRefusal[],
+): SessionSpill | null {
+  if (spill === undefined) return null;
+  if (!oneSegment(spill.conversationId) || !oneSegment(spill.dir)) {
+    refused.push({ entry: `${spill.conversationId}/${spill.dir}`, reason: 'not one path segment' });
+    return null;
+  }
+  return accept([spill.store], refused).length === 1 ? spill : null;
+}
+
 export function buildReadScope(input: ReadScopeInput): BuiltReadScope {
   const refused: ReadScopeRefusal[] = [];
   const roots = accept([...input.toolchainRoots, ...input.layer.dirs], refused);
@@ -50,12 +71,14 @@ export function buildReadScope(input: ReadScopeInput): BuiltReadScope {
   const temp = input.sessionTemp === undefined ? [] : accept([input.sessionTemp], refused);
   const attached =
     input.taskAttachments === undefined ? [] : accept([input.taskAttachments], refused);
+  const spill = acceptSpill(input.sessionSpill, refused);
   return {
     scope: {
       roots,
       human,
       ...(temp[0] === undefined ? {} : { ownTemp: temp[0] }),
       ...(attached[0] === undefined ? {} : { attachments: attached[0] }),
+      ...(spill === null ? {} : { spill }),
       credentials: [...new Set(input.layer.credentials)],
     },
     refused,

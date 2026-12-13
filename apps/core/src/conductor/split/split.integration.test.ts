@@ -143,11 +143,13 @@ describe('split flow', () => {
   // Вопрос запуска стоял английским в русской рамке ленты (кадр вопроса запуска, проход s10):
   // язык панели приходит полем оценки и ложится в `task.created`, вопрос пишется на нём. Нет
   // языка (задача до этапа 10, клиент без поля) — русский, как у всех вопросов ядра (этап 10, F4).
+  // Две единицы ревью без рёбер идут параллельно — вопрос называет их одной волной; стрелкой он
+  // показывал цепочку, которой нет (настоящий прогон be-m-01, этап 13).
   describe('point 10 question in the launching panel language', () => {
     it.each([
-      ['ru', 'Запустить задачу? Деление: единиц: 2 — review-1 → review-2.'],
-      ['en', 'Launch the task? Split: 2 units: review-1 → review-2.'],
-      [undefined, 'Запустить задачу? Деление: единиц: 2 — review-1 → review-2.'],
+      ['ru', 'Запустить задачу? Деление: единиц: 2 — review-1, review-2 (параллельно).'],
+      ['en', 'Launch the task? Split: 2 units: review-1, review-2 (in parallel).'],
+      [undefined, 'Запустить задачу? Деление: единиц: 2 — review-1, review-2 (параллельно).'],
     ] as const)('lang %s', async (lang, question) => {
       const repo = gitRepo(root, `lang-${lang ?? 'none'}`);
       const task = await estimated([repo], {
@@ -337,6 +339,56 @@ describe('split flow', () => {
     const brief = await hooks.preStep?.(ctx(task, stepDef('feature', 'review'), contractId, a));
     expect(brief?.sections[0]?.text).toMatch(/api\/\*\*/);
     expect(brief?.sections[0]?.text).toMatch(/src\/main\.ts/);
+  });
+
+  it('be-m-01f: a unit after two parallel same-repo units is judged against the base its copy grew from — their edits are not «outside»', async () => {
+    const a = gitRepo(root, 'sweep', { 'src/go.ts': '1', 'db/m.sql': '2', 'docs/d.md': '3' });
+    const task = await estimated([a], { launchPolicy: 'auto' });
+    const repoKey = task.state.created?.repos[0]?.repoKey;
+    const plan = ctx(task, stepDef('feature', 'plan'));
+    await hooks.preStep?.(plan);
+    const claim = claimOf(plan.stepId, [
+      { name: 'go', repo: repoKey, ownedPaths: ['src/**'] },
+      { name: 'mig', repo: repoKey, ownedPaths: ['db/**'] },
+      { name: 'sweep', repo: repoKey, ownedPaths: ['docs/**'], deps: ['go', 'mig'] },
+    ]);
+    expect((await hooks.postStep?.(plan, claim))?.verdict).toEqual({ ok: true });
+    const byName = Object.fromEntries(
+      of(task, 'unit.created')
+        .slice(1)
+        .map((l) => [l.data.name, l.data]),
+    );
+    const [go, mig, sweep] = [byName.go!, byName.mig!, byName.sweep!];
+    expect(sweep.after.sort()).toEqual([go.unitId, mig.unitId].sort());
+    // Ветки параллельных единиц, копия последней — их слияние (`copy/predecessors-base.ts`).
+    for (const [unit, file] of [
+      [go, 'src/go.ts'],
+      [mig, 'db/m.sql'],
+    ] as const) {
+      g(a, 'checkout', '-q', '-b', unit.branch, 'origin/main');
+      writeFileSync(join(a, file), `${unit.name} edit`);
+      g(a, 'commit', '-qam', unit.name);
+    }
+    g(a, 'checkout', '-q', '-b', sweep.branch, go.branch);
+    g(a, 'merge', '-q', '--no-edit', mig.branch);
+    const merged = g(a, 'rev-parse', 'HEAD');
+    task.append({
+      kind: 'action.started',
+      actor: 'core',
+      unitId: sweep.unitId,
+      data: {
+        actionId: newId(),
+        kind: 'copy-create',
+        target: a,
+        idempotencyHint: `${sweep.branch}@${merged}`,
+      },
+    });
+    writeFileSync(join(a, 'docs', 'd.md'), 'sweep edit');
+    const judged = await hooks.postStep?.(
+      ctx(task, stepDef('feature', 'work'), sweep.unitId, a),
+      null,
+    );
+    expect(judged?.facts).toEqual({ ownership: 'inside', outside: 0 });
   });
 
   it('P39 P101 refused proposal stops the plan step naming every problem; launch with a road down is refused, the launch command after the fix is an implicit approval', async () => {

@@ -20,18 +20,18 @@ import { toErrorMessage } from '../../../shared/api/toErrorMessage';
  * архив набора, а не стирает. Есть одноимённый в глобальном слое — рядом его
  * текст и построчная разница, чтобы решить, что куда переносить.
  */
-export function KitItemEditor({ item, onClose }: KitItemEditorProps) {
+export function KitItemEditor({ item, initialView = 'text', onClose }: KitItemEditorProps) {
   const { t } = useTranslation();
   const content = useKitItem(item?.id);
   const save = useSaveKitItem();
   const reset = useResetKitItem();
   const [draft, setDraft] = useState<string | undefined>(undefined);
-  const [view, setView] = useState<View>('text');
+  const [view, setView] = useState<View>(initialView);
 
   const loaded = content.data ? (content.data.mine ?? content.data.builtin) : undefined;
   // Новый элемент или перечитанный текст — черновик начинается заново.
   useEffect(() => setDraft(undefined), [item?.id, loaded]);
-  useEffect(() => setView('text'), [item?.id]);
+  useEffect(() => setView(initialView), [item?.id, initialView]);
   const hasGlobal = content.data?.global != null;
   const added = item?.origin === 'added';
   const text = draft ?? loaded ?? '';
@@ -58,7 +58,16 @@ export function KitItemEditor({ item, onClose }: KitItemEditorProps) {
         />
       );
     }
-    if (hasGlobal && view === 'diff') return <KitDiff lines={content.data.diff} />;
+    if (hasGlobal && view === 'diff') {
+      return (
+        <Stack gap="var(--spacing-xs)">
+          <Typography variant="body-sm" color="muted">
+            {t('kit.editor.diffHint')}
+          </Typography>
+          <KitDiff lines={content.data.diff} />
+        </Stack>
+      );
+    }
     return (
       <TextField
         label={t('kit.editor.field')}

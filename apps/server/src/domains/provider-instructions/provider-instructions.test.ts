@@ -35,7 +35,7 @@ import {
  * Каталоги — временные, настоящий `~` не задействован ни на чтение, ни на запись.
  */
 const CONFIG = `## Модель для основного чата
-model: gpt-4o
+model: gpt-6.1-sol
 
 ## Файлы-конвенции
 read:
@@ -103,7 +103,7 @@ describe('Aider инструкции-список: чтение и запись 
     ]);
     expect(after).toContain('## Модель для основного чата');
     expect(after).toContain('## Файлы-конвенции');
-    expect(after).toContain('model: gpt-4o');
+    expect(after).toContain('model: gpt-6.1-sol');
     expect(after).toContain('OPENAI_API_TYPE=azure');
   });
 

@@ -1,5 +1,6 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { CORE_HOME_LOCK_FILE } from '@agentdeck/contracts/core/supervisor';
 import { currentOs, homeDir, type OsKind } from './os-kind.ts';
 
 /**
@@ -39,11 +40,10 @@ export interface CoreHomeLayout {
 }
 
 /**
- * Имена корня копий по порядку предпочтения. Запрет CLI на дом с длинным именем терпим к 8.3:
- * сегмент дома `core-home` становится `*c*o*r*e*-*h*` и ловит любого соседа с этими буквами по
- * порядку — `core-home-attachments` и `core-attachments` в том числе (живой отказ «File is in a
- * directory that is denied»). Поэтому имя соседа не выводится из имени дома, а выбирается первое,
- * которое шаблон этого дома не ловит.
+ * Имена корня копий по порядку предпочтения. Запрет CLI на дом ловит сегмент дома в любом
+ * регистре, его короткое `~N` и хэш-форму (`adapters/claude/path-pattern.ts`); до 25.11 терпимая
+ * форма `*c*o*r*e*-*h*` ловила и соседей с буквами дома по порядку (живой отказ «File is in a
+ * directory that is denied»). Имя соседа выбирается первым, которое запрет этого дома не ловит.
  */
 const ATTACHMENT_ROOT_NAMES = ['agentdeck-attachments', 'attachments', 'att'] as const;
 const DOS_NAME = /^[A-Za-z0-9_\-$~#%&@^'`]{1,8}(\.[A-Za-z0-9_\-$~#%&@^'`]{1,3})?$/;
@@ -51,9 +51,9 @@ const DOS_CHAR = /[A-Za-z0-9_\-$~#%&@^'`]/;
 const escapeRe = (c: string): string => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Ловит ли запрет CLI на сегмент дома `home` соседа `name` — те же формы, что
- * `adapters/claude/path-pattern.ts`: точная любого регистра, терпимая к `~N` (до шести знаков
- * основы по порядку) и хэш-форма (два знака, четыре любых, `~`).
+ * Ловит ли запрет CLI на сегмент дома `home` соседа `name` — формы последнего сегмента из
+ * `adapters/claude/path-pattern.ts`: точная любого регистра, короткая `~N` (до шести знаков основы)
+ * и хэш-форма (два знака, четыре любых, `~`).
  */
 export function homeDenyCatches(home: string, name: string): boolean {
   if (home.toLowerCase() === name.toLowerCase()) return true;
@@ -61,21 +61,20 @@ export function homeDenyCatches(home: string, name: string): boolean {
   const bare = home.replace(/^[. ]+/, '');
   const dot = bare.lastIndexOf('.');
   const stem = [...(dot > 0 ? bare.slice(0, dot) : bare).replace(/[. ]/g, '')];
+  if (stem.length === 0) return false;
   const at = (c: string): string => (DOS_CHAR.test(c) ? escapeRe(c) : '.');
-  if (stem.length === 0) return true;
-  const tolerant = new RegExp(`${stem.slice(0, 6).map(at).join('.*')}`, 'i');
+  const short = new RegExp(`^${stem.slice(0, 6).map(at).join('')}~`, 'i');
   const hash = new RegExp(
     `^${stem.slice(0, 2).map(at).join('')}${stem.length < 2 ? '.*' : '.{4}'}~`,
     'i',
   );
-  return tolerant.test(name) || hash.test(name);
+  return short.test(name) || hash.test(name);
 }
 
 /**
  * Корень копий вложений для дома `root`: `<родитель>/<сосед>/<имя дома>` — сосед дома, не внутри,
  * с именем, которое запрет на дом не ловит; имя дома внутри разводит два дома одного родителя.
- * Ни одно имя не подошло (дом из одних не-8.3 знаков) — первое: вложение не прочтётся, но запрет
- * не ослаблен.
+ * Дом с именем первого соседа берёт второе.
  */
 export function attachmentsHome(root: string): string {
   const home = basename(root);
@@ -94,7 +93,7 @@ export function layoutOf(root: string): CoreHomeLayout {
     scenarios: join(root, 'scenarios'),
     builds: join(root, 'builds'),
     procs: join(root, 'procs.json'),
-    lock: join(root, 'core.lock'),
+    lock: join(root, CORE_HOME_LOCK_FILE),
     queue: join(root, 'queue'),
     spool: join(root, 'spool'),
     logs: join(root, 'logs'),

@@ -1,0 +1,60 @@
+{
+  "title": {
+    "ru": "Часть деления атомарной правки проходит итоговую проверку по своим пакетам, целое судит интеграция",
+    "en": "A part of a split atomic change passes the final check on its own packages; the integration judges the whole"
+  },
+  "summary": {
+    "ru": "Когда задача делила атомарное переименование по пакетам одного репозитория, каждая часть упиралась в проверку на весь репозиторий: она краснела в пакетах, которые план отдал соседним частям и которые ещё не обновлены. Части закрывались провалом, интеграция, которая проверяет слитое целое, до суда не доходила, и задача падала. Теперь часть деления с единицей интеграции доказывает свои пакеты пакетной формой той же проверки, а красное только от соседей откладывается до интеграции. Интеграция судит слитое целое от закреплённой базы задачи, и без её зелёного ни одна часть не публикуется.",
+    "en": "When a task split an atomic rename by packages of one repository, every part hit the whole-repository check: it went red in packages the plan gave to sibling parts and that were not updated yet. The parts closed as failed, the integration that checks the merged whole never got judged, and the task failed. Now a split part with an integration unit proves its own packages with the per-package form of the same check, and a red caused only by siblings is deferred to the integration. The integration judges the merged whole from the task's pinned base, and no part publishes without its green."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Итоговая проверка части деления: пакетные проверки соседних частей, которых изменение не касалось, откладываются; красная проверка на весь репозиторий откладывается, только если её пакетная форма зелёная на каждом задетом своём пакете и весь изменённый код лежит в своих пакетах. Иначе отказ называет, какое условие не выполнено. Отложенное видно в строке решения итога.",
+        "en": "Final check of a split part: package checks of sibling parts the change did not touch are deferred; a red whole-repository check is deferred only when its per-package form is green on every touched own package and all changed code lies in own packages. Otherwise the refusal names the unmet condition. Deferred pairs are listed in the final compose decision line."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Итоговая проверка единицы интеграции сравнивает дерево с закреплённой базой задачи, а не со слиянием голов частей: раньше её дифф был пуст, и тест, сломанный слиянием, проходил как старый красный.",
+        "en": "The final check of the integration unit compares the tree with the task's pinned base, not with the merge of the part heads: its diff used to be empty, and a test broken by the merge passed as a legacy red."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Проверки в единице интеграции тоже сравнивают с закреплённой базой задачи: состояние контракта «до» в её итоговой проверке и в проверках, которые зовёт модель, список задетых единиц для проверки модели и улики завершения шага. Раньше они видели пустой дифф от слияния частей, и ломающее изменение контракта из части проходило интеграцию незамеченным. Единицы цепочки по-прежнему сравнивают со своей базой.",
+        "en": "Checks in the integration unit also compare with the task's pinned base: the contract's \"before\" state in its final check and in checks the model calls, the list of touched units for the model check, and step completion evidence. They used to see an empty diff from the merge of the parts, and a breaking contract change from a part passed the integration unnoticed. Chain units still compare with their own base."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Отказ итоговой проверки части деления называет красную проверку на весь репозиторий сразу, даже если её пакетная форма ещё не прогнана: раньше она появлялась только в следующем раунде, после исправления остального. Если прогоны пакетной формы так и не дали записи, это красное тоже остаётся в отказе рядом с недостающими записями.",
+        "en": "A refusal of a split part's final check names the red whole-repository check at once, even when its per-package form has not run yet: it used to appear only in the next round, after the rest was fixed. When the per-package runs never produce a record, that red also stays in the refusal beside the missing records."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Профиль, сохранённый для воркспейса JS, снова читается: схема сохранённого профиля не знала поле узкого прогона члена воркспейса и отвергала файл.",
+        "en": "A profile saved for a JS workspace is readable again: the stored profile schema did not know the workspace member narrow-run field and rejected the file."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "В публикующем сценарии единица, чей предшественник закрыт, закрывается сразу, не тратя время на работу, которую публикация всё равно закроет. Единица интеграции закрывается так только когда закрыты все её предшественники.",
+        "en": "In a publishing scenario a unit whose predecessor is closed is closed at once, without spending time on work that publishing would close anyway. An integration unit closes this way only when all its predecessors are closed."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ]
+}

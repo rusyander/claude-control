@@ -11,6 +11,7 @@ import {
   planClaude,
   refuseClaude,
 } from './claude.ts';
+import { pluginDirProblem } from './plugin-carry.ts';
 
 /**
  * Набор панели в недоверенной папке (s10 G13, дефект G11). Прежде любой ход чата ядра в проекте
@@ -135,5 +136,15 @@ describe('claude plugin carry — набор панели и доверие к �
     expect(refuseClaude(untrusted, {}, layer)).toMatch(
       /^session-carry-plugin: plugin declares MCP/,
     );
+  });
+
+  it('F-35: манифест с BOM читается: без серверов MCP — годен, с ними — отказ по имени', () => {
+    const s = stand();
+    const manifest = join(s.kit, '.claude-plugin', 'plugin.json');
+    const bom = String.fromCharCode(0xfeff);
+    writeFileSync(manifest, bom + JSON.stringify({ name: 'kit' }));
+    expect(pluginDirProblem(s.kit)).toBeNull();
+    writeFileSync(manifest, bom + JSON.stringify({ name: 'kit', mcpServers: {} }));
+    expect(pluginDirProblem(s.kit)).toMatch(/plugin\.json mcpServers/);
   });
 });

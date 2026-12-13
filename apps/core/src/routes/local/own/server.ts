@@ -3,6 +3,7 @@ import type { AbortLike } from '@agentdeck/contracts/core/routes';
 import { helperEnv } from '../../../platform/detached-launch.ts';
 import {
   describeKeptExit,
+  KEEPER_GONE,
   launchKept,
   pidAlive,
   readKeptExit,
@@ -199,6 +200,7 @@ export async function startRouter(spec: RouterServerSpec): Promise<RunningRouter
   const failures: string[] = [];
   // Метка одна на все попытки: процессы с ней рождаются не раньше этого мига.
   const since = Date.now();
+  let goneRetried = false;
   // Неудачный запуск снят не доказанно — дальше не пробовать: второй сервер рядом с остатком.
   const stopped = async (root: ProcessIdentity | number): Promise<boolean> => {
     const left = await stopLeftover(root, spec.marker, since);
@@ -230,6 +232,12 @@ export async function startRouter(spec: RouterServerSpec): Promise<RunningRouter
       // Номер есть, личности нет: хранитель (и сервер под ним) мог остаться жив — снять по метке.
       if (!(await stopped(started.pid))) break;
       if (started.reason.startsWith('exited early')) continue;
+      // Ушёл до чтения личности без файла выхода (node упал на старте под нагрузкой, прогон 13.11):
+      // причина не названа — сомнение, один повтор после снятия по метке выше; второй — отказ.
+      if (started.reason === KEEPER_GONE && !goneRetried) {
+        goneRetried = true;
+        continue;
+      }
       break;
     }
     const { identity } = started;

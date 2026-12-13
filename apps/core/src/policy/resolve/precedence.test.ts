@@ -13,7 +13,7 @@ import {
 import { resolveAllowedRoutes } from './resolve.ts';
 
 /**
- * 06 §Precedence, G1: ОДИН судья старшинства. Каждое расширение уровней 3–5 отвергнуто и названо
+ * 06 §Precedence, 06b §Stage 7 forks G1: ОДИН судья старшинства. Каждое расширение уровней 3–5 отвергнуто и названо
  * (источник + почему) этой одной функцией; уровень 2 расширяет; пол уровня 1 не опускает никто;
  * порядок предложений не меняет итог (сортировка по уровню).
  */
@@ -172,5 +172,99 @@ describe('overlay calls the judge per leaf; one decision per path', () => {
     expect(data.class).toBe('precedence');
     expect(data.numbers).toMatchObject({ rejected: 2, applied: 1 });
     expect(JSON.parse(JSON.stringify(data.output))).toEqual(data.output);
+  });
+});
+
+describe('stage 18: route roles ride the same decision (only level 2 widens a role)', () => {
+  const CODEX = {
+    adapter: 'codex',
+    route: { kind: 'cli-login', id: 'cli-login-codex' },
+    modelPattern: '*',
+  };
+  const GEMINI = {
+    adapter: 'gemini',
+    route: { kind: 'cli-login', id: 'cli-login-gemini' },
+    modelPattern: '*',
+  };
+  const resolve = (grantRoles: string[] | undefined, layerRoutes: unknown[]) =>
+    resolveAllowedRoutes({
+      launch: [ROUTE_A as never],
+      defaultAdapter: 'claude',
+      grants: [(grantRoles ? { ...CODEX, roles: grantRoles } : CODEX) as never],
+      cliLoginOf: () => undefined,
+      narrowings: [{ level: 4, source: 'r1: repo', routes: layerRoutes as never }],
+    });
+  const rolesOf = (r: ReturnType<typeof resolve>, adapter: string) =>
+    r.kind === 'set' ? r.allowedRoutes.find((x) => x.adapter === adapter)?.roles : 'refused';
+
+  it('a level-2 grant of another CLI joins the set as cross-review only, named as a level 2 grant', () => {
+    const r = resolve(undefined, [ROUTE_A, CODEX]);
+    expect(r).toMatchObject({ kind: 'set', defaultAdapter: 'claude' });
+    expect(routesPrecedence(r).applied).toContainEqual(
+      expect.objectContaining({ level: 2, note: 'level 2 grant: cross-review' }),
+    );
+    expect(routesPrecedence(r).rejected).toEqual([]);
+  });
+
+  it('a level-4 narrowing that adds a vendor is rejected and named', () => {
+    const r = resolve(['cross-review'], [ROUTE_A, CODEX, GEMINI]);
+    expect(r.kind === 'set' && r.allowedRoutes.map((x) => x.adapter)).toEqual(['claude', 'codex']);
+    expect(routesPrecedence(r).rejected).toEqual([
+      expect.objectContaining({
+        level: 4,
+        value: 'routes.gemini/cli-login-gemini/*',
+        why: 'r1: repo: adds a route outside the allowed set (only level 2 widens)',
+      }),
+    ]);
+  });
+
+  it('a level-4 role widening is rejected and named; the route keeps its level-2 roles', () => {
+    const r = resolve(
+      ['cross-review'],
+      [ROUTE_A, { ...CODEX, roles: ['cross-review', 'implement'] }],
+    );
+    expect(rolesOf(r, 'codex')).toEqual(['cross-review']);
+    expect(routesPrecedence(r).rejected).toEqual([
+      expect.objectContaining({
+        level: 4,
+        value: 'routes.codex/cli-login-codex/*.roles',
+        why: 'r1: repo: adds role implement beyond cross-review (only level 2 widens)',
+      }),
+    ]);
+  });
+
+  it('a level-4 role narrowing applies and is named', () => {
+    const r = resolve(
+      ['implement', 'cross-review'],
+      [ROUTE_A, { ...CODEX, roles: ['cross-review'] }],
+    );
+    expect(rolesOf(r, 'codex')).toEqual(['cross-review']);
+    expect(routesPrecedence(r).applied).toContainEqual(
+      expect.objectContaining({ level: 4, note: 'r1: repo: roles narrowed to cross-review' }),
+    );
+    expect(routesPrecedence(r).sourceLevel).toBe(4);
+  });
+
+  it("roles on the default provider's route are not narrowed: rejected and named, every lead role stays", () => {
+    const r = resolve(['cross-review'], [{ ...ROUTE_A, roles: ['mechanical'] }, CODEX]);
+    expect(rolesOf(r, 'claude')).toBeUndefined();
+    expect(routesPrecedence(r).rejected).toEqual([
+      expect.objectContaining({
+        value: 'routes.claude/cli-login-claude/*.roles',
+        why: expect.stringContaining("roles of the default provider's routes are not narrowed"),
+      }),
+    ]);
+  });
+
+  it('without a default provider roles are not judged: the grant names every role', () => {
+    const r = resolveAllowedRoutes({
+      launch: [ROUTE_A as never],
+      grants: [CODEX as never],
+      cliLoginOf: () => undefined,
+      narrowings: [],
+    });
+    expect(routesPrecedence(r).applied).toContainEqual(
+      expect.objectContaining({ note: 'level 2 grant: every role' }),
+    );
   });
 });

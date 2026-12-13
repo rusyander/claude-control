@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ProjectRunnerView } from '@agentdeck/contracts';
+import { deadPortUrl } from '../../lib/__fixtures__/dead-port.ts';
 import {
   addCollection,
   describeExplorer,
@@ -239,15 +240,10 @@ describe('отправка', () => {
   });
 
   it('отказ соединения, таймаут, не тот адрес — своим видом и в историю', async () => {
-    // Порт, который только что был занят и освобождён, — отказ соединения наверняка.
-    const closed = createServer();
-    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
-    const freePort = (closed.address() as AddressInfo).port;
-    await new Promise((resolve) => closed.close(resolve));
     await expect(
       sendAndRecord(appData, root, {
         method: 'get',
-        url: `http://127.0.0.1:${freePort}/x`,
+        url: await deadPortUrl('/x'),
         headers: [],
       }),
     ).rejects.toMatchObject({ kind: 'connect', detail: 'ECONNREFUSED' });

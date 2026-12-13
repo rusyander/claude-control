@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Итоговый шлюз ядра не приписывает задаче тест, нестабильный на самой базе",
+    "en": "The core's final gate no longer blames a task for a test that is unstable on the base itself"
+  },
+  "summary": {
+    "ru": "Тест вне изменения задачи, который на базе прошёл, а на финале и его повторе упал, шлюз считал дефектом задачи, даже когда задача меняла одни комментарии: тест с пределом 20 с на базе уложился в 20,09 с, на финале не уложился. Теперь такой красный ещё раз гоняется на дереве базы — весь файл теста, без фильтра по имени, чтобы тест, зависящий от порядка, шёл в тех же условиях, что в прогоне базы. Красный там — тест нестабилен на базе, задача не виновата; зелёный, без вердикта или красный целым файлом — дефект задачи, как прежде. Повтор на базе один и окончательный, учитывается только сделанный после повтора этой задачи, поэтому один неудачный прогон не освобождает тест для других задач. Файлы дефекта сужаются вычитанием файлов красных, общих с базой, и исходный файл, сломавший тест соседней части, остаётся в дефекте этой части.",
+    "en": "A test outside the task's change that passed on the base and failed on the final run and its retry was a task defect for the gate, even when the task changed only comments: a test with a 20 s limit fit into 20.09 s on the base and did not on the final run. Now such a red runs once more on the base tree — the whole test file, no name filter, so an order-dependent test runs under the same conditions as in the base run. Red there means the test is unstable on the base and the task is not at fault; green, no verdict or a whole-file red is a task defect as before. The base retry is single and final and counts only when made after this task's retry, so one unlucky run does not exempt the test for other tasks. Defect files narrow by subtracting the files of reds shared with the base, so a source file that broke a sibling part's test stays in this part's defect."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Красный вне изменения, которого нет на базе и который подтвердил повтор финала, один раз гоняется на дереве базы всем своим файлом: красный там — нестабилен на базе и задачу не останавливает, иначе — дефект задачи.",
+        "en": "A red outside the change, absent from the base and confirmed by the final retry, runs once on the base tree as its whole file: red there means unstable on the base and does not stop the task, otherwise it is a task defect."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проверка подпроекта со своим npm вне воркспейса на дереве базы получает зависимости копии в своём каталоге: раньше она падала на загрузке конфига раннера, до первого теста, и шлюз не мог сравнить красный с базой.",
+        "en": "A check of an npm subproject outside the workspace gets the copy's dependencies in its own directory on the base tree: before, it failed loading the runner config before the first test, and the gate could not compare a red with the base."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Повтор CI-проверки vitest и jest берёт файлы теста позиционно и не грузит весь набор ради одного теста.",
+        "en": "A vitest or jest CI check retry takes the test files positionally and no longer loads the whole suite for one test."
+      }
+    }
+  ]
+}

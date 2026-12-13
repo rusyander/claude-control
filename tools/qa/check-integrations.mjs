@@ -276,8 +276,10 @@ await page.route('**/api/integrations/jira/projects*', async (route) =>
   route.fulfill({ json: [{ id: '1', key: 'QA', name: 'Качество' }] }),
 );
 
-await page.route('**/api/integrations/jira/search*', async (route) =>
-  route.fulfill({
+const jiraSearchUrls = [];
+await page.route('**/api/integrations/jira/search*', async (route) => {
+  jiraSearchUrls.push(route.request().url());
+  return route.fulfill({
     json: [
       {
         key: 'QA-42',
@@ -287,8 +289,8 @@ await page.route('**/api/integrations/jira/search*', async (route) =>
         url: 'https://site.atlassian.net/browse/QA-42',
       },
     ],
-  }),
-);
+  });
+});
 
 await page.route('**/api/integrations/confluence/search*', async (route) =>
   route.fulfill({
@@ -315,6 +317,82 @@ await page.route('**/api/integrations/links*', async (route) => {
   }
   if (request.method() === 'DELETE') links = { project: {}, groups: {} };
   return route.fulfill({ json: links });
+});
+
+// ── Другие подключения (P207): `extra[]` в настройках + список подключений с маской ─────────────
+// Второй ключ — своё значение: ни он, ни SECRET не должны появиться ни в одном ответе на экране.
+const SECRET_EXTRA = ['ops', 'secret', 'value', '1111'].join('-');
+settings.jira.extra = [
+  {
+    id: 'ops',
+    label: 'Эксплуатация',
+    enabled: true,
+    baseUrl: 'https://ops.example.com',
+    email: 'ops@example.com',
+    deployment: 'server',
+  },
+];
+const extraState = { ops: { state: 'unchecked', hasToken: true, maskedToken: 'ops…1111' } };
+const connectionCalls = [];
+const hostOf = (url) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+};
+const connectionsList = () => [
+  {
+    kind: 'jira',
+    id: 'jira',
+    label: '',
+    host: 'site.atlassian.net',
+    primary: true,
+    enabled: false,
+    hasToken: true,
+    maskedToken: 'atl…0000',
+    state: 'unchecked',
+  },
+  ...(settings.jira.extra ?? []).map((row) => ({
+    kind: 'jira',
+    id: row.id,
+    label: row.label,
+    host: hostOf(row.baseUrl),
+    primary: false,
+    enabled: row.enabled,
+    hasToken: extraState[row.id]?.hasToken ?? false,
+    maskedToken: extraState[row.id]?.maskedToken ?? '',
+    state: extraState[row.id]?.state ?? 'unchecked',
+    ...(row.id === 'ops' ? { sources: 2 } : {}),
+  })),
+];
+// Позже общего `**/api/integrations/*`: последний подходящий обработчик выигрывает.
+await page.route('**/api/integrations/connections', async (route) =>
+  route.fulfill({ json: connectionsList() }),
+);
+await page.route('**/api/integrations/connections/*/*', async (route) => {
+  const request = route.request();
+  const [, kind, connId] = new URL(request.url()).pathname.match(/connections\/([^/]+)\/([^/]+)$/);
+  const body = request.method() === 'PUT' ? request.postDataJSON() : undefined;
+  connectionCalls.push({ method: request.method(), kind, connId, body });
+  const rows = settings.jira.extra ?? [];
+  if (request.method() === 'DELETE') {
+    settings.jira.extra = rows.filter((row) => row.id !== connId);
+    return route.fulfill({ json: { ok: true } });
+  }
+  const row = { id: connId, ...body.settings };
+  settings.jira.extra = rows.some((r) => r.id === connId)
+    ? rows.map((r) => (r.id === connId ? row : r))
+    : [...rows, row];
+  if (body.token)
+    extraState[connId] = { state: 'unchecked', hasToken: true, maskedToken: 'sec…2222' };
+  return route.fulfill({ json: connectionsList().find((c) => c.id === connId) });
+});
+await page.route('**/api/integrations/connections/*/*/check', async (route) => {
+  const connId = new URL(route.request().url()).pathname.split('/').at(-2);
+  connectionCalls.push({ method: 'CHECK', connId });
+  extraState[connId] = { ...extraState[connId], state: 'ok' };
+  return route.fulfill({ json: { id: connId, state: 'ok', detail: '', account: 'Ops QA' } });
 });
 
 // Разделы, которые страница дёргает попутно: молчащий маршрут дал бы 404 в
@@ -453,6 +531,108 @@ const inputs = await page
 check(!pageText.includes(SECRET) && !inputs.includes(SECRET), 'сырой токен на экране не появился');
 check(pageText.includes('atl…0000'), 'сохранённый ключ показан маской');
 
+// ── «Другие подключения» в карточке Jira (P207) ─────────────────────────────
+{
+  const extra = cardOf('Jira').locator('[data-extra-connections="jira"]');
+  const ops = extra.locator('[data-extra-connection="ops"]');
+  const opsText = (await ops.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  check(
+    /Эксплуатация/.test(opsText) &&
+      /ops\.example\.com/.test(opsText) &&
+      /ключ ops…1111/.test(opsText) &&
+      /2 источника входящих/.test(opsText),
+    `в карточке Jira — «Другие подключения»: «Эксплуатация», хост, маска ключа, 2 источника: ${opsText.slice(0, 160)}`,
+  );
+  check(
+    (await cardOf('Telegram').locator('[data-extra-connections]').count()) === 0,
+    'у Telegram «Других подключений» нет — одиночная система',
+  );
+  // Кадр блока для глаз (SHOTS_DIR задан — снимаем; без него проверка ничего не пишет).
+  if (process.env.SHOTS_DIR) {
+    await extra.screenshot({ path: `${process.env.SHOTS_DIR}/extra-connections.png` });
+  }
+
+  await extra.locator('[data-extra-add="jira"]').click();
+  const form = extra.locator('[data-extra-form="new"]');
+  await form.getByLabel('Название').fill('Второй сайт');
+  check(
+    await form.locator('[data-extra-save]').isDisabled(),
+    'без адреса сайта новое подключение не сохраняется',
+  );
+  await form.getByLabel(/Адрес/).first().fill('https://second.example.com');
+  check(
+    (await form.locator('[data-extra-id]').getAttribute('data-extra-id')) === 'second-example-com',
+    'имя для источников из хоста (у кириллического названия латиницы нет): second-example-com',
+  );
+  await form.getByLabel('Ключ доступа').fill(SECRET_EXTRA);
+  await form.locator('[data-extra-save]').click();
+  await extra.locator('[data-extra-connection="second-example-com"]').waitFor({ timeout: 5000 });
+  const put = connectionCalls.find((c) => c.method === 'PUT' && c.connId === 'second-example-com');
+  check(
+    put?.kind === 'jira' &&
+      put.body.token === SECRET_EXTRA &&
+      put.body.settings.baseUrl === 'https://second.example.com' &&
+      put.body.settings.label === 'Второй сайт' &&
+      put.body.settings.enabled === true &&
+      !JSON.stringify(put.body.settings).includes(SECRET_EXTRA),
+    'сохранение — PUT /connections/jira/second-example-com: поля сайта, ключ отдельным полем',
+  );
+  check(
+    (await extra.locator('[data-extra-form]').count()) === 0 &&
+      /ключ sec…2222/.test(
+        await extra.locator('[data-extra-connection="second-example-com"]').innerText(),
+      ),
+    'форма закрылась, новое подключение в списке с маской ключа',
+  );
+
+  await extra.locator('[data-extra-edit="second-example-com"]').click();
+  const edit = extra.locator('[data-extra-form="second-example-com"]');
+  await edit.getByLabel('Название').fill('Второй');
+  await edit.locator('[data-extra-save]').click();
+  await extra.locator('[data-extra-form]').waitFor({ state: 'detached', timeout: 5000 });
+  const renamed = connectionCalls.filter((c) => c.method === 'PUT').at(-1);
+  check(
+    renamed?.connId === 'second-example-com' &&
+      renamed.body.settings.label === 'Второй' &&
+      !('token' in renamed.body),
+    'правка — тот же id, пустой ключ не уходит (ключ не стирается)',
+  );
+
+  await extra.locator('[data-extra-check="ops"]').click();
+  await page.waitForTimeout(800);
+  check(
+    connectionCalls.some((c) => c.method === 'CHECK' && c.connId === 'ops') &&
+      /связь есть/.test(await ops.innerText()),
+    '«Проверить связь» — своим маршрутом, итог в строке подключения',
+  );
+
+  await extra.locator('[data-extra-remove="ops"]').click();
+  const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).last();
+  const confirmText = (await confirm.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  check(
+    /Удалить подключение «Эксплуатация»/.test(confirmText) &&
+      /2 источника входящих/.test(confirmText) &&
+      /перестанут читаться/.test(confirmText),
+    `удаление предупреждает числом источников: ${confirmText.slice(0, 200)}`,
+  );
+  await confirm.getByRole('button', { name: 'Удалить' }).click();
+  await ops.waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
+  check(
+    connectionCalls.some((c) => c.method === 'DELETE' && c.connId === 'ops') &&
+      (await ops.count()) === 0,
+    'подтверждено — DELETE /connections/jira/ops, строка ушла',
+  );
+
+  const after = await page.evaluate(() => document.body.innerText);
+  const fields = await page
+    .locator('input')
+    .evaluateAll((nodes) => nodes.map((node) => node.value ?? '').join(' | '));
+  check(
+    !after.includes(SECRET_EXTRA) && !fields.includes(SECRET_EXTRA),
+    'ключ второго подключения на экране не остался',
+  );
+}
+
 // ── «Добавить интеграцию» ───────────────────────────────────────────────────
 const addSelect = main.getByLabel(/Добавить интеграцию/).first();
 check((await addSelect.count()) > 0, 'есть выбор «Добавить интеграцию»');
@@ -544,7 +724,7 @@ await jiraCard
   .getByLabel(/Адрес сайта/)
   .first()
   .fill('https://qa.atlassian.net');
-await jiraCard.getByRole('button', { name: /Сохранить/ }).click();
+await jiraCard.getByRole('button', { name: /^Сохранить$/ }).click();
 await page.waitForTimeout(1200);
 
 check(saved?.id === 'jira', `сохранение адресовано интеграции: ${saved?.id}`);
@@ -560,7 +740,7 @@ const afterSave = await page
 check(!afterSave.includes(SECRET), 'после сохранения поле токена очищено');
 
 checked = [];
-await jiraCard.getByRole('button', { name: /Проверить связь/ }).click();
+await jiraCard.getByRole('button', { name: /^Проверить связь$/ }).click();
 await page.waitForTimeout(1200);
 check(checked.join(',') === 'jira', `«Проверить связь» ушла своим маршрутом: ${checked}`);
 check((await jiraCard.getByText('связь есть').count()) > 0, 'итог проверки виден в карточке');
@@ -682,6 +862,17 @@ await page.evaluate(
     ),
   PROJECT,
 );
+// Второй сайт Jira для закрепления привязки (P207) — сценарий выше мог уже убрать свои строки.
+settings.jira.extra = [
+  {
+    id: 'second-example-com',
+    label: 'Второй',
+    enabled: true,
+    baseUrl: 'https://second.example.com',
+    email: '',
+    deployment: 'server',
+  },
+];
 await page.goto(`${BASE}/tests`, { waitUntil: 'domcontentloaded' });
 await page.waitForSelector('nav');
 await page.waitForTimeout(1800);
@@ -694,12 +885,41 @@ if ((await attach.count()) > 0) {
   const dialog = page.getByRole('dialog').first();
   check((await dialog.count()) > 0, 'окно привязки открылось');
 
+  // «Подключение Jira» (P207): у Jira два подключения — выбор есть, у Confluence одно — нет.
+  const jiraPin = dialog.locator('[data-link-pin="jiraConnection"] select');
+  const pinOptions = await jiraPin
+    .locator('option')
+    .allInnerTexts()
+    .catch(() => []);
+  check(
+    pinOptions.length === 3 &&
+      /По ссылке/.test(pinOptions[0] ?? '') &&
+      pinOptions.some((o) => /Второй/.test(o)),
+    `в окне привязки — «Подключение Jira»: по ссылке + два сайта: ${pinOptions.join(' | ')} (подключения стенда: ${connectionsList()
+      .map((c) => c.id)
+      .join(',')})`,
+  );
+  check(
+    (await dialog.locator('[data-link-pin="confluenceConnection"]').count()) === 0,
+    'у Confluence одно подключение — выбора «Подключение» нет',
+  );
+  if ((await jiraPin.count()) > 0) await jiraPin.selectOption('second-example-com');
+  if (process.env.SHOTS_DIR) {
+    await dialog.screenshot({
+      path: `${process.env.SHOTS_DIR}/link-pin-${process.env.SHOT_TAG ?? 'after'}.png`,
+    });
+  }
+
   const search = dialog.getByLabel(/Поиск задач/).first();
   if ((await search.count()) > 0) {
     await search.fill('оплата');
     await dialog.getByRole('button', { name: /Найти/ }).first().click();
     await page.waitForTimeout(1000);
     check((await dialog.getByText(/QA-42/).count()) > 0, 'поиск по Jira вернул задачу');
+    check(
+      /[?&]connection=second-example-com(&|$)/.test(jiraSearchUrls.at(-1) ?? ''),
+      `поиск ушёл на закреплённое подключение: ${jiraSearchUrls.at(-1)}`,
+    );
     await dialog.getByText(/QA-42/).first().click();
     await page.waitForTimeout(400);
     await dialog
@@ -714,6 +934,19 @@ if ((await attach.count()) > 0) {
     check(
       savedLink?.link?.jiraIssueTitle?.includes('Оплата'),
       'вместе с ключом сохранён заголовок — строка читается без похода в Jira',
+    );
+    check(
+      savedLink?.link?.jiraConnection === 'second-example-com',
+      `закрепление подключения ушло с привязкой: ${savedLink?.link?.jiraConnection}`,
+    );
+    const issueHref = await main
+      .getByRole('link', { name: /QA-42/ })
+      .first()
+      .getAttribute('href')
+      .catch(() => '');
+    check(
+      (issueHref ?? '').startsWith('https://second.example.com/browse/QA-42'),
+      `ссылка задачи собрана по сайту закреплённого подключения: ${issueHref}`,
     );
     check((await main.getByText(/QA-42/).count()) > 0, 'привязка видна в разделе после сохранения');
   } else {

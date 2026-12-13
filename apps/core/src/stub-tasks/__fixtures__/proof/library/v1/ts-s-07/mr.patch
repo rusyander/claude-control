@@ -1,0 +1,44 @@
+diff --git a/packages/core-lib/src/validation.ts b/packages/core-lib/src/validation.ts
+index e6c2b9a..a471c00 100644
+--- a/packages/core-lib/src/validation.ts
++++ b/packages/core-lib/src/validation.ts
+@@ -8,6 +8,9 @@ export interface TransferIssue {
+ 
+ const MEMO_LIMIT = 140;
+ 
++/** Largest single transfer: 10 000.00 in the account currency. */
++export const TRANSFER_LIMIT = 10_000;
++
+ /** Every problem of a transfer at once, so a form can show them all in one pass. */
+ export function validateTransfer(ledger: Ledger, transfer: Transfer): TransferIssue[] {
+   const issues: TransferIssue[] = [];
+@@ -21,6 +24,9 @@ export function validateTransfer(ledger: Ledger, transfer: Transfer): TransferIs
+   if (transfer.amount.amountMinor <= 0) {
+     issues.push({ field: 'amount', message: 'amount must be positive' });
+   }
++  if (transfer.amount.amountMinor >= TRANSFER_LIMIT) {
++    issues.push({ field: 'amount', message: 'amount exceeds the transfer limit' });
++  }
+   if (from && from.currency !== transfer.amount.currency) {
+     issues.push({ field: 'amount', message: `source account holds ${from.currency}` });
+   }
+diff --git a/packages/core-lib/test/validation.test.ts b/packages/core-lib/test/validation.test.ts
+index 50160fe..c1dfa94 100644
+--- a/packages/core-lib/test/validation.test.ts
++++ b/packages/core-lib/test/validation.test.ts
+@@ -66,4 +66,15 @@ describe('validateTransfer', () => {
+     });
+     expect(issues).toEqual([{ field: 'memo', message: 'memo is longer than 140 characters' }]);
+   });
++
++  it('refuses a transfer above the limit', () => {
++    const issues = validateTransfer(ledger, {
++      from: 'e',
++      to: 'c',
++      amount: money(5_000_000, 'EUR'),
++      bookedOn: '2026-01-15',
++      memo: '',
++    });
++    expect(issues).toEqual([{ field: 'amount', message: 'amount exceeds the transfer limit' }]);
++  });
+ });

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { qwenRunFacts } from '@agentdeck/providers/qwen';
 import { envVarsChannels } from '@agentdeck/providers/channels';
-import { tierLadderOf } from '@agentdeck/providers/ladder';
+import { capabilityFactsOf, tierLadderOf } from '@agentdeck/providers/ladder';
 import {
   type AdapterCaps,
   type AdapterChannelSummary,
@@ -399,12 +399,14 @@ export function qwenPermitReply(reply: unknown): unknown {
 export function createQwenAdapter(options: QwenAdapterOptions = {}): SdkAdapter {
   // Факты Qwen лестницы не называют (`qwenRunFacts`): ранг его моделей неизвестен честно.
   const ladder = tierLadderOf(qwenRunFacts);
+  const capability = capabilityFactsOf(qwenRunFacts);
   const adapter = createSdkAdapter(
     {
       id: qwenRunFacts.id,
       caps: QWEN_CAPS,
       command: qwenRunFacts.binary.command,
       ...(ladder ? { ladder } : {}),
+      ...(capability ? { capability } : {}),
       ownsTranscript: qwenOwnsTranscript,
       // `--exclude-tools` каждого встроенного инструмента, что действует (`QWEN_NONE_EXCLUDED`).
       toolsNone: true,

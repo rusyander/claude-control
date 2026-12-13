@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: задача Claude больше не встаёт, когда CLI обновляет навыки аккаунта",
+    "en": "Core: a Claude task no longer stops when the CLI refreshes account skills"
+  },
+  "summary": {
+    "ru": "На старте сеанса Claude CLI переписывает зеркало навыков аккаунта в `skills/synced` каталога настроек. Ядро принимало эту запись за изменение защищённого каталога и останавливало шаг с «protected-root», хотя модель ничего не трогала. Теперь `skills/synced` считается служебным каталогом CLI, как кэш плагинов.",
+    "en": "At session start Claude CLI rewrites its mirror of account skills in `skills/synced` of the config directory. The core took that write for a change to a protected directory and stopped the step with «protected-root», although the model touched nothing. Now `skills/synced` counts as the CLI's own service directory, like the plugin cache."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Обновление `manifest.json`, `.last-complete-round` и новых каталогов аккаунта в `skills/synced` за время шага не останавливает задачу. Свой навык человека, появившийся в `skills/` за шаг, по-прежнему останавливает шаг как изменение защищённого каталога.",
+        "en": "Updates to `manifest.json`, `.last-complete-round` and new account directories in `skills/synced` during a step no longer stop the task. A personal skill that appears in `skills/` during a step still stops it as a change to a protected directory."
+      }
+    }
+  ]
+}

@@ -49,7 +49,7 @@ const PLATFORM: Platform = {
 };
 
 const CODEX_CONFIG = `# личные настройки codex
-model = "o3"
+model = "gpt-6-luna"
 
 [model_providers.own]
 base_url = "https://свой.local/v1"
@@ -62,7 +62,7 @@ const CONTINUE_CONFIG = `name: my assistant
 models:
   - name: моя модель
     provider: openai
-    model: gpt-4o
+    model: gpt-6.1-sol
     apiBase: https://свой.local/v1
 `;
 
@@ -127,7 +127,7 @@ describe('возврат файлов в исходное состояние', (
     const original = JSON.stringify({ model: 'opus', env: { EXISTING: 'keep-me' } }, null, 2);
     writeFileSync(settingsPath, original);
 
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
     const result = rollbackContour(deps(), PLATFORM.id);
 
     expect(outcomeOf(result.entries, 'claude')).toBe('restored');
@@ -143,7 +143,7 @@ describe('возврат файлов в исходное состояние', (
     applyContour(deps(), PLATFORM, {
       targets: ['claude'],
       overwrite: ['claude'],
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
     });
     rollbackContour(deps(), PLATFORM.id);
 
@@ -194,7 +194,7 @@ describe('возврат файлов в исходное состояние', (
 
   it('continue: своя запись ушла из списка моделей, чужая осталась', () => {
     writeFileSync(continuePath, CONTINUE_CONFIG);
-    applyContour(deps(), PLATFORM, { targets: ['continue'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['continue'], model: 'gpt-6.1-sol' });
     rollbackContour(deps(), PLATFORM.id);
 
     const parsed = parseYaml(readFileSync(continuePath, 'utf8')) as {
@@ -210,7 +210,7 @@ describe('возврат файлов в исходное состояние', (
     writeFileSync(continuePath, CONTINUE_CONFIG);
     applyContour(deps(), PLATFORM, {
       targets: ['assistant', 'claude', 'continue'],
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
     });
 
     const result = rollbackContour(deps(), PLATFORM.id);
@@ -227,7 +227,7 @@ describe('точечный откат', () => {
   it('снимается названная цель, остальные остаются применёнными', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: { EXISTING: 'keep-me' } }));
     writeFileSync(continuePath, CONTINUE_CONFIG);
-    applyContour(deps(), PLATFORM, { targets: ['claude', 'continue'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude', 'continue'], model: 'gpt-6.1-sol' });
 
     const result = rollbackContour(deps(), PLATFORM.id, { targetIds: ['claude'] });
 
@@ -244,7 +244,7 @@ describe('точечный откат', () => {
   it('пока в следе есть цели, управляемый профиль живёт — на него смотрят они', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
     writeFileSync(continuePath, CONTINUE_CONFIG);
-    applyContour(deps(), PLATFORM, { targets: ['claude', 'continue'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude', 'continue'], model: 'gpt-6.1-sol' });
 
     const result = rollbackContour(deps(), PLATFORM.id, { targetIds: ['claude'] });
     expect(result.profileRemoved).toBe(false);
@@ -255,7 +255,7 @@ describe('точечный откат', () => {
 
   it('снятие последней цели уносит и профиль, и след', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
 
     const result = rollbackContour(deps(), PLATFORM.id, { targetIds: ['claude'] });
     expect(result.profileRemoved).toBe(true);
@@ -265,7 +265,7 @@ describe('точечный откат', () => {
   it('цель, которую откат не смог тронуть, из следа тоже уходит', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
     writeFileSync(continuePath, CONTINUE_CONFIG);
-    applyContour(deps(), PLATFORM, { targets: ['claude', 'continue'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude', 'continue'], model: 'gpt-6.1-sol' });
     writeFileSync(settingsPath, JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'моё' } }));
 
     const result = rollbackContour(deps(), PLATFORM.id, { targetIds: ['claude'] });
@@ -293,7 +293,7 @@ describe('точечный откат', () => {
     applyContour(deps(), PLATFORM, {
       targets: ['assistant', 'claude'],
       overwrite: ['assistant'],
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
     });
 
     rollbackContour(deps(), PLATFORM.id, { targetIds: ['claude'] });
@@ -303,7 +303,7 @@ describe('точечный откат', () => {
 
   it('названа цель, которой в следе нет — не трогается ничего', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
 
     const result = rollbackContour(deps(), PLATFORM.id, { targetIds: ['qwen'] });
     expect(result).toEqual({ entries: [], profileRemoved: false });
@@ -322,7 +322,7 @@ describe('чужая работа', () => {
    */
   it('claude: правка ДРУГИХ ключей после применения откату не мешает и переживает его', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: { EXISTING: 'keep-me' } }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
 
     // Ровно то, что делают разделы «Права» и «Переменные» панели.
     const after = JSON.parse(readFileSync(settingsPath, 'utf8')) as Record<string, unknown> & {
@@ -343,7 +343,7 @@ describe('чужая работа', () => {
 
   it('claude: правка НАШЕГО ключа — расхождение, и откат его не трогает', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
     const after = JSON.parse(readFileSync(settingsPath, 'utf8')) as { env: Record<string, string> };
     after.env.ANTHROPIC_MODEL = 'моя-модель';
     const mine = JSON.stringify(after);
@@ -358,7 +358,7 @@ describe('чужая работа', () => {
     // Вторая файловая цель занимает здесь место codex: правится регион, а не
     // файл целиком, и чужая строка обязана пережить откат.
     writeFileSync(continuePath, CONTINUE_CONFIG);
-    applyContour(deps(), PLATFORM, { targets: ['continue'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['continue'], model: 'gpt-6.1-sol' });
     writeFileSync(
       continuePath,
       readFileSync(continuePath, 'utf8').replace('my assistant', 'мой помощник'),
@@ -373,7 +373,7 @@ describe('чужая работа', () => {
 
   it('файл, изменённый человеком после применения, не затирается — он назван', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
 
     const mine = JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'мой-собственный-шлюз' } });
     writeFileSync(settingsPath, mine);
@@ -386,7 +386,7 @@ describe('чужая работа', () => {
 
   it('файла больше нет — откат его не воскрешает', () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {} }));
-    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-4o' });
+    applyContour(deps(), PLATFORM, { targets: ['claude'], model: 'gpt-6.1-sol' });
     rmSync(settingsPath);
 
     const result = rollbackContour(deps(), PLATFORM.id);

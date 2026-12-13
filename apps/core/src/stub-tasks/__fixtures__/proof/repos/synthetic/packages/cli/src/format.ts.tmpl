@@ -1,0 +1,21 @@
+/** Left-aligned text columns, right-aligned numeric-looking columns, two spaces between. */
+export function renderTable(header: readonly string[], rows: readonly (readonly string[])[]): string {
+  const all = [header, ...rows];
+  const widths = header.map((_, col) => Math.max(...all.map((row) => (row[col] ?? '').length)));
+  const numeric = header.map((_, col) => rows.length > 0 && rows.every((row) => /^-?\D?\d/.test(row[col] ?? '')));
+  const line = (row: readonly string[]) =>
+    row
+      .map((cell, col) => {
+        const width = widths[col] ?? 0;
+        return numeric[col] ? cell.padStart(width) : cell.padEnd(width);
+      })
+      .join('  ')
+      .trimEnd();
+  const rule = widths.map((w) => '-'.repeat(w)).join('  ');
+  return [line(header), rule, ...rows.map(line)].join('\n');
+}
+
+// TODO(proof:cli-json-output): print `--json` output with stable key order and a trailing newline.
+export function renderJson(value: unknown): string {
+  return JSON.stringify(value);
+}

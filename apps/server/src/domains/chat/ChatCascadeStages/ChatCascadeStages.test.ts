@@ -22,7 +22,7 @@ function workLink(patch: Partial<ChatLink> = {}): ChatLink {
     kind: 'mechanical',
     lowered: true,
     stage: 'work',
-    ceilingModel: 'claude-opus-5',
+    ceilingModel: 'claude-opus-5-5',
     ceilingEffort: 'high',
     ...patch,
   };

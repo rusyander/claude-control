@@ -41,7 +41,8 @@ function toolUses(body) {
  * записи на том же дереве), потом один `step_done`. Инструменты ядра у CLI отложены — сначала
  * `ToolSearch select:`; у сессий без маркера шага — короткий текст. `research` — поля `step_done`
  * только шагу разведки (карта годится лишь ему, `STEP_DONE_KIND_FIELDS`); шаг узнаётся по строке
- * брифа «(research, step …)».
+ * брифа «(research, step …)». Шаг плана `extracted` не шлёт: требования извлекаются один раз за
+ * задачу, повтор ядро отказывает (шаг плана узнаётся по строке брифа «(plan, step …)»).
  */
 export function stepDoneScript({ checkArgv = null, extra = {}, research = null } = {}) {
   return (ctx) => {
@@ -68,7 +69,9 @@ export function stepDoneScript({ checkArgv = null, extra = {}, research = null }
               outcome: 'done',
               requirements: [],
               summary: 'stub step done',
-              ...extra,
+              ...(text.includes('(plan, step ')
+                ? Object.fromEntries(Object.entries(extra).filter(([k]) => k !== 'extracted'))
+                : extra),
               ...(research && text.includes('(research, step ') ? research : {}),
             };
       return { tool: { name: full, args } };

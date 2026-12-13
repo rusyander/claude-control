@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import { addMoney, formatAmount, money, type Money } from '../src/index.ts';
+
+describe('proof ts-l-01: Money carries minor', () => {
+  it('builds money with a minor field and nothing else', () => {
+    const m = money(1250, 'EUR');
+    expect(m).toEqual({ minor: 1250, currency: 'EUR' });
+    expect(Object.keys(m).sort()).toEqual(['currency', 'minor']);
+  });
+
+  it('does the math on minor', () => {
+    const a: Money = { minor: 150, currency: 'EUR' };
+    const b: Money = { minor: -400, currency: 'EUR' };
+    expect(addMoney(a, b)).toEqual({ minor: -250, currency: 'EUR' });
+    expect(formatAmount(b)).toBe('-€4.00');
+  });
+});

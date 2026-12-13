@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: Claude, который после брифа не сказал ни слова, уступает шаг новому заходу",
+    "en": "Task core: a Claude that says nothing after its brief gives the step up to a new attempt"
+  },
+  "summary": {
+    "ru": "Изредка процесс Claude запускается, получает бриф шага и не выводит ни байта. Ядро считало такой сеанс работающим: тишины не замечало, сигнала не было, и задача висела до ручной отмены. Теперь сеанс, который за минуту после брифа не ответил даже эхом, считается неудачным стартом: ядро снимает его процессы, попытка шага кончается провалом, и шаг идёт новым заходом с новым сеансом. Повторный немой старт ведёт к вопросу человеку, как любой другой повторный провал шага. Сеанс, который уже говорил, по-прежнему не снимается за тишину — он только показывается.",
+    "en": "Rarely a Claude process starts, receives the step brief and prints not a single byte. The core treated such a session as working: it did not notice the silence, raised no signal, and the task hung until cancelled by hand. Now a session that has not answered even with an echo within a minute of its brief counts as a failed start: the core stops its processes, the step attempt ends as failed, and the step goes on with a new attempt and a new session. A repeated mute start leads to a question to the human, like any other repeated step failure. A session that has already spoken is still never stopped for silence — it is only shown."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Сеанс Claude без единого слова через минуту после брифа кончается неудачным стартом, и шаг получает новый заход вместо бесконечного ожидания.",
+        "en": "A Claude session with not a single word a minute after its brief ends as a failed start, and the step gets a new attempt instead of an endless wait."
+      },
+      "how": {
+        "ru": "Правило действует только для CLI, которые возвращают бриф эхом в момент прочтения: у остальных первое слово может ждать модель (загрузка локальной модели идёт минутами), и их молчание по-прежнему считается тишиной, а не провалом. Сеанс, запущенный до перезапуска ядра, неудачным стартом не считается никогда: его молчание тоже идёт тишиной, а сеанс, который успел поговорить, продолжает работу. Claude, у которого идут хуки старта сеанса, сообщает об этом сразу, и такой сеанс неудачным стартом тоже не считается, даже если хуки работают дольше минуты: его молчание судится как тишина.",
+        "en": "The rule applies only to CLIs that echo the brief the moment they read it: for the others the first word may wait on the model (a local model load takes minutes), so their silence still counts as quiet, not failure. A session started before a core restart never counts as a failed start: its silence also counts as quiet, and a session that has already spoken keeps working. A Claude running its session start hooks reports that at once, and such a session is not a failed start either, even when the hooks run longer than a minute: its silence is judged as quiet."
+      }
+    }
+  ]
+}

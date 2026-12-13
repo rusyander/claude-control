@@ -6,7 +6,12 @@ import type { ActionKind } from '@agentdeck/contracts/core/journal';
  * проводка (`bootstrap/publish-wiring`) поверх `conductor/outbox.runAction`.
  */
 export type ActionJson =
-  string | number | boolean | null | ActionJson[] | { [k: string]: ActionJson };
+  | string
+  | number
+  | boolean
+  | null
+  | ActionJson[]
+  | { [k: string]: ActionJson };
 
 export type EffectResult =
   | { ok: true; result: ActionJson }

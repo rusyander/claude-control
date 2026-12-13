@@ -9,10 +9,13 @@ import type { DlpSettings } from '@agentdeck/contracts';
  */
 
 export type DlpUpstreamProblemCode =
-  'dlp-upstream-missing' | 'dlp-upstream-unparsed' | 'dlp-upstream-scheme';
+  | 'dlp-upstream-missing'
+  | 'dlp-upstream-unparsed'
+  | 'dlp-upstream-scheme';
 
 export type DlpUpstream =
-  { url: string } | { code: DlpUpstreamProblemCode; detail: string; value?: string };
+  | { url: string }
+  | { code: DlpUpstreamProblemCode; detail: string; value?: string };
 
 interface ProfileLike {
   id?: unknown;

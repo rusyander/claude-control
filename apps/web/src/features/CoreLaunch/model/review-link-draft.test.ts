@@ -3,7 +3,12 @@ import { REVIEW_LINK_REFUSALS, reviewLinkBodySchema } from '@agentdeck/contracts
 import { coreLaunchEn } from '@shared/config/i18n/core-launch/en';
 import { coreLaunchRu } from '@shared/config/i18n/core-launch/ru';
 import { scenarioOptions } from './launchDraft';
-import { reviewAttemptFor, reviewLinkFieldsOf, reviewLinkRefusalOf } from './reviewLinkDraft';
+import {
+  emptyReviewLinkDraft,
+  reviewAttemptFor,
+  reviewLinkFieldsOf,
+  reviewLinkRefusalOf,
+} from './reviewLinkDraft';
 
 /**
  * Форма «ревью MR по ссылке» (этап 10, F8): поля уходят только годные для схемы ядра, ссылка —
@@ -27,6 +32,29 @@ describe('review MR by link: the form model (stage 10, F8)', () => {
     expect(
       reviewLinkFieldsOf({ url: 'https://github.com/o/r/pull/3', repo: '/r' }, 'ru'),
     ).toMatchObject({ ok: true, fields: { lang: 'ru' } });
+  });
+
+  it('the review mode: a form choice goes as fields.mode and passes the core schema; «as set» sends nothing', () => {
+    const picked = reviewLinkFieldsOf({ url: URL_OK, repo: '/work/app', mode: 'strict' });
+    expect(picked).toEqual({
+      ok: true,
+      fields: { url: URL_OK, repo: '/work/app', mode: 'strict' },
+    });
+    if (picked.ok)
+      expect(
+        reviewLinkBodySchema.safeParse({
+          cmdId: '01a19701-3a30-7000-8d2f-ebe5ef2ea4b5',
+          fields: picked.fields,
+          proof: {},
+        }).success,
+      ).toBe(true);
+    for (const mode of ['setting', undefined] as const) {
+      const got = reviewLinkFieldsOf({ url: URL_OK, repo: '/work/app', mode });
+      expect(got.ok && 'mode' in got.fields).toBe(false);
+    }
+    expect(emptyReviewLinkDraft().mode).toBe('setting');
+    expect(coreLaunchRu.reviewLink.modeHint).not.toBe('');
+    expect(coreLaunchEn.reviewLink.modeHint).not.toBe(coreLaunchRu.reviewLink.modeHint);
   });
 
   it('a link of another shape and an empty repo are named problems, nothing is sent', () => {

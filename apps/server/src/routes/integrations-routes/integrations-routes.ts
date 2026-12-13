@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ServerContext } from '../../context.ts';
 import { registerIntegrationConnectorRoutes } from '../integrations/connector-routes.ts';
+import { registerIntegrationConnectionRoutes } from '../integrations/connection-routes.ts';
 import { registerIntegrationJiraRoutes } from '../integrations/jira-routes.ts';
 import { registerIntegrationConfluenceRoutes } from '../integrations/confluence-routes.ts';
 import { registerIntegrationLinkRoutes } from '../integrations/link-routes.ts';
@@ -29,6 +30,7 @@ export function registerIntegrationsRoutes(
 ): void {
   const deps: IntegrationsDeps = { ctx, selfBaseUrl };
   registerIntegrationConnectorRoutes(app, deps);
+  registerIntegrationConnectionRoutes(app, deps);
   registerIntegrationJiraRoutes(app, deps);
   registerIntegrationConfluenceRoutes(app, deps);
   registerIntegrationLinkRoutes(app, deps);

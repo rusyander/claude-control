@@ -22,7 +22,13 @@ import type { ServerMessageCode, ServerMessageParams } from './server-messages.t
 
 /** Что случилось с файлом. `renamed` несёт ещё и прежний путь в `from`. */
 export type ProjectGitFileStatus =
-  'added' | 'modified' | 'deleted' | 'renamed' | 'typechange' | 'untracked' | 'conflict';
+  | 'added'
+  | 'modified'
+  | 'deleted'
+  | 'renamed'
+  | 'typechange'
+  | 'untracked'
+  | 'conflict';
 
 /** Одна строка списка изменённых файлов. */
 export interface ProjectGitChange {

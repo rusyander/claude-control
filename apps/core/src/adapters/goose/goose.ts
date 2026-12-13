@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { GOOSE_RUN_PROVIDER, gooseRunFacts } from '@agentdeck/providers/goose';
+import { capabilityFactsOf } from '@agentdeck/providers/ladder';
 import type { EnvRunChannel } from '@agentdeck/providers/types';
 import type { GooseMode } from '@agentdeck/contracts/permissions';
 import type {
@@ -262,6 +263,8 @@ export function createGooseAdapter(options: RpcAdapterOptions = {}): RpcAdapter 
     {
       id: gooseRunFacts.id,
       caps: GOOSE_CAPS,
+      // Класс модели CLI по умолчанию (этап 18): ту же запись читает `capabilitiesOf`.
+      capability: capabilityFactsOf(gooseRunFacts),
       command: gooseRunFacts.binary.command,
       // Провайдер и ключи Goose — в конфиге человека, сеанс его не читает: маршрута входа нет.
       cliLogin: false,

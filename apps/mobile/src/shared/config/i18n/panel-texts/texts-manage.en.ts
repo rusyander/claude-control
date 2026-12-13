@@ -80,6 +80,13 @@ export const panelTextsManageEn = {
   'label-note': 'Note',
   'journal-remove-integration-link': 'Removing a project link',
   'summary-remove-integration-link': 'Remove the link of project “{{project}}”',
+  'journal-list-integration-connections': 'Integration connections',
+  'journal-integration-catalog': 'Connection catalog',
+  'journal-check-integration-connection': 'Connection check',
+  'summary-check-integration-connection': 'Check the connection {{connection}}',
+  'journal-remove-integration-connection': 'Removing a connection',
+  'summary-remove-integration-connection':
+    'Remove connection {{connection}}: its entry, key and check result',
   'journal-atlassian-mcp': 'Atlassian MCP server in the CLI',
   'summary-atlassian-mcp-disconnect': 'Disconnect the Atlassian MCP server from the CLI',
   'journal-portability-plan': 'Environment transfer plan',

@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { seedFsRepair } from './fs-repair/mini-root.fixture.ts';
 
 /**
  * Поток ошибок сервера под сторожем — ещё и в `server.log` каталога данных
@@ -79,6 +80,7 @@ describe('dev-сторож: поток ошибок сервера в server.log
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));

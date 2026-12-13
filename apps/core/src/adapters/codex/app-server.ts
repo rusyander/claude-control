@@ -279,7 +279,11 @@ export function createCodexDialect(input: CodexDialectInput): RpcDialect {
     if (msg.method === 'item/commandExecution/requestApproval') {
       raw = {
         tool_name: SHELL_NAME,
-        input: { command: unwrapCodexShell(str(params.command)).inner },
+        // Папка команды (`cwd` запроса) — во входе: ключ разрешения защиты бэкенда судит вход целиком.
+        input: {
+          command: unwrapCodexShell(str(params.command)).inner,
+          ...(str(params.cwd) ? { cwd: str(params.cwd) } : {}),
+        },
         tool_use_id: itemId,
       };
     } else if (msg.method === 'item/fileChange/requestApproval') {

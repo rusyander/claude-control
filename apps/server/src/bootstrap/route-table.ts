@@ -29,7 +29,9 @@ import { registerFormatCheckRoutes } from '../routes/format-check-routes/format-
 import { registerPluginRoutes } from '../routes/plugin-routes/plugin-routes.ts';
 import { registerAssistantRoutes } from '../routes/assistant-routes/assistant-routes.ts';
 import { registerScriptRoutes } from '../routes/script-routes/script-routes.ts';
-import { registerChatRoutes } from '../routes/chat-routes/chat-routes.ts';
+import { createOutsideRelay, registerChatRoutes } from '../routes/chat-routes/chat-routes.ts';
+import type { OutsideRelay } from '../domains/chat/outside-relay/outside-relay.ts';
+import type { ServerContext } from '../context.ts';
 import { registerChatCascadeRoutes } from '../routes/chat/cascade-routes.ts';
 import { registerChatHandoffRoutes } from '../routes/chat/handoff-routes.ts';
 import { registerChatTreeRoutes } from '../routes/chat/tree-routes/tree-routes.ts';
@@ -61,6 +63,7 @@ import { registerPromptGateRoutes } from '../routes/prompt-gate-routes.ts';
 import { registerPromptRoutes } from '../routes/prompt-routes/prompt-routes.ts';
 import { phoneSigningGateFor } from '../routes/phone-signing-routes/phone-signing-gate.ts';
 import { registerPhoneSigningRoutes } from '../routes/phone-signing-routes/phone-signing-routes.ts';
+import { registerWorkVolumeRoutes } from '../routes/work-volume-routes.ts';
 import { registerMobileApkRoutes } from '../routes/mobile-apk-routes/mobile-apk-routes.ts';
 import { registerChangelogRoutes } from '../routes/changelog-routes/changelog-routes.ts';
 import { registerEventsRoutes } from '../routes/events-routes.ts';
@@ -115,6 +118,15 @@ export function buildRouteTable(runtime: Runtime, access: AccessGateDeps): Route
   const askPort = createCoreAskPort(() => coreHomeOf());
   // Окна помощника формы и структуры получают набор чужого CLI, как прежнее окно (G13).
   const helperCarry = helperCarryOf(foreignCarry);
+  // Ретранслятор сессий вне панели — один на сервер: маршруты чата его держат,
+  // ответы из Telegram спрашивают, чем кончился запрос (ответ в окне — «Отвечено
+  // на компьютере» сразу). Нужен контекст сервера, поэтому заводится первым
+  // обратившимся регистратором.
+  let outsideRelay: OutsideRelay | undefined;
+  const outsideRelayOf = (context: ServerContext): OutsideRelay =>
+    (outsideRelay ??= createOutsideRelay(context, chatRuns, () =>
+      runtime.telegramAnswersCover.kick?.(),
+    ));
 
   return [
     // Первым: ворота «только человек» на каждый маршрут `human:*` журнала
@@ -192,6 +204,13 @@ export function buildRouteTable(runtime: Runtime, access: AccessGateDeps): Route
         runtime.outsideTurnEnded,
         () => runtime.contours.summarizedIds(),
         runtime.coreHistory,
+        {
+          relay: outsideRelayOf(context),
+          answers: {
+            covers: () => runtime.telegramAnswersCover.covers(),
+            wanted: () => runtime.telegramAnswersCover.wanted?.() ?? true,
+          },
+        },
       ),
     // Правило «подбирать модель под задачу»: одно положение на проект, без
     // зависимостей — ни реестр прогонов, ни сессия ему не нужны.
@@ -246,6 +265,11 @@ export function buildRouteTable(runtime: Runtime, access: AccessGateDeps): Route
       chatRuns,
       chatSession,
       telegramAnswersCover: runtime.telegramAnswersCover,
+      relayEnded: (toolUseId) => outsideRelay?.endedOf(toolUseId),
+      relayReclaimed: (toolUseId) => outsideRelay?.reclaimed(toolUseId) ?? false,
+      relayHookStartedAt: (toolUseId) => outsideRelay?.hookStartedAt(toolUseId),
+      relayBridgeWatched: (toolUseId) => outsideRelay?.bridgeWatched(toolUseId) ?? false,
+      relayBridgeLost: (toolUseId) => outsideRelay?.bridgeLost(toolUseId) ?? false,
       chatTitle: runtime.chatTitle,
       notifyRun,
     }),
@@ -267,6 +291,8 @@ export function buildRouteTable(runtime: Runtime, access: AccessGateDeps): Route
     (instance, context) =>
       registerMediaRoutes(instance, context, (id, fresh) => runtime.contours.link(id, fresh)),
     registerPhoneSigningRoutes,
+    // Рабочий том: сводка для карточки настроек (раздел пишет человек через ядро).
+    (instance) => registerWorkVolumeRoutes(instance),
     // Сборка APK телефона кнопкой из настроек — рядом с удалённым доступом.
     registerMobileApkRoutes,
     // Лента «Что нового»: описания из репозитория и факты из git.

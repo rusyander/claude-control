@@ -14,7 +14,11 @@ import { AFTER_LAUNCH, ENDED } from './launchFold';
 
 /** Почему задачу группы сейчас не запустить — по её виду, до команды. */
 export type GroupNotReady =
-  'no-view' | 'ended' | 'awaiting-split' | 'split-refused' | 'not-awaiting-launch';
+  | 'no-view'
+  | 'ended'
+  | 'awaiting-split'
+  | 'split-refused'
+  | 'not-awaiting-launch';
 
 export type GroupStep =
   | { kind: 'started' }

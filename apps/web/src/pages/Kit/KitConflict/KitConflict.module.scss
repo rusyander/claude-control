@@ -1,0 +1,11 @@
+.conflict {
+  max-width: 40rem;
+}
+
+/* Спор не решён: рамка и подложка выделяют строку, пока человек не выбрал. */
+.open {
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-warning);
+  border-radius: 8px;
+  background: var(--color-warning-subtle);
+}

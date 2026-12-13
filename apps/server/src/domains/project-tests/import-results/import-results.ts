@@ -851,10 +851,10 @@ function matchCase(result: ImportedTestResult, index: CaseIndex): CaseRef | unde
 /**
  * Набор pytest по файлу теста (#g0:105, 25.10). pytest ≥ 8.1 считает classname от
  * ближайшего pyproject.toml даже без раздела pytest, а ключ набора — от корня проекта
- * или от папки с разделом pytest: `tests.test_x` модуля mod-llmbox не равен ключу
- * `mod-llmbox.tests`, а `tests` у пяти модулей общий. Хвост каталога набора —
+ * или от папки с разделом pytest: `tests.test_x` модуля gateway-module не равен ключу
+ * `gateway-module.tests`, а `tests` у пяти модулей общий. Хвост каталога набора —
  * начало classname, следующая часть — файл теста прямо в этом каталоге
- * (`mod-llmbox/tests/test_x.py`); набор владеет только своими файлами, как и по ключу.
+ * (`gateway-module/tests/test_x.py`); набор владеет только своими файлами, как и по ключу.
  * Подходят два набора — догадка, её не делаем.
  */
 function suiteByFile(owner: string, index: CaseIndex): CaseRef | undefined {

@@ -199,7 +199,7 @@ describe('core supervisor: restart on crash with backoff', () => {
     await h.advance(0);
     const status = sup.status();
     expect(status.state).toBe('restarting');
-    expect(status.lastExit).toMatchObject({ code: 3, signal: null });
+    expect(status.lastExit).toMatchObject({ code: 3, signal: null, cause: 'exit', limitMs: null });
     expect(status.logTail).toEqual(['boom: config.json is broken', 'token ••••••']);
   });
 
@@ -218,7 +218,7 @@ describe('core supervisor: restart on crash with backoff', () => {
     crash(h, 101);
     await h.advance(1_000);
     expect(asked).toEqual([101]);
-    expect(sup.status().lastExit).toMatchObject({ code: 1, signal: null });
+    expect(sup.status().lastExit).toMatchObject({ code: 1, signal: null, cause: 'exit' });
     // Следующее ядро умерло, а итога для его pid нет — кода нет, чужой (101) не подставлен.
     await h.advance(1_000);
     upAs(h, 102);
@@ -226,18 +226,68 @@ describe('core supervisor: restart on crash with backoff', () => {
     crash(h, 102);
     await h.advance(1_000);
     expect(asked).toEqual([101, 102]);
-    expect(sup.status().lastExit).toMatchObject({ code: null, signal: null });
+    // Без итога и без снятия надзором — «пропало», а не «вышло».
+    expect(sup.status().lastExit).toMatchObject({ code: null, signal: null, cause: 'vanished' });
   });
 
-  it('a spawned core that never gets ready is killed after the ready window and counted', async () => {
+  it('a spawned core with no sign of life (lock never taken) is killed after the ready window and counted', async () => {
     const h = harness();
+    h.deps.lockPid = () => null;
     const sup = createCoreSupervisor(h.deps);
     sup.start();
     await h.advance(14_000);
     expect(h.killed).toEqual([]);
     await h.advance(1_000);
     expect(h.killed).toEqual([101]);
-    expect(sup.status()).toMatchObject({ state: 'restarting', restarts: 1 });
+    expect(sup.status()).toMatchObject({
+      state: 'restarting',
+      restarts: 1,
+      lastExit: { code: null, signal: null, cause: 'no-sign-of-life', limitMs: 15_000 },
+    });
+  });
+
+  it('a stale lock of a previous core is no sign of life for the new one', async () => {
+    const h = harness();
+    h.deps.lockPid = () => 77;
+    const sup = createCoreSupervisor(h.deps);
+    sup.start();
+    await h.advance(15_000);
+    expect(h.killed).toEqual([101]);
+    expect(sup.status().lastExit).toMatchObject({ cause: 'no-sign-of-life' });
+  });
+
+  it('own core holding the home lock boots longer than the ready window and is NOT killed (live home 15.11: 13 tasks, ~15 s)', async () => {
+    const h = harness();
+    let lock: number | null = null;
+    h.deps.lockPid = () => lock;
+    const sup = createCoreSupervisor(h.deps);
+    sup.start();
+    await h.advance(1_000);
+    lock = 101; // первый шаг загрузки — замок дома
+    await h.advance(29_000);
+    expect(h.killed).toEqual([]);
+    expect(sup.status()).toMatchObject({ state: 'starting', restarts: 0 });
+    upAs(h, 101);
+    await h.advance(1_000);
+    expect(sup.status()).toMatchObject({ state: 'up', pid: 101, restarts: 0, lastExit: null });
+    expect(h.spawned).toEqual([101]);
+  });
+
+  it('own core holding the lock but never finishing boot is killed at the boot ceiling', async () => {
+    const h = harness();
+    h.deps.bootMs = 60_000;
+    h.deps.lockPid = () => 101;
+    const sup = createCoreSupervisor(h.deps);
+    sup.start();
+    await h.advance(59_000);
+    expect(h.killed).toEqual([]);
+    await h.advance(1_000);
+    expect(h.killed).toEqual([101]);
+    expect(sup.status()).toMatchObject({
+      state: 'restarting',
+      restarts: 1,
+      lastExit: { cause: 'boot-timeout', limitMs: 60_000 },
+    });
   });
 });
 
@@ -297,7 +347,10 @@ describe('core supervisor: fault after 5 failures in 10 minutes', () => {
     const sup = createCoreSupervisor(h.deps);
     sup.start();
     await h.advance(2 * 60_000);
-    expect(sup.status().state).toBe('fault');
+    expect(sup.status()).toMatchObject({
+      state: 'fault',
+      lastExit: { code: null, signal: null, cause: 'launch-failed', limitMs: null },
+    });
   });
 });
 
@@ -334,6 +387,42 @@ describe('core supervisor: the home is held by another core (second panel, stage
     await h.advance(2_000);
     expect(sup.status()).toMatchObject({ state: 'up', pid: 900, restarts: 0 });
     expect(h.spawned).toEqual([101]);
+  });
+
+  it('the winner is still booting (alive by the lock) → waited for, not re-spawned every second, then adopted', async () => {
+    const h = harness({ withExit: true });
+    h.deps.lockPid = () => 900;
+    const sup = createCoreSupervisor(h.deps);
+    sup.start();
+    await h.advance(0);
+    expect(h.spawned).toEqual([101]);
+    // Автозапуск ОС поднял ядро 900 раньше; оно держит замок и ещё открывает задачи — строки нет.
+    h.alive.add(900);
+    h.alive.delete(101);
+    h.exits.get(101)?.({ code: CORE_HOME_BUSY_EXIT, signal: null });
+    await h.advance(30_000);
+    expect(h.spawned).toEqual([101]);
+    expect(sup.status()).toMatchObject({ state: 'starting', restarts: 0 });
+    upAs(h, 900);
+    await h.advance(1_000);
+    expect(sup.status()).toMatchObject({ state: 'up', pid: 900, restarts: 0, lastExit: null });
+    expect(h.ups).toEqual([{ pid: 900, adopted: true }]);
+  });
+
+  it('the booting winner dies → stop waiting and spawn own at once', async () => {
+    const h = harness({ withExit: true });
+    h.deps.lockPid = () => 900;
+    const sup = createCoreSupervisor(h.deps);
+    sup.start();
+    await h.advance(0);
+    h.alive.add(900);
+    h.alive.delete(101);
+    h.exits.get(101)?.({ code: CORE_HOME_BUSY_EXIT, signal: null });
+    await h.advance(5_000);
+    expect(h.spawned).toEqual([101]);
+    h.alive.delete(900);
+    await h.advance(1_000);
+    expect(h.spawned).toEqual([101, 102]);
   });
 
   it('the holder never gets ready → after the ready window «home busy» counts as a failure', async () => {

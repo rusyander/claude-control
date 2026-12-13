@@ -19,7 +19,7 @@ describe('кому пометки', () => {
   it('платформа компании: семейство claude — да, gpt и vLLM — нет', () => {
     expect(forwardsCacheMarks(enterprisePlatformDriver, 'claude-haiku-5-5')).toBe(true);
     expect(forwardsCacheMarks(enterprisePlatformDriver, 'Claude-Fable-5')).toBe(true);
-    expect(forwardsCacheMarks(enterprisePlatformDriver, 'gpt-4.1-mini')).toBe(false);
+    expect(forwardsCacheMarks(enterprisePlatformDriver, 'gpt-6-luna')).toBe(false);
     expect(forwardsCacheMarks(enterprisePlatformDriver, 'Qwen/Qwen3.8-27B-FP8')).toBe(false);
     expect(forwardsCacheMarks(enterprisePlatformDriver, undefined)).toBe(false);
   });

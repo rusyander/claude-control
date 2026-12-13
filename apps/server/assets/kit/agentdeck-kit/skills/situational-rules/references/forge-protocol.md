@@ -11,11 +11,12 @@ Routes, in order of preference:
   logged in → say so ("`glab auth status` / `gh auth status` shows no login") and continue degraded.
 
 1. Announce the route BEFORE each call — one line + a browser-openable link. After any create/change →
-   direct link to the result. Name issues, MRs and branches by TITLE in everything the user reads, the
-   link wrapped in the name; the id rides inside the name, never stands in for it.
-2. Reads are free. Any write (create/edit/comment/push/attach/transition) → a few-word question naming
-   exactly what, then wait for an explicit yes. Silence or evasion is not a yes.
-3. New tracker issue: always ask, arrive with a ready proposal (title, description, type). Assignee and
+   direct link to the result. Name issues, MRs and branches by TITLE wherever the user reads, the link
+   wrapped in the name; the id rides inside, never replaces it.
+2. Reads are free. Any write (create/edit/comment/push/attach/transition) → a short question naming
+   exactly what, then an explicit yes; silence or evasion is not a yes. Exception: a requested review of
+   someone else's MR is published unasked (threads + note), deep-review §9.
+3. New tracker issue: always ask, with a ready proposal (title, description, type). Assignee and
    status follow the project's convention; unknown → ask once.
 4. Merging is forbidden always, even on a direct ask — the user merges. Branches: may create, ask the
    name each time. Commits: one at a time, confirm each. Review replies are writes (confirm). GitLab MCP:
@@ -28,11 +29,12 @@ Routes, in order of preference:
    categories (merge-request thread replies, pipelines, job logs, MR screenshot upload, wiki) only after
    activation. Reading a job log is a read: free —
    a red job is diagnosed from its trace, never statically.
-8. Pipelines are NOT watched unless the user asked in THIS task: no polling loop, no `sleep` between
-   reads, no background watcher. A read is a snapshot: `created`/`pending`/`running` is reported as that
-   state, never as ok; only `success` on the MR head sha is green.
-9. Tracker text: wiki markup reads text between two `!` as an image macro — two `!NNN` MR refs in one
-   Jira comment swallow everything between them. Write MR refs as `[MR 825 — <title>](<url>)`. After
+8. Pipelines are NOT waited on unless THIS task asks: no `sleep` loop, wait tool or background
+   watcher. Reading pipelines and jobs is free — any number, no ask (read caps refused asked look-ups).
+   A read is a snapshot: `created`/`pending`/`running` is reported as that state, never green; only
+   `success` on the MR head sha is green.
+9. Tracker text: wiki markup reads text between two `!` as an image macro — two `!NNN` refs in one
+   Jira comment swallow the text between. Write MR refs as `[MR 825 — <title>](<url>)`. After
    every comment/description write, read it back against the draft: every link and number present, no
    macro the draft lacked; broken → fix it in the same turn.
 10. Anything attached to a tracker issue (link, comment, description) points at the MR/PR, never the

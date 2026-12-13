@@ -16,7 +16,7 @@ const BASE = process.env.APP_URL ?? 'http://localhost:8888';
 const OUT = process.env.OUT ?? join(process.cwd(), '.agent', 'chat-guide', 'shots');
 
 /** Потолок разговора: без распознанного потолка лестница ступеней не строится. */
-const CEILING = { chatModel: 'claude-opus-5', chatEffort: 'high' };
+const CEILING = { chatModel: 'claude-opus-5-5', chatEffort: 'high' };
 
 const project = (name, path) => ({
   path,
@@ -318,14 +318,14 @@ const JOURNAL = {
   runs: [
     loweredRun(
       'panel',
-      'claude-sonnet-5',
+      'claude-sonnet-5-5',
       ['pnpm type-check', 'pnpm lint'],
       true,
       'mechanical',
       410_000,
     ),
-    loweredRun('widget', 'claude-haiku-4-5', [], true, 'tests', 46_000),
-    loweredRun('server', 'claude-haiku-4-5', [], false, undefined, 7_000),
+    loweredRun('widget', 'claude-haiku-5-5', [], true, 'tests', 46_000),
+    loweredRun('server', 'claude-haiku-5-5', [], false, undefined, 7_000),
   ],
   summary: {
     total: 3,

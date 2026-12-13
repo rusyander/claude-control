@@ -27,6 +27,28 @@ const PLANTED = 'sk-planted-7f3c9a1e5b2d4c6f';
 let root = '';
 const stopLater: Identity[] = [];
 
+/**
+ * Срок случая «остановка по каналу» выведен из пределов самих шагов, а не подобран: под параллельной
+ * нагрузкой на Windows замер даёт запуск хоста ~5–7 с, подключение ~2 с, остановку дерева ~7,5 с,
+ * две пробы по таблице процессов по ~2 с — 19–22 с против умолчания 20 с, а каждый шаг при этом
+ * уложен в свой предел. Сумма пределов (с запасом) стоит в сроке случая, и опоздавший шаг называет
+ * себя ярлыком `waitFor`, а не общим «Test timed out».
+ */
+const LAUNCH_READY_MS = 30_000; // launch.ts: `readyTimeoutMs` по умолчанию
+const ATTACH_MS = 5_000; // client.ts: `helloTimeoutMs` по умолчанию, у запуска и у последнего прикрепления
+const STOP_GRACE_MS = 1_000; // мягкий выход, который просит сам случай
+const STOP_KILL_WAIT_MS = 2_000; // tree-stop.ts: `killWaitMs` по умолчанию
+const HOST_EXIT_MS = 2_000; // host.ts: хост уходит не дольше ~2 с после исхода CLI
+const WAIT_FOR_MS = 10_000; // два ожидания файла выхода и ухода хоста
+const STOP_TEST_MS =
+  LAUNCH_READY_MS +
+  2 * ATTACH_MS +
+  STOP_GRACE_MS +
+  STOP_KILL_WAIT_MS +
+  HOST_EXIT_MS +
+  2 * WAIT_FOR_MS +
+  15_000;
+
 function cliEnv(extra: Record<string, string> = {}): Record<string, string> {
   return {
     ...Object.fromEntries(
@@ -145,30 +167,42 @@ describe('P89 session host — core killed mid-stream, re-attach, replay, exactl
     expect(report.residual).toEqual([]);
   });
 
-  it('P89 stop over the channel → CLI tree stopped, exit record says stopped, host gone', async () => {
-    const dir = mkdtempSync(join(root, 'stop-'));
-    const launched = await launchSession({
-      dir,
-      sessionId: `stop-${Date.now()}`,
-      command: process.execPath,
-      args: [CLI],
-      cwd: dir,
-      env: cliEnv({ COUNT: '100000', PACE_MS: '20' }),
-    });
-    if (!launched.ok) throw new Error(launched.reason);
-    stopLater.push(launched.child, launched.host);
-    const attached = await attachSession(dir);
-    if (attached.state !== 'live') throw new Error(JSON.stringify(attached));
-    expect(await attached.session.stop(1_000)).toEqual({ residual: [] });
-    await waitFor(() => (existsSync(sessionFile(dir, 'exit')) ? true : undefined));
-    expect(JSON.parse(readFileSync(sessionFile(dir, 'exit'), 'utf8'))).toMatchObject({
-      stopped: true,
-    });
-    const probe = createLivenessProbe(undefined, 0);
-    await waitFor(async () => ((await probe.isAlive(launched.host)) === 'dead' ? true : undefined));
-    expect(await probe.isAlive(launched.child)).toBe('dead');
-    expect((await attachSession(dir)).state).toBe('exited');
-  });
+  it(
+    'P89 stop over the channel → CLI tree stopped, exit record says stopped, host gone',
+    async () => {
+      const dir = mkdtempSync(join(root, 'stop-'));
+      const launched = await launchSession({
+        dir,
+        sessionId: `stop-${Date.now()}`,
+        command: process.execPath,
+        args: [CLI],
+        cwd: dir,
+        env: cliEnv({ COUNT: '100000', PACE_MS: '20' }),
+      });
+      if (!launched.ok) throw new Error(launched.reason);
+      stopLater.push(launched.child, launched.host);
+      const attached = await attachSession(dir);
+      if (attached.state !== 'live') throw new Error(JSON.stringify(attached));
+      expect(await attached.session.stop(STOP_GRACE_MS)).toEqual({ residual: [] });
+      await waitFor(
+        () => (existsSync(sessionFile(dir, 'exit')) ? true : undefined),
+        WAIT_FOR_MS,
+        'exit record',
+      );
+      expect(JSON.parse(readFileSync(sessionFile(dir, 'exit'), 'utf8'))).toMatchObject({
+        stopped: true,
+      });
+      const probe = createLivenessProbe(undefined, 0);
+      await waitFor(
+        async () => ((await probe.isAlive(launched.host)) === 'dead' ? true : undefined),
+        WAIT_FOR_MS,
+        'host gone',
+      );
+      expect(await probe.isAlive(launched.child)).toBe('dead');
+      expect((await attachSession(dir)).state).toBe('exited');
+    },
+    STOP_TEST_MS,
+  );
 
   it('P89 a command the platform refuses → launch refused with the reason, no host left', async () => {
     const dir = mkdtempSync(join(root, 'refused-'));

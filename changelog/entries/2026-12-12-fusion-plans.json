@@ -1,0 +1,101 @@
+{
+  "title": {
+    "ru": "Слияние планов: кандидаты от других CLI, выбор — за провайдером по умолчанию",
+    "en": "Plan fusion: candidates from other CLIs, the choice stays with the default provider"
+  },
+  "summary": {
+    "ru": "Задача класса L или XL до шага плана может попросить до трёх других CLI составить свои планы. Провайдер по умолчанию видит их в брифе плана, выбирает один, сливает несколько или пишет свой и называет причины; на деление уходят только его куски. Выключено по умолчанию.",
+    "en": "Before the plan step, a task of class L or XL can ask up to three other CLIs for their own plans. The default provider sees them in the plan brief, picks one, merges several or writes its own and names the reasons; only its pieces go to the split. Off by default."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Блок «Слияние планов» в «Подробно» карточки ведения: выключатель и до трёх планировщиков. CLI, которого нет в PATH или маршрута которого нет в ядре, свою строку закрывает. Настройка закрепляется при создании задачи; «Максимум качества» слияние не выключает.",
+        "en": "The «Plan fusion» block under Details of the leading card: a switch and up to three planners. A CLI missing from PATH or lacking its core route closes its row. The setting is pinned when the task is created; Maximum quality does not turn fusion off."
+      },
+      "area": { "ru": "Запуск задачи", "en": "Task launch" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Кандидат — отдельный сеанс плана на тройке своего планировщика: только чтение, до 20 минут, без повторов. Упавший кандидат закрывает только свой слот; задача классов M и меньше кандидатов не запускает и показывает их пропущенными с причиной. Кандидаты идут только в первой единице задачи, до деления: куски деления их пропускают. На своей модели, сервере или ключе кандидат идёт на модели, названной у планировщика, иначе на первой, которую отдаёт маршрут, а не на ступени лестницы моделей CLI; маршрут без моделей закрывает слот отказом с причиной.",
+        "en": "A candidate is a separate plan session on its planner's triple: read-only, up to 20 minutes, no retries. A failed candidate closes only its own slot; a task of class M or below starts no candidates and shows them skipped with the reason. Candidates run only in the task's first unit, before the split: the pieces of the split skip them. On its own model, server or key a candidate runs the model named in the planner, otherwise the first the route serves, never a rung of the CLI model ladder; a route that serves none closes the slot with a refusal naming the reason."
+      },
+      "area": { "ru": "Ядро задач", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Вызов завершения плана обязан назвать вердикт — «выбрать» (куски кандидата без изменений), «слить» (из каких) или «свой» — с причинами; неверный вердикт возвращается модели с объяснением. В журнале — строка суда над планами перед заявлением плана.",
+        "en": "The plan's completion call must name a verdict — pick (the candidate's pieces unchanged), merge (from which) or own — with reasons; a wrong verdict goes back to the model with an explanation. The journal carries the plan judgement line before the plan claim."
+      },
+      "area": { "ru": "Ядро задач", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Строка «Слияние планов» в оценке задачи: планировщики, лишние сеансы, токены по истории (локальные — без расхода окна, без истории — «цена неизвестна») и предел минут; после плана — вердикт судьи и причины.",
+        "en": "The «Plan fusion» line in the task estimate: planners, extra sessions, tokens by history (local ones spend no window, without history — «price unknown») and the minute cap; after the plan — the judge's verdict and reasons."
+      },
+      "area": { "ru": "Оценка", "en": "Estimate" },
+      "images": ["fusion-estimate.png", "fusion-verdict.png"]
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Повторная галочка планировщика оставляет его слот; запись со входом провайдера по умолчанию помечена («слот занимает, кандидата не даёт»), пометки строк связаны с галочкой для чтеца экрана. Кандидат больше не ждёт окна своего слота: при закрытом окне шаг останавливается с названной причиной. Слияние не закрепляется за задачей, у которой в наборе нет ни одного планировщика. Слоты C1–C3 идут в порядке галочек и тогда, когда вход планировщика уже есть в наборе как второе ревью или делегат, а смена провайдера по умолчанию, которая сдвинула бы слоты уже прогнанных кандидатов, отклоняется.",
+        "en": "A repeated tick of a planner keeps its slot; an entry with the default provider's own entry is marked («takes a slot, gives no candidate»), and the row marks are tied to the tick for screen readers. A candidate no longer waits for the window of its slot: with the window closed the step stops with a named reason. Fusion is not pinned to a task whose set holds no planner. Slots C1–C3 follow the order of the ticks also when a planner's login is already in the set as a second reviewer or a delegate, and a change of the default provider that would shift the slots of candidates that already ran is refused."
+      },
+      "area": { "ru": "Запуск задачи", "en": "Task launch" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вердикт судьи слияния без кусков отказан; дубли и «слияние» одного кандидата с его же кусками без правки отказаны; строка о суде пишется только у сданного плана, а поле слияния вне судьи отказано. Вердикт обязателен и при «готово», и при «частично», с кусками и без, а план «частично» его сохраняет и показывает в повторе оценки; куски, байт в байт совпавшие с планом кандидата, под «свой» или под «слить» не из всех таких кандидатов отказаны. Одновременные вызовы завершения одного шага идут по очереди, и счёт отказов больше не сбивается. Оценка экономии делегата читает априор класса по трудности куска, как разжалование, а строка «Слияние планов» при пустом наборе кандидатов называет это явно.",
+        "en": "A fusion judge verdict without pieces is refused; duplicates and a «merge» of one candidate with its pieces unchanged are refused; the judgement line is written only for a handed-in plan, and the fusion field outside the judge is refused. A verdict is required for both «done» and «partial», with pieces or without, and a «partial» plan keeps it and shows it in the repeated estimate; pieces byte-identical to a candidate's plan are refused under «own» or under a «merge» that does not name every such candidate. Simultaneous completion calls of one step run in turn, so the refusal count no longer drifts. The delegate saving estimate reads the class prior by the piece difficulty, as demotion does, and the «Plan fusion» line with an empty candidate set says so explicitly."
+      },
+      "area": { "ru": "Ядро задач", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Правка плана-кандидата откатывается и тогда, когда его шаг кончился не заявлением (срок, закрытое окно маршрута), и тогда, когда задача кончилась до судьи: следующий кандидат и судья больше не читают чужую правку. Новый файл под .gitignore тоже считается правкой и удаляется, ссылка, созданная кандидатом, снимается сама без захода в цель. Снимок копии лежит в журнале, поэтому перезапуск ядра посреди шага его не теряет; копию, которую не удалось прочитать, ядро отказывает отдельным кодом «не проверено», а не «правка».",
+        "en": "A candidate plan's edit is reverted also when its step ended without a claim (time limit, route window closed) and when the task ended before the judge: the next candidate and the judge no longer read someone else's edit. A new file under .gitignore counts as an edit too and is removed, and a link the candidate created is removed itself without following it. The copy snapshot lives in the journal, so a core restart mid-step does not lose it; a copy that could not be read is refused with its own «not judged» code instead of «edit»."
+      },
+      "area": { "ru": "Ядро задач", "en": "Core tasks" }
+    },
+    {
+      "kind": "docs",
+      "text": {
+        "ru": "В справке «Ядро задач» появился раздел «Слияние планов (пилот)»: схема, как включить и выбрать планировщиков, что слияние стоит, что решает судья и когда кандидаты не идут. Лестница делегирования названа по ступеням: проверки шага — первая ступень, отдельной ступени «промежуточная проверка» нет.",
+        "en": "The «Core tasks» help gained a «Plan fusion (pilot)» section: a diagram, how to turn it on and pick the planners, what fusion costs, what the judge decides and when candidates do not run. The delegation ladder is named by rungs: the step checks are the first rung, and there is no separate «intermediate check» rung."
+      },
+      "area": { "ru": "Справка", "en": "Help" },
+      "images": ["fusion-switch.png"]
+    }
+  ],
+  "images": [
+    {
+      "file": "fusion-switch.png",
+      "caption": {
+        "ru": "Блок «Слияние планов» в «Подробно» настроек ведения: выключатель и планировщики",
+        "en": "The «Plan fusion» block under Details of the leading settings: the switch and the planners"
+      }
+    },
+    {
+      "file": "fusion-estimate.png",
+      "caption": {
+        "ru": "Строка «Слияние планов» в оценке: планировщики, сеансы, токены, предел минут",
+        "en": "The «Plan fusion» line in the estimate: planners, sessions, tokens, the minute cap"
+      }
+    },
+    {
+      "file": "fusion-verdict.png",
+      "caption": {
+        "ru": "Повтор оценки после плана: вердикт судьи и причины",
+        "en": "The estimate repeated after the plan: the judge's verdict and reasons"
+      }
+    }
+  ]
+}

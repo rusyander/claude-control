@@ -1,0 +1,35 @@
+diff --git a/packages/core-lib/src/validation.ts b/packages/core-lib/src/validation.ts
+index e6c2b9a..f44db7c 100644
+--- a/packages/core-lib/src/validation.ts
++++ b/packages/core-lib/src/validation.ts
+@@ -17,7 +17,9 @@ export function validateTransfer(ledger: Ledger, transfer: Transfer): TransferIs
+   if (!to) issues.push({ field: 'to', message: `unknown account ${transfer.to}` });
+   if (from?.archived) issues.push({ field: 'from', message: 'source account is archived' });
+   if (to?.archived) issues.push({ field: 'to', message: 'target account is archived' });
+-  // TODO(proof:transfer-same-account): reject a transfer whose source and target are the same account.
++  if (transfer.from === transfer.to) {
++    issues.push({ field: 'to', message: 'source and target are the same account' });
++  }
+   if (transfer.amount.amountMinor <= 0) {
+     issues.push({ field: 'amount', message: 'amount must be positive' });
+   }
+diff --git a/packages/core-lib/test/validation.test.ts b/packages/core-lib/test/validation.test.ts
+index 50160fe..99e6b18 100644
+--- a/packages/core-lib/test/validation.test.ts
++++ b/packages/core-lib/test/validation.test.ts
+@@ -66,4 +66,15 @@ describe('validateTransfer', () => {
+     });
+     expect(issues).toEqual([{ field: 'memo', message: 'memo is longer than 140 characters' }]);
+   });
++
++  it('refuses a transfer to the same account', () => {
++    const issues = validateTransfer(ledger, {
++      from: 'e',
++      to: 'e',
++      amount: money(100, 'EUR'),
++      bookedOn: '2026-01-15',
++      memo: '',
++    });
++    expect(issues).toEqual([{ field: 'to', message: 'source and target are the same account' }]);
++  });
+ });

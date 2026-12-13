@@ -309,6 +309,43 @@ describe('continuation decision → road resume (stage 5 W, 03:150-155)', () => 
     expect(fresh.ok && fresh.start.resume).toBeUndefined();
   });
 
+  it('F-118 a delegated tier starts the session with noWait; an ordinary step does not', async () => {
+    const { task, unitId } = await taskWith();
+    placeCopy(task, unitId, '/copies/u', '/repos/src');
+    const s = ctx(task, unitId, WORK);
+    const tier = s.routing!.tier;
+    if (!tier.ok) throw new Error('no tier');
+    const plain = stepStart({ task, pin: PIN }, s, 's1');
+    expect(plain.ok && plain.start.noWait).toBeUndefined();
+    s.routing = {
+      ...s.routing!,
+      tier: {
+        ...tier,
+        delegation: {
+          verdict: 'delegate',
+          delegated: true,
+          route: 'claude/cli-login:claude/*',
+          model: tier.model,
+          capability: null,
+          floor: 'strong',
+          top: { adapter: 'claude', route: 'cli-login:claude', model: tier.model, effort: null },
+        } as never,
+      },
+    };
+    const delegated = stepStart({ task, pin: PIN }, s, 's2');
+    expect(delegated.ok && delegated.start.noWait).toBe(true);
+    // F-226: вердикт «оставить» (`delegated: false`) — обычный шаг, ожидания не отменяет.
+    s.routing = {
+      ...s.routing!,
+      tier: {
+        ...tier,
+        delegation: { verdict: 'keep', delegated: false, capability: null } as never,
+      },
+    };
+    const kept = stepStart({ task, pin: PIN }, s, 's3');
+    expect(kept.ok && kept.start.noWait).toBeUndefined();
+  });
+
   it('P110 the tier alternatives travel to the road as candidate triples with the step model', async () => {
     const { task, unitId } = await taskWith({ extraRoute: 'stub:alt' });
     placeCopy(task, unitId, '/copies/u', '/repos/src');

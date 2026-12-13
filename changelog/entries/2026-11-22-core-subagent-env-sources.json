@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро: модель субагента из окружения читается из всех мест, откуда её берёт Claude Code",
+    "en": "Core: the subagent model is read from every place Claude Code takes it from"
+  },
+  "summary": {
+    "ru": "Ядро сверяло с потолком задачи модель субагента из окружения, но видело не всё, что видит Claude Code. Файл настроек с BOM, значение FORCE без кавычек, имя переменной в нижнем регистре на Windows, env глобального конфига и управляемые настройки организации пропускались, и субагент мог пойти на модели выше потолка. Теперь ядро читает эти источники так же, как CLI, а где ответ неоднозначен, отклоняет вызов.",
+    "en": "The core checked the subagent model from the environment against the task ceiling but did not see everything Claude Code sees. A settings file with a BOM, an unquoted FORCE value, a lower-case variable name on Windows, the global config env and the organisation's managed settings were skipped, so a subagent could run on a model above the ceiling. The core now reads these sources the way the CLI does and refuses the call where the answer is ambiguous."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Учитываются: файл настроек с ведущим BOM; нестроковые значения (true, 1, null приводятся к строке, как в CLI); имя переменной в любом регистре на Windows; env из .claude.json; управляемые настройки (managed-settings.json с managed-settings.d и ключ политики реестра) поверх всех остальных слоёв.",
+        "en": "Now counted: a settings file with a leading BOM; non-string values (true, 1, null become strings, as in the CLI); the variable name in any case on Windows; env from .claude.json; managed settings (managed-settings.json with managed-settings.d and the registry policy key) above every other layer."
+      },
+      "how": {
+        "ru": "Если модель субагента задана в управляемых настройках, а источников несколько, если она задана в настройках, которые выдаёт сервер, если настройки называют policyHelper или если на macOS есть plist управляемых настроек, ядро не угадывает, что применит CLI, и отклоняет вызов субагента как модель неизвестной. Файлы managed-settings.d с точкой в начале имени ядро пропускает, как и CLI.",
+        "en": "When the subagent model is set in managed settings while several sources are present, when it is set in server-managed settings, when the settings name a policyHelper, or when a managed preferences plist exists on macOS, the core does not guess what the CLI will apply and refuses the subagent call as an unknown model. Files in managed-settings.d whose name starts with a dot are skipped, as the CLI skips them."
+      }
+    }
+  ]
+}

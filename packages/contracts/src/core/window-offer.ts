@@ -14,6 +14,14 @@ export interface WindowOffer {
   value: string;
 }
 
+/**
+ * Задача ждёт окна: `waiting-window`, или оценка с ожиданием (этап 13) — она остаётся
+ * `estimating`, и ожидание видно только по `windowWait` (ядро отдаёт его, лишь пока задача ждёт).
+ */
+export function waitsWindow(view: Pick<TaskView, 'state' | 'windowWait'>): boolean {
+  return view.state === 'waiting-window' || !!view.windowWait;
+}
+
 /** Варианты вида задачи; строка не той формы — не вариант (ядро пишет только эти две). */
 export function offersOf(view: TaskView): WindowOffer[] {
   const out: WindowOffer[] = [];

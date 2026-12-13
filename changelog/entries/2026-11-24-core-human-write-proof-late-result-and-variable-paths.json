@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Правка слоя Claude Code самим человеком снимает остановку шага и тогда, когда результат инструмента записан с запозданием или путь собран из переменных",
+    "en": "A human's own edit of the Claude Code layer clears the step stop even when the tool result is stamped late or the path is built from variables"
+  },
+  "summary": {
+    "ru": "Пока шёл шаг, человек правил файлы своего слоя Claude Code в параллельной сессии, и защита корней всё равно останавливала шаг: правка не засчитывалась как работа человека. Причин две. Строку с результатом инструмента Claude Code помечает временем окончания работы, а окно шага закрывалось по моменту первого поиска, поэтому правка, которую снимок уже видел, иногда попадала на секунду за границу окна. А команда оболочки, копирующая файлы циклом, называет каталог и имена отдельно, полного пути в ней нет. Теперь доказательства принимаются в обоих случаях, а чужая запись по-прежнему шаг останавливает.",
+    "en": "While a step was running, the human edited files of their own Claude Code layer in a parallel session, and the protected-roots guard still stopped the step: the edit was not counted as the human's work. There were two causes. Claude Code stamps the tool result row with the time the tool finished, while the step window closed at the first search, so an edit the snapshot had already seen sometimes landed a second past the window. And a shell command that copies files in a loop names the directory and the file names separately, with no full path in it. Both cases are now accepted as proof, while a write made by someone else still stops the step."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Запись человека засчитывается, если вызов инструмента начат до конца окна шага, а результат записан не позже чем через 10 секунд после него. Вызов, начатый после конца окна, результат позже этого срока, неудачный вызов и вызов, начатый до окна без результата внутри него, по-прежнему ничего не оправдывают. Ожидание запоздавших строк теперь отсчитывается и по часам, а не только по числу опросов: каждый опрос читает транскрипты, и 15 опросов занимали около 30 секунд.",
+        "en": "A human's write counts when the tool call started before the end of the step window and its result was stamped no later than 10 seconds after it. A call started after the end of the window, a result past that limit, a failed call and a call started before the window with no result inside it still prove nothing. The wait for late rows is now also counted by the clock, not only by the number of polls: each poll reads transcripts, and 15 polls took about 30 seconds."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Команда оболочки человека, где путь файла слоя собирается из переменных, засчитывается, если называет закреплённый каталог файла (строго ниже корня конфигурации: не меньше двух звеньев, как skills/x/references, либо с именем каталога конфигурации впереди, как .claude/agents), имя файла целым словом (имя с расширением, либо основу не короче восьми знаков или с дефисом и подчёркиванием) и содержит запись: cp, mv, install, rsync, ln, tee, перенаправление в файл, sed -i, Copy-Item, Move-Item, Set-Content, Out-File, New-Item, в самой команде или в скрипте, который она запускает. Команда только с чтением в другом репозитории (vitest run src/agents/ -t имя), только имя без каталога, соседний каталог, короткое слово вроде adr, файлы верхнего уровня (settings.json, CLAUDE.md), файлы вне корня и команды самого ядра ничего не оправдывают.",
+        "en": "A human's shell command that builds the path of a layer file from variables counts when it names the file's anchored directory (strictly below the config root: two or more segments, like skills/x/references, or preceded by the config directory name, like .claude/agents), the file's name as a whole word (the name with its extension, or a stem of at least eight characters or one containing a hyphen or underscore) and contains a write: cp, mv, install, rsync, ln, tee, a redirection into a file, sed -i, Copy-Item, Move-Item, Set-Content, Out-File, New-Item, in the command itself or in a script it runs. A read-only command in another repository (vitest run src/agents/ -t name), a name without the directory, a neighbouring directory, a short word such as adr, top-level files (settings.json, CLAUDE.md), files outside the root and the core's own commands prove nothing."
+      }
+    }
+  ]
+}

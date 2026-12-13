@@ -12,7 +12,7 @@ import { TextField } from '@shared/ui/text-field';
 import { Typography } from '@shared/ui/typography';
 import { useUpdateSettings } from '@entities/AppConfig';
 import { draftFromPrice } from '../model/PricingRow';
-import { activeEntries } from './PricingCard.lib';
+import { rowKey, visibleEntries } from './PricingCard.lib';
 import { PricingManual } from '../PricingManual/PricingManual';
 import styles from './PricingCard.module.scss';
 import { formatPrice } from './formatPrice';
@@ -76,9 +76,12 @@ export function PricingCard() {
   // (единственное место, где чинят путь к конфигурации) — плохой размен.
   if (!data?.entries?.length) return null;
 
-  const rows = activeEntries(data.entries);
-  const fields = PRICING_FIELDS;
   const custom = data.custom;
+  const rows = visibleEntries(data.entries, custom);
+  const fields = PRICING_FIELDS;
+  /** «100 тыс.» / «100K» — граница ступени цены по размеру запроса. */
+  const tokens = (count: number): string =>
+    new Intl.NumberFormat(i18n.language, { notation: 'compact' }).format(count);
 
   /**
    * Перечитываем ТОЛЬКО после ответа сервера. Сбросить кэш сразу — значит
@@ -98,7 +101,7 @@ export function PricingCard() {
   };
 
   const startEdit = (entry: PricingEntry): void => {
-    setEditing(entry.id);
+    setEditing(rowKey(entry));
     setDraft(draftFromPrice(overrideFor(custom, entry.id) ?? entry.price));
   };
 
@@ -170,7 +173,8 @@ export function PricingCard() {
               {rows.map((entry) => {
                 const own = overrideFor(custom, entry.id);
                 const price = own ?? entry.price;
-                const isEditing = editing === entry.id;
+                const key = rowKey(entry);
+                const isEditing = editing === key;
 
                 const name = (
                   <th scope="row">
@@ -183,6 +187,16 @@ export function PricingCard() {
                           })}
                         </Typography>
                       )}
+                      {!own && entry.promptUpTo !== undefined && (
+                        <Typography variant="body-sm" color="muted">
+                          {t('settings.pricingPromptUpTo', { tokens: tokens(entry.promptUpTo) })}
+                        </Typography>
+                      )}
+                      {!own && entry.promptAbove !== undefined && (
+                        <Typography variant="body-sm" color="muted">
+                          {t('settings.pricingPromptAbove', { tokens: tokens(entry.promptAbove) })}
+                        </Typography>
+                      )}
                       {own && <Badge tone="accent">{t('settings.pricingOwn')}</Badge>}
                     </Stack>
                   </th>
@@ -193,7 +207,7 @@ export function PricingCard() {
                 // получить пять узких столбиков с обрезанными подписями.
                 if (isEditing) {
                   return (
-                    <tr key={entry.id}>
+                    <tr key={key}>
                       {name}
                       <td colSpan={fields.length + 1}>
                         <Stack gap="var(--spacing-xs)">
@@ -231,7 +245,7 @@ export function PricingCard() {
                 }
 
                 return (
-                  <tr key={entry.id}>
+                  <tr key={key}>
                     {name}
                     {fields.map((field) => (
                       <td key={field}>{formatPrice(price[field])}</td>

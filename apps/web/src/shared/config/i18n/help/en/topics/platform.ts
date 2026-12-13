@@ -1394,8 +1394,8 @@ export const platformEn: typeof platformRu = {
         'field on a repeat setup means “keep the stored one”, not “erase it”.',
       pCapabilities: 'Step 3: what the contour confirmed',
       pCapabilitiesText:
-        'The panel went to the contour and shows the answer — “2 models” on the screenshot, ' +
-        'one of them a chat model and one for embeddings: how many models the key has, ' +
+        'The panel went to the contour and shows the answer — “1 model” on the screenshot: ' +
+        'one chat model, no embeddings issued to the key. You see how many models the key has, ' +
         'which of them are chat ones, whether embeddings exist. This is also where you see ' +
         'whether the access narrowing from step six worked — the model count must match what ' +
         'you allowed the key. Anything unverified stands as “not declared” rather than as a ' +
@@ -1463,11 +1463,9 @@ export const platformEn: typeof platformRu = {
         'are enough. The gateway collects spend and writes it in batches every few seconds, ' +
         'so it does not appear on the card instantly. For a model our price book has no price ' +
         'for, the sum stays at “≈ 0.00 $”, and a line below names whose tokens were left out of ' +
-        'the money — you enter the price of such a model by hand in the settings. This step has ' +
-        'no screenshot yet, and that is not a gap in the shoot: with the live stand no spend ' +
-        'appeared on the card — the gateway does not recognise the frame in which the company platform sends ' +
-        'the usage in a stream. Until that is fixed, compare spend in the admin analytics, at ' +
-        'step eight.',
+        'the money — in the screenshot that is qwen2.5:7b. You enter the price of such a model ' +
+        'by hand in the settings, and the contour spend card in analytics shows how many of its ' +
+        'tokens have piled up. With a price, the same card line shows the sum in dollars.',
 
       useActiveTitle: 'Next: the contour is active',
       useActiveCaption:
@@ -1569,14 +1567,14 @@ export const platformEn: typeof platformRu = {
         'The company platform does not accept the client’s tools, so the panel’s shim carries them (a ' +
         'compatible gateway gets them as a field, without it). The ' +
         'diagram shows how one turn works; the frames show two outcomes on the scripted contour ' +
-        'and one honest failure on the live stand.',
+        'and a real call on the live stand.',
       agCall: 'The call ran: the file is on disk',
       agCallText:
         'The scripted contour answered with a Write call in protocol tags. The shim rebuilt a ' +
         'real call out of it, and Claude Code itself ran it — with its own permissions, as with ' +
         'the vendor: the conversation shows a Write chip followed by the answer “file created ' +
-        'by the protocol”. The task names the file after “ФАЙЛ:” — the scripted model takes ' +
-        'its path from there, and “ЯЗЫК: en” switches its replies to English. The shoot ' +
+        'by the protocol”. The task names the file after “FILE:” — the scripted model takes ' +
+        'its path from there, and “LANG: en” switches its replies to English. The shoot ' +
         'checks the file on disk, not the text on screen: no file, no frame. The conversation ' +
         'is shot in the panel’s ordinary chat: Claude Code runs as a core task right in ' +
         'the project folder, with the scripted contour (stub-tool-shim) as its model.',
@@ -1593,20 +1591,21 @@ export const platformEn: typeof platformRu = {
         'requests with tools”, and a separate row saying a call inside a code block is not run, ' +
         '1 time. The count comes from the gateway trace: the trace is capped in length, and a ' +
         'panel restart clears it entirely — it says so under the count.',
-      agLive: 'The live stand: the model made no call',
+      agLive: 'The live stand: a real model made the call',
       agLiveText:
-        'The same “create hello.txt” request through the real stand with qwen2.5:0.5b. The ' +
-        'protocol is declared to the model, but half a billion parameters cannot hold on to it: ' +
-        'the answer is a numbered list repeated two hundred times, and not a single call. No ' +
-        'file. This is neither a panel fault nor a rarity: a weak model talks about or ' +
-        'describes the action but does not do it, and whether a model answers with a call is ' +
-        'up to the model.',
+        'The same “create hello.txt” request through the real stand with the local qwen2.5:7b ' +
+        'model. The model answered with a Write call in the shim’s protocol, Claude Code ran ' +
+        'it, and the file appeared in the chat folder — its chip sits above the conversation. ' +
+        'Not every model manages this: a weak one talks about or describes the action but does ' +
+        'not do it, and whether a model answers with a call is up to the model — the shim only ' +
+        'declares the tools and assembles the call from the answer.',
       agLiveCard: 'The card after such a run',
       agLiveCardText:
-        '“Requests with tools did go through, but the model made no call and claimed no action ' +
-        'in words.” The “described in words” mark is a guess from the answer text, not a ' +
-        'verdict: it did not fire on an incoherent list, and it errs both ways. The panel does ' +
-        'not block a turn without a call.',
+        'One turn with tools and one call across two requests with tools: the model answered ' +
+        'the first request with a call and the second one, already carrying the Write result, ' +
+        'in words. When the model makes no call at all, the same card shows the line “Requests ' +
+        'with tools did go through, but the model made no call and claimed no action in words.” ' +
+        'The panel does not block a turn without a call.',
       agPriceTitle: 'The price of every turn',
       agPriceText:
         'The tool schemas travel on every turn: 24 ' +
@@ -1672,11 +1671,12 @@ export const platformEn: typeof platformRu = {
 
       shotsTitle: 'Where these screenshots come from and why they can be trusted',
       shotsText:
-        'The frames are taken by a run of their own. The admin and most of the panel come ' +
-        'from a live company platform stand with the local qwen2.5:7b and qwen2.5:0.5b models; the panel there is a ' +
+        'The frames are taken by a run of their own. The admin comes from a company platform ' +
+        'stand, most of the panel from a live stand of the same platform with the local ' +
+        'qwen2.5:7b model; the panel there is a ' +
         'throwaway copy with its own config directory, so that nobody’s working stand is ' +
-        'touched. What the stand cannot show — a successful tool call, a drawing model, a ' +
-        'contour gone dark — was shot on the scripted contour: a stub from the panel’s own ' +
+        'touched. What the live stand will not show on demand — a call that succeeds on every ' +
+        'shoot, a call example in a code block, a drawing model, a contour gone dark — was shot on the scripted contour: a stub from the panel’s own ' +
         'checks that answers with pre-recorded turns, and the steps call it exactly that. ' +
         'Everything else in those frames is real: the panel, its gateway, Claude Code and the ' +
         'file on disk. Keys, tokens and emails are masked in the markup BEFORE the shot, and the ' +
@@ -1708,6 +1708,8 @@ export const platformEn: typeof platformRu = {
         'Step 4: consumers, mode, budget. The dashes stay until “Done” — the contour is still off',
       '15-wizard-gateway': 'The gateway is up on 127.0.0.1 — now CLIs have somewhere to point',
       '16-panel-card': 'Right after “Done”: the contour is active, the test request went through',
+      '17-panel-spend':
+        'After a short request: qwen2.5:7b has no price, the sum is ≈ 0.00 $, the model is named below',
       '18-panel-delete': 'Deleting asks for the title; the apply is removed before it by itself',
     },
     activate: {
@@ -1727,8 +1729,8 @@ export const platformEn: typeof platformRu = {
         'Conflict matrix: one mutual exclusion, one warning, two rows for information',
     },
     agent: {
-      '01-chat-run': 'The live stand, a 0.5B model: a numbered list instead of a call — no file',
-      '02-shim-card': 'The shim card after such a run: requests went through, no calls were made',
+      '01-chat-run': 'The live stand, qwen2.5:7b: the Write call ran, hello.txt was created',
+      '02-shim-card': 'The shim card after such a run: one turn with tools, one call',
     },
     media: {
       '01-capability-row': 'The capability row for the stand key: no drawing models were granted',

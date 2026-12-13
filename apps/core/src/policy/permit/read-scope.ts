@@ -1,6 +1,7 @@
+import { join } from 'node:path';
 import type { PermissionAsk } from '../../adapters/adapter.types.ts';
 import { realExistingPrefix } from '../../platform/links.ts';
-import { isInside } from '../../platform/paths.ts';
+import { firstSegmentUnder, isInside, isInsideKey, pathKey } from '../../platform/paths.ts';
 import { foldedPaths, type FoldedPaths, unfoldableRoot } from './context-paths.ts';
 import { absolute, ancestorOfAny, deny, type ReadVerdict, underAny } from './judge-helpers.ts';
 import { isSearch, linksVerdict } from './read-links.ts';
@@ -36,6 +37,24 @@ function insideOwnTemp(paths: FoldedPaths, abs: string, searched: string): boole
 function insideAttachments(paths: FoldedPaths, abs: string, searched: string): boolean {
   const root = paths.attachments;
   if (root === undefined || ancestorOfAny(root, paths.platformPaths)) return false;
+  return isInside(root, abs) && isInside(root, searched);
+}
+
+/**
+ * Вывод инструмента, который CLI сохранил сам и велит прочитать (`ReadLayer.spill`):
+ * `<хранилище>/<папка проекта>/<id разговора>/<каталог вывода>/`. Папку проекта CLI называет по
+ * своему правилу — берётся первый сегмент под хранилищем; id разговора — только свой, соседний
+ * разговор вне области. Условия — как у временного каталога: в нём нет ни одного пути платформы.
+ */
+function insideSpill(paths: FoldedPaths, abs: string, searched: string): boolean {
+  const spill = paths.spill;
+  if (spill === undefined) return false;
+  const store = pathKey(spill.store);
+  const key = pathKey(abs);
+  if (!isInsideKey(store, key)) return false;
+  const project = firstSegmentUnder(store, key);
+  const root = join(spill.store, project, spill.conversationId, spill.dir);
+  if (ancestorOfAny(root, paths.platformPaths)) return false;
   return isInside(root, abs) && isInside(root, searched);
 }
 
@@ -79,6 +98,13 @@ function judgePath(paths: FoldedPaths, abs: string, searched: string): ReadVerdi
       allow: true,
       signal: null,
       reason: "read of the human's attachment copy of this task",
+    };
+  }
+  if (insideSpill(paths, abs, searched)) {
+    return {
+      allow: true,
+      signal: null,
+      reason: "read of the CLI's saved tool output of this session",
     };
   }
   if (underAny(abs, paths.platformPaths) || underAny(searched, paths.platformPaths)) {

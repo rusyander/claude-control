@@ -9,18 +9,18 @@
       "masked": 0,
       "width": 1440,
       "height": 900,
-      "shotAt": "2026-11-07T08:58:13.320Z",
-      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работает 1 агент Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Панель заказов C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 1 Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Совет от Деки Агент в другом проекте закончил или ждёт ответа? Об этом скажут звук и уведомление — смотреть в экран не обязательно. Следующий совет Панель заказов C:/work/orders-panel Новый разговор в каталоге проекта. Правки файлов разрешены — выключи их в меню «Настройки чата», если нужен только осмотр. Открыть в редакторе Сделай код-ревью: найди проблемы и предложи исправления. Найди потенциальные баги и объясни причину каждого. Объясни структуру проекта и основные модули. Прогони тесты и покажи, что падает. «Сборка релиза» ждёт вашего ответа Открыть чат × Сообщение Enter — отправить, Shift+Enter — перенос строки",
+      "shotAt": "2026-11-15T20:46:00.240Z",
+      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работает 1 агент Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Панель заказов C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 1 Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Совет от Деки Недописанное сообщение не потеряется: черновик хранится, даже если уйти в другой раздел. Следующий совет Панель заказов C:/work/orders-panel Новый разговор в каталоге проекта. Правки файлов разрешены — выключи их в меню «Настройки чата», если нужен только осмотр. Открыть в редакторе Сделай код-ревью: найди проблемы и предложи исправления. Найди потенциальные баги и объясни причину каждого. Объясни структуру проекта и основные модули. Прогони тесты и покажи, что падает. «Сборка релиза» ждёт вашего ответа Открыть чат × Сообщение Enter — отправить, Shift+Enter — перенос строки",
       "en": {
         "file": "01-project-empty.en.png",
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-07T08:58:44.744Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 1 agent working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Панель заказов C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 1 Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 A tip from Decky Enter sends the message, Shift+Enter starts a new line. Next tip Панель заказов C:/work/orders-panel A new conversation in the project directory. File edits are allowed — turn them off in the “Chat settings” menu if you only want a look around. Open in editor Do a code review: find problems and suggest fixes. Find potential bugs and explain the cause of each. Explain the project structure and main modules. Run the tests and show what fails. “Сборка релиза” is waiting for your answer Open the chat × Message Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:53:39.517Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 1 agent working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Панель заказов C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 1 Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 A tip from Decky Project tabs can be dragged with the mouse, and Alt+←/→ on a tab moves it one step. Next tip Панель заказов C:/work/orders-panel A new conversation in the project directory. File edits are allowed — turn them off in the “Chat settings” menu if you only want a look around. Open in editor Do a code review: find problems and suggest fixes. Find potential bugs and explain the cause of each. Explain the project structure and main modules. Run the tests and show what fails. “Сборка релиза” is waiting for your answer Open the chat × Message Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "ca3d509f91ceabc0",
-          "text": "2bcd50209d9fbe14"
+          "png": "eb7d4bd59f4417a3",
+          "text": "54e954a4b9a1cb72"
         }
       },
       "dark": {
@@ -28,11 +28,11 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-07T08:59:20.151Z",
-        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работает 1 агент Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Панель заказов C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 1 Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Совет от Деки Файл можно бросить прямо в поле ввода — он уйдёт вложением к сообщению. Следующий совет Панель заказов C:/work/orders-panel Новый разговор в каталоге проекта. Правки файлов разрешены — выключи их в меню «Настройки чата», если нужен только осмотр. Открыть в редакторе Сделай код-ревью: найди проблемы и предложи исправления. Найди потенциальные баги и объясни причину каждого. Объясни структуру проекта и основные модули. Прогони тесты и покажи, что падает. «Сборка релиза» ждёт вашего ответа Открыть чат × Сообщение Enter — отправить, Shift+Enter — перенос строки",
+        "shotAt": "2026-11-15T20:49:40.667Z",
+        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работает 1 агент Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Панель заказов C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 1 Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Совет от Деки Enter отправляет сообщение, Shift+Enter — новая строка. Следующий совет Панель заказов C:/work/orders-panel Новый разговор в каталоге проекта. Правки файлов разрешены — выключи их в меню «Настройки чата», если нужен только осмотр. Открыть в редакторе Сделай код-ревью: найди проблемы и предложи исправления. Найди потенциальные баги и объясни причину каждого. Объясни структуру проекта и основные модули. Прогони тесты и покажи, что падает. «Сборка релиза» ждёт вашего ответа Открыть чат × Сообщение Enter — отправить, Shift+Enter — перенос строки",
         "seal": {
-          "png": "6c18967068d28259",
-          "text": "8d0fd18b1ad08fc6"
+          "png": "e59dae38375e12da",
+          "text": "7fc48647758f4a0f"
         }
       },
       "darkEn": {
@@ -40,16 +40,16 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-07T08:59:54.317Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 1 agent working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Панель заказов C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 1 Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 A tip from Decky Project tabs can be dragged with the mouse, and Alt+←/→ on a tab moves it one step. Next tip Панель заказов C:/work/orders-panel A new conversation in the project directory. File edits are allowed — turn them off in the “Chat settings” menu if you only want a look around. Open in editor Do a code review: find problems and suggest fixes. Find potential bugs and explain the cause of each. Explain the project structure and main modules. Run the tests and show what fails. “Сборка релиза” is waiting for your answer Open the chat × Message Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:57:26.694Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 1 agent working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Панель заказов C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 1 Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 A tip from Decky An unfinished message is not lost: the draft is kept even if you leave for another section. Next tip Панель заказов C:/work/orders-panel A new conversation in the project directory. File edits are allowed — turn them off in the “Chat settings” menu if you only want a look around. Open in editor Do a code review: find problems and suggest fixes. Find potential bugs and explain the cause of each. Explain the project structure and main modules. Run the tests and show what fails. “Сборка релиза” is waiting for your answer Open the chat × Message Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "31a7577d9adf4596",
-          "text": "5d0e2c5a01fd3c81"
+          "png": "90a2b4845e7ee8c1",
+          "text": "7fa3082eeed76bd4"
         }
       },
       "seal": {
-        "png": "23722239db7add5b",
-        "text": "57269954af444348"
+        "png": "3f807bf517fedc01",
+        "text": "479ce8ae5a5a4a37"
       }
     },
     {
@@ -57,48 +57,48 @@
       "file": "02-composer.png",
       "side": "panel",
       "masked": 0,
-      "width": 896,
-      "height": 276,
-      "shotAt": "2026-11-03T14:34:00.139Z",
+      "width": 888,
+      "height": 268,
+      "shotAt": "2026-11-15T20:46:03.338Z",
       "text": "orders-export.md Сообщение Enter — отправить, Shift+Enter — перенос строки",
       "en": {
         "file": "02-composer.en.png",
         "masked": 0,
-        "width": 896,
-        "height": 276,
-        "shotAt": "2026-11-03T14:35:12.337Z",
+        "width": 888,
+        "height": 268,
+        "shotAt": "2026-11-15T20:53:42.605Z",
         "text": "orders-export.md Message Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "26d214e0a79fec48",
+          "png": "6e618c0d55854cc3",
           "text": "eb3eb8767da67212"
         }
       },
       "dark": {
         "file": "02-composer.dark.png",
         "masked": 0,
-        "width": 896,
-        "height": 276,
-        "shotAt": "2026-11-03T14:36:16.881Z",
+        "width": 888,
+        "height": 268,
+        "shotAt": "2026-11-15T20:49:43.788Z",
         "text": "orders-export.md Сообщение Enter — отправить, Shift+Enter — перенос строки",
         "seal": {
-          "png": "655b2a788450a372",
+          "png": "bf5f6cb2cd2b2e4b",
           "text": "be362cc74ae901c7"
         }
       },
       "darkEn": {
         "file": "02-composer.dark.en.png",
         "masked": 0,
-        "width": 896,
-        "height": 276,
-        "shotAt": "2026-11-03T14:37:23.395Z",
+        "width": 888,
+        "height": 268,
+        "shotAt": "2026-11-15T20:57:29.850Z",
         "text": "orders-export.md Message Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "5454aa655bb18f90",
+          "png": "5381fe227da5bffd",
           "text": "eb3eb8767da67212"
         }
       },
       "seal": {
-        "png": "1ff9cb207d0d39e8",
+        "png": "485bb9dfcba70854",
         "text": "be362cc74ae901c7"
       }
     },
@@ -109,18 +109,18 @@
       "masked": 0,
       "width": 1440,
       "height": 900,
-      "shotAt": "2026-11-03T14:34:04.359Z",
-      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Чат через ядро Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 111.3k tok Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1м 00с Σ 1м 00с Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Размышления Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. идёт 37с Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
+      "shotAt": "2026-11-15T20:46:07.491Z",
+      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 111.3k tok Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1м 00с Σ 1м 00с Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Размышления Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. идёт 32с Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
       "en": {
         "file": "03-answer.en.png",
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:35:16.500Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Chat through the core Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 2 111.3k tok Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1m 00s Σ 1m 00s Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Thinking Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. running 38s Message Stop Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:53:46.777Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 2 111.3k tok Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1m 00s Σ 1m 00s Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Thinking Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. running 44s Message Stop Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "8a4b913aa89a45fe",
-          "text": "565833dfa8239d48"
+          "png": "09336bc62ced2d7b",
+          "text": "d5242fbe6f454ee2"
         }
       },
       "dark": {
@@ -128,11 +128,11 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:36:21.029Z",
-        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Чат через ядро Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 111.3k tok Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1м 00с Σ 1м 00с Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Размышления Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. идёт 39с Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
+        "shotAt": "2026-11-15T20:49:47.943Z",
+        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 111.3k tok Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1м 00с Σ 1м 00с Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Размышления Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. идёт 35с Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
         "seal": {
-          "png": "807b6984177e54a7",
-          "text": "3f7d89fa06aa5ddb"
+          "png": "c1975c34888de92e",
+          "text": "d558a6a48cd2cc05"
         }
       },
       "darkEn": {
@@ -140,16 +140,16 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:37:27.569Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Chat through the core Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 2 111.3k tok Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1m 00s Σ 1m 00s Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Thinking Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. running 41s Message Stop Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:57:34.034Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Экспорт заказов в CSV C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 2 111.3k tok Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Посмотри, как устроена страница заказов. Read 45.0k +3.8k 1m 00s Σ 1m 00s Страница собирает список из useOrders и рисует таблицу. Выгрузки нет ни в одном месте. Добавь на страницу заказов выгрузку в CSV: колонки как в таблице, кнопка рядом с фильтром. Формат — во вложении. Thinking Grep 55.2k +2.9k Write 56.0k +1.9k Завёл src/pages/Orders/export.ts: собирает строки из тех же данных, что и таблица, и отдаёт их одним файлом. Кнопку повесил в шапку страницы, рядом с фильтром. running 39s Message Stop Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "79285d328be3e7cc",
-          "text": "d5ff7d0af5aa322f"
+          "png": "6ff26e93fb5099a7",
+          "text": "225cd6135a85056e"
         }
       },
       "seal": {
-        "png": "ed8e029351f86743",
-        "text": "3ab0a06d9ec0c140"
+        "png": "eea6fa7da290a1bb",
+        "text": "2a15c155711e96a2"
       }
     },
     {
@@ -159,18 +159,18 @@
       "masked": 0,
       "width": 1440,
       "height": 900,
-      "shotAt": "2026-11-03T14:34:09.094Z",
-      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Чат через ядро Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Сборка релиза C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Claude-opus-5 думает над ответом Агент просит разрешение Bash rm -rf dist Запретить Разрешить Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
+      "shotAt": "2026-11-15T20:46:12.256Z",
+      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Сборка релиза C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Claude-opus-5-5 думает над ответом Агент просит разрешение Bash rm -rf dist Запретить Разрешить Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
       "en": {
         "file": "04-permission.en.png",
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:35:21.279Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Chat through the core Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Сборка релиза C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 2 Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Claude-opus-5 is thinking The agent needs permission Bash rm -rf dist Deny Allow Message Stop Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:53:51.566Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Сборка релиза C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 2 Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Claude-opus-5-5 is thinking The agent needs permission Bash rm -rf dist Deny Allow Message Stop Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "00daa1bfce87aebf",
-          "text": "2277c101e75002da"
+          "png": "2fe4cd194607f6bf",
+          "text": "5141f42752f21fd4"
         }
       },
       "dark": {
@@ -178,11 +178,11 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:36:25.809Z",
-        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Чат через ядро Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Сборка релиза C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Claude-opus-5 думает над ответом Агент просит разрешение Bash rm -rf dist Запретить Разрешить Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
+        "shotAt": "2026-11-15T20:49:52.711Z",
+        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Сборка релиза C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Claude-opus-5-5 думает над ответом Агент просит разрешение Bash rm -rf dist Запретить Разрешить Сообщение Остановить Enter — отправить, Shift+Enter — перенос строки",
         "seal": {
-          "png": "625ba1851b5ceab7",
-          "text": "03f6a005915d395a"
+          "png": "c5198240d9d1727b",
+          "text": "01a75037506b6ebf"
         }
       },
       "darkEn": {
@@ -190,16 +190,16 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:37:32.345Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Chat through the core Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Сборка релиза C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 2 Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Claude-opus-5 is thinking The agent needs permission Bash rm -rf dist Deny Allow Message Stop Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:57:38.848Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Сборка релиза C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 2 Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Claude-opus-5-5 is thinking The agent needs permission Bash rm -rf dist Deny Allow Message Stop Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "a1fe0c2d946ee9e8",
-          "text": "2277c101e75002da"
+          "png": "9cef7dd773a02460",
+          "text": "5141f42752f21fd4"
         }
       },
       "seal": {
-        "png": "dd40eebe4dc57f70",
-        "text": "03f6a005915d395a"
+        "png": "c30ac395e3a553fa",
+        "text": "01a75037506b6ebf"
       }
     },
     {
@@ -207,48 +207,48 @@
       "file": "05-question.png",
       "side": "panel",
       "masked": 0,
-      "width": 905,
-      "height": 706,
-      "shotAt": "2026-11-03T14:34:14.455Z",
+      "width": 904,
+      "height": 705,
+      "shotAt": "2026-11-15T20:46:17.649Z",
       "text": "Нужен ваш выбор вопрос 1 из 3 Дата Что считать датой заказа в выгрузке? Дата создания Когда заказ появился в базе. Дата оплаты Когда деньги подтвердил банк. Свой вариант Разделитель Какой разделитель в CSV? Ответьте на предыдущий вопрос Состав Что входит в первую выгрузку? Ответьте на предыдущий вопрос",
       "en": {
         "file": "05-question.en.png",
         "masked": 0,
-        "width": 905,
-        "height": 706,
-        "shotAt": "2026-11-03T14:35:26.628Z",
+        "width": 904,
+        "height": 705,
+        "shotAt": "2026-11-15T20:53:56.973Z",
         "text": "Your choice is needed question 1 of 3 Дата Что считать датой заказа в выгрузке? Дата создания Когда заказ появился в базе. Дата оплаты Когда деньги подтвердил банк. Answer in your own words Разделитель Какой разделитель в CSV? Answer the previous question first Состав Что входит в первую выгрузку? Answer the previous question first",
         "seal": {
-          "png": "185b213b14f5d0ee",
+          "png": "be5eed85e5e4c020",
           "text": "befd10ff12332d9d"
         }
       },
       "dark": {
         "file": "05-question.dark.png",
         "masked": 0,
-        "width": 905,
-        "height": 706,
-        "shotAt": "2026-11-03T14:36:31.200Z",
+        "width": 904,
+        "height": 705,
+        "shotAt": "2026-11-15T20:49:58.095Z",
         "text": "Нужен ваш выбор вопрос 1 из 3 Дата Что считать датой заказа в выгрузке? Дата создания Когда заказ появился в базе. Дата оплаты Когда деньги подтвердил банк. Свой вариант Разделитель Какой разделитель в CSV? Ответьте на предыдущий вопрос Состав Что входит в первую выгрузку? Ответьте на предыдущий вопрос",
         "seal": {
-          "png": "f9078a227a3a0861",
+          "png": "e6f1870203475bc6",
           "text": "95dcf03ddadcea48"
         }
       },
       "darkEn": {
         "file": "05-question.dark.en.png",
         "masked": 0,
-        "width": 905,
-        "height": 706,
-        "shotAt": "2026-11-03T14:37:37.763Z",
+        "width": 904,
+        "height": 705,
+        "shotAt": "2026-11-15T20:57:44.282Z",
         "text": "Your choice is needed question 1 of 3 Дата Что считать датой заказа в выгрузке? Дата создания Когда заказ появился в базе. Дата оплаты Когда деньги подтвердил банк. Answer in your own words Разделитель Какой разделитель в CSV? Answer the previous question first Состав Что входит в первую выгрузку? Answer the previous question first",
         "seal": {
-          "png": "0e4abe5dc746a93b",
+          "png": "19809354d294a98c",
           "text": "befd10ff12332d9d"
         }
       },
       "seal": {
-        "png": "e8d2527287cc2b61",
+        "png": "cdf16f96d6a64df8",
         "text": "95dcf03ddadcea48"
       }
     },
@@ -259,17 +259,17 @@
       "masked": 0,
       "width": 800,
       "height": 1200,
-      "shotAt": "2026-11-03T14:34:15.831Z",
+      "shotAt": "2026-11-15T20:46:18.998Z",
       "text": "Изменено файлов: 4 · впереди на 2 M src/pages/Orders/ OrdersPage.tsx A src/pages/Orders/ export.ts M src/shared/api/ client.ts ? notes.txt Ветка main feature/orders-export feature/login Подтянуть изменения Текущая ветка origin/main origin/feature/orders-export Pull Отправить ветку впереди на 2 Push Новая ветка Создать Сообщение коммита Закоммитить Параллельные ветки feature/orders-export основная агент работает C:/work/orders-panel Открыть вкладкой Завести копию Копия — отдельный каталог рядом с проектом со своей веткой и общей историей: в ней работает свой агент, не мешая остальным. Ветка показана та, что в копии сейчас, — внутри агент волен переключаться сам. Слияние веток панель не делает Настройка копий Коммит берёт все изменения рабочего дерева. Pull может привести к слиянию — конфликт панель не разбирает. Push отправляет только текущую ветку и только вперёд: --force не передаётся. Удаления веток и ребейза здесь нет",
       "en": {
         "file": "06-branch.en.png",
         "masked": 0,
         "width": 800,
         "height": 1200,
-        "shotAt": "2026-11-03T14:35:27.972Z",
+        "shotAt": "2026-11-15T20:53:58.350Z",
         "text": "Changed files: 4 · ahead by 2 M src/pages/Orders/ OrdersPage.tsx A src/pages/Orders/ export.ts M src/shared/api/ client.ts ? notes.txt Branch main feature/orders-export feature/login Pull changes Current branch origin/main origin/feature/orders-export Pull Push branch ahead by 2 Push New branch Create Commit message Commit Parallel branches feature/orders-export main copy agent working C:/work/orders-panel Open as a tab Create a copy A copy is a separate directory next to the project with its own branch and shared history: its own agent works there without disturbing the others. The branch shown is the one the copy is on right now — inside it the agent is free to switch. The panel never merges branches Copy settings A commit takes every change in the working tree. Pull may merge — the panel does not resolve conflicts. Push sends the current branch only and only forward: --force is never passed. No branch deletions or rebases here",
         "seal": {
-          "png": "ce09180a004d396a",
+          "png": "7c17756a94f9e251",
           "text": "18c025c4579d8d25"
         }
       },
@@ -278,10 +278,10 @@
         "masked": 0,
         "width": 800,
         "height": 1200,
-        "shotAt": "2026-11-03T14:36:32.556Z",
+        "shotAt": "2026-11-15T20:49:59.456Z",
         "text": "Изменено файлов: 4 · впереди на 2 M src/pages/Orders/ OrdersPage.tsx A src/pages/Orders/ export.ts M src/shared/api/ client.ts ? notes.txt Ветка main feature/orders-export feature/login Подтянуть изменения Текущая ветка origin/main origin/feature/orders-export Pull Отправить ветку впереди на 2 Push Новая ветка Создать Сообщение коммита Закоммитить Параллельные ветки feature/orders-export основная агент работает C:/work/orders-panel Открыть вкладкой Завести копию Копия — отдельный каталог рядом с проектом со своей веткой и общей историей: в ней работает свой агент, не мешая остальным. Ветка показана та, что в копии сейчас, — внутри агент волен переключаться сам. Слияние веток панель не делает Настройка копий Коммит берёт все изменения рабочего дерева. Pull может привести к слиянию — конфликт панель не разбирает. Push отправляет только текущую ветку и только вперёд: --force не передаётся. Удаления веток и ребейза здесь нет",
         "seal": {
-          "png": "004efd9a6c13ba2a",
+          "png": "8a10fa961181901f",
           "text": "7aecffe7b0f4df9c"
         }
       },
@@ -290,15 +290,15 @@
         "masked": 0,
         "width": 800,
         "height": 1200,
-        "shotAt": "2026-11-03T14:37:39.122Z",
+        "shotAt": "2026-11-15T20:57:45.681Z",
         "text": "Changed files: 4 · ahead by 2 M src/pages/Orders/ OrdersPage.tsx A src/pages/Orders/ export.ts M src/shared/api/ client.ts ? notes.txt Branch main feature/orders-export feature/login Pull changes Current branch origin/main origin/feature/orders-export Pull Push branch ahead by 2 Push New branch Create Commit message Commit Parallel branches feature/orders-export main copy agent working C:/work/orders-panel Open as a tab Create a copy A copy is a separate directory next to the project with its own branch and shared history: its own agent works there without disturbing the others. The branch shown is the one the copy is on right now — inside it the agent is free to switch. The panel never merges branches Copy settings A commit takes every change in the working tree. Pull may merge — the panel does not resolve conflicts. Push sends the current branch only and only forward: --force is never passed. No branch deletions or rebases here",
         "seal": {
-          "png": "f822a1aa83784b3f",
+          "png": "2074ef7e2fe20372",
           "text": "18c025c4579d8d25"
         }
       },
       "seal": {
-        "png": "e2470fffbda3cd9d",
+        "png": "1c533f195ff1af50",
         "text": "7aecffe7b0f4df9c"
       }
     },
@@ -309,17 +309,17 @@
       "masked": 0,
       "width": 800,
       "height": 710,
-      "shotAt": "2026-11-03T14:34:18.034Z",
+      "shotAt": "2026-11-15T20:46:21.522Z",
       "text": "Права Права автоматом Правки разрешены Разговор Перезапустить сессию Сделать кейс Экспортировать Обновить Справка по разделу",
       "en": {
         "file": "07-menu.en.png",
         "masked": 0,
-        "width": 800,
+        "width": 680,
         "height": 710,
-        "shotAt": "2026-11-03T14:35:30.124Z",
+        "shotAt": "2026-11-15T20:54:00.556Z",
         "text": "Permissions Permissions auto Edits allowed Conversation Restart the session Make a case Export Refresh Help for this section",
         "seal": {
-          "png": "ea8275bba8f939bd",
+          "png": "636247a2623a41d0",
           "text": "5be255abc3f5f91b"
         }
       },
@@ -328,27 +328,27 @@
         "masked": 0,
         "width": 800,
         "height": 710,
-        "shotAt": "2026-11-03T14:36:34.691Z",
+        "shotAt": "2026-11-15T20:50:01.612Z",
         "text": "Права Права автоматом Правки разрешены Разговор Перезапустить сессию Сделать кейс Экспортировать Обновить Справка по разделу",
         "seal": {
-          "png": "c91e51fba457c7d6",
+          "png": "c864203ab11b48e9",
           "text": "be035020312eb2ce"
         }
       },
       "darkEn": {
         "file": "07-menu.dark.en.png",
         "masked": 0,
-        "width": 800,
+        "width": 680,
         "height": 710,
-        "shotAt": "2026-11-03T14:37:41.286Z",
+        "shotAt": "2026-11-15T20:57:47.892Z",
         "text": "Permissions Permissions auto Edits allowed Conversation Restart the session Make a case Export Refresh Help for this section",
         "seal": {
-          "png": "43817b46ee9cc9f7",
+          "png": "0e8af0634794375d",
           "text": "5be255abc3f5f91b"
         }
       },
       "seal": {
-        "png": "f6a965f495aaf999",
+        "png": "592792864c399500",
         "text": "be035020312eb2ce"
       }
     },
@@ -359,18 +359,18 @@
       "masked": 0,
       "width": 800,
       "height": 714,
-      "shotAt": "2026-11-03T14:34:20.222Z",
-      "text": "Активных агентов: 3 Остановить всех Звук 200% Чат агент ждёт ответа Чат агент работает orders-panel агент работает · 111.3k tok · claude-opus-5 Всего за сессию 0 tok",
+      "shotAt": "2026-11-15T20:46:24.218Z",
+      "text": "Активных агентов: 3 Остановить всех Звук 200% Чат агент ждёт ответа Чат агент работает orders-panel агент работает · 111.3k tok · claude-opus-5-5 Всего за сессию 0 tok",
       "en": {
         "file": "09-agents.en.png",
         "masked": 0,
         "width": 800,
         "height": 714,
-        "shotAt": "2026-11-03T14:35:32.257Z",
-        "text": "Active agents: 3 Stop all Sound 200% Chat agent waiting for a reply Chat agent working orders-panel agent working · 111.3k tok · claude-opus-5 Total this session 0 tok",
+        "shotAt": "2026-11-15T20:54:02.788Z",
+        "text": "Active agents: 3 Stop all Sound 200% Chat agent waiting for a reply Chat agent working orders-panel agent working · 111.3k tok · claude-opus-5-5 Total this session 0 tok",
         "seal": {
-          "png": "d198f02f06ffd17a",
-          "text": "82e56028c7a24af6"
+          "png": "215b2f61b357a55e",
+          "text": "07abe6033197db65"
         }
       },
       "dark": {
@@ -378,11 +378,11 @@
         "masked": 0,
         "width": 800,
         "height": 714,
-        "shotAt": "2026-11-03T14:36:36.844Z",
-        "text": "Активных агентов: 3 Остановить всех Звук 200% Чат агент ждёт ответа Чат агент работает orders-panel агент работает · 111.3k tok · claude-opus-5 Всего за сессию 0 tok",
+        "shotAt": "2026-11-15T20:50:03.774Z",
+        "text": "Активных агентов: 3 Остановить всех Звук 200% Чат агент ждёт ответа Чат агент работает orders-panel агент работает · 111.3k tok · claude-opus-5-5 Всего за сессию 0 tok",
         "seal": {
-          "png": "e0da20463fd15d6f",
-          "text": "b59dfee1f5ab5c69"
+          "png": "6d1a6f43b5aaacb8",
+          "text": "383ca87577367c5e"
         }
       },
       "darkEn": {
@@ -390,16 +390,16 @@
         "masked": 0,
         "width": 800,
         "height": 714,
-        "shotAt": "2026-11-03T14:37:43.565Z",
-        "text": "Active agents: 3 Stop all Sound 200% Chat agent waiting for a reply Chat agent working orders-panel agent working · 111.3k tok · claude-opus-5 Total this session 0 tok",
+        "shotAt": "2026-11-15T20:57:50.113Z",
+        "text": "Active agents: 3 Stop all Sound 200% Chat agent waiting for a reply Chat agent working orders-panel agent working · 111.3k tok · claude-opus-5-5 Total this session 0 tok",
         "seal": {
-          "png": "09bd8904066acee1",
-          "text": "82e56028c7a24af6"
+          "png": "4d552cd637fab906",
+          "text": "07abe6033197db65"
         }
       },
       "seal": {
-        "png": "535db2afad365b4b",
-        "text": "b59dfee1f5ab5c69"
+        "png": "a87c60384d62c50b",
+        "text": "383ca87577367c5e"
       }
     },
     {
@@ -409,18 +409,18 @@
       "masked": 0,
       "width": 1440,
       "height": 900,
-      "shotAt": "2026-11-03T14:34:25.419Z",
-      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Чат через ядро Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Импорт прайса C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Экспорт закрыт, проверки зелёные. Жду решения. Этап закрыт — продолжить в чистой сессии шаг 1 из 8 Закрыт экспорт заказов: маршрут, тесты и справка. Вычищено: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Опора: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Только завести чат, не запускать агента Дальше продолжай сам Продолжить в новом чате Остаться здесь Сообщение Enter — отправить, Shift+Enter — перенос строки",
+      "shotAt": "2026-11-15T20:46:29.343Z",
+      "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Импорт прайса C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Экспорт закрыт, проверки зелёные. Жду решения. Этап закрыт — продолжить в чистой сессии шаг 1 из 8 Закрыт экспорт заказов: маршрут, тесты и справка. Вычищено: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Опора: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Только завести чат, не запускать агента Дальше продолжай сам Продолжить в новом чате Остаться здесь Сообщение Enter — отправить, Shift+Enter — перенос строки",
       "en": {
         "file": "10-handoff.en.png",
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:35:37.359Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Chat through the core Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Импорт прайса C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 2 Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Экспорт закрыт, проверки зелёные. Жду решения. Stage closed — continue in a clean session step 1 of 8 Закрыт экспорт заказов: маршрут, тесты и справка. Pruned: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Checkpoint: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Only create the chat, do not start the agent Keep going on your own Continue in a new chat Stay here Message Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:54:07.972Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Импорт прайса C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 2 Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Экспорт закрыт, проверки зелёные. Жду решения. Stage closed — continue in a clean session step 1 of 8 Закрыт экспорт заказов: маршрут, тесты и справка. Pruned: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Checkpoint: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Only create the chat, do not start the agent Keep going on your own Continue in a new chat Stay here Message Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "087ee42f120b97db",
-          "text": "4c87a46338acbd6b"
+          "png": "c702535576cbdcfb",
+          "text": "1a03fc26eeac579d"
         }
       },
       "dark": {
@@ -428,11 +428,11 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:36:42.302Z",
-        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Чат через ядро Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Импорт прайса C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Экспорт закрыт, проверки зелёные. Жду решения. Этап закрыт — продолжить в чистой сессии шаг 1 из 8 Закрыт экспорт заказов: маршрут, тесты и справка. Вычищено: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Опора: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Только завести чат, не запускать агента Дальше продолжай сам Продолжить в новом чате Остаться здесь Сообщение Enter — отправить, Shift+Enter — перенос строки",
+        "shotAt": "2026-11-15T20:50:08.879Z",
+        "text": "AgentDeck Нет входа Claude Code на этой машине Свернуть панель 1 Уведомления Агент панели Главное Обзор Поиск Аналитика Чат Поведение агента Правила 0 CLAUDE.md Скиллы 0 Команды Хуки 3 Скрипты 0 Плагины Интеграции и доступы MCP-серверы 0 Права 0 Переменные Проекты Тестирование Приложение Группы 0 История изменений Сравнение Паспорт среды Настройки Защита данных Контур Локальные модели Набор панели Задачи ядра Справка Дека работают 2 агента Чаты Панель заказов Новый чат По названию По сообщениям Показано 4 из 4 СЕЙЧАС РАБОТАЮТ Экспорт заказов в CSV orders-panel 10 сент. 2026 г. · 4 Формат выгрузки orders-panel 10 сент. 2026 г. · 4 РАНЬШЕ Сборка релиза orders-panel 10 сент. 2026 г. · 4 Импорт прайса orders-panel 10 сент. 2026 г. · 4 Импорт прайса C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 Высокая Низкая Средняя Высокая Оч. высокая Максимум Локальная Агенты 2 Доска Настройки чата Код проекта Тесты Окружение Редактор Dev-сервер В «Проекты» feature/orders-export Изменено файлов: 4 · +128 −31 · впереди на 2 Экспорт закрыт, проверки зелёные. Жду решения. Этап закрыт — продолжить в чистой сессии шаг 1 из 8 Закрыт экспорт заказов: маршрут, тесты и справка. Вычищено: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Опора: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Только завести чат, не запускать агента Дальше продолжай сам Продолжить в новом чате Остаться здесь Сообщение Enter — отправить, Shift+Enter — перенос строки",
         "seal": {
-          "png": "cd15aaa2bc5f729b",
-          "text": "9fd9a269aa984cda"
+          "png": "24587466759524f8",
+          "text": "e6f8b6cd77ee840e"
         }
       },
       "darkEn": {
@@ -440,16 +440,16 @@
         "masked": 0,
         "width": 1440,
         "height": 900,
-        "shotAt": "2026-11-03T14:37:48.716Z",
-        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Chat through the core Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Импорт прайса C:/work/orders-panel Claude-opus-5 Fable Opus Sonnet Haiku Claude Opus 5 · claude-opus-5 Claude Sonnet 4.5 · claude-sonnet-4-5 Claude Haiku 4.5 · claude-haiku-4-5 High Low Medium High Very high Max Local Agents 2 Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Экспорт закрыт, проверки зелёные. Жду решения. Stage closed — continue in a clean session step 1 of 8 Закрыт экспорт заказов: маршрут, тесты и справка. Pruned: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Checkpoint: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Only create the chat, do not start the agent Keep going on your own Continue in a new chat Stay here Message Enter to send, Shift+Enter for a new line",
+        "shotAt": "2026-11-15T20:57:55.298Z",
+        "text": "AgentDeck No Claude Code login on this machine Collapse the sidebar 1 Notifications Panel agent Main Overview Search Analytics Chat Agent behaviour Rules 0 CLAUDE.md Skills 0 Commands Hooks 3 Scripts 0 Plugins Integrations and access MCP servers 0 Permissions 0 Environment Projects Testing Application Groups 0 Change history Comparison Environment passport Settings Data protection Contour Local models Panel kit Core tasks Help Decky 2 agents working Chats Панель заказов New chat By title In messages Showing 4 of 4 RUNNING NOW Экспорт заказов в CSV orders-panel Sep 10, 2026 · 4 Формат выгрузки orders-panel Sep 10, 2026 · 4 EARLIER Сборка релиза orders-panel Sep 10, 2026 · 4 Импорт прайса orders-panel Sep 10, 2026 · 4 Импорт прайса C:/work/orders-panel Claude-opus-5-5 Fable Opus Sonnet Haiku Claude Opus 5.5 · claude-opus-5-5 Claude Sonnet 5.5 · claude-sonnet-5-5 Claude Haiku 5.5 · claude-haiku-5-5 High Low Medium High Very high Max Local Agents 2 Board Chat settings Project code Tests Environment Editor Dev server To Projects feature/orders-export Changed files: 4 · +128 −31 · ahead by 2 Экспорт закрыт, проверки зелёные. Жду решения. Stage closed — continue in a clean session step 1 of 8 Закрыт экспорт заказов: маршрут, тесты и справка. Pruned: Из TASKS.md убраны три сделанных пункта, уехали в .agent/ARCHIVE.md. Checkpoint: .agent/PROGRESS.md Взяться за импорт: разобрать формат CSV и написать разбор. Only create the chat, do not start the agent Keep going on your own Continue in a new chat Stay here Message Enter to send, Shift+Enter for a new line",
         "seal": {
-          "png": "0f87898a40994afb",
-          "text": "4c87a46338acbd6b"
+          "png": "7b505c364726f26c",
+          "text": "1a03fc26eeac579d"
         }
       },
       "seal": {
-        "png": "061f535e07ba7505",
-        "text": "9fd9a269aa984cda"
+        "png": "ee8f7ee676c6d51f",
+        "text": "e6f8b6cd77ee840e"
       }
     }
   ]

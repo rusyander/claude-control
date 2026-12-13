@@ -41,7 +41,8 @@ export interface DeviceSignatureContext {
 }
 
 export type DeviceSignatureOutcome =
-  { ok: true; deviceId: string; nonce: string } | { ok: false; refusal: SignatureRefusal };
+  | { ok: true; deviceId: string; nonce: string }
+  | { ok: false; refusal: SignatureRefusal };
 
 export function sha256Hex(data: string | Uint8Array): string {
   return createHash('sha256')

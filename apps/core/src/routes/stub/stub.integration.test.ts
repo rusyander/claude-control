@@ -8,13 +8,14 @@ import type {
   RouteRecorder,
   RouteResource,
 } from '@agentdeck/contracts/core/routes';
-import { bindLoopback } from '../../platform/ports.ts';
 import {
   createLivenessProbe,
   type Liveness,
   type ProcessIdentity,
 } from '../../platform/process-identity.ts';
 import { createStubRoute, parseStubServerRef } from './stub.ts';
+import { expectNoLeaks } from '../__fixtures__/no-leaks.ts';
+import { stillOurs } from './__fixtures__/still-ours.ts';
 
 const FAKE_CORE = fileURLToPath(new URL('./__fixtures__/fake-core.ts', import.meta.url));
 const SCRIPT_MODULE = fileURLToPath(new URL('./__fixtures__/script-module.ts', import.meta.url));
@@ -78,14 +79,17 @@ async function chat(endpoint: RouteEndpoint | null, text = 'hi'): Promise<string
   return JSON.stringify(await reply.json());
 }
 
-async function portFree(endpoint: RouteEndpoint | null): Promise<boolean> {
-  try {
-    const probe = await bindLoopback(Number(new URL(endpoint?.baseUrl ?? '').port));
-    await probe.close();
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * Держит ли порт адреса всё ещё сервер ЭТОЙ аренды (владелец = rid ресурса), а не «свободен ли
+ * порт»: освобождённый порт ОС отдаёт соседнему воркеру, и голая привязка краснела бы от чужого.
+ */
+async function stillOursAt(
+  endpoint: RouteEndpoint | null,
+  lease: RouteLease,
+): Promise<string | undefined> {
+  const owner = lease.resources.find((r) => r.kind === 'stub-server')?.rid;
+  if (!owner) throw new Error(`lease ${lease.leaseId} has no stub-server resource`);
+  return stillOurs(Number(new URL(endpoint?.baseUrl ?? '').port), { owner });
 }
 
 async function leaseFromKilledCore(): Promise<{ lease: RouteLease; endpoint: RouteEndpoint }> {
@@ -126,14 +130,14 @@ describe('R:PR-09 stub route — the model server is its own process', () => {
 
     const r = recorder();
     const outcome = await restarted.release(lease, r.record);
-    expect(outcome.leaks).toEqual([]);
+    expectNoLeaks(outcome.leaks);
     expect(r.events).toEqual([
       expect.stringMatching(
-        /^verified:server stopped \(\d+ process(es)?\), port \d+ free after close$/,
+        /^verified:server stopped \(\d+ process(es)?\), port \d+ (free after close|taken by another holder after close \(.+\))$/,
       ),
     ]);
     expect(await life(pid)).toBe('dead');
-    expect(await portFree(endpoint)).toBe(true);
+    expect(await stillOursAt(endpoint, lease)).toBeUndefined();
     await expect(restarted.endpoint(lease, recorder().record)).rejects.toThrow(/released/);
   }, 60_000);
 
@@ -149,11 +153,11 @@ describe('R:PR-09 stub route — the model server is its own process', () => {
     expect(await chat(ownEndpoint)).toContain('own');
 
     const done = await route.shutdown(r.record);
-    expect(done.leaks).toEqual([]);
+    expectNoLeaks(done.leaks);
     expect(done.verified).toHaveLength(2);
     expect(await life(orphanPid)).toBe('dead');
     expect(await life(ownPid)).toBe('dead');
-    expect(await portFree(ownEndpoint)).toBe(true);
+    expect(await stillOursAt(ownEndpoint, own)).toBeUndefined();
     expect(await route.release(own, r.record)).toEqual({ verified: [], leaks: [] });
   }, 60_000);
 
@@ -174,7 +178,7 @@ describe('R:PR-09 stub route — the model server is its own process', () => {
     expect(await chat(await route.endpoint(lease, r.record), 'pong')).toContain(
       'from-module:pong:2',
     );
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
   }, 60_000);
 
   it.runIf(process.platform === 'win32')(
@@ -186,7 +190,7 @@ describe('R:PR-09 stub route — the model server is its own process', () => {
       const pid = serverPid(lease);
       expect(await chat(await route.endpoint(lease, r.record))).toContain('through wmi');
       const outcome = await route.release(lease, r.record);
-      expect(outcome.leaks).toEqual([]);
+      expectNoLeaks(outcome.leaks);
       expect(await life(pid)).toBe('dead');
     },
     60_000,

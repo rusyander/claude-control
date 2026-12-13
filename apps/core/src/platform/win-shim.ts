@@ -26,6 +26,12 @@ export interface ShimTarget {
   nodeFlags: string[];
   /** `NODE_PATH`, который обёртка выставила бы сама (pnpm). */
   nodePath?: string;
+  /**
+   * Лаунчер самого npm (`npm.cmd`/`npx.cmd`/`.ps1` из установки node): перед запуском он зовёт
+   * `node <script>` за глобальным префиксом и берёт `<префикс>\<relative>`, если такой файл есть
+   * (npm, обновлённый `npm i -g npm`). Разбор чистый — спросить префикс решает вызывающий.
+   */
+  prefixProbe?: { script: string; relative: string };
 }
 
 const FLAGS = String.raw`((?:-[^\s"%^&|<>!]*\s+)*)`;
@@ -35,6 +41,8 @@ const NPM_PROG = new RegExp(
   'i',
 );
 const NPM_DIRECT = new RegExp(String.raw`^"%dp0%\\${TARGET}"\s+%\*$`, 'i');
+/** Самоустановка pnpm над нативным бинарём: `@SETLOCAL` и одна строка `@"%~dp0\<цель>"   %*`. */
+const DP0_DIRECT = new RegExp(String.raw`^"%~dp0\\${TARGET}"\s+%\*$`, 'i');
 const LEGACY = new RegExp(
   String.raw`^(?:"%~dp0\\node\.exe"|node)\s+${FLAGS}"%~dp0\\${TARGET}"\s+%\*$`,
   'i',
@@ -69,8 +77,129 @@ function nativeTarget(
   const binary = resolve(dir, relative.replace(/\//g, '\\'));
   const ext = extname(binary).toLowerCase();
   // Только то, что CreateProcess запускает сам; `.js` по ассоциации — не наше.
-  if ((ext !== '.exe' && ext !== '.com') || !isFile(binary)) return undefined;
-  return { kind: 'native', target: binary, nodeFlags: [] };
+  if (ext === '.exe' || ext === '.com')
+    return isFile(binary) ? { kind: 'native', target: binary, nodeFlags: [] } : undefined;
+  if (ext !== '') return undefined;
+  // Цель без расширения cmd.exe ищет по PATHEXT, где `.COM` и `.EXE` первые; дальше — батники
+  // и ассоциации, их ядро без оболочки не запускает.
+  const found = ['.com', '.exe'].map((add) => `${binary}${add}`).find((file) => isFile(file));
+  return found ? { kind: 'native', target: found, nodeFlags: [] } : undefined;
+}
+
+/** Строка запуска лаунчера npm: `"%NODE_EXE%" "%NPM_CLI_JS%" %*` (у npx — `NPX_CLI_JS`). */
+const NPM_LAUNCHER_RUN = /^"%NODE_EXE%"\s+"%(NP[MX])_CLI_JS%"\s+%\*$/i;
+
+/**
+ * Лаунчер npm `.cmd` ровно в том виде, в каком его пишет установщик node (npm 11, снят
+ * 2026-11-29): строки после `lines()`, без комментария `::`. Пути — то, что достаёт разбор.
+ */
+function npmLauncherCmd(v: string, cli: string, prefixJs: string, override: string): string[] {
+  return [
+    'ECHO OFF',
+    'SETLOCAL',
+    'SET "NODE_EXE=%~dp0\\node.exe"',
+    'IF NOT EXIST "%NODE_EXE%" (',
+    'SET "NODE_EXE=node"',
+    ')',
+    `SET "NPM_PREFIX_JS=%~dp0\\${prefixJs}"`,
+    `SET "${v}_CLI_JS=%~dp0\\${cli}"`,
+    `FOR /F "delims=" %%F IN ('CALL "%NODE_EXE%" "%NPM_PREFIX_JS%"') DO (`,
+    `SET "NPM_PREFIX_${v}_CLI_JS=%%F\\${override}"`,
+    ')',
+    `IF EXIST "%NPM_PREFIX_${v}_CLI_JS%" (`,
+    `SET "${v}_CLI_JS=%NPM_PREFIX_${v}_CLI_JS%"`,
+    ')',
+    `"%NODE_EXE%" "%${v}_CLI_JS%" %*`,
+  ];
+}
+
+/** Лаунчер npm `.ps1` (тот же установщик): все строки после `lines()`, кроме шебанга. */
+function npmLauncherPs1(v: string, cli: string, prefixJs: string, override: string): string[] {
+  const cliVar = `$${v}_CLI_JS`;
+  const overrideVar = `$NPM_PREFIX_${v}_CLI_JS`;
+  return [
+    "Set-StrictMode -Version 'Latest'",
+    '$NODE_EXE="$PSScriptRoot/node.exe"',
+    'if (-not (Test-Path $NODE_EXE)) {',
+    '$NODE_EXE="$PSScriptRoot/node"',
+    '}',
+    'if (-not (Test-Path $NODE_EXE)) {',
+    '$NODE_EXE="node"',
+    '}',
+    `$NPM_PREFIX_JS="$PSScriptRoot/${prefixJs}"`,
+    `${cliVar}="$PSScriptRoot/${cli}"`,
+    '$NPM_PREFIX=(& $NODE_EXE $NPM_PREFIX_JS)',
+    'if ($LASTEXITCODE -ne 0) {',
+    'Write-Host "Could not determine Node.js install directory"',
+    'exit 1',
+    '}',
+    `${overrideVar}="$NPM_PREFIX/${override}"`,
+    `if (Test-Path ${overrideVar}) {`,
+    `${cliVar}=${overrideVar}`,
+    '}',
+    'if ($MyInvocation.ExpectingInput) { # takes pipeline input',
+    `$input | & $NODE_EXE ${cliVar} $args`,
+    '} elseif (-not $MyInvocation.Line) { # used "-File" argument',
+    `& $NODE_EXE ${cliVar} $args`,
+    '} else { # used "-Command" argument',
+    "if (($MyInvocation | Get-Member -Name 'Statement') -and $MyInvocation.Statement) {",
+    `$${v}_ORIGINAL_COMMAND = $MyInvocation.Statement`,
+    '} else {',
+    `$${v}_ORIGINAL_COMMAND = (`,
+    "[Management.Automation.InvocationInfo].GetProperty('ScriptPosition', [Reflection.BindingFlags] 'Instance, NonPublic')",
+    ').GetValue($MyInvocation).Text',
+    '}',
+    '$NODE_EXE = $NODE_EXE.Replace("``", "````")',
+    `${cliVar} = ${cliVar}.Replace("\`\`", "\`\`\`\`")`,
+    `$${v}_COMMAND_ARRAY = [Management.Automation.Language.Parser]::ParseInput($${v}_ORIGINAL_COMMAND, [ref] $null, [ref] $null).`,
+    'EndBlock.Statements.PipelineElements.CommandElements.Extent.Text',
+    `$${v}_ARGS = ($${v}_COMMAND_ARRAY | Select-Object -Skip 1) -join ' '`,
+    `Invoke-Expression "& \`"$NODE_EXE\`" \`"${cliVar}\`" $${v}_ARGS"`,
+    '}',
+    'exit $LASTEXITCODE',
+  ];
+}
+
+/**
+ * Лаунчер npm узнаётся только целиком: переменные часть пути достаются из своих строк, затем
+ * текст обязан совпасть с формой генератора строка в строку (регистр — как у cmd, не важен).
+ * Цель — встроенный `npm-cli.js` рядом с лаунчером; переопределение префиксом — `prefixProbe`.
+ */
+function npmLauncher(
+  all: string[],
+  dir: string,
+  isFile: (path: string) => boolean,
+  form: 'cmd' | 'ps1',
+): ShimTarget | undefined {
+  const pick = (re: RegExp) => all.map((line) => re.exec(line)?.[1]).find((x) => x !== undefined);
+  const root = form === 'cmd' ? '%~dp0\\\\' : '\\$PSScriptRoot/';
+  const v =
+    form === 'cmd'
+      ? pick(NPM_LAUNCHER_RUN)
+      : pick(/^&\s+\$NODE_EXE\s+\$(NP[MX])_CLI_JS\s+\$args$/i);
+  if (v === undefined) return undefined;
+  const set = (name: string, base: string) =>
+    form === 'cmd'
+      ? pick(new RegExp(String.raw`^SET "${name}=${base}${TARGET}"$`, 'i'))
+      : pick(new RegExp(String.raw`^\$${name}="${base}${PS_TARGET}"$`, 'i'));
+  const cli = set(`${v}_CLI_JS`, root);
+  const prefixJs = set('NPM_PREFIX_JS', root);
+  const override = set(`NPM_PREFIX_${v}_CLI_JS`, form === 'cmd' ? '%%F\\\\' : '\\$NPM_PREFIX/');
+  if (cli === undefined || prefixJs === undefined || override === undefined) return undefined;
+  const expected = (form === 'cmd' ? npmLauncherCmd : npmLauncherPs1)(v, cli, prefixJs, override);
+  const same =
+    expected.length === all.length &&
+    expected.every((line, i) => line.toLowerCase() === all[i]?.toLowerCase());
+  if (!same) return undefined;
+  const win = (rel: string) => rel.replace(/\//g, '\\');
+  const script = resolve(dir, win(cli));
+  if (!isFile(script)) return undefined;
+  return {
+    kind: 'node',
+    target: script,
+    nodeFlags: [],
+    prefixProbe: { script: resolve(dir, win(prefixJs)), relative: win(override) },
+  };
 }
 
 /** Разбор `.cmd`; `shimPath` — его полный путь (каталог даёт `%dp0%`). */
@@ -81,6 +210,11 @@ export function parseCmdShim(
 ): ShimTarget | undefined {
   const dir = dirname(shimPath);
   const all = lines(text);
+  // Лаунчер самого npm (установщик node) — своя форма, не cmd-shim: опознаётся по строке запуска.
+  if (all.some((line) => NPM_LAUNCHER_RUN.test(line))) {
+    const body = all.filter((line) => !line.startsWith('::'));
+    return npmLauncher(body, dir, isFile, 'cmd');
+  }
   const runs = all.filter((line) => /%\*$/.test(line));
   const dp0 = all.some((line) => /^SET dp0=%~dp0$/i.test(line));
 
@@ -99,6 +233,13 @@ export function parseCmdShim(
     const direct = NPM_DIRECT.exec(runs[0] ?? '');
     if (direct && progs.length === 0) return nativeTarget(dir, direct[1] ?? '', isFile);
     return undefined;
+  }
+
+  const direct = runs.length === 1 ? DP0_DIRECT.exec(runs[0] ?? '') : null;
+  if (direct) {
+    // Ровно две строки генератора: любая лишняя команда меняла бы смысл запуска.
+    const onlyShim = all.every((line) => line === runs[0] || /^SETLOCAL$/i.test(line));
+    return onlyShim ? nativeTarget(dir, direct[1] ?? '', isFile) : undefined;
   }
 
   if (runs.length === 0 || runs.length > 2) return undefined;
@@ -132,6 +273,14 @@ export function parsePs1Shim(
 ): ShimTarget | undefined {
   const dir = dirname(shimPath);
   const all = lines(text);
+  if (all.some((line) => /^&\s+\$NODE_EXE\s+\$NP[MX]_CLI_JS\s+\$args$/i.test(line))) {
+    return npmLauncher(
+      all.filter((line) => !line.startsWith('#!')),
+      dir,
+      isFile,
+      'ps1',
+    );
+  }
   const runs = all
     .map((line) => line.replace(/^\$input\s*\|\s*/i, ''))
     .filter((line) => /^&\s/.test(line));

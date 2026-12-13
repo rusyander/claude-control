@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { RouteLease, RouteResource } from '@agentdeck/contracts/core/routes';
+import {
+  CORE_STOP_ABORT,
+  type RouteLease,
+  type RouteResource,
+} from '@agentdeck/contracts/core/routes';
+import { RouteAborted } from '../../lease.ts';
+import { createSlotQueue, type SlotQueue } from './slot.ts';
 import { hasValue } from '../../../platform/os-kind.ts';
 import { identityOfPid } from '../../../platform/process-identity.ts';
 import {
@@ -22,7 +28,9 @@ import {
   serverPid,
   settle,
   until,
+  waitFiles,
 } from './__fixtures__/restart-kit.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * P10 для `local:own` (11 R:PR-04): ядро убито, когда слот держит аренда с загруженной моделью,
@@ -67,7 +75,7 @@ describe('P10 local:own — the core dies mid-lease, the model server and the sl
     expect(await livenessNow(server)).toBe('alive');
 
     const released = await route.release(lease, r.record);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(r.events).toEqual([
       expect.stringMatching(/^verified:server lists no loaded model/),
       expect.stringMatching(/^verified:tree stopped: \d+ processes/),
@@ -81,17 +89,61 @@ describe('P10 local:own — the core dies mid-lease, the model server and the sl
     expect(await liveRunners(layout)).toHaveLength(1);
     await settle();
     expect(granted).toEqual(['queued']);
-    expect((await route.release(second, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(second, r.record)).leaks);
 
     const third = await fresh;
     expect(granted).toEqual(['queued', 'fresh']);
     expect(await liveRunners(layout)).toHaveLength(1);
-    expect((await route.release(third, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(third, r.record)).leaks);
     expect(slots.held('gpu')).toBe(false);
     expect(await liveRunners(layout)).toEqual([]);
     // Места ждущих сняты вместе с выдачей слота.
     expect(readdirSync(join(layout.workRoot, '.slot-waiting'))).toEqual([]);
   }, 120_000);
+
+  it('P10 local:own: a core stop aborting the slot wait (core-stop reason) keeps the waiter’s place — the restarted core grants it before a newer request; a task cancel removes the place', async () => {
+    const { layout, lease } = await killedCore('stop-wait', 'stop');
+    const cancelled = await killedCore('cancel-wait', 'cancel');
+    // Отмена задачи — отказ от ожидания: места на диске нет.
+    expect(cancelled.gone).toBe('RouteAborted');
+    expect(waitFiles(cancelled.layout)).toEqual([]);
+
+    const files = waitFiles(layout);
+    expect(files).toHaveLength(1);
+    const place = JSON.parse(
+      readFileSync(join(layout.workRoot, '.slot-waiting', files[0]!), 'utf8'),
+    ) as { rank: number; taskId: string };
+    expect(place.taskId).toBe('queued');
+
+    const { route, slots } = restartedRoute(layout);
+    const r = recorder();
+    await route.endpoint(lease, r.record);
+    const granted: string[] = [];
+    const fresh = track(route.acquire({ taskId: 'fresh', model: 'tiny-model' }, r.record)).then(
+      (l) => (granted.push('fresh'), l),
+    );
+    await settle(100);
+    const queued = track(route.acquire({ taskId: 'queued', model: 'tiny-model' }, r.record)).then(
+      (l) => (granted.push('queued'), l),
+    );
+    expect(await until(() => slots.waiting('gpu') === 2, 30_000)).toBe(true);
+    // Вернувшийся ждущий стоит на прежнем ранге: тот же файл места, ранг не переписан.
+    expect(
+      (
+        JSON.parse(readFileSync(join(layout.workRoot, '.slot-waiting', files[0]!), 'utf8')) as {
+          rank: number;
+        }
+      ).rank,
+    ).toBe(place.rank);
+
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
+    const second = await queued;
+    expect(granted).toEqual(['queued']);
+    expectNoLeaks((await route.release(second, r.record)).leaks);
+    const third = await fresh;
+    expect(granted).toEqual(['queued', 'fresh']);
+    expectNoLeaks((await route.release(third, r.record)).leaks);
+  }, 180_000);
 
   it('P10 local:own: clean core shutdown releases the re-attached lease by the full protocol; the slot is free after it', async () => {
     const { layout, lease } = await killedCore('shutdown');
@@ -99,12 +151,40 @@ describe('P10 local:own — the core dies mid-lease, the model server and the sl
     const { route, slots } = restartedRoute(layout);
     const r = recorder();
     const done = await route.shutdown(r.record);
-    expect(done.leaks).toEqual([]);
+    expectNoLeaks(done.leaks);
     expect(done.verified).toHaveLength(4);
     expect(await livenessNow(server)).toBe('dead');
     expect(await liveRunners(layout)).toEqual([]);
     expect(slots.held('gpu')).toBe(false);
     expect(await route.shutdown(r.record)).toEqual({ verified: [], leaks: [] });
+  }, 120_000);
+
+  it('P10 local:own: a core-stop abort that lands after the slot was granted still drops the wait file — the place was used', async () => {
+    const layout = ownDir(mkdtempSync(join(root, 'granted-stop-')));
+    const real = createSlotQueue();
+    const stop = new AbortController();
+    // Остановка ядра приходит между выдачей слота ждущему и концом его ожидания: место уже
+    // использовано, держать его для следующего ядра нельзя — иначе задача встала бы дважды.
+    const slots: SlotQueue = {
+      ...real,
+      acquire: async (key, signal, rank) => {
+        const hold = await real.acquire(key, signal, rank);
+        if (rank !== undefined) stop.abort(CORE_STOP_ABORT);
+        return hold;
+      },
+    };
+    const { route } = restartedRoute(layout, { slots });
+    const r = recorder();
+    const first = await track(route.acquire({ taskId: 'first', model: 'tiny-model' }, r.record));
+    const queued = track(
+      route.acquire({ taskId: 'queued', model: 'tiny-model', signal: stop.signal }, r.record),
+    ).catch((e: unknown) => e);
+    expect(await until(() => waitFiles(layout).length === 1, 30_000)).toBe(true);
+    expectNoLeaks((await route.release(first, r.record)).leaks);
+    const gone = await queued;
+    expect(stop.signal.reason).toBe(CORE_STOP_ABORT);
+    expect(gone).toBeInstanceOf(RouteAborted);
+    expect(waitFiles(layout)).toEqual([]);
   }, 120_000);
 
   it('P10 local:own: a lease record whose pid now belongs to another process → slot free, release stops nothing, that process lives', async () => {
@@ -164,7 +244,7 @@ describe('P10 local:own — the core dies mid-lease, the model server and the sl
       leaks: [],
     });
     expect(alive(foreignPid)).toBe(true);
-    expect((await route.release(fresh, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(fresh, r.record)).leaks);
     foreign.kill();
   }, 120_000);
 
@@ -233,7 +313,7 @@ describe('P10 local:own — the core dies mid-lease, the model server and the sl
     const restarted = restartedRoute(layout);
     const r = recorder();
     const outcome = await restarted.route.release(journal, r.record);
-    expect(outcome.leaks).toEqual([]);
+    expectNoLeaks(outcome.leaks);
     expect(r.events[0]).toMatch(/^verified:tree stopped: \d+ processes/);
     expect(outcome.verified[0]?.rid).toBe(
       lease.resources.find((x) => x.kind === 'model-server')?.rid,

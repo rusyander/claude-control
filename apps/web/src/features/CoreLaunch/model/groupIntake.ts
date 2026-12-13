@@ -18,7 +18,9 @@ export type IntakeNotReady = 'no-view' | 'ended';
 type IntakeView = Pick<TaskView, 'state' | 'asks'>;
 
 export type IntakeStep =
-  { kind: 'done' } | { kind: 'answer'; askId: string } | { kind: 'not-ready'; why: IntakeNotReady };
+  | { kind: 'done' }
+  | { kind: 'answer'; askId: string }
+  | { kind: 'not-ready'; why: IntakeNotReady };
 
 export type GroupIntakeRow =
   | { taskId: string; status: 'confirmed' | 'skipped' }

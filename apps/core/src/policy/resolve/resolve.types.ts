@@ -1,8 +1,14 @@
 import type { JournalDataV1 } from '@agentdeck/contracts/core/journal';
 import type { RouteKind } from '@agentdeck/contracts/core/routes';
 
-/** Разрешённая тройка (переходник, маршрут, шаблон модели) — форма журнала (11 §Policy). */
+/**
+ * Разрешённая тройка (переходник, маршрут, шаблон модели) — форма журнала (11 §Policy); с этапа 18
+ * может нести `roles` — роли тройки чужого CLI (`economy/route-grants.ts`).
+ */
 export type AllowedRoute = JournalDataV1['task.created']['allowedRoutes'][number];
+
+/** Роль тройки чужого CLI (этап 18): механика, реализация, второе ревью. */
+export type GrantRole = NonNullable<AllowedRoute['roles']>[number];
 
 /** Уровни, которые только СУЖАЮТ набор (06 §Precedence): сценарий, файлы проекта, слой человека. */
 export type NarrowingLevel = 3 | 4 | 5;
@@ -10,7 +16,8 @@ export type NarrowingLevel = 3 | 4 | 5;
 /**
  * Слой уровня 3–5: какие тройки он оставляет. `routes` — список троек (каждая обязана быть
  * внутри текущего набора, иначе это расширение — отказ с именем); `kinds` — «только контур» /
- * «только локальная» видами маршрутов. Оба — пересечение.
+ * «только локальная» видами маршрутов. Оба — пересечение. Тройка списка с `roles` (этап 18) сужает
+ * роли тройки набора; роль шире той, что у тройки уже есть, — расширение, отказ с именем.
  */
 export interface RouteNarrowing {
   level: NarrowingLevel;
@@ -37,6 +44,16 @@ export interface ContourPolicy {
 export interface AllowedSetInput {
   /** Выбор человека при запуске или живой командой (уровень 2). */
   launch: readonly AllowedRoute[];
+  /**
+   * Провайдер по умолчанию D (этап 18): его тройки несут все роли, чужие без `roles` — только
+   * второе ревью. Нет — роли не судятся (как до этапа 18).
+   */
+  defaultAdapter?: string;
+  /**
+   * Тройки уровня 2 с ролями (этап 18): входы других CLI как `cross-review`, разрешения
+   * `lead.delegation.allow` при включённом делегировании. Уровень 2 может расширить.
+   */
+  grants?: readonly AllowedRoute[];
   /** Вход CLI переходника, если такой маршрут настроен (`cli-login:<adapter>`); нет — `undefined`. */
   cliLoginOf: (adapter: string) => AllowedRoute | undefined;
   narrowings: readonly RouteNarrowing[];
@@ -56,6 +73,8 @@ export type AllowedSetResolution =
       allowedRoutes: AllowedRoute[];
       /** Уровень источника итогового набора (журнал: `routesSourceLevel`). */
       sourceLevel: number;
+      /** Провайдер по умолчанию входа (журнал: `task.created.defaultAdapter`); нет — не назван. */
+      defaultAdapter?: string;
       applied: AllowedSetEntry[];
       rejected: AllowedSetEntry[];
     }

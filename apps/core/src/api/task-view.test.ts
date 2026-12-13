@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import { TASK_CLASSES } from '@agentdeck/contracts/core/lead';
-import type { RoutePrice } from '@agentdeck/contracts/core/routes';
+import type { Route, RoutePrice } from '@agentdeck/contracts/core/routes';
 import { taskViewSchema } from '@agentdeck/contracts/core/task-view';
 import { journalUsage } from '../bootstrap/economy-wiring/usage.ts';
 import { seedSession } from '../conductor/model-tools/__fixtures__/seed.ts';
@@ -10,12 +10,20 @@ import { classAsk, intakeAsk } from '../conductor/intake/index.ts';
 import { bindingOf } from '../conductor/model-tools/binding.ts';
 import { createTaskRegistry } from '../conductor/tasks.ts';
 import { P43_TURNS } from '../economy/price/__fixtures__/p43-turns.ts';
-import { CREATED, deps, fakeClock, tempDir } from '../journal/__fixtures__/journal-harness.ts';
+import {
+  CREATED,
+  deps,
+  fakeClock,
+  FIRST_ROUND,
+  SOLO_UNIT,
+  tempDir,
+} from '../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../journal/read-lines.ts';
 import type { LiveTask } from '../journal/resume.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
 import { startStand, TOKENS, type Stand } from './__fixtures__/api-harness.ts';
-import { priceBookOf, taskViewOf } from './task-view.ts';
+import { OWN_ROUTE_ID } from '../routes/local/own/route/context.ts';
+import { offlineOfRoutes, priceBookOf, taskViewOf } from './task-view.ts';
 
 /**
  * Вид задачи для панели (этап 9): расход — тем же `spendOf`, что и золотой P43 (аналитика панели
@@ -24,8 +32,8 @@ import { priceBookOf, taskViewOf } from './task-view.ts';
  */
 
 const MONEY: Fact<RoutePrice> = { value: { unit: 'money', source: 'anthropic' } };
-/** Числа аналитики панели над `P43_TURNS` (снимок 30.10.2026, `price.test.ts` PANEL_GOLDEN). */
-const P43_USD = 0.26595;
+/** Числа аналитики панели над `P43_TURNS` (`price.test.ts` PANEL_GOLDEN, пересчёт 15.11.2026). */
+const P43_USD = 0.24845;
 
 let stand: Stand | undefined;
 afterEach(async () => {
@@ -128,6 +136,87 @@ describe('task view for the panel (stage 9)', () => {
     ]);
   });
 
+  it('F-56: a delegate on a loopback route the registry marks offline spends no window, though the tier row has no flag', async () => {
+    const { task } = await p43Task();
+    const real = readJournalLines(task.dir, task.taskId).lines;
+    const U = '0193a000-0000-7000-8000-000000000001';
+    let seq = 10_000;
+    const row = (
+      kind: string,
+      data: Record<string, unknown>,
+      extra: Record<string, unknown> = {},
+    ) => {
+      seq += 1;
+      return {
+        v: 1,
+        seq,
+        at: seq,
+        mono: seq,
+        bootId: 'b',
+        taskId: 't',
+        actor: 'core',
+        kind,
+        data,
+        ...extra,
+      };
+    };
+    const synthetic = [
+      row('unit.created', { unitId: U, name: 'unit', ownedPaths: [] }),
+      row('step.started', { stepId: 'f56', unitId: U, stepKind: 'work' }, { stepId: 'f56' }),
+      row(
+        'decision',
+        {
+          decisionId: 'd-f56',
+          class: 'delegate',
+          reasons: ['r'],
+          output: { verdict: 'delegate', difficulty: 'trivial', floor: 'light', signals: {} },
+        },
+        { stepId: 'f56', unitId: U },
+      ),
+      row(
+        'decision',
+        {
+          decisionId: 't-f56',
+          class: 'tier',
+          output: { delegated: true, adapter: 'claude', route: 'local:user:llama', model: 'q' },
+        },
+        { stepId: 'f56', unitId: U },
+      ),
+      row('session.started', {
+        sessionId: 'x-f56',
+        stepId: 'f56',
+        route: { id: 'local:user:llama' },
+      }),
+      row('turn.usage', {
+        sessionId: 'x-f56',
+        messageId: 'm-f56',
+        input: 800,
+        cacheRead: 0,
+        cacheWrite: 0,
+        cacheWrite1h: 0,
+        output: 0,
+        routeId: 'x',
+        model: 'm',
+        subagent: false,
+        parentSessionId: null,
+        remainder: false,
+      }),
+    ] as unknown as typeof real;
+    const lines = [...real, ...synthetic];
+    const base = {
+      taskId: task.taskId,
+      state: task.state,
+      lines,
+      priceFor: await priceBookOf(lines, async () => MONEY),
+      attention: null,
+    };
+    const line = (v: ReturnType<typeof taskViewOf>) => v.delegation?.saving.pieces[0]?.line ?? '';
+    expect(line(taskViewOf(base))).toContain('delegate 800 ');
+    expect(line(taskViewOf({ ...base, offline: (id) => id === 'local:user:llama' }))).toContain(
+      'delegate 0 ',
+    );
+  });
+
   it('no route price port: turns stay tokens without a price, never money by guess (P127)', async () => {
     const { task } = await p43Task();
     const lines = readJournalLines(task.dir, task.taskId).lines;
@@ -211,6 +300,178 @@ describe('task view for the panel (stage 9)', () => {
       expect((await stand.get(path, '')).status, path).toBe(401);
       expect((await stand.get(path, TOKENS.session)).status, path).toBe(401);
     }
+  });
+
+  it('F-56: GET /v1/tasks/:id hands the registry offline flag to the delegation view, so an offline delegate spends no window', async () => {
+    // Маршрут сеанса стенда — `stub-1`; id у него не из тех, что вид узнаёт без реестра, поэтому
+    // «без окна» он только по `caps.offline` реестра маршрутов, который читает сервер.
+    const offlineRoute = {
+      id: 'stub-1',
+      kind: 'stub',
+      caps: { offline: true },
+    } as unknown as Route;
+    const delegateLine = async (routes: (() => Route[]) | undefined): Promise<string> => {
+      stand = await startStand(undefined, routes ? { routes } : {});
+      const task = stand.registry.live(stand.taskId)!;
+      // Суд `tier` пишет свою строку ДО старта сеанса (отметку «без окна» ledger берёт к сеансу,
+      // стартовавшему после неё): шаг со строкой до сеанса строится рукой, как это делает ядро.
+      const seedMarked = (numbers: Record<string, unknown>) => {
+        const unitId = newId();
+        const stepId = newId();
+        const sessionId = newId();
+        task.append({
+          kind: 'unit.created',
+          actor: 'core',
+          unitId,
+          data: {
+            unitId,
+            repoKey: 'r1',
+            branch: `agentdeck/${unitId.slice(0, 8)}`,
+            ownedPaths: [],
+            ...SOLO_UNIT,
+          },
+        });
+        task.append({
+          kind: 'step.started',
+          actor: 'core',
+          unitId,
+          stepId,
+          data: { stepId, unitId, stepKind: 'work', budgetMs: 600_000, ...FIRST_ROUND },
+        });
+        task.append({
+          kind: 'step.transition',
+          actor: 'core',
+          stepId,
+          data: { stepId, event: 'start', from: 'queued', to: 'running' },
+        });
+        task.append({
+          kind: 'decision',
+          actor: 'core',
+          stepId,
+          unitId,
+          data: {
+            decisionId: newId(),
+            inputs: [],
+            facts: [],
+            class: 'tier',
+            reasons: ['r'],
+            output: { delegated: false },
+            // Числа решения лежат рядом с `output` (`tierDecisionBody`), не внутри него.
+            numbers,
+          } as never,
+        });
+        task.append({
+          kind: 'session.started',
+          actor: 'core',
+          stepId,
+          sessionId,
+          data: {
+            sessionId,
+            stepId,
+            adapter: 'claude',
+            cliVersion: '1',
+            route: { kind: 'stub', id: 'stub-1' },
+            hops: [],
+            credentialKind: 'none',
+            modelAsked: 'model-a',
+            modelServed: null,
+            effort: null,
+            hostPid: process.pid,
+            hostStart: `start-${process.pid}`,
+            cliPid: null,
+            cliStart: null,
+            cwd: '/w',
+            argv: [],
+            resumeOf: null,
+            cacheAgeMs: null,
+          },
+        });
+        task.append({
+          kind: 'session.transition',
+          actor: 'core',
+          sessionId,
+          data: { sessionId, event: 'spawned', from: 'starting', to: 'live' },
+        });
+        return { sessionId, stepId, unitId };
+      };
+      const step = (
+        messageId: string,
+        input: number,
+        rows: Record<string, unknown>[],
+        marked?: Record<string, unknown>,
+      ) => {
+        const { sessionId, stepId, unitId } = marked
+          ? seedMarked(marked)
+          : seedSession(task, { stepKind: 'work' });
+        const got = bindingOf(task, sessionId);
+        if (!('binding' in got)) throw new Error(got.reason);
+        for (const data of rows)
+          task.append({
+            kind: 'decision',
+            actor: 'core',
+            stepId,
+            unitId,
+            data: { decisionId: newId(), inputs: [], facts: [], numbers: {}, ...data } as never,
+          });
+        journalUsage(task, got.binding, {
+          type: 'usage',
+          messageId,
+          model: 'claude-opus-4-8',
+          input,
+          cacheRead: 0,
+          cacheWrite: 0,
+          cacheWrite1h: 0,
+          output: 0,
+        });
+      };
+      // Свой шаг задачи: его расход — «верх» куска; суд `tier` отметил его окном (`offline: 0`),
+      // так что реестр маршрутов его не обнуляет и среднее есть.
+      step('m-own', 1000, [], { offline: 0 });
+      // Кусок делегата: отметки суда нет — окно решает реестр по маршруту сеанса.
+      step('m-f56', 800, [
+        {
+          class: 'delegate',
+          reasons: ['r'],
+          output: { verdict: 'delegate', difficulty: 'trivial', floor: 'light', signals: {} },
+        },
+        {
+          class: 'tier',
+          reasons: ['r'],
+          output: { delegated: true, adapter: 'claude', route: 'stub-1', model: 'q' },
+        },
+      ]);
+      const res = await stand.get(`/v1/tasks/${stand.taskId}`);
+      const body = (await res.json()) as {
+        view: { delegation?: { saving: { pieces: { line: string }[] } } };
+      };
+      await stand.close();
+      stand = undefined;
+      return body.view.delegation?.saving.pieces[0]?.line ?? '';
+    };
+    expect(await delegateLine(undefined)).toContain('delegate 800 ');
+    expect(await delegateLine(() => [offlineRoute])).toContain('delegate 0 ');
+  });
+
+  it('F-185: a registry port that throws does not turn the task view into journal-unreadable; the view falls back to the kind flag', async () => {
+    stand = await startStand(undefined, {
+      routes: () => {
+        throw new Error('registry reload in progress');
+      },
+    });
+    const res = await stand.get(`/v1/tasks/${stand.taskId}`);
+    expect(res.status).toBe(200);
+    expect(taskViewSchema.safeParse(((await res.json()) as { view: unknown }).view).success).toBe(
+      true,
+    );
+  });
+
+  it('F-186: the offline flag by the registry — a route outside the list falls back to the own-route flag, an entry with offline:false stays online', () => {
+    const online = { id: 'stub-1', kind: 'stub', caps: { offline: false } } as unknown as Route;
+    const flag = offlineOfRoutes([online])!;
+    expect(flag('stub-1')).toBe(false);
+    expect(flag('elsewhere')).toBe(false);
+    expect(flag(OWN_ROUTE_ID)).toBe(true);
+    expect(offlineOfRoutes(undefined)).toBeUndefined();
   });
 });
 

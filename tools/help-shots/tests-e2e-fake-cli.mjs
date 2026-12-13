@@ -61,7 +61,13 @@ const SPEC = [
 function turn(text) {
   const english = /[a-z]{3}/i.test(text) && !/[а-яё]/i.test(text);
   const dir = appended().match(/e2e folder "([^"]+)"/)?.[1];
-  out({ type: 'system', subtype: 'init', session_id: SESSION, model: 'claude-opus-5', tools: [] });
+  out({
+    type: 'system',
+    subtype: 'init',
+    session_id: SESSION,
+    model: 'claude-opus-5-5',
+    tools: [],
+  });
   const say = (line) =>
     out({
       type: 'stream_event',

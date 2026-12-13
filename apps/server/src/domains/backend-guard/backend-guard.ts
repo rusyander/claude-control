@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, join, resolve } from 'node:path';
 import type {
   BackendGuardPartState,
   BackendGuardRule,
@@ -10,6 +10,7 @@ import type {
   Group,
 } from '@agentdeck/contracts';
 import { BACKEND_GUARD_RULES } from '@agentdeck/contracts/backend-guard';
+import { guardRulesFile, guardRulesRecord } from '@agentdeck/contracts/backend-guard-store';
 import { hookContentId } from '../../lib/hook-id.ts';
 import {
   backupEntry,
@@ -20,10 +21,16 @@ import {
 } from '../../lib/safe-io/safe-io.ts';
 import type { AppStore } from '../../lib/app-store/app-store.ts';
 import { normalizeProjectPath } from '../../lib/app-store/projects.ts';
-import { classifyCall, GUARD_VERSION, type GuardConfig, type GuardHit } from './guard-script.mjs';
+import {
+  classifyCall,
+  GUARD_VERSION,
+  type GuardConfig,
+  type GuardHit,
+} from '@agentdeck/contracts/backend-guard-script';
 
 /**
- * Защита бэкенда в проекте: файлы, группа и тот же вопрос в брокере прав чата.
+ * Защита бэкенда в проекте: файлы и группа. Тот же вопрос в чате панели задаёт ядро задач
+ * (`apps/core/src/policy/permit/guard-hold.ts`) теми же байтами классификатора из контрактов.
  *
  * Ставится в `.claude/` ПРОЕКТА, а не в общие каталоги: метки прода у каждого
  * проекта свои, а хук общего слоя спрашивал бы про `kubectl delete` и там, где
@@ -44,7 +51,7 @@ const GUARD_RULE_ID = 'backend-safety';
 export const GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${SCRIPT_REL}"`;
 export const GUARD_HOOK_ID = hookContentId(GUARD_EVENT, GUARD_MATCHER, GUARD_COMMAND);
 
-const SOURCE = fileURLToPath(new URL('./guard-script.mjs', import.meta.url));
+const SOURCE = createRequire(import.meta.url).resolve('@agentdeck/contracts/backend-guard-script');
 
 /** Текст правила — для агента, по-английски, как все правила модели. */
 export const GUARD_RULE_TEXT = `# Backend safety
@@ -81,6 +88,24 @@ interface RawSettings {
 export interface GuardDeps {
   store: AppStore;
   backupDir: string | undefined;
+  /**
+   * Дом ядра задач: там правила защиты, которые ядро видело у репозитория
+   * (`@agentdeck/contracts/backend-guard-store`). Ядро их только дописывает — снесённый обходом
+   * файл не снимает защиту в следующем чате; сужают их только настройки здесь: сохранение
+   * перезаписывает запись, снятие защиты её убирает. Нет — запись не трогается.
+   */
+  rulesHome?: string;
+}
+
+/** Запись правил репозитория в доме ядра — по настоящему пути, как его считает ядро. */
+function keptRulesFile(rulesHome: string, root: string): { file: string; real: string } {
+  let real = resolve(root);
+  try {
+    real = realpathSync.native(real);
+  } catch {
+    // Каталога нет — ключ по написанию; ядро для несуществующего пути считает так же.
+  }
+  return { file: guardRulesFile(rulesHome, real), real };
 }
 
 /** Файл уходит в копию, потом с диска: «удалить» в панели — всегда с возвратом. */
@@ -141,7 +166,10 @@ function findGroup(groups: readonly Group[], root: string): Group | undefined {
   );
 }
 
-export function guardStatus(deps: Pick<GuardDeps, 'store'>, root: string): BackendGuardStatus {
+export function guardStatus(
+  deps: Pick<GuardDeps, 'store' | 'rulesHome'>,
+  root: string,
+): BackendGuardStatus {
   const settings = readJsonFile<RawSettings>(abs(root, SETTINGS_REL), {});
   const parts = {
     script: fileState(abs(root, SCRIPT_REL), scriptSource()),
@@ -149,7 +177,11 @@ export function guardStatus(deps: Pick<GuardDeps, 'store'>, root: string): Backe
     rule: fileState(abs(root, RULE_REL), GUARD_RULE_TEXT),
   };
   const configExists = existsSync(abs(root, CONFIG_REL));
-  const anything = parts.script !== 'missing' || parts.hook === 'ok' || parts.rule !== 'missing';
+  // Файлы снесены мимо панели, а ядро помнит правила — «частично»: человеку видны «Восстановить»
+  // и «Снять», и снятие убирает память ядра.
+  const kept = deps.rulesHome !== undefined && existsSync(keptRulesFile(deps.rulesHome, root).file);
+  const anything =
+    parts.script !== 'missing' || parts.hook === 'ok' || parts.rule !== 'missing' || kept;
   const whole = parts.script === 'ok' && parts.hook === 'ok' && parts.rule === 'ok' && configExists;
   const group = findGroup(deps.store.getGroups(), root);
   return {
@@ -164,9 +196,10 @@ export function guardStatus(deps: Pick<GuardDeps, 'store'>, root: string): Backe
 function writeConfig(
   root: string,
   settings: BackendGuardSettings,
-  backupDir: string | undefined,
+  deps: GuardDeps,
   extra: Partial<StoredConfig>,
 ): void {
+  const { backupDir } = deps;
   const previous = readGuardConfig(root);
   const next: StoredConfig = {
     version: GUARD_VERSION,
@@ -176,6 +209,12 @@ function writeConfig(
     ...(previous.createdSettings || extra.createdSettings ? { createdSettings: true } : {}),
   };
   writeJsonFile(abs(root, CONFIG_REL), next, { backupDir });
+  // Человек сохранил настройки — правила, увиденные ядром, становятся ровно ими (единственная
+  // дорога, которой они сужаются).
+  if (deps.rulesHome) {
+    const kept = keptRulesFile(deps.rulesHome, root);
+    writeJsonFile(kept.file, guardRulesRecord(kept.real, next));
+  }
 }
 
 /** Добавить нашу запись хука, не трогая остальное в settings.json проекта. */
@@ -268,7 +307,7 @@ export function installGuard(
   writeTextFile(abs(root, SCRIPT_REL), scriptSource(), { backupDir });
   writeTextFile(abs(root, RULE_REL), GUARD_RULE_TEXT, { backupDir });
   const createdSettings = addHook(root, backupDir);
-  writeConfig(root, settings, backupDir, { lang, ...(createdSettings ? { createdSettings } : {}) });
+  writeConfig(root, settings, deps, { lang, ...(createdSettings ? { createdSettings } : {}) });
   ensureGroup(deps.store, root, lang);
   return guardStatus(deps, root);
 }
@@ -278,11 +317,14 @@ export function saveGuardSettings(
   root: string,
   settings: BackendGuardSettings,
 ): BackendGuardStatus {
-  writeConfig(root, settings, deps.backupDir, {});
+  writeConfig(root, settings, deps, {});
   return guardStatus(deps, root);
 }
 
-/** Снять: запись хука, скрипт, правило, настройки и группу. Файлы — в копии. */
+/**
+ * Снять: запись хука, скрипт, правило, настройки, группу и правила, которые помнит ядро. Файлы
+ * проекта — в копии.
+ */
 export function removeGuard(deps: GuardDeps, root: string): BackendGuardStatus {
   const { backupDir } = deps;
   const config = readGuardConfig(root);
@@ -290,6 +332,7 @@ export function removeGuard(deps: GuardDeps, root: string): BackendGuardStatus {
   for (const rel of [SCRIPT_REL, RULE_REL, CONFIG_REL]) {
     archive(abs(root, rel), backupDir);
   }
+  if (deps.rulesHome) removeEntry(keptRulesFile(deps.rulesHome, root).file);
   const group = findGroup(deps.store.getGroups(), root);
   if (group) deps.store.deleteGroup(group.id);
   return guardStatus(deps, root);
@@ -301,77 +344,4 @@ export function checkCommand(
   settings: BackendGuardSettings,
 ): GuardHit | undefined {
   return classifyCall('Bash', { command }, settings);
-}
-
-const isDir = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Настройки защиты для каталога прогона: ищем `.claude/backend-guard.json`
- * вверх от `cwd` (чат открыт в подкаталоге монорепы) и, если не нашли, в
- * основной копии (`mainOf` — копия ветки без `.claude/` в git). Не нашли —
- * защиты у проекта нет.
- */
-export function guardConfigFor(
-  cwd: string,
-  mainOf?: (dir: string) => string | undefined,
-): GuardConfig | undefined {
-  const lookUp = (start: string): GuardConfig | undefined => {
-    let dir = resolve(start);
-    for (let depth = 0; depth < 12; depth += 1) {
-      if (existsSync(abs(dir, CONFIG_REL))) return readGuardConfig(dir);
-      const parent = dirname(dir);
-      if (parent === dir) return undefined;
-      dir = parent;
-    }
-    return undefined;
-  };
-  if (!isDir(cwd)) return undefined;
-  const own = lookUp(cwd);
-  if (own) return own;
-  const main = mainOf?.(cwd);
-  return main && main !== cwd ? lookUp(main) : undefined;
-}
-
-/**
- * Основная копия по каталогу копии — два вызова git, а брокер спрашивает на
- * каждую команду Bash. Каталог прогона за его жизнь копией быть не перестаёт,
- * поэтому ответ живёт пять минут.
- */
-const MAIN_TTL_MS = 5 * 60_000;
-const mainCache = new Map<string, { main: string | undefined; at: number }>();
-
-export function cachedMainOf(
-  mainOf: (dir: string) => string | undefined,
-  clock: () => number = Date.now,
-): (dir: string) => string | undefined {
-  return (dir) => {
-    const now = clock();
-    const known = mainCache.get(dir);
-    if (known && now - known.at < MAIN_TTL_MS) return known.main;
-    const main = mainOf(dir);
-    if (mainCache.size > 200) mainCache.clear();
-    mainCache.set(dir, { main, at: now });
-    return main;
-  };
-}
-
-/** Брокер прав чата: узнала ли защита проекта этот вызов. */
-export function guardHitFor(
-  cwd: string | undefined,
-  toolName: string,
-  input: unknown,
-  mainOf?: (dir: string) => string | undefined,
-): GuardHit | undefined {
-  if (!cwd) return undefined;
-  const shell = toolName === 'Bash' || toolName === 'PowerShell';
-  if (!shell && !toolName.startsWith('mcp__')) return undefined;
-  const config = guardConfigFor(cwd, mainOf);
-  // PowerShell — те же слова, что Bash (R4): `classifyCall` смотрит команду Bash.
-  return config ? classifyCall(shell ? 'Bash' : toolName, input, config) : undefined;
 }

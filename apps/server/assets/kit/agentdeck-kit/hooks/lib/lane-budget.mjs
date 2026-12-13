@@ -1,5 +1,6 @@
-// PostToolUse, deep-review LANE subagents only: the context cap of the lane brief, and a batch line for
-// serial reads. Silent everywhere else (main thread, every other subagent).
+// PostToolUse, deep-review LANE subagents: the context cap of the lane brief, and a batch line for serial
+// reads. Single `review:` agents: the batch line and one notice at SINGLE_CAP. Silent everywhere else (main
+// thread, provers, every other subagent).
 //
 // Why: a lane's brief says «Context cap ≈Nk … Past ≈Nk, hand back at once — the ledger as it stands, the
 // unread chunks named in your return (`check` makes them RERUN rounds)». Measured 03.11.2026: 256 of 269
@@ -38,6 +39,10 @@ const HEAD_BYTES = 256 * 1024;
 const BRIEF_BYTES = 200 * 1024;
 
 const LANE_DESC = /^deep-review r\d+ lane\b/i;
+// Single review agents have no brief cap and no rerun rounds: only a notice. Their peaks near 220k made
+// them the largest item of a review run after its lanes and provers.
+const SINGLE_DESC = /^review:/i;
+export const SINGLE_CAP = 150_000;
 const STUB = /lane-[\w.-]+-r\d+\.prompt\.md/i;
 const STUB_OPENING = /^\s*Your full brief is\s/i;
 const CAP_LINE = /Context cap\s*≈?\s*(\d+(?:\.\d+)?)\s*k\b/i;
@@ -123,6 +128,8 @@ export function identify(own) {
   }
   const first = firstMessage(headLine(own));
   if (!first && desc === null) return null;
+  if (desc && SINGLE_DESC.test(desc))
+    return { lane: true, single: true, cap: SINGLE_CAP, override: false };
   const stub = briefPath(first);
   // The meta description decides when present: the planner subagent («deep-review plan …») also names
   // lane prompt files in its spawn prompt. Without meta only the planner's stub opening counts.
@@ -213,6 +220,9 @@ export const firmLine = (ctx, cap) =>
   `[lane-budget] Context ${k(ctx)} is ${k(ctx - cap)} past this lane's cap ${k(cap)}. Hand back in this turn: ` +
   'save the deliverable as it stands and list the unread chunks for RERUN rounds; each further turn re-bills ' +
   'the whole context.';
+export const singleLine = (ctx) =>
+  `[review-budget] Context ${k(ctx)}: each further turn re-bills all of it. Read only what the verdict still needs, ` +
+  'several reads in one message, and hand back as soon as the task is answered; name anything left unread.';
 export const BATCH_LINE =
   '[lane-batch] 3 turns in a row each made one read. Put every independent read/search of the next step into ' +
   'ONE message (parallel calls, or one Bash `a; b; c`); a read that needs the previous answer goes next.';
@@ -240,7 +250,13 @@ export default function laneBudget(input) {
   if (!state.override) {
     const ctx = currentContext(records);
     const cap = capOf('', process.env) ?? state.cap ?? DEFAULT_CAP;
-    if (ctx >= cap + FIRM_STEP && !state.firm) {
+    if (state.single) {
+      if (ctx >= cap && !state.capped) {
+        out.push(singleLine(ctx));
+        state.capped = true;
+        dirty = true;
+      }
+    } else if (ctx >= cap + FIRM_STEP && !state.firm) {
       out.push(firmLine(ctx, cap));
       state.firm = true;
       state.capped = true;

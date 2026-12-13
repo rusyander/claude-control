@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Справка ядра: классы моделей, куски делегирования, риск куска, растяжка и передача куска",
+    "en": "Core help: model classes, delegation pieces, piece risk, the tripwire and hand-off"
+  },
+  "summary": {
+    "ru": "Справка ядра не описывала новое в делегировании: класс модели на экране маршрутов, куски и экономию в оценке и ленте, кольца обучения, риск куска в суде модели, растяжку, проверки по виду файлов и передачу куска из сессии. Раздел дополнен текстами и кадрами панели.",
+    "en": "The core help did not describe what is new in delegation: the model class on the routes screen, the pieces and the saving in the estimate and the feed, the learning rings, the piece risk in the model judge, the tripwire, the checks by file kind and the hand-off of a piece from a session. The section now has texts and panel frames for them."
+  },
+  "items": [
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Три новых шага в запуске и один в ленте, каждый с кадром панели на выдуманных данных: «Маршруты и классы моделей» (класс, источник, красный «понижен обучением», выбор класса своей модели), «Куски делегирования в оценке», «Кольца обучения» и «Экономия делегированием» в расходе задачи. Предупреждение «Отдать некому» описано по новым правилам: отмеченная «Реализация» его снимает, одно «Второе ревью» не снимает.",
+        "en": "Three new steps in the launch and one in the feed, each with a panel frame on invented data: «Routes and model classes» (class, source, the red «demoted by learning», the class picker of an own model), «Delegation pieces in the estimate», «Learning rings» and «Delegation saving» in the task spend. The «Nobody can take a piece» warning is described by the new rules: a ticked «Implement» clears it, a lone «Second review» does not."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "В разделе «Ведущий» описаны риск куска в суде модели (R2 и R3 не понижаются, R0 и R1 — по контракту, пробе или выученному, ревью R3 на верхнем усилии), растяжка с переделкой на потолке и замороженным ключом понижения, проверки переводов, документов и конфигов по виду файлов, статические проверки после правки делегата и передача куска из сессии инструментом hand_off с его границами и отказами; описание уточнено: чьи правки откат черновика оставляет, а чьи возвращает.",
+        "en": "The «Lead» section describes the piece risk in the model judge (R2 and R3 are never lowered, R0 and R1 by contract, probe or learning, an R3 review at the top effort), the tripwire with a redo at the ceiling and a frozen lowering key, the checks of translations, documents and configs by file kind, the static checks after a delegate edit, and the hand-off of a piece from a session with the hand_off tool, its bounds and refusals; the description is clarified on whose edits discarding the draft leaves and whose it returns."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "В разделе «Ведущий» появилась схема «Лестница делегирования»: суд решает по куску плана или передаче из сессии, делегат пишет кусок, ступени L1, L2, L4, L3 и L5 проверяют его в порядке хода, любая красная возвращает кусок на провайдера по умолчанию. Проверки шага названы первой ступенью, отдельной ступени «промежуточная проверка» нет.",
+        "en": "The «Lead» section now has the «Delegation ladder» diagram: the court judges a plan piece or a hand-off from a session, the delegate writes the piece, rungs L1, L2, L4, L3 and L5 check it in the order of the run, any red rung returns the piece to the default provider. The step checks are named the first rung, and there is no separate «mid check» rung."
+      }
+    }
+  ]
+}

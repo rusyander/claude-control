@@ -74,13 +74,17 @@ describe('адрес шлюза под вид API', () => {
 
 describe('профиль контура', () => {
   it('собирается из контура и настроек шлюза, токен не пишет', () => {
-    const profile = buildManagedProfile(PLATFORM, store.getSettings().platformGateway, 'gpt-4o');
+    const profile = buildManagedProfile(
+      PLATFORM,
+      store.getSettings().platformGateway,
+      'gpt-6.1-sol',
+    );
     expect(profile).toEqual({
       id: 'contour-company-dev',
       name: 'Company · dev',
       baseUrl: 'http://127.0.0.1:5179/company-dev/_s/assistant/v1',
       apiKind: 'openai-compat',
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
       // Ключ контура живёт в панели, подставляет его шлюз. Галочка «писать
       // токен» здесь означала бы готовность положить ключ в чужой файл.
       writeToken: false,
@@ -110,7 +114,7 @@ describe('профиль контура', () => {
 
 describe('сверка управляемых профилей', () => {
   const managed = (patch: Partial<EndpointProfile> = {}): EndpointProfile => ({
-    ...buildManagedProfile(PLATFORM, store.getSettings().platformGateway, 'gpt-4o'),
+    ...buildManagedProfile(PLATFORM, store.getSettings().platformGateway, 'gpt-6.1-sol'),
     ...patch,
   });
 

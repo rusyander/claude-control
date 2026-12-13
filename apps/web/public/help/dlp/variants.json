@@ -71,39 +71,39 @@
       "light-ru": {
         "file": "04-preview.png",
         "width": 1116,
-        "height": 475
+        "height": 474
       },
       "light-en": {
         "file": "04-preview.en.png",
         "width": 1116,
-        "height": 475
+        "height": 474
       },
       "dark-ru": {
         "file": "04-preview.dark.png",
         "width": 1116,
-        "height": 475
+        "height": 474
       },
       "dark-en": {
         "file": "04-preview.dark.en.png",
         "width": 1116,
-        "height": 475
+        "height": 474
       }
     },
     "first/05-running": {
       "light-ru": {
         "file": "05-running.png",
         "width": 1116,
-        "height": 710
+        "height": 709
       },
       "light-en": {
         "file": "05-running.en.png",
         "width": 1116,
-        "height": 567
+        "height": 566
       },
       "dark-ru": {
         "file": "05-running.dark.png",
         "width": 1116,
-        "height": 710
+        "height": 709
       },
       "dark-en": {
         "file": "05-running.dark.en.png",
@@ -137,17 +137,17 @@
       "light-ru": {
         "file": "07-counters.png",
         "width": 1116,
-        "height": 710
+        "height": 709
       },
       "light-en": {
         "file": "07-counters.en.png",
         "width": 1116,
-        "height": 567
+        "height": 566
       },
       "dark-ru": {
         "file": "07-counters.dark.png",
         "width": 1116,
-        "height": 710
+        "height": 709
       },
       "dark-en": {
         "file": "07-counters.dark.en.png",
@@ -225,22 +225,22 @@
       "light-ru": {
         "file": "04-foreign-cli.png",
         "width": 1116,
-        "height": 452
+        "height": 451
       },
       "light-en": {
         "file": "04-foreign-cli.en.png",
         "width": 1116,
-        "height": 452
+        "height": 451
       },
       "dark-ru": {
         "file": "04-foreign-cli.dark.png",
         "width": 1116,
-        "height": 452
+        "height": 451
       },
       "dark-en": {
         "file": "04-foreign-cli.dark.en.png",
         "width": 1116,
-        "height": 452
+        "height": 451
       }
     }
   }

@@ -143,3 +143,64 @@ describe('LaunchForm — источник задачи', () => {
     expect(onEstimate).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Режим моделей ревью на форме запуска (S8, D2/R2): слово рядом с «ревью» в тексте человека видно
+ * плашкой и уходит заявкой «слова»; выбор в форме главнее слов; текст пунктов группы и тикета
+ * режим не выбирает — даже когда он стал запросом, потому что человек своего не набрал.
+ */
+describe('LaunchForm — режим ревью', () => {
+  beforeEach(() => {
+    cells = [];
+    onEstimate.mockClear();
+  });
+  const chip = (initial: Partial<LaunchDraft>) =>
+    find(render(initial), (p) => 'data-review-mode-chip' in p)?.['data-review-mode-chip'];
+
+  it('слово в тексте человека — плашка и заявка «слова» в оценке', async () => {
+    const initial: Partial<LaunchDraft> = {
+      title: 'T',
+      request: 'почини баг и сделай строгое ревью',
+      repos: REPO,
+    };
+    expect(chip(initial)).toBe('strict');
+    submit(initial);
+    await vi.waitFor(() => expect(onEstimate).toHaveBeenCalledTimes(1));
+    expect(onEstimate.mock.calls[0]?.[0].reviewMode).toEqual({
+      mode: 'strict',
+      source: 'words',
+      word: 'строгое',
+    });
+  });
+
+  it('выбор в форме главнее слова: плашки нет, заявка «форма»', async () => {
+    const initial: Partial<LaunchDraft> = {
+      title: 'T',
+      request: 'сделай строгое ревью',
+      repos: REPO,
+      reviewMode: 'fast',
+    };
+    expect(chip(initial)).toBeUndefined();
+    submit(initial);
+    await vi.waitFor(() => expect(onEstimate).toHaveBeenCalledTimes(1));
+    expect(onEstimate.mock.calls[0]?.[0].reviewMode).toEqual({ mode: 'fast', source: 'form' });
+  });
+
+  it('слово только в пунктах группы — заявки нет, хотя тела пунктов стали запросом', async () => {
+    const initial: Partial<LaunchDraft> = {
+      title: 'Группа',
+      repos: REPO,
+      source: {
+        ...emptyDraft().source,
+        mode: 'items',
+        itemsAs: 'group',
+        items: [{ title: '', body: 'сделай строгое ревью кнопки', at: 1 }],
+      },
+    };
+    submit(initial);
+    await vi.waitFor(() => expect(onEstimate).toHaveBeenCalledTimes(1));
+    const fields = onEstimate.mock.calls[0]?.[0];
+    expect(fields?.request).toBe('сделай строгое ревью кнопки');
+    expect(fields?.reviewMode).toBeUndefined();
+  });
+});

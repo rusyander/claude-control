@@ -122,6 +122,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   where_am_i: [['done']],
   list_sections: [['done']],
   open_page: [['done', { route: '/' }]],
+  core_board_prepare: [['done', { select: 'filtered', action: 'queue', sources: ['jira'] }]],
   // actions-projects
   list_projects: [['done']],
   create_project: [['card', (s) => ({ path: join(s.home, 'fresh-project') })]],
@@ -306,6 +307,11 @@ export const ROWS: Readonly<Record<string, Row>> = {
   save_integration_link: [['card', (s) => ({ path: s.project, note: 'note' })]],
   remove_integration_link: [['failed', (s) => ({ path: s.project })]],
   atlassian_mcp_disconnect: [['failed']],
+  // actions-integration-connections: основное подключение вида носит id вида.
+  list_integration_connections: [['done'], ['done', { kind: 'jira' }]],
+  integration_catalog: [['done', { kind: 'jira', connection: 'jira', catalog: 'projects' }]],
+  check_integration_connection: [['card', { kind: 'jira', connection: 'jira' }]],
+  remove_integration_connection: [['failed', { kind: 'jira', connection: 'jira' }]],
   // help, overview, search, analytics, providers
   search_help: [['done', { query: 'token' }]],
   read_help_topic: [['done', { id: 'env' }]],
@@ -326,6 +332,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   core_task: [['failed', { taskId: '01900000-0000-7000-8000-000000000001' }]],
   core_report: [['failed', { taskId: '01900000-0000-7000-8000-000000000001' }]],
   core_lead_settings: [['failed']],
+  core_board: [['failed']],
   core_agents: [['failed', { conversationId: 'sweep-chat' }]],
   read_env_passport: [['done']],
   // Сита: секрет в тексте выученного сита проверяет actions-sieves.integration.test.ts.
@@ -589,7 +596,7 @@ export function seedFiles(config: string, project: string, { git: withGit = true
         cwd: project,
         message: {
           role: 'assistant',
-          model: 'claude-sonnet-4-5',
+          model: 'claude-sonnet-5-5',
           content: [{ type: 'text', text: `Deploying with ${STORES.chatPastedKey}.` }],
           usage: { input_tokens: 10, output_tokens: 5 },
         },

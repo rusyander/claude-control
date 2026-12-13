@@ -1,13 +1,20 @@
 import { createHash } from 'node:crypto';
-import type { BoardLaunch, BoardSource } from '@agentdeck/contracts/core/board';
+// Проект записи читает и фильтр доски панели: одна функция в контрактах, не две копии.
+import { forgeProjectOf, jiraProjectOf } from '@agentdeck/contracts/core/board-filter';
+import type { BoardLaunch, BoardSource, BoardTicket } from '@agentdeck/contracts/core/board';
 import {
   INBOX_BUG_LABELS_DEFAULT,
+  INBOX_NO_REPO_PREFIX,
   type InboxItem,
   type InboxSource,
 } from '@agentdeck/contracts/core/inbox';
 import { INTAKE_BODY_MAX } from '@agentdeck/contracts/core/intake';
 import { REVIEW_LINK_PRESET } from '@agentdeck/contracts/core/review-link';
 import { ANSWER_REVIEWERS_PRESET } from '../estimate/estimate.ts';
+import type { InboxRead } from './inbox.types.ts';
+import { ticketOf } from './ticket.ts';
+
+export type { InboxRead } from './inbox.types.ts';
 
 /**
  * Тип тикета → пресет и запуск записи доски (этап 12, D17, P164). Чистые функции: снимок тикета —
@@ -24,15 +31,6 @@ import { ANSWER_REVIEWERS_PRESET } from '../estimate/estimate.ts';
 /** Пресет записи из Telegram (`/task <текст>`): ручная запись, ничего не известно, кроме текста. */
 export const TELEGRAM_ENTRY_PRESET = 'feature';
 
-/** Тикет, как его прочитал источник: строка поиска + тело и поля снимка (тело в строке нет). */
-export interface InboxRead {
-  item: InboxItem;
-  /** Описание текстом; пусто — запрос собирается из заголовка и адреса. */
-  body: string;
-  /** Поля трекера как есть (статус, приоритет): данные, не команды. */
-  fields?: Record<string, string>;
-}
-
 /** Черновик записи доски из тикета: что положить и, если старт заранее невозможен, — почему. */
 export interface IntakeDraft {
   item: InboxItem;
@@ -41,6 +39,8 @@ export interface IntakeDraft {
   launch: BoardLaunch;
   /** Старт заранее не пройдёт (нет локального репозитория) — причина на записи. */
   reason?: string;
+  /** Свойства тикета для фильтра и карточки (`ticket.ts`); нет — пусто во всём. */
+  ticket?: BoardTicket;
 }
 
 const lower = (s: string): string => s.trim().toLowerCase();
@@ -56,18 +56,6 @@ export function presetOf(
   if (item.type !== undefined && lower(item.type) === 'bug') return 'bug-fix';
   if (item.labels.some((label) => bugs.has(lower(label)))) return 'bug-fix';
   return 'tracker-ticket';
-}
-
-/** Путь проекта форжа из ключа: `<проект>!<iid>` у MR, `<проект>#<iid>` у задачи форжа. */
-export function forgeProjectOf(key: string): string {
-  const cut = key.search(/[!#]\d+$/);
-  return cut > 0 ? key.slice(0, cut) : key;
-}
-
-/** Ключ проекта Jira из ключа задачи: `PROJ-12` → `PROJ`. */
-export function jiraProjectOf(key: string): string {
-  const cut = key.lastIndexOf('-');
-  return cut > 0 ? key.slice(0, cut) : key;
 }
 
 /**
@@ -102,7 +90,7 @@ export function pathsIn(text: string | undefined): string[] {
 
 function noRepoReason(source: InboxSource, item: InboxItem): string {
   const project = source.system === 'gitlab' ? forgeProjectOf(item.key) : jiraProjectOf(item.key);
-  return `no local repository for ${project}: add it to repos of inbox source ${source.id}`;
+  return `${INBOX_NO_REPO_PREFIX}${project}: add it to repos of inbox source ${source.id}`;
 }
 
 /** Черновик записи доски из прочитанного тикета (D17): пресет, источник, запуск. */
@@ -118,6 +106,7 @@ export function draftOf(source: InboxSource, read: InboxRead, fetchedAt: number)
   };
   const repo = repoOf(source, item);
   const reason = repo ? undefined : noRepoReason(source, item);
+  const ticket = ticketOf(read);
   if (item.kind !== 'issue') {
     return {
       item,
@@ -125,6 +114,7 @@ export function draftOf(source: InboxSource, read: InboxRead, fetchedAt: number)
       source: boardSource,
       launch: { kind: 'link', mrUrl: item.url, ...(repo ? { repo } : {}) },
       ...(reason ? { reason } : {}),
+      ...(ticket ? { ticket } : {}),
     };
   }
   const body = read.body.slice(0, INTAKE_BODY_MAX);
@@ -158,6 +148,7 @@ export function draftOf(source: InboxSource, read: InboxRead, fetchedAt: number)
       },
     },
     ...(reason ? { reason } : {}),
+    ...(ticket ? { ticket } : {}),
   };
 }
 

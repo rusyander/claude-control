@@ -1,0 +1,243 @@
+// Shipped as oxlintrc.json.txt so no tool mistakes the kit for a project: copy as `.oxlintrc.json`.
+// Reference oxlint config of the frontend doctrine (oxlint 1.94). The one source of lint rules;
+// layer boundaries, the barrel and cycles live in .dependency-cruiser.cjs (they need a resolver).
+// Base set = the ESLint recommended set + the typescript-eslint recommended set, ported rule by rule
+// with the same options: every oxlint category is off and every rule is named, so nothing switches
+// on silently on an oxlint upgrade. Where the oxlint twin catches something different, the real
+// ESLint / typescript-eslint implementation runs through the JS plugin `eslint-js`
+// (./oxlint-plugins.mjs) — hence the `eslint-js/` prefix. A disable directive names the rule the way
+// oxlint calls it: `eslint-disable-next-line eslint-js/no-unused-vars`.
+// A glob without `./` matches at any depth (`src/**` also matches `packages/a/src/**`); `./x` = root.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript"],
+  // `check-file` = eslint-plugin-check-file (devDependency), loaded as an oxlint JS plugin for the
+  // folder-naming rule oxlint has no native twin of.
+  "jsPlugins": [
+    { "name": "eslint-js", "specifier": "./oxlint-plugins.mjs" },
+    { "name": "check-file", "specifier": "eslint-plugin-check-file" }
+  ],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "style": "off",
+    "restriction": "off",
+    "nursery": "off"
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "warn"
+  },
+  "env": {
+    "builtin": true
+  },
+  // Builds, dependencies and tool caches are not source code.
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "**/.vitest/**",
+    "**/storybook-static/**"
+  ],
+  "rules": {
+    "for-direction": "error",
+    "no-async-promise-executor": "error",
+    "no-case-declarations": "error",
+    "no-compare-neg-zero": "error",
+    "no-cond-assign": ["error", "except-parens"],
+    "no-constant-binary-expression": "error",
+    "no-constant-condition": ["error", { "checkLoops": "allExceptWhileTrue" }],
+    "no-control-regex": "error",
+    "no-debugger": "error",
+    "no-delete-var": "error",
+    "no-dupe-else-if": "error",
+    "no-duplicate-case": "error",
+    "no-empty": ["error", { "allowEmptyCatch": false }],
+    "no-empty-character-class": "error",
+    "no-empty-pattern": "error",
+    "no-empty-static-block": "error",
+    "no-ex-assign": "error",
+    "no-extra-boolean-cast": "error",
+    "no-fallthrough": [
+      "error",
+      { "allowEmptyCase": false, "reportUnusedFallthroughComment": false }
+    ],
+    "no-global-assign": "error",
+    "no-invalid-regexp": "error",
+    "no-irregular-whitespace": [
+      "error",
+      {
+        "skipComments": false,
+        "skipJSXText": false,
+        "skipRegExps": false,
+        "skipStrings": true,
+        "skipTemplates": false
+      }
+    ],
+    "no-loss-of-precision": "error",
+    "no-misleading-character-class": "error",
+    "no-nonoctal-decimal-escape": "error",
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "no-self-assign": ["error", { "props": true }],
+    "no-shadow-restricted-names": ["error", { "reportGlobalThis": true }],
+    "no-sparse-arrays": "error",
+    "no-unassigned-vars": "error",
+    "no-unexpected-multiline": "error",
+    "no-unsafe-finally": "error",
+    "eslint-js/no-unsafe-optional-chaining": ["error", { "disallowArithmeticOperators": false }],
+    "no-unused-labels": "error",
+    "no-unused-private-class-members": "error",
+    "eslint-js/no-useless-assignment": "error",
+    "no-useless-backreference": "error",
+    "no-useless-catch": "error",
+    "no-useless-escape": "error",
+    "preserve-caught-error": ["error", { "requireCatchParameter": false }],
+    "require-yield": "error",
+    "use-isnan": ["error", { "enforceForIndexOf": false, "enforceForSwitchCase": true }],
+    "valid-typeof": ["error", { "requireStringLiterals": false }],
+    "no-array-constructor": "error",
+    "no-unused-expressions": [
+      "error",
+      { "allowShortCircuit": false, "allowTaggedTemplates": false, "allowTernary": false }
+    ],
+    // Underscore = "declared on purpose, unused" — the same as tsc's noUnusedParameters: the
+    // function shape is fixed from outside and the parameter must stay in the list.
+    "eslint-js/no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }
+    ],
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/prefer-namespace-keyword": "error",
+    "typescript/triple-slash-reference": "error"
+  },
+  "overrides": [
+    // Rules the typescript-eslint recommended set turns off for TS files (tsc catches them) — JS only.
+    // oxlint parses `.cjs` as CommonJS (ESLint treated it as a module): `module` and `require` are
+    // declared there, and `no-redeclare` sees a redeclared builtin global.
+    {
+      "files": ["**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx"],
+      "rules": {
+        "constructor-super": "error",
+        "getter-return": ["error", { "allowImplicit": false }],
+        "no-class-assign": "error",
+        "no-const-assign": "error",
+        "eslint-js/no-dupe-args": "error",
+        "no-dupe-class-members": "error",
+        "no-dupe-keys": "error",
+        "no-func-assign": "error",
+        "no-import-assign": "error",
+        "no-new-native-nonconstructor": "error",
+        "no-obj-calls": "error",
+        "eslint-js/no-octal": "error",
+        "no-redeclare": ["error", { "builtinGlobals": true }],
+        "no-setter-return": "error",
+        "no-this-before-super": "error",
+        "eslint-js/no-undef": ["error", { "typeof": false }],
+        "no-unreachable": "error",
+        "no-unsafe-negation": ["error", { "enforceForOrderingRelations": false }],
+        "no-with": "error"
+      }
+    },
+    // The typescript-eslint recommended set adds these for TS specifically.
+    {
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
+      "rules": {
+        "no-var": "error",
+        "prefer-const": ["error", { "destructuring": "any", "ignoreReadBeforeAssign": false }],
+        "prefer-rest-params": "error",
+        "prefer-spread": "error"
+      }
+    },
+    // Doctrine for the app source: hooks, named exports (ADR-003), clean named imports (ADR-007),
+    // size and nesting signals. `exhaustive-deps` warns so existing findings do not block work.
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "plugins": ["react", "import", "unicorn"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "import/no-namespace": "warn",
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ExportDefaultDeclaration",
+            "message": "Named exports (ADR-003): default is forbidden (except where the framework requires it)."
+          }
+        ],
+        "max-lines": ["warn", { "max": 400, "skipBlankLines": true, "skipComments": true }],
+        "no-nested-ternary": "error",
+        "no-lonely-if": "warn",
+        // Slice folders PascalCase, shared segment folders kebab-case. check-file names the folder
+        // at the key's FIRST wildcard, so each layer gets a literal key (a `src/{a,b}/**/` key flags
+        // the layer folder itself). Deeper component folders are beyond it → fe-arch-check.
+        "check-file/folder-naming-convention": [
+          "error",
+          {
+            "src/entities/*/": "PASCAL_CASE",
+            "src/features/*/": "PASCAL_CASE",
+            "src/widgets/*/": "PASCAL_CASE",
+            "src/pages/*/": "PASCAL_CASE",
+            "src/shared/*/*/": "KEBAB_CASE"
+          }
+        ]
+      }
+    },
+    // Component files: PascalCase name in every layer (src/main.tsx stays out); `.tsx` holds only
+    // the component and its JSX. An override REPLACES a rule's options, it does not merge them —
+    // so this block repeats the default-export selector next to the three `.tsx` selectors.
+    {
+      "files": ["src/{app,pages,widgets,features,entities,shared}/**/*.tsx"],
+      "plugins": ["unicorn"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "case": "pascalCase" }],
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ExportDefaultDeclaration",
+            "message": "Named exports (ADR-003): default is forbidden (except where the framework requires it)."
+          },
+          {
+            "selector": "Program > TSInterfaceDeclaration, Program > ExportNamedDeclaration > TSInterfaceDeclaration, Program > TSTypeAliasDeclaration, Program > ExportNamedDeclaration > TSTypeAliasDeclaration",
+            "message": "Types → <Name>.types.ts"
+          },
+          {
+            "selector": "Program > FunctionDeclaration[id.name=/^[a-z]/], Program > ExportNamedDeclaration > FunctionDeclaration[id.name=/^[a-z]/]",
+            "message": "Helpers → lib/, hooks → hooks/"
+          },
+          {
+            "selector": "Program > VariableDeclaration > VariableDeclarator[id.name=/^([A-Z][A-Z0-9_]*$|[a-z])/], Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=/^([A-Z][A-Z0-9_]*$|[a-z])/]",
+            "message": "Values → <Name>.constants.ts"
+          }
+        ]
+      }
+    },
+    // Tests, data, mocks, stories and the composition root are not component logic: no size
+    // threshold, no default-export or `.tsx` shape rule.
+    {
+      "files": [
+        "**/*.test.{ts,tsx}",
+        "**/*.constants.ts",
+        "**/*.mock.{ts,tsx}",
+        "**/*.stories.tsx",
+        "src/main.tsx"
+      ],
+      "rules": { "max-lines": "off", "eslint-js/no-restricted-syntax": "off" }
+    }
+  ]
+}

@@ -135,7 +135,14 @@ async function createAnswerTask(
     };
   const branch = mr.sourceBranch;
   const title = source.created?.title ?? 'Ответы ревьюерам';
-  const launch = launchOf(source, input.cmdId !== undefined);
+  const rework = input.cmdId !== undefined;
+  const launch = launchOf(source, rework);
+  // Носитель доработки несёт факт в `task.created`: судья хвоста (`next/publish.ts`) по нему
+  // ведёт шаг ответа и без открытых нитей — иначе слово человека пропустилось бы «no-threads».
+  const createdExtra = {
+    ...(launch.boardEntry ? { boardEntry: launch.boardEntry } : {}),
+    ...(rework ? { reworkOf: { taskId: input.fromTaskId } } : {}),
+  };
   const body: EstimateBody = {
     cmdId,
     proof: {},
@@ -152,7 +159,7 @@ async function createAnswerTask(
     checkPinned: mrHeadCheck(branch, git),
     branch,
     refuseBeforeCreate: true,
-    ...(launch.boardEntry ? { created: () => ({ boardEntry: launch.boardEntry! }) } : {}),
+    ...(Object.keys(createdExtra).length > 0 ? { created: () => createdExtra } : {}),
     opened(task, cmdId) {
       for (const e of input.events)
         task.append({ kind: 'forge.event', actor: 'core', cmdId, data: { ...e } });

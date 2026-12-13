@@ -1,14 +1,55 @@
+import { createServer, type Server } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import type { Route, RouteRecorder, RouteResource } from '@agentdeck/contracts/core/routes';
 import { CLI_RUN_FACTS } from '@agentdeck/providers/registry';
-import { bindLoopback, type BindProbe } from '../platform/ports.ts';
+import { bindLoopback, LOOPBACK, type BindProbe } from '../platform/ports.ts';
 import { createCliLoginRoute } from './cli-login/cli-login.ts';
 import { RouteAborted } from './lease.ts';
 import { createRouterClient } from './local/own/client.ts';
 import { createSlotQueue } from './local/own/slot.ts';
 import { presetIni, routerArgs } from './local/own/server.ts';
 import { createRouteRegistry } from './registry.ts';
+import { STUB_IDENTITY_PATH } from './stub/stub-config.ts';
 import { createStubRoute } from './stub/stub.ts';
+import { expectNoLeaks } from './__fixtures__/no-leaks.ts';
+
+/**
+ * Проба порта маршрута, которая после остановки сервера сажает на его освобождённый номер
+ * держателя: настоящий http-сервер, отвечающий на пути личности владельцем `ownerOf()`. Дальше
+ * маршрут идёт своим путём — настоящая привязка (EADDRINUSE от ОС) и настоящий запрос держателю.
+ */
+function squatAfterStop(ownerOf: () => string) {
+  let holder: Server | undefined;
+  let port = 0;
+  const bind: BindProbe = async (wanted) => {
+    if (wanted !== 0 && !holder) {
+      port = wanted;
+      const owner = ownerOf();
+      const server = createServer((req, res) => {
+        if (req.url !== STUB_IDENTITY_PATH) return void res.writeHead(404).end();
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ owner, pid: process.pid }));
+      });
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(wanted, LOOPBACK, () => resolve());
+      });
+      holder = server;
+    }
+    return bindLoopback(wanted);
+  };
+  return {
+    bind,
+    squatted: () => holder !== undefined,
+    port: () => port,
+    close: () =>
+      new Promise<void>((resolve) => {
+        if (!holder) return resolve();
+        holder.closeAllConnections();
+        holder.close(() => resolve());
+      }),
+  };
+}
 
 function recorder() {
   const events: string[] = [];
@@ -48,10 +89,10 @@ describe('R:PR-09 stub route over packages/stub-model', () => {
     });
     expect(JSON.stringify(await reply.json())).toContain('hi from stub');
     const outcome = await route.release(lease, r.record);
-    expect(outcome.leaks).toEqual([]);
+    expectNoLeaks(outcome.leaks);
     expect(r.events[1]).toMatch(
       new RegExp(
-        `^verified:true:server stopped \\(\\d+ process(es)?\\), port ${port} free after close$`,
+        `^verified:true:server stopped \\(\\d+ process(es)?\\), port ${port} (free after close|taken by another holder after close \\(.+\\))$`,
       ),
     );
     await expect(route.endpoint(lease, r.record)).rejects.toThrow(/released/);
@@ -72,26 +113,51 @@ describe('R:PR-09 stub route over packages/stub-model', () => {
     expect(await route.read.availability()).toEqual({ value: { state: 'startable' } });
   });
 
-  it('R:PR-09 stub route: a port still bound after close is a resource.leak, not «probably closed»', async () => {
-    let held: { close(): Promise<void> } | undefined;
-    // Проба после закрытия видит порт занятым — как если бы закрытие не освободило его.
-    let probes = 0;
-    const bind: BindProbe = async (port) => {
-      probes += 1;
-      if (port !== 0) throw Object.assign(new Error('busy'), { code: 'EADDRINUSE' });
-      const probe = await bindLoopback(0);
-      held = probe;
-      return probe;
-    };
-    const route = createStubRoute({ name: 'leaky', script: ['x'], bind });
+  it('R:PR-09 stub route: a port still held by OUR server after close (our owner rid answers) is a resource.leak, not «probably closed»', async () => {
     const r = recorder();
-    const lease = await route.acquire({ taskId: 't', model: 'stub-model' }, r.record);
-    const outcome = await route.release(lease, r.record);
-    expect(outcome.verified).toEqual([]);
-    expect(outcome.leaks[0]?.reason).toMatch(/^port \d+ still bound after close: EADDRINUSE$/);
-    expect(probes).toBeGreaterThan(1);
-    await held?.close().catch(() => undefined);
+    // Наш сервер «пережил» остановку: номер держит тот, кто отвечает rid ресурса на пути личности.
+    const squat = squatAfterStop(() => r.resources[0]?.rid ?? 'no-resource');
+    const route = createStubRoute({ name: 'leaky', script: ['x'], bind: squat.bind });
+    try {
+      const lease = await route.acquire({ taskId: 't', model: 'stub-model' }, r.record);
+      const outcome = await route.release(lease, r.record);
+      expect(squat.squatted()).toBe(true);
+      expect(outcome.verified).toEqual([]);
+      expect(outcome.leaks).toHaveLength(1);
+      expect(outcome.leaks[0]?.reason).toBe(
+        `port ${squat.port()} still bound after close: EADDRINUSE, ${STUB_IDENTITY_PATH} answers our owner ${r.resources[0]?.rid}`,
+      );
+      expect(r.events.filter((e) => e.startsWith('leak:'))).toHaveLength(1);
+    } finally {
+      await squat.close();
+    }
     expect(await route.read.context('stub-model')).toEqual({ absent: true });
+  });
+
+  it('R:PR-09 stub route: a neighbour that took the freed port after close is NOT a leak — verified, the foreign holder named', async () => {
+    const r = recorder();
+    // Освобождённый номер занял сосед: чужой владелец на пути личности (другой сервер-заглушка).
+    const squat = squatAfterStop(() => 'someone-else');
+    const route = createStubRoute({ name: 'neighbour', script: ['x'], bind: squat.bind });
+    try {
+      const lease = await route.acquire({ taskId: 't', model: 'stub-model' }, r.record);
+      const outcome = await route.release(lease, r.record);
+      expect(squat.squatted()).toBe(true);
+      expectNoLeaks(outcome.leaks);
+      expect(r.events.filter((e) => e.startsWith('leak:'))).toEqual([]);
+      expect(outcome.verified).toEqual([
+        {
+          rid: r.resources[0]?.rid,
+          fact: expect.stringMatching(
+            new RegExp(
+              `^server stopped \\(\\d+ process(es)?\\), port ${squat.port()} taken by another holder after close \\(owner someone-else\\)$`,
+            ),
+          ),
+        },
+      ]);
+    } finally {
+      await squat.close();
+    }
   });
 });
 

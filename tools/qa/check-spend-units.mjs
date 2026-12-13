@@ -33,7 +33,7 @@ const transcript = (sid, now) => {
     message: {
       id: `m-${sid}-${index}`,
       role: 'assistant',
-      model: 'claude-sonnet-4-5',
+      model: 'claude-sonnet-5-5',
       content: [{ type: 'text', text: 'ok' }],
       usage: {
         input_tokens: 1000,

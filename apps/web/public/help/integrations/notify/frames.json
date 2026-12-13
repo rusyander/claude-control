@@ -6,49 +6,49 @@
       "id": "01-webhook",
       "file": "01-webhook.png",
       "side": "panel",
-      "masked": 1,
+      "masked": 0,
       "width": 1116,
-      "height": 514,
-      "shotAt": "2026-11-03T15:43:59.058Z",
+      "height": 494,
+      "shotAt": "2026-11-15T10:16:50.693Z",
       "text": "Вебхук не проверялось Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключа ещё нет. Он уйдёт в зашифрованное хранилище и на экран больше не вернётся. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь",
       "en": {
         "file": "01-webhook.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 514,
-        "shotAt": "2026-11-03T16:02:40.781Z",
+        "height": 494,
+        "shotAt": "2026-11-15T10:18:36.774Z",
         "text": "Webhook not checked Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token No key yet. It goes into the encrypted store and never returns to this screen. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection",
         "seal": {
-          "png": "b3078eea87b2a1ba",
+          "png": "a809eb036945f710",
           "text": "429d9a7eeb10efec"
         }
       },
       "dark": {
         "file": "01-webhook.dark.png",
-        "masked": 1,
+        "masked": 0,
         "width": 1116,
-        "height": 514,
-        "shotAt": "2026-11-03T16:07:25.660Z",
+        "height": 494,
+        "shotAt": "2026-11-15T10:19:45.936Z",
         "text": "Вебхук не проверялось Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключа ещё нет. Он уйдёт в зашифрованное хранилище и на экран больше не вернётся. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь",
         "seal": {
-          "png": "71e093a9061a7d73",
+          "png": "24f23aa4b8d2d5b1",
           "text": "bd042125f4c1381c"
         }
       },
       "darkEn": {
         "file": "01-webhook.dark.en.png",
-        "masked": 1,
+        "masked": 0,
         "width": 1116,
-        "height": 514,
-        "shotAt": "2026-11-03T16:12:59.441Z",
+        "height": 494,
+        "shotAt": "2026-11-15T10:21:09.829Z",
         "text": "Webhook not checked Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token No key yet. It goes into the encrypted store and never returns to this screen. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection",
         "seal": {
-          "png": "157c2a6681831b1c",
+          "png": "68bbd41061d80b1e",
           "text": "429d9a7eeb10efec"
         }
       },
       "seal": {
-        "png": "b798f900bdd49faf",
+        "png": "5974bce5f4ff7196",
         "text": "bd042125f4c1381c"
       }
     },
@@ -58,48 +58,48 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 574,
-      "shotAt": "2026-11-03T15:44:06.830Z",
-      "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 03.11.2026, 20:44:02",
+      "height": 554,
+      "shotAt": "2026-11-15T10:16:58.258Z",
+      "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 15.11.2026, 15:16:53",
       "en": {
         "file": "02-webhook-checked.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 574,
-        "shotAt": "2026-11-03T16:02:48.281Z",
-        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/3/2026, 9:02:43 PM",
+        "height": 554,
+        "shotAt": "2026-11-15T10:18:44.336Z",
+        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/15/2026, 3:18:39 PM",
         "seal": {
-          "png": "e37a503c277f8208",
-          "text": "36844e29518e1710"
+          "png": "6fec6167709439d8",
+          "text": "a871a61ef2619a87"
         }
       },
       "darkEn": {
         "file": "02-webhook-checked.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 574,
-        "shotAt": "2026-11-03T16:13:06.957Z",
-        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/3/2026, 9:13:02 PM",
+        "height": 554,
+        "shotAt": "2026-11-15T10:21:17.361Z",
+        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/15/2026, 3:21:13 PM",
         "seal": {
-          "png": "55cbdcb332879cf5",
-          "text": "e6c471df44b2bb16"
+          "png": "60e94cf5722b8289",
+          "text": "d35404c606bddba3"
         }
       },
       "dark": {
         "file": "02-webhook-checked.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 574,
-        "shotAt": "2026-11-03T16:07:33.238Z",
-        "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 03.11.2026, 21:07:28",
+        "height": 554,
+        "shotAt": "2026-11-15T10:19:53.465Z",
+        "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 15.11.2026, 15:19:48",
         "seal": {
-          "png": "46880a0a26e8d65d",
-          "text": "8b3139b0dc022f9b"
+          "png": "291cc171c9527200",
+          "text": "6c83cd17a319a847"
         }
       },
       "seal": {
-        "png": "91e1d1e61ec8a2ac",
-        "text": "a35429cd20153e7a"
+        "png": "58f1431823783958",
+        "text": "b34f94b92eb7f632"
       }
     },
     {
@@ -108,48 +108,48 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 574,
-      "shotAt": "2026-11-03T15:44:11.262Z",
-      "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 03.11.2026, 20:44:02",
+      "height": 554,
+      "shotAt": "2026-11-15T10:17:02.438Z",
+      "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 15.11.2026, 15:16:53",
       "en": {
         "file": "03-events.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 574,
-        "shotAt": "2026-11-03T16:02:52.381Z",
-        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/3/2026, 9:02:43 PM",
+        "height": 554,
+        "shotAt": "2026-11-15T10:18:48.435Z",
+        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/15/2026, 3:18:39 PM",
         "seal": {
-          "png": "536abc885aae3b63",
-          "text": "36844e29518e1710"
+          "png": "c97a7f8ff5e19db2",
+          "text": "a871a61ef2619a87"
         }
       },
       "darkEn": {
         "file": "03-events.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 574,
-        "shotAt": "2026-11-03T16:13:11.043Z",
-        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/3/2026, 9:13:02 PM",
+        "height": 554,
+        "shotAt": "2026-11-15T10:21:23.283Z",
+        "text": "Webhook connected Enabled The same events at an address of your own: Slack, Mattermost, an on-call bot, an internal bus — one POST with JSON. Receiver URL Where to POST the JSON. http(s) only. What to write about Run finished Run failed Case failed Agent asks for rights Agent asked a question Contour budget running out Send a test event Only the event header leaves the machine: kind, text and the project folder name. No prompt, no agent answer, no paths. Token Key saved: whs…7b13. A new value replaces it, an empty field leaves it alone. A signing secret, not an access token. Set — the body is signed with the X-AgentDeck-Signature header (HMAC-SHA256, hex). Empty — sent unsigned. Save Check connection Forget key The receiver answered the probe event (the body was signed). checked 11/15/2026, 3:21:13 PM",
         "seal": {
-          "png": "e335f2d07351a7fe",
-          "text": "e6c471df44b2bb16"
+          "png": "dc172cd3a256e35b",
+          "text": "d35404c606bddba3"
         }
       },
       "dark": {
         "file": "03-events.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 574,
-        "shotAt": "2026-11-03T16:07:37.325Z",
-        "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 03.11.2026, 21:07:28",
+        "height": 554,
+        "shotAt": "2026-11-15T10:19:57.598Z",
+        "text": "Вебхук связь есть Включена Те же события своим адресом: Slack, Mattermost, дежурный бот, внутренняя шина — один POST с JSON. Адрес приёмника Куда слать POST с JSON. Только http(s). О чём писать Прогон завершён Прогон упал Кейс провален Агент просит права Агент задал вопрос Бюджет контура на исходе Отправить пробное Наружу уходит только заголовок события: вид, текст и имя папки проекта. Ни промпта, ни ответа агента, ни путей. Токен Ключ сохранён: whs…7b13. Новое значение заменит его, пустое поле — оставит как есть. Секрет подписи, не токен доступа. Задан — тело подписывается заголовком X-AgentDeck-Signature (HMAC-SHA256, hex). Пусто — уйдёт без подписи. Сохранить Проверить связь Забыть ключ Приёмник ответил на пробное событие (тело подписано). проверено 15.11.2026, 15:19:48",
         "seal": {
-          "png": "4c634adc632b79f9",
-          "text": "8b3139b0dc022f9b"
+          "png": "59777020ed67fd2b",
+          "text": "6c83cd17a319a847"
         }
       },
       "seal": {
-        "png": "3e96268f89284333",
-        "text": "a35429cd20153e7a"
+        "png": "f1841bd64588579d",
+        "text": "b34f94b92eb7f632"
       }
     },
     {
@@ -158,48 +158,48 @@
       "file": "04-telegram.png",
       "masked": 0,
       "width": 1116,
-      "height": 340,
-      "shotAt": "2026-11-03T15:44:23.524Z",
-      "text": "Telegram не подключён 1. Бот · Токен бота Токен сохранён: 700…0000 Проверить Бот @qa_release_bot на связи. 2. Вы Нажмите «Подключить» и напишите боту /start. Анна (@anna_qa), id 100200300 — это вы? Да, это я Нет, отменить Дополнительно",
+      "height": 655,
+      "shotAt": "2026-11-15T10:17:15.594Z",
+      "text": "Telegram не подключён Зачем это Вопросы и запросы разрешений из чатов панели, терминала и VS Code приходят сюда с кнопками — отвечаете с телефона, засчитывается первый ответ. Сюда же приходит конец долгого хода или хода, где агент ждёт вас, и сбои. Как настроить по шагам Откройте @BotFather, отправьте /newbot, вставьте токен в поле «Токен бота» и нажмите «Проверить». Нажмите «Подключить», затем Start в боте: ваш чат определится сам — подтвердите «это вы?». Нажмите «Отправить пробное» — в Telegram придёт проверочное сообщение. Сессии в терминале и VS Code: Настройки → Телефон → «Агент на компьютере». Если этого бота уже слушает ваш агент (свой Telegram-канал или MCP), заведите второго бота и вставьте его токен в «Дополнительно» → «Токен отдельного бота». «Когда звать» ниже: минуты относятся к чатам панели, а вопросы сессий из терминала и VS Code приходят сразу. 1. Бот · Токен бота Токен сохранён: 700…0000 Проверить Бот @qa_release_bot на связи. 2. Вы Нажмите «Подключить» и напишите боту /start. Анна (@anna_qa), id 100200300 — это вы? Да, это я Нет, отменить Как это выглядит в Telegram Дополнительно",
       "en": {
         "file": "04-telegram.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 340,
-        "shotAt": "2026-11-03T16:03:02.023Z",
-        "text": "Telegram not connected 1. Bot · Bot token Token saved: 700…0000 Check The bot @qa_release_bot is reachable. 2. You Press Connect and send /start to the bot. Анна (@anna_qa), id 100200300 — is this you? Yes, it is me No, cancel Advanced",
+        "height": 655,
+        "shotAt": "2026-11-15T10:18:59.951Z",
+        "text": "Telegram not connected Why this Questions and permission asks from panel chats, the terminal and VS Code arrive here with buttons — answer from the phone, the first answer wins. The end of a long turn, or of a turn where the agent waits for you, and failures arrive here too. Step-by-step setup Open @BotFather, send /newbot, paste the token into «Bot token» and press «Check». Press «Connect», then Start in the bot: your chat is found by itself — confirm «is this you?». Press «Send a test message» — it arrives in Telegram. Sessions in the terminal and VS Code: Settings → Phone → «The agent on the computer». If your agent already listens to this bot (its own Telegram channel or MCP), create a second bot and paste its token into «Advanced» → «Dedicated bot token». «When to call» below: the minutes apply to panel chats, while questions from terminal and VS Code sessions arrive at once. 1. Bot · Bot token Token saved: 700…0000 Check The bot @qa_release_bot is reachable. 2. You Press Connect and send /start to the bot. Анна (@anna_qa), id 100200300 — is this you? Yes, it is me No, cancel What it looks like in Telegram Advanced",
         "seal": {
-          "png": "c7a78c3604ea8d60",
-          "text": "a7e2e6c1e199be47"
+          "png": "c9a64eaecbda32af",
+          "text": "fc0c90682a62f99c"
         }
       },
       "dark": {
         "file": "04-telegram.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 340,
-        "shotAt": "2026-11-03T16:07:46.898Z",
-        "text": "Telegram не подключён 1. Бот · Токен бота Токен сохранён: 700…0000 Проверить Бот @qa_release_bot на связи. 2. Вы Нажмите «Подключить» и напишите боту /start. Анна (@anna_qa), id 100200300 — это вы? Да, это я Нет, отменить Дополнительно",
+        "height": 655,
+        "shotAt": "2026-11-15T10:20:09.149Z",
+        "text": "Telegram не подключён Зачем это Вопросы и запросы разрешений из чатов панели, терминала и VS Code приходят сюда с кнопками — отвечаете с телефона, засчитывается первый ответ. Сюда же приходит конец долгого хода или хода, где агент ждёт вас, и сбои. Как настроить по шагам Откройте @BotFather, отправьте /newbot, вставьте токен в поле «Токен бота» и нажмите «Проверить». Нажмите «Подключить», затем Start в боте: ваш чат определится сам — подтвердите «это вы?». Нажмите «Отправить пробное» — в Telegram придёт проверочное сообщение. Сессии в терминале и VS Code: Настройки → Телефон → «Агент на компьютере». Если этого бота уже слушает ваш агент (свой Telegram-канал или MCP), заведите второго бота и вставьте его токен в «Дополнительно» → «Токен отдельного бота». «Когда звать» ниже: минуты относятся к чатам панели, а вопросы сессий из терминала и VS Code приходят сразу. 1. Бот · Токен бота Токен сохранён: 700…0000 Проверить Бот @qa_release_bot на связи. 2. Вы Нажмите «Подключить» и напишите боту /start. Анна (@anna_qa), id 100200300 — это вы? Да, это я Нет, отменить Как это выглядит в Telegram Дополнительно",
         "seal": {
-          "png": "52c4c50970070421",
-          "text": "08c51dabd978ebb6"
+          "png": "8dc0006e7048a5b5",
+          "text": "2f32e5f10ad9a914"
         }
       },
       "darkEn": {
         "file": "04-telegram.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 340,
-        "shotAt": "2026-11-03T16:13:20.600Z",
-        "text": "Telegram not connected 1. Bot · Bot token Token saved: 700…0000 Check The bot @qa_release_bot is reachable. 2. You Press Connect and send /start to the bot. Анна (@anna_qa), id 100200300 — is this you? Yes, it is me No, cancel Advanced",
+        "height": 655,
+        "shotAt": "2026-11-15T10:21:34.463Z",
+        "text": "Telegram not connected Why this Questions and permission asks from panel chats, the terminal and VS Code arrive here with buttons — answer from the phone, the first answer wins. The end of a long turn, or of a turn where the agent waits for you, and failures arrive here too. Step-by-step setup Open @BotFather, send /newbot, paste the token into «Bot token» and press «Check». Press «Connect», then Start in the bot: your chat is found by itself — confirm «is this you?». Press «Send a test message» — it arrives in Telegram. Sessions in the terminal and VS Code: Settings → Phone → «The agent on the computer». If your agent already listens to this bot (its own Telegram channel or MCP), create a second bot and paste its token into «Advanced» → «Dedicated bot token». «When to call» below: the minutes apply to panel chats, while questions from terminal and VS Code sessions arrive at once. 1. Bot · Bot token Token saved: 700…0000 Check The bot @qa_release_bot is reachable. 2. You Press Connect and send /start to the bot. Анна (@anna_qa), id 100200300 — is this you? Yes, it is me No, cancel What it looks like in Telegram Advanced",
         "seal": {
-          "png": "977192b0443b37e7",
-          "text": "a7e2e6c1e199be47"
+          "png": "7a1e7b716d2581cc",
+          "text": "fc0c90682a62f99c"
         }
       },
       "seal": {
-        "png": "f52974bdd09e78d1",
-        "text": "08c51dabd978ebb6"
+        "png": "4c02aebb5d596175",
+        "text": "2f32e5f10ad9a914"
       }
     },
     {
@@ -208,48 +208,148 @@
       "file": "05-telegram-answers.png",
       "masked": 0,
       "width": 1116,
-      "height": 352,
-      "shotAt": "2026-11-03T15:44:30.142Z",
-      "text": "Telegram работает · @qa_release_bot Вы: Анна (@anna_qa) Переподключить Когда звать Агент ждёт тебя — вопрос или разрешение · если не ответил в панели за мин Задача закрыта или агент ждёт решения — если работал дольше мин Что-то сломалось — агент упал, тесты красные, группа зависла или пошла по кругу Отправить пробное Сохранить Дополнительно",
+      "height": 654,
+      "shotAt": "2026-11-15T10:17:22.376Z",
+      "text": "Telegram работает · @qa_release_bot Вы: Анна (@anna_qa) Переподключить Когда звать Агент ждёт тебя — вопрос или разрешение · если не ответил в панели за мин Задача закрыта или агент ждёт решения — если работал дольше мин Что-то сломалось — агент упал, тесты красные, группа зависла или пошла по кругу Тихие часы — уведомления копятся и приходят одной сводкой в конце, с до держать и вопросы, без ответа на которые агент стоит Сессии в терминале и VS Code тоже пишут сюда. Отправить пробное Сохранить Как настроить по шагам Как это выглядит в Telegram Дополнительно Отвечать ядру из Telegram Сначала подключите бота ответов и укажите свой id. Вопросы задач ядра придут в бота ответов кнопками. Из Telegram можно ответить на вопрос, разрешить один спрошенный вызов, отменить или доработать задачу, сменить модель или CLI, отправить запись во «Входящие». Выдать право шире вопроса, сменить маршрут или настройку, перехватить задачу, опубликовать — только в панели или с телефона: ваш аккаунт Telegram достижим с этой же машины, ключ телефона — нет.",
       "en": {
         "file": "05-telegram-answers.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 352,
-        "shotAt": "2026-11-03T16:03:07.225Z",
-        "text": "Telegram working · @qa_release_bot You: Анна (@anna_qa) Reconnect When to call The agent waits for you — a question or a permission · if not answered in the panel within min Task closed or the agent waits for a decision — if it worked longer than min Something broke — the agent failed, tests are red, a group got stuck or went in circles Send a test message Save Advanced",
+        "height": 854,
+        "shotAt": "2026-11-15T10:19:05.709Z",
+        "text": "Telegram working · @qa_release_bot You: Анна (@anna_qa) Reconnect When to call The agent waits for you — a question or a permission · if not answered in the panel within min Task closed or the agent waits for a decision — if it worked longer than min Something broke — the agent failed, tests are red, a group got stuck or went in circles Quiet hours — notices pile up and arrive as one digest at the end, from to hold questions the agent is blocked on too Sessions in the terminal and VS Code write here too. Send a test message Save Step-by-step setup What it looks like in Telegram Advanced Answer the core from Telegram Off: task questions come as text with a link to the panel. Core task questions arrive in the answers bot with buttons. From Telegram you can answer a question, allow the one asked call, cancel or rework a task, switch its model or CLI, add an Inbox entry. Granting more than the question asks, changing a route or a setting, taking over, publishing stay in the panel or on the phone: your Telegram account is reachable from this same machine, the phone key is not. Repositories for Telegram tasks One repository per line: a path, optionally \" @ branch\". A /task entry carries them and starts from Telegram with «Start work». Empty — the entry waits for a repository on the board, Telegram shows no button. Save repositories",
         "seal": {
-          "png": "3a91a65154eada2c",
-          "text": "967327c2aa3e0ac2"
+          "png": "2b06fdae004db3ac",
+          "text": "5ac0dd9fb9a63c27"
         }
       },
       "dark": {
         "file": "05-telegram-answers.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 352,
-        "shotAt": "2026-11-03T16:07:52.633Z",
-        "text": "Telegram работает · @qa_release_bot Вы: Анна (@anna_qa) Переподключить Когда звать Агент ждёт тебя — вопрос или разрешение · если не ответил в панели за мин Задача закрыта или агент ждёт решения — если работал дольше мин Что-то сломалось — агент упал, тесты красные, группа зависла или пошла по кругу Отправить пробное Сохранить Дополнительно",
+        "height": 854,
+        "shotAt": "2026-11-15T10:20:14.890Z",
+        "text": "Telegram работает · @qa_release_bot Вы: Анна (@anna_qa) Переподключить Когда звать Агент ждёт тебя — вопрос или разрешение · если не ответил в панели за мин Задача закрыта или агент ждёт решения — если работал дольше мин Что-то сломалось — агент упал, тесты красные, группа зависла или пошла по кругу Тихие часы — уведомления копятся и приходят одной сводкой в конце, с до держать и вопросы, без ответа на которые агент стоит Сессии в терминале и VS Code тоже пишут сюда. Отправить пробное Сохранить Как настроить по шагам Как это выглядит в Telegram Дополнительно Отвечать ядру из Telegram Выключено: вопросы задач приходят текстом со ссылкой на панель. Вопросы задач ядра придут в бота ответов кнопками. Из Telegram можно ответить на вопрос, разрешить один спрошенный вызов, отменить или доработать задачу, сменить модель или CLI, отправить запись во «Входящие». Выдать право шире вопроса, сменить маршрут или настройку, перехватить задачу, опубликовать — только в панели или с телефона: ваш аккаунт Telegram достижим с этой же машины, ключ телефона — нет. Репозитории для задач из Telegram Строка на репозиторий: путь, при желании « @ ветка». Запись /task понесёт их и запустится кнопкой «В работу» прямо из Telegram. Пусто — запись ждёт репозиторий на доске, кнопки в Telegram нет. Сохранить репозитории",
         "seal": {
-          "png": "82973081c37a51ba",
-          "text": "345e9ab4554730a4"
+          "png": "bf160d07800e5a10",
+          "text": "8ae289564c724b0e"
         }
       },
       "darkEn": {
         "file": "05-telegram-answers.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 352,
-        "shotAt": "2026-11-03T16:13:26.333Z",
-        "text": "Telegram working · @qa_release_bot You: Анна (@anna_qa) Reconnect When to call The agent waits for you — a question or a permission · if not answered in the panel within min Task closed or the agent waits for a decision — if it worked longer than min Something broke — the agent failed, tests are red, a group got stuck or went in circles Send a test message Save Advanced",
+        "height": 854,
+        "shotAt": "2026-11-15T10:21:40.200Z",
+        "text": "Telegram working · @qa_release_bot You: Анна (@anna_qa) Reconnect When to call The agent waits for you — a question or a permission · if not answered in the panel within min Task closed or the agent waits for a decision — if it worked longer than min Something broke — the agent failed, tests are red, a group got stuck or went in circles Quiet hours — notices pile up and arrive as one digest at the end, from to hold questions the agent is blocked on too Sessions in the terminal and VS Code write here too. Send a test message Save Step-by-step setup What it looks like in Telegram Advanced Answer the core from Telegram Off: task questions come as text with a link to the panel. Core task questions arrive in the answers bot with buttons. From Telegram you can answer a question, allow the one asked call, cancel or rework a task, switch its model or CLI, add an Inbox entry. Granting more than the question asks, changing a route or a setting, taking over, publishing stay in the panel or on the phone: your Telegram account is reachable from this same machine, the phone key is not. Repositories for Telegram tasks One repository per line: a path, optionally \" @ branch\". A /task entry carries them and starts from Telegram with «Start work». Empty — the entry waits for a repository on the board, Telegram shows no button. Save repositories",
         "seal": {
-          "png": "265307a433c5c6b6",
-          "text": "967327c2aa3e0ac2"
+          "png": "76a73239f6cc63d0",
+          "text": "5ac0dd9fb9a63c27"
         }
       },
       "seal": {
-        "png": "ccec125f2e060a3f",
-        "text": "345e9ab4554730a4"
+        "png": "ab8cd7dad6c966bc",
+        "text": "5afb79804982a27a"
+      }
+    },
+    {
+      "id": "06-telegram-howto",
+      "side": "panel",
+      "file": "06-telegram-howto.png",
+      "masked": 0,
+      "width": 1116,
+      "height": 677,
+      "shotAt": "2026-11-15T10:17:03.893Z",
+      "text": "Telegram не подключён Зачем это Вопросы и запросы разрешений из чатов панели, терминала и VS Code приходят сюда с кнопками — отвечаете с телефона, засчитывается первый ответ. Сюда же приходит конец долгого хода или хода, где агент ждёт вас, и сбои. Как настроить по шагам Откройте @BotFather, отправьте /newbot, вставьте токен в поле «Токен бота» и нажмите «Проверить». Нажмите «Подключить», затем Start в боте: ваш чат определится сам — подтвердите «это вы?». Нажмите «Отправить пробное» — в Telegram придёт проверочное сообщение. Сессии в терминале и VS Code: Настройки → Телефон → «Агент на компьютере». Если этого бота уже слушает ваш агент (свой Telegram-канал или MCP), заведите второго бота и вставьте его токен в «Дополнительно» → «Токен отдельного бота». «Когда звать» ниже: минуты относятся к чатам панели, а вопросы сессий из терминала и VS Code приходят сразу. 1. Бот · Токен бота Возьмите у @BotFather командой /newbot. Проверить 2. Вы Нажмите «Подключить» и напишите боту /start. Подключить Сначала сохраните токен бота и нажмите «Проверить». Как это выглядит в Telegram Дополнительно",
+      "seal": {
+        "png": "93093102112b8a5d",
+        "text": "3a3d3c48876eb31c"
+      },
+      "en": {
+        "file": "06-telegram-howto.en.png",
+        "masked": 0,
+        "width": 1116,
+        "height": 677,
+        "shotAt": "2026-11-15T10:18:49.884Z",
+        "text": "Telegram not connected Why this Questions and permission asks from panel chats, the terminal and VS Code arrive here with buttons — answer from the phone, the first answer wins. The end of a long turn, or of a turn where the agent waits for you, and failures arrive here too. Step-by-step setup Open @BotFather, send /newbot, paste the token into «Bot token» and press «Check». Press «Connect», then Start in the bot: your chat is found by itself — confirm «is this you?». Press «Send a test message» — it arrives in Telegram. Sessions in the terminal and VS Code: Settings → Phone → «The agent on the computer». If your agent already listens to this bot (its own Telegram channel or MCP), create a second bot and paste its token into «Advanced» → «Dedicated bot token». «When to call» below: the minutes apply to panel chats, while questions from terminal and VS Code sessions arrive at once. 1. Bot · Bot token Get it from @BotFather with /newbot. Check 2. You Press Connect and send /start to the bot. Connect Save the bot token and press Check first. What it looks like in Telegram Advanced",
+        "seal": {
+          "png": "d297ecba686754aa",
+          "text": "1a360a0dd7fd9f55"
+        }
+      },
+      "dark": {
+        "file": "06-telegram-howto.dark.png",
+        "masked": 0,
+        "width": 1116,
+        "height": 677,
+        "shotAt": "2026-11-15T10:19:59.017Z",
+        "text": "Telegram не подключён Зачем это Вопросы и запросы разрешений из чатов панели, терминала и VS Code приходят сюда с кнопками — отвечаете с телефона, засчитывается первый ответ. Сюда же приходит конец долгого хода или хода, где агент ждёт вас, и сбои. Как настроить по шагам Откройте @BotFather, отправьте /newbot, вставьте токен в поле «Токен бота» и нажмите «Проверить». Нажмите «Подключить», затем Start в боте: ваш чат определится сам — подтвердите «это вы?». Нажмите «Отправить пробное» — в Telegram придёт проверочное сообщение. Сессии в терминале и VS Code: Настройки → Телефон → «Агент на компьютере». Если этого бота уже слушает ваш агент (свой Telegram-канал или MCP), заведите второго бота и вставьте его токен в «Дополнительно» → «Токен отдельного бота». «Когда звать» ниже: минуты относятся к чатам панели, а вопросы сессий из терминала и VS Code приходят сразу. 1. Бот · Токен бота Возьмите у @BotFather командой /newbot. Проверить 2. Вы Нажмите «Подключить» и напишите боту /start. Подключить Сначала сохраните токен бота и нажмите «Проверить». Как это выглядит в Telegram Дополнительно",
+        "seal": {
+          "png": "e2395f902cf10add",
+          "text": "3a3d3c48876eb31c"
+        }
+      },
+      "darkEn": {
+        "file": "06-telegram-howto.dark.en.png",
+        "masked": 0,
+        "width": 1116,
+        "height": 677,
+        "shotAt": "2026-11-15T10:21:24.897Z",
+        "text": "Telegram not connected Why this Questions and permission asks from panel chats, the terminal and VS Code arrive here with buttons — answer from the phone, the first answer wins. The end of a long turn, or of a turn where the agent waits for you, and failures arrive here too. Step-by-step setup Open @BotFather, send /newbot, paste the token into «Bot token» and press «Check». Press «Connect», then Start in the bot: your chat is found by itself — confirm «is this you?». Press «Send a test message» — it arrives in Telegram. Sessions in the terminal and VS Code: Settings → Phone → «The agent on the computer». If your agent already listens to this bot (its own Telegram channel or MCP), create a second bot and paste its token into «Advanced» → «Dedicated bot token». «When to call» below: the minutes apply to panel chats, while questions from terminal and VS Code sessions arrive at once. 1. Bot · Bot token Get it from @BotFather with /newbot. Check 2. You Press Connect and send /start to the bot. Connect Save the bot token and press Check first. What it looks like in Telegram Advanced",
+        "seal": {
+          "png": "e5cca8b9870d77a2",
+          "text": "1a360a0dd7fd9f55"
+        }
+      }
+    },
+    {
+      "id": "07-telegram-examples",
+      "side": "panel",
+      "file": "07-telegram-examples.png",
+      "masked": 0,
+      "width": 1116,
+      "height": 1158,
+      "shotAt": "2026-11-15T10:17:35.012Z",
+      "text": "Telegram работает · @qa_release_bot Вы: Анна (@anna_qa) Переподключить Когда звать Агент ждёт тебя — вопрос или разрешение · если не ответил в панели за мин Задача закрыта или агент ждёт решения — если работал дольше мин Что-то сломалось — агент упал, тесты красные, группа зависла или пошла по кругу Тихие часы — уведомления копятся и приходят одной сводкой в конце, с до держать и вопросы, без ответа на которые агент стоит Сессии в терминале и VS Code сюда не пишут. Включить Отправить пробное Сохранить Как настроить по шагам Как это выглядит в Telegram Вопрос агента: варианты — кнопками Запрос разрешения: ✅, ⛔ и «✍️ Свой ответ» Конец хода, где агент ждёт вас Дополнительно Отвечать ядру из Telegram Выключено: вопросы задач приходят текстом со ссылкой на панель. Вопросы задач ядра придут в бота ответов кнопками. Из Telegram можно ответить на вопрос, разрешить один спрошенный вызов, отменить или доработать задачу, сменить модель или CLI, отправить запись во «Входящие». Выдать право шире вопроса, сменить маршрут или настройку, перехватить задачу, опубликовать — только в панели или с телефона: ваш аккаунт Telegram достижим с этой же машины, ключ телефона — нет. Репозитории для задач из Telegram Строка на репозиторий: путь, при желании « @ ветка». Запись /task понесёт их и запустится кнопкой «В работу» прямо из Telegram. Пусто — запись ждёт репозиторий на доске, кнопки в Telegram нет. Сохранить репозитории",
+      "seal": {
+        "png": "5ff4c2576281b068",
+        "text": "e0943eb6df69141d"
+      },
+      "en": {
+        "file": "07-telegram-examples.en.png",
+        "masked": 0,
+        "width": 1116,
+        "height": 1158,
+        "shotAt": "2026-11-15T10:19:12.854Z",
+        "text": "Telegram working · @qa_release_bot You: Анна (@anna_qa) Reconnect When to call The agent waits for you — a question or a permission · if not answered in the panel within min Task closed or the agent waits for a decision — if it worked longer than min Something broke — the agent failed, tests are red, a group got stuck or went in circles Quiet hours — notices pile up and arrive as one digest at the end, from to hold questions the agent is blocked on too Sessions in the terminal and VS Code do not write here. Turn on Send a test message Save Step-by-step setup What it looks like in Telegram An agent question: the options are buttons A permission ask: ✅, ⛔ and «✍️ Own answer» The end of a turn where the agent waits for you Advanced Answer the core from Telegram Off: task questions come as text with a link to the panel. Core task questions arrive in the answers bot with buttons. From Telegram you can answer a question, allow the one asked call, cancel or rework a task, switch its model or CLI, add an Inbox entry. Granting more than the question asks, changing a route or a setting, taking over, publishing stay in the panel or on the phone: your Telegram account is reachable from this same machine, the phone key is not. Repositories for Telegram tasks One repository per line: a path, optionally \" @ branch\". A /task entry carries them and starts from Telegram with «Start work». Empty — the entry waits for a repository on the board, Telegram shows no button. Save repositories",
+        "seal": {
+          "png": "66aa6f32c748cf54",
+          "text": "a8ee00393e7a63b8"
+        }
+      },
+      "dark": {
+        "file": "07-telegram-examples.dark.png",
+        "masked": 0,
+        "width": 1116,
+        "height": 1158,
+        "shotAt": "2026-11-15T10:20:22.054Z",
+        "text": "Telegram работает · @qa_release_bot Вы: Анна (@anna_qa) Переподключить Когда звать Агент ждёт тебя — вопрос или разрешение · если не ответил в панели за мин Задача закрыта или агент ждёт решения — если работал дольше мин Что-то сломалось — агент упал, тесты красные, группа зависла или пошла по кругу Тихие часы — уведомления копятся и приходят одной сводкой в конце, с до держать и вопросы, без ответа на которые агент стоит Сессии в терминале и VS Code сюда не пишут. Включить Отправить пробное Сохранить Как настроить по шагам Как это выглядит в Telegram Вопрос агента: варианты — кнопками Запрос разрешения: ✅, ⛔ и «✍️ Свой ответ» Конец хода, где агент ждёт вас Дополнительно Отвечать ядру из Telegram Выключено: вопросы задач приходят текстом со ссылкой на панель. Вопросы задач ядра придут в бота ответов кнопками. Из Telegram можно ответить на вопрос, разрешить один спрошенный вызов, отменить или доработать задачу, сменить модель или CLI, отправить запись во «Входящие». Выдать право шире вопроса, сменить маршрут или настройку, перехватить задачу, опубликовать — только в панели или с телефона: ваш аккаунт Telegram достижим с этой же машины, ключ телефона — нет. Репозитории для задач из Telegram Строка на репозиторий: путь, при желании « @ ветка». Запись /task понесёт их и запустится кнопкой «В работу» прямо из Telegram. Пусто — запись ждёт репозиторий на доске, кнопки в Telegram нет. Сохранить репозитории",
+        "seal": {
+          "png": "5fe424ad63fdc338",
+          "text": "e0943eb6df69141d"
+        }
+      },
+      "darkEn": {
+        "file": "07-telegram-examples.dark.en.png",
+        "masked": 0,
+        "width": 1116,
+        "height": 1158,
+        "shotAt": "2026-11-15T10:21:47.543Z",
+        "text": "Telegram working · @qa_release_bot You: Анна (@anna_qa) Reconnect When to call The agent waits for you — a question or a permission · if not answered in the panel within min Task closed or the agent waits for a decision — if it worked longer than min Something broke — the agent failed, tests are red, a group got stuck or went in circles Quiet hours — notices pile up and arrive as one digest at the end, from to hold questions the agent is blocked on too Sessions in the terminal and VS Code do not write here. Turn on Send a test message Save Step-by-step setup What it looks like in Telegram An agent question: the options are buttons A permission ask: ✅, ⛔ and «✍️ Own answer» The end of a turn where the agent waits for you Advanced Answer the core from Telegram Off: task questions come as text with a link to the panel. Core task questions arrive in the answers bot with buttons. From Telegram you can answer a question, allow the one asked call, cancel or rework a task, switch its model or CLI, add an Inbox entry. Granting more than the question asks, changing a route or a setting, taking over, publishing stay in the panel or on the phone: your Telegram account is reachable from this same machine, the phone key is not. Repositories for Telegram tasks One repository per line: a path, optionally \" @ branch\". A /task entry carries them and starts from Telegram with «Start work». Empty — the entry waits for a repository on the board, Telegram shows no button. Save repositories",
+        "seal": {
+          "png": "fdc42f65ce5526d0",
+          "text": "a8ee00393e7a63b8"
+        }
       }
     }
   ]

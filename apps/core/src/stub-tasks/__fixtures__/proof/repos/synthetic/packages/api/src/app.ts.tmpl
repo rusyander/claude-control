@@ -1,0 +1,21 @@
+import type { Account } from '@ledgerly/core-lib';
+import { accountRoutes } from './handlers/accounts.ts';
+import { healthRoutes } from './handlers/health.ts';
+import { transferRoutes } from './handlers/transfers.ts';
+import type { ApiRequest, ApiResponse } from './http.ts';
+import { Router } from './router.ts';
+import { Store } from './store.ts';
+
+export interface App {
+  store: Store;
+  handle(req: ApiRequest): ApiResponse;
+}
+
+export function createApp(accounts: readonly Account[] = [], now = () => new Date()): App {
+  const store = new Store(accounts);
+  const router = new Router();
+  healthRoutes(router, now);
+  accountRoutes(router, store);
+  transferRoutes(router, store);
+  return { store, handle: (req) => router.handle(req) };
+}

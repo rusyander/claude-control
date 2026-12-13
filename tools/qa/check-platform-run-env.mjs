@@ -75,7 +75,7 @@ const SECRET = ['contour', 'live', 'key', '9f3c'].join('-');
 const CONTOUR = 'live-company';
 const MODEL = 'qwen2.5:7b';
 /** Запасной путь «Codex»: модель OpenAI за совместимым шлюзом в облаке. */
-const OPENAI_MODEL = 'gpt-5.1-codex';
+const OPENAI_MODEL = 'gpt-6.1-sol';
 /** Облачный адрес шлюза — поддельный: прогон до сети не доходит, шлюз не зовётся. */
 const OPENAI_BASE = 'https://api.openai.example/v1';
 const DUMP = 'cc-env-dump.txt';
@@ -592,7 +592,7 @@ async function main() {
     removeDir(askedDir);
 
     // ── 2а'. Понижённая ступень: полное имя модели и журнал понижений ──────────
-    // Ступень разделения и веера уезжает РАЗВЁРНУТЫМ именем (`claude-sonnet-5`),
+    // Ступень разделения и веера уезжает РАЗВЁРНУТЫМ именем (`claude-sonnet-5-5`),
     // а человек пишет карту семейством («sonnet»). Строка карты обязана сработать
     // и для полного имени — иначе «модель на группу» молча уходила в модель
     // контура по умолчанию. И журнал понижений обязан записать модель, которой
@@ -606,8 +606,14 @@ async function main() {
     writePlatform(store, { ...platform, consumers: ['chat'], modelMap: { sonnet: MAPPED } });
     chatRuns.start(
       'live-lowered',
-      { prompt: 'привет', cwd: loweredDir, configDir, model: 'claude-sonnet-5', effort: 'medium' },
-      { origin: 'chat', lowered: { model: 'claude-sonnet-5', effort: 'medium' } },
+      {
+        prompt: 'привет',
+        cwd: loweredDir,
+        configDir,
+        model: 'claude-sonnet-5-5',
+        effort: 'medium',
+      },
+      { origin: 'chat', lowered: { model: 'claude-sonnet-5-5', effort: 'medium' } },
     );
     const lowered = await waitForCoreDump(loweredDir);
     check(Boolean(lowered), 'фальшивый CLI запустился и у понижённой ступени');

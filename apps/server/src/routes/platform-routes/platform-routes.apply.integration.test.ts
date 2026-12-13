@@ -135,7 +135,7 @@ describe('POST /api/platforms/:id/apply', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/platforms/company-dev/apply',
-      payload: { targets: ['assistant', 'claude'], model: 'gpt-4o' },
+      payload: { targets: ['assistant', 'claude'], model: 'gpt-6.1-sol' },
     });
 
     expect(response.statusCode).toBe(200);

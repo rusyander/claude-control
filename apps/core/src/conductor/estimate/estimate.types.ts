@@ -1,5 +1,6 @@
 import type { CoreConfig } from '@agentdeck/contracts/core/config';
 import type { EstimateReply } from '@agentdeck/contracts/core/estimate';
+import type { LeadSection } from '@agentdeck/contracts/core/lead';
 import type { UserLayerInventory, UserLayerReport } from '@agentdeck/contracts/core/user-layer';
 import type { LayerText } from '../lint/launch-lint.ts';
 import type { Fact } from '@agentdeck/contracts/core/facts';
@@ -8,6 +9,7 @@ import type { StepDef } from '@agentdeck/contracts/core/scenario';
 import type { HumanPointRaise } from '../run/run.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { LearnedTable } from '../../economy/learned/index.ts';
+import type { TierLadder } from '../../economy/tier.types.ts';
 import type { BasePin } from '../../platform/git/fetch.ts';
 import type { WorkTreeOf } from '../../platform/git/common-dir.ts';
 import type {
@@ -38,10 +40,15 @@ export interface SplitEnv {
   build: string;
   /** `<дом ядра>/scenarios` — библиотека сценариев человека (уровень 3). */
   libraryDir: string;
-  /** Разрешённые тройки новой задачи и уровень, откуда они (06 §Precedence). */
-  allowedRoutes(): {
+  /**
+   * Разрешённые тройки новой задачи и уровень, откуда они (06 §Precedence); `repoKey` — проект
+   * задачи (его правка делегирования, этап 18). `defaultAdapter` — провайдер по умолчанию D
+   * (`task.created.defaultAdapter`); нет — роли троек не судятся (среды до этапа 18, стенды).
+   */
+  allowedRoutes(repoKey?: string | null): {
     routes: JournalDataV1['task.created']['allowedRoutes'];
     level: number;
+    defaultAdapter?: string;
   };
   workTreeOf(path: string): Promise<Fact<WorkTreeOf>>;
   pinBase(repo: string, baseRef: string | null): Promise<Fact<BasePin>>;
@@ -87,6 +94,16 @@ export interface SplitEnv {
    * причина названа); исключение порта — то же с его причиной, оценка не падает.
    */
   userLayer?(repos: readonly { repoKey: string; path: string }[]): Promise<LaunchLayer>;
+  /**
+   * Раздел `lead` настройки ядра — для режима моделей ревью новой задачи (D3: правка проекта и
+   * умолчания машины). Нет порта — режим из профиля («смешанный»).
+   */
+  leadConfig?(): { section: LeadSection | undefined };
+  /**
+   * Лестницы переходников загрузки (P213): пол плана на каждом CLI набора задачи для ответа
+   * оценки. Нет порта — пол назван без модели («модель CLI по умолчанию»).
+   */
+  ladders?(): Readonly<Record<string, TierLadder>>;
   /** Записи `grantRequired` конфига ядра (06:108-112); нет — грантов спрашивать не о чем. */
   grantRequired?(): readonly GrantRequiredRow[];
   /**
@@ -117,8 +134,9 @@ export interface SplitEnv {
   ): Promise<{
     taskIds: string[];
     problems: string[];
-    byName?: Record<string, string>;
-    refused?: Record<string, string>;
+    /** Часть — местом (с 1) в `units`, не именем: имя пишет модель (`conductor/split/xl-wave.ts`). */
+    children: { unit: number; taskId: string }[];
+    refusedUnits: { unit: number; why: string }[];
   }>;
 }
 
@@ -142,7 +160,7 @@ export interface PinnedRepoView {
   /** Подпапка проекта в репозитории (git `--show-prefix`); нет — проект в вершине. */
   subPath?: string;
   sha: string;
-  pin: { ref: string; source: 'fresh' | 'local'; note: string | null };
+  pin: Pick<BasePin, 'ref' | 'source' | 'note'>;
 }
 
 /**
@@ -156,6 +174,8 @@ export interface CreateSeed {
   opened?(task: LiveTask, cmdId: string): void;
   /** Ветка единицы 0 вместо своей `agentdeck/<id8>`. */
   branch?: string;
+  /** Свои пути единицы 0 вместо `**` — часть деления XL (ребёнок); пусто или нет — `**`. */
+  ownedPaths?: readonly string[];
   /**
    * Ссылка строки `base-pin` вместо той, что дал `pinBase` (ребёнок XL, Q-2 s11): база приколота
    * sha (голова зависимости или база родителя), а ветка базы на сервере — та, что у родителя;
@@ -172,7 +192,11 @@ export interface CreateSeed {
    * поэтому может нести то, что предпроверка базы узнала (общий предок MR). `launchPolicy` сильнее
    * поля оценки: `split` в `lead.alwaysAsk` ведущего — всегда `confirm` (D25).
    */
-  created?(pinned: readonly PinnedRepoView[]): Partial<
+  created?(
+    pinned: readonly PinnedRepoView[],
+    /** Разрешённый набор задачи и D, как они ложатся в `task.created` (закрепление слияния по набору). */
+    routes?: { routes: readonly AllowedRoute[]; defaultAdapter?: string },
+  ): Partial<
     Pick<
       JournalDataV1['task.created'],
       | 'review'
@@ -183,8 +207,16 @@ export interface CreateSeed {
       // Этап 12: старт с доски (Z1) и чат перехвата (Z4) несут свой факт в `task.created`.
       | 'boardEntry'
       | 'takeoverOf'
+      // Этап 12 (P162): носитель доработки называет дорабатываемую задачу.
+      | 'reworkOf'
       // Этап 12 (P117): «платный при отказе» — только явное «да» человека записи доски.
       | 'paidOnRefusal'
+      // Дочерняя задача XL наследует закреплённый режим ревью родителя (D3).
+      | 'reviewMode'
+      // …и закреплённый пол модели шага плана (P213).
+      | 'planFloor'
+      // …и потолок модели родителя (P11 этапа 13: дети шли выше выбранного человеком).
+      | 'modelCeiling'
     >
   >;
   /** Строки после `unit.created` единицы 0 (ключ единицы уже известен). */
@@ -193,7 +225,8 @@ export interface CreateSeed {
 
 /** Ответ ручки оценки: 202 — новая задача, 200 — повтор того же `cmdId`, 422 — задачи нет. */
 export type EstimateOutcome =
-  { status: 200 | 202; reply: EstimateReply } | { status: 422; problems: string[] };
+  | { status: 200 | 202; reply: EstimateReply }
+  | { status: 422; problems: string[] };
 
 /** Строка предпроверки в ответе и в журнале (`signal preflight`, detail — JSON этого массива). */
 export type PreflightRow = EstimateReply['preflight'][number];

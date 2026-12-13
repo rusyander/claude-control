@@ -1,4 +1,5 @@
 import type { ServiceVar } from '@agentdeck/contracts/core/records';
+import { own } from '../../lib/own.ts';
 
 /**
  * Переменные подключения к сервисам (04:92-94): класс — по имени (`DATABASE_URL`, `*_DSN`,
@@ -73,7 +74,7 @@ export function protocolOf(value: string): string | undefined {
 export function schemeOfValue(value: string | undefined): Scheme | undefined {
   if (value === undefined) return undefined;
   const p = protocolOf(value);
-  return p ? SCHEME_BY_PROTOCOL[p] : undefined;
+  return p ? own(SCHEME_BY_PROTOCOL, p) : undefined;
 }
 
 export function schemeOfName(name: string): Scheme | undefined {

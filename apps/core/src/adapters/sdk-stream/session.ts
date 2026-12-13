@@ -1,11 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { attachSession, InputRefused, type HostConnection } from '../../session-host/client.ts';
+import {
+  attachSession,
+  InputRefused,
+  type AttachOutcome,
+  type HostConnection,
+} from '../../session-host/client.ts';
 import { sessionFile, type ExitRecord } from '../../session-host/protocol.ts';
 import { readArtifact, readLines } from '../launcher/session-io.ts';
 import type { SendImage } from '@agentdeck/contracts/core/ask';
-import type { AdapterErrorCode, AdapterEvent, TurnUsage } from '../adapter.types.ts';
-import { SdkNormaliser, type SdkRule } from './normalise.ts';
+import type {
+  AdapterErrorCode,
+  AdapterEvent,
+  SetModelOutcome,
+  TurnUsage,
+} from '../adapter.types.ts';
+import { SdkNormaliser, type ControlReply, type SdkRule } from './normalise.ts';
 import { appendIoRecord, readIoRecord } from './io-record.ts';
 import { SDK_PERMIT_CODEC } from './permit-codec.ts';
 
@@ -38,13 +48,57 @@ export interface SdkSessionOptions {
    * снова, неподтверждённые отправки уходят тем же cmdId.
    */
   resume?: boolean;
+  /**
+   * Повтор подключения к хосту для отправки — свежей и прежнего ядра (D4): сколько попыток всего,
+   * пауза перед второй (дальше вдвое), срок одного подключения и срок подтверждения одной записи.
+   * По умолчанию — `SEND_CONNECT_TRIES`, `SEND_CONNECT_GAP_MS`, `SEND_CONNECT_TIMEOUT_MS` и
+   * `HOST_ACK_TIMEOUT_MS`.
+   */
+  sendConnect?: { tries?: number; gapMs?: number; timeoutMs?: number; ackTimeoutMs?: number };
 }
+
+/**
+ * Попыток подключения на одну отправку. Ответ hello хоста ждётся 5 с (`attachSession`), а
+ * остановки цикла событий ядра под нагрузкой доходили до 9–17 с (прогон 20.11, D4): одна неудача —
+ * не довод, что сеанс мёртв. Пять попыток с паузами 2+4+8+16 с покрывают такую полосу остановок.
+ */
+export const SEND_CONNECT_TRIES = 5;
+export const SEND_CONNECT_GAP_MS = 2_000;
+/**
+ * Срок одного подключения к хосту. Свой срок есть только у hello (5 с); проба жизни хоста и
+ * открытие канала до него ничем не ограничены, и повисшее подключение держало отправку (а с ней
+ * шаг) вечно — ни отказа, ни повтора (D4). Обычное подключение — миллисекунды; 30 с не спутают
+ * его с остановкой цикла событий (до 17 с в прогоне 20.11). Срок вышел — неудача, как отказ hello.
+ */
+export const SEND_CONNECT_TIMEOUT_MS = 30_000;
+
+/** Сеанс не прикрепился: `state` — исход `attachSession` (`lost`/`exited` доказаны, `unknown` — нет). */
+class NotLive extends Error {
+  readonly state: string;
+  constructor(state: string, reason?: string) {
+    super(`session not live: ${state}${reason ? ` (${reason})` : ''}`);
+    this.state = state;
+  }
+}
+
+/** Повтор подключения имеет смысл, пока конец сеанса не доказан. */
+const retriable = (error: Error): boolean =>
+  !(error instanceof NotLive && (error.state === 'lost' || error.state === 'exited'));
 
 /** Id управляющего `initialize` сеанса: хост не пишет повтор той же команды (перезапуск ядра). */
 const INITIALIZE_ID = 'initialize';
 
 /** Подтип управляющего запроса «можно ли инструмент» — общий для CLI формата SDK. */
 const CAN_USE_TOOL = 'can_use_tool';
+
+/** Подтип нашего запроса смены модели (`SDKControlSetModelRequest`, Agent SDK 0.3.325). */
+const SET_MODEL = 'set_model';
+
+/**
+ * Срок ответа CLI на `set_model`. Claude Code 2.1.322 отвечает из обработчика stdin без запроса к
+ * модели — миллисекунды; десять секунд покрывают медленный диск и занятый цикл событий CLI.
+ */
+export const SET_MODEL_TIMEOUT_MS = 10_000;
 
 /** Ответ на управляющий запрос формата SDK: конверт общий, тело — решение. */
 export function sdkControlResponse(requestId: string, reply: unknown): string {
@@ -67,6 +121,12 @@ interface QueuedSend {
   data: string;
   done: (outcome: { dup: boolean }) => void;
   fail: (error: Error) => void;
+  /** Неудачных подключений этой отправки (D4). */
+  tries?: number;
+  /** Не раньше этого `Date.now()` — следующая попытка подключения. */
+  retryAt?: number;
+  /** Свежая отправка, чья запись оборвалась и пошла путём повтора (`resend`): ей есть кому отказать. */
+  fresh?: boolean;
 }
 
 const reasonText = (error: unknown): string =>
@@ -123,6 +183,8 @@ export class SdkSession {
   private readonly resend: QueuedSend[] = [];
   private replayedCount = 0;
   private lastTickError: string | undefined;
+  /** Наши управляющие запросы, ждущие ответа CLI (`set_model`), по id запроса. */
+  private readonly waiters = new Map<string, (reply: ControlReply) => void>();
 
   constructor(dir: string, rule: SdkRule, options: SdkSessionOptions = {}) {
     this.dir = dir;
@@ -233,6 +295,7 @@ export class SdkSession {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     for (const pending of this.drainQueued()) pending.fail(new Error('session closed'));
+    this.dropWaiters('session closed');
     this.connection?.close();
     this.connection = null;
     this.notify();
@@ -269,12 +332,25 @@ export class SdkSession {
    */
   private tickFailed(error: unknown): void {
     this.ticking = false;
+    this.reportPumpError(error);
+    this.schedule(this.options.pollMs ?? 50);
+  }
+
+  private reportPumpError(error: unknown): void {
     const reason = reasonText(error);
     if (reason !== this.lastTickError) {
       this.lastTickError = reason;
       this.emit([{ type: 'error', code: 'protocol', detail: `session pump: ${reason}` }]);
     }
-    this.schedule(this.options.pollMs ?? 50);
+  }
+
+  /**
+   * Запуск отправок, не дожидаясь их: идущая отправка (`flushing`) второй не запускается, а её сбой
+   * называется так же, как сбой такта, но расписание такта не трогает.
+   */
+  private pumpSends(): void {
+    if (this.flushing) return;
+    void this.flushSends().catch((error: unknown) => this.reportPumpError(error));
   }
 
   private emit(events: AdapterEvent[]): void {
@@ -310,16 +386,85 @@ export class SdkSession {
    */
   private connect(): Promise<HostConnection> {
     if (this.stopping) return Promise.reject(new Error('session stopping'));
+    // Канал, закрытый с той стороны, не отдаётся: отправка на нём упала бы без повода.
+    if (this.connection?.isGone) this.dropConnection();
     if (this.connection) return Promise.resolve(this.connection);
     this.connecting ??= (async () => {
-      const attached = await attachSession(this.dir);
-      if (attached.state !== 'live') throw new Error(`session not live: ${attached.state}`);
+      const attached = await this.attachWithin(
+        this.options.sendConnect?.timeoutMs ?? SEND_CONNECT_TIMEOUT_MS,
+      );
+      if (attached.state !== 'live')
+        throw new NotLive(attached.state, 'reason' in attached ? attached.reason : undefined);
+      // Сессию закрыли или она кончилась, пока шло подключение: канал не берётся и закрывается —
+      // иначе он донёс бы до CLI отправку, которой закрытие уже отказало, и держал бы место
+      // единственного клиента хоста за мёртвой сессией (F-14).
+      if (this.closed || this.finished) {
+        attached.session.close();
+        throw new Error(this.closed ? 'session closed' : 'session ended');
+      }
       this.connection = attached.session;
       return attached.session;
     })().finally(() => {
       this.connecting = null;
     });
     return this.connecting;
+  }
+
+  /**
+   * Подключение с общим сроком (D4): повисшее — неудача `unknown`, повтор решает зовущий. Поздний
+   * канал опоздавшего подключения закрывается: насос его уже не ждёт, а взять его в работу значило
+   * бы держать два подключения к хосту одного клиента.
+   */
+  private async attachWithin(timeoutMs: number): Promise<AttachOutcome> {
+    const ackTimeoutMs = this.options.sendConnect?.ackTimeoutMs;
+    const attach = attachSession(this.dir, ackTimeoutMs === undefined ? {} : { ackTimeoutMs });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), timeoutMs);
+    });
+    try {
+      const got = await Promise.race([attach, late]);
+      if (got !== 'late') return got;
+      attach.then(
+        (outcome) => {
+          if (outcome.state !== 'live') return;
+          outcome.session.close();
+          // Кого из двух хост держит, по опоздавшему каналу не узнать: его приветствие приходит
+          // раньше закрытия с той стороны, и к этой точке `isGone` у него всегда `false` (F-44).
+          // Решает только состояние своего канала: хост сбросил его ради опоздавшего (F-04) — он
+          // закрыт; закрытие ещё не дошло — первая запись упадёт, повтор подключится заново.
+          if (this.connection?.isGone) this.dropConnection();
+        },
+        () => undefined,
+      );
+      return { state: 'unknown', reason: `host connect timed out after ${timeoutMs} ms` };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Неудача подключения или записи отправки (D4) — не отказ: отправка остаётся первой в своей
+   * очереди и ждёт повтора с паузой, ограниченно. Ответ `true` — ждать; `false` — повторов больше
+   * нет, отправка снята с очереди и отказала: отказ доходит до дирижёра.
+   */
+  private sendFailed(
+    list: QueuedSend[],
+    next: QueuedSend,
+    error: unknown,
+    what: 'connect' | 'write',
+  ): boolean {
+    const failed = error instanceof Error ? error : new Error(String(error));
+    next.tries = (next.tries ?? 0) + 1;
+    const tries = this.options.sendConnect?.tries ?? SEND_CONNECT_TRIES;
+    const gapMs = this.options.sendConnect?.gapMs ?? SEND_CONNECT_GAP_MS;
+    if (next.tries < tries && retriable(failed) && !this.stopping) {
+      next.retryAt = Date.now() + gapMs * 2 ** (next.tries - 1);
+      return true;
+    }
+    list.shift();
+    next.fail(new Error(`${failed.message}; ${what} attempt ${next.tries}/${tries}`));
+    return false;
   }
 
   /**
@@ -343,6 +488,59 @@ export class SdkSession {
     await this.writeControl(requestId, sdkControlResponse(requestId, reply));
   }
 
+  /**
+   * Смена модели между ходами (`control_request` `set_model`, форма — `SDKControlSetModelRequest`
+   * Agent SDK; CLI отвечает `control_response` с тем же id). Мимо очереди отправок, как ответ о
+   * праве: зовущий шлёт её в конце хода, до следующего слова. Ответ ждём до `timeoutMs`: тишина —
+   * отказ, модель CLI не менялась (или неизвестна), и следующий ход её не обещает.
+   */
+  async setModel(
+    requestId: string,
+    model: string,
+    timeoutMs = SET_MODEL_TIMEOUT_MS,
+  ): Promise<SetModelOutcome> {
+    if (this.finished || this.closed || this.stopping)
+      return { ok: false, reason: 'session ended' };
+    let settle: (reply: ControlReply) => void = () => undefined;
+    // Ждущий — до записи: ответ CLI может прочесть такт раньше, чем хост подтвердит запись.
+    const reply = new Promise<ControlReply>((resolve) => {
+      const timer = setTimeout(
+        () => settle({ requestId, ok: false, error: `no answer in ${timeoutMs} ms` }),
+        timeoutMs,
+      );
+      timer.unref?.();
+      settle = (got) => {
+        clearTimeout(timer);
+        this.waiters.delete(requestId);
+        resolve(got);
+      };
+      this.waiters.set(requestId, settle);
+    });
+    try {
+      await this.writeControl(
+        requestId,
+        `${JSON.stringify({
+          type: 'control_request',
+          request_id: requestId,
+          request: { subtype: SET_MODEL, model },
+        })}\n`,
+      );
+    } catch (error) {
+      settle({ requestId, ok: false, error: `not written: ${reasonText(error)}` });
+    }
+    this.schedule(0);
+    const got = await reply;
+    if (!got.ok) return { ok: false, reason: got.error };
+    const named = got.response.model;
+    return { ok: true, model: typeof named === 'string' && named !== '' ? named : model };
+  }
+
+  /** Ждущие ответа на наши запросы получают отказ сразу: сеанс кончился, ответа не будет. */
+  private dropWaiters(why: string): void {
+    for (const [requestId, settle] of [...this.waiters])
+      settle({ requestId, ok: false, error: why });
+  }
+
   private async writeControl(requestId: string, data: string): Promise<void> {
     if (this.finished || this.closed) throw new Error('session ended');
     const connection = await this.connect();
@@ -350,11 +548,50 @@ export class SdkSession {
       await connection.send(`control:${requestId}`, data);
     } catch (error) {
       // Отказ хоста в записи — канал жив, ввод просто не записан (core-s2 F-22).
-      if (!(error instanceof InputRefused)) this.connection = null;
+      if (!(error instanceof InputRefused)) this.dropConnection(connection);
       throw error;
     }
     this.answered.add(requestId);
     this.record({ t: 'control', id: requestId });
+  }
+
+  /**
+   * Отправка прежнего ядра отказала окончательно (D4). Её ожидание хода снимается — без эха оно
+   * держало бы очередь (F-38), — а отказ назван событием потока: дирижёр, который этот cmdId
+   * больше не спросит, всё равно его увидит.
+   */
+  private resendGaveUp(cmdId: string, error: unknown): void {
+    this.normaliser.forget(cmdId);
+    this.emit([
+      {
+        type: 'error',
+        code: 'protocol',
+        detail: `resend ${cmdId} of the previous core not delivered: ${reasonText(error)}`,
+      },
+    ]);
+  }
+
+  /**
+   * Повторы отправки из списка `resend` кончились. Свежая отправка (перешла сюда с неудачи записи)
+   * отказала сама своему ждущему — события потока ей не нужно, только снять ожидание хода.
+   */
+  private gaveUp(next: QueuedSend, error: unknown): void {
+    if (next.fresh) this.normaliser.forget(next.cmdId);
+    else this.resendGaveUp(next.cmdId, error);
+  }
+
+  /**
+   * Канал хоста больше не годится (обрыв, срок ack, опоздавшее подключение сбросило его на хосте):
+   * закрыть и забыть, следующая отправка подключается заново. `failed` — канал, на котором упала
+   * запись: если насос уже подключился заново, поздний сбой старого канала новый не закрывает (F-42).
+   */
+  private dropConnection(failed?: HostConnection): void {
+    if (failed && failed !== this.connection) {
+      failed.close();
+      return;
+    }
+    this.connection?.close();
+    this.connection = null;
   }
 
   /** Запись ввода после ack: потеря значит лишь повтор, который хост отбросит как дубль. */
@@ -440,15 +677,23 @@ export class SdkSession {
         if (this.initPending) return;
       }
       // Отправки прежнего ядра: их ожидание хода уже стоит на прежнем месте, правило очереди
-      // их не держит — хост либо пишет впервые, либо отвечает дублем.
+      // их не держит — хост либо пишет впервые, либо отвечает дублем. Неудача подключения или
+      // записи — повтор с паузой, ограниченно, как у свежей отправки (D4): раньше повтор шёл каждым
+      // тактом без конца, и отказ не доходил ни до кого.
       while (this.resend.length > 0 && !this.closed) {
         const next = this.resend[0] as QueuedSend;
+        if (next.retryAt !== undefined && Date.now() < next.retryAt) return;
         let connection: HostConnection;
         try {
           connection = await this.connect();
-        } catch {
-          return;
+        } catch (error) {
+          if (this.resend[0] !== next) continue;
+          if (this.sendFailed(this.resend, next, error, 'connect')) return;
+          this.gaveUp(next, error);
+          continue;
         }
+        // Список опустошили, пока шло подключение (закрытие, остановка, конец): отказ уже отдан (F-14).
+        if (this.closed || this.finished || this.resend[0] !== next) continue;
         try {
           const outcome = await connection.send(next.cmdId, next.data);
           this.resend.shift();
@@ -458,23 +703,35 @@ export class SdkSession {
           // Хост отказал в записи (stdin закрыт, CLI вышел): повтор не поможет — отказ виден.
           if (error instanceof InputRefused) {
             this.resend.shift();
+            // Как исчерпание повторов: дирижёр, что этот cmdId больше не спросит, отказ всё равно
+            // увидит событием потока (F-30); свежая отправка отказала сама своему ждущему.
+            this.gaveUp(next, error);
             next.fail(error);
             continue;
           }
-          this.connection = null;
-          return;
+          this.dropConnection(connection);
+          if (this.resend[0] !== next) continue;
+          if (this.sendFailed(this.resend, next, error, 'write')) return;
+          this.gaveUp(next, error);
         }
       }
       while (this.queue.length > 0 && this.canSend() && !this.closed) {
         const next = this.queue[0] as QueuedSend;
+        if (next.retryAt !== undefined && Date.now() < next.retryAt) return;
         let connection: HostConnection;
         try {
           connection = await this.connect();
         } catch (error) {
-          this.queue.shift();
-          next.fail(error instanceof Error ? error : new Error(String(error)));
+          // Неудача подключения — не отказ отправки: она остаётся первой в очереди и ждёт повтора,
+          // как отправки прежнего ядра (D4: вводная пропадала с первой неудачи hello). Повторов —
+          // ограниченно: последний отказ доходит до дирижёра, и тот снимает сессию.
+          // Очередь опустошили, пока шло подключение (закрытие, остановка): отказ уже отдан.
+          if (this.queue[0] !== next) continue;
+          if (this.sendFailed(this.queue, next, error, 'connect')) return;
           continue;
         }
+        // То же после удачного подключения: закрытие уже отказало этой отправке — в CLI её не пишем (F-14).
+        if (this.closed || this.finished || this.queue[0] !== next) continue;
         this.queue.shift();
         try {
           // До записи в хост: дошедшая отправка всегда записана, с местом её ожидания хода.
@@ -497,9 +754,28 @@ export class SdkSession {
         } catch (error) {
           // Отказ хоста: отправка не дошла до CLI, её ожидание хода снимается — иначе без эха
           // `waiting` не опустеет и насос не отправит больше ничего (F-38).
-          if (error instanceof InputRefused) this.normaliser.forget(next.cmdId);
-          else this.connection = null;
-          next.fail(error instanceof Error ? error : new Error(String(error)));
+          if (error instanceof InputRefused) {
+            this.normaliser.forget(next.cmdId);
+            next.fail(error);
+            continue;
+          }
+          // Обрыв канала или срок ack (F-05, F-12): запись могла дойти (хост держит её и после срока),
+          // поэтому неудача — не отказ. Отправка идёт путём отправок прежнего ядра: тот же cmdId новым
+          // подключением, хост ответит дублем на записанное; ожидание хода остаётся на месте и
+          // снимается только с окончательным отказом.
+          this.dropConnection(connection);
+          // Сессию закрыли или она кончилась, пока шла запись: очередь уже опустошена и отказала
+          // остальным, эта отправка снята с неё раньше записи — отказ ей отдаём здесь, иначе она
+          // легла бы в `resend` после опустошения и никто бы её не дождался.
+          if (this.closed || this.finished) {
+            this.normaliser.forget(next.cmdId);
+            next.fail(error instanceof Error ? error : new Error(String(error)));
+            continue;
+          }
+          next.fresh = true;
+          this.resend.unshift(next);
+          if (this.sendFailed(this.resend, next, error, 'write')) return;
+          this.normaliser.forget(next.cmdId);
         }
       }
     } finally {
@@ -520,8 +796,11 @@ export class SdkSession {
       }
       this.emitOversize(read.oversize);
       this.offset = read.next;
+      for (const reply of this.normaliser.takeReplies()) this.waiters.get(reply.requestId)?.(reply);
       this.handleControl();
-      await this.flushSends();
+      // Отправки идут рядом с чтением, не внутри такта: подключение к хосту висит до своего срока
+      // (30 с за попытку), и пока такт его ждал, stdout не читался, а остановка не наблюдалась (F-29, F-32).
+      this.pumpSends();
       if (read.lines.length === 0 && existsSync(sessionFile(this.dir, 'exit'))) {
         // Хост пишет exit.json после последнего байта вывода: перечитываем, потом кончаем.
         ended = readLines(this.dir, 'stdout', this.offset).lines.length === 0;
@@ -553,6 +832,7 @@ export class SdkSession {
     this.emit([{ type: 'error', code, detail }]);
     this.finished = true;
     for (const pending of this.drainQueued()) pending.fail(new Error('session ended'));
+    this.dropWaiters('session ended');
     this.connection?.close();
     this.connection = null;
     this.notify();

@@ -20,16 +20,19 @@ const RAW_CATALOG = JSON.parse(
   readFileSync(join(REPO_ROOT, 'apps/server/src/domains/local-models/data/catalog.json'), 'utf8'),
 );
 // Сервер отдаёт каталог после разбора схемы контрактов: к модели добавлены размер
-// выбранного по умолчанию квантования и байт кеша на токен. Заглушка повторяет
-// эти два поля, иначе страница считала бы подбор из `undefined`.
+// выбранного по умолчанию квантования, его ленивая таблица вложений (если есть) и байт
+// кеша на токен. Заглушка повторяет эти поля, иначе страница считала бы подбор из `undefined`.
 const CATALOG = {
   ...RAW_CATALOG,
-  models: RAW_CATALOG.models.map((model) => ({
-    ...model,
-    sizeBytes: (model.quants.find((quant) => quant.id === model.defaultQuant) ?? model.quants[0])
-      .sizeBytes,
-    kvBytesPerToken: model.arch.kvLayers * 2 * model.arch.kvHeads * model.arch.headDim * 2,
-  })),
+  models: RAW_CATALOG.models.map((model) => {
+    const chosen = model.quants.find((quant) => quant.id === model.defaultQuant) ?? model.quants[0];
+    return {
+      ...model,
+      sizeBytes: chosen.sizeBytes,
+      ...(chosen.pleBytes !== undefined ? { pleBytes: chosen.pleBytes } : {}),
+      kvBytesPerToken: model.arch.kvLayers * 2 * model.arch.kvHeads * model.arch.headDim * 2,
+    };
+  }),
 };
 
 export const TAG = 'qwen3.6:27b-coding';

@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: части большой задачи идут на тех маршрутах и моделях, что выбраны для неё",
+    "en": "Task core: parts of a large task run on the routes and models chosen for it"
+  },
+  "summary": {
+    "ru": "Большая задача делится на дочерние задачи. Если после создания задачи человек сузил её маршруты или выбрал модель для всей задачи, части этого не получали: они брали маршруты из настроек и модель CLI по умолчанию. Теперь каждая часть берёт текущий набор маршрутов родителя, его потолок модели и его выбор модели, CLI и усилия для всей задачи.",
+    "en": "A large task splits into child tasks. If, after the task was created, a person narrowed its routes or chose a model for the whole task, the parts did not get it: they took routes from the settings and the CLI's default model. Now every part takes the parent's current route set, its model ceiling and its model, CLI and effort choice for the whole task."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Дочерние задачи большой задачи наследуют суженный набор маршрутов, потолок модели и выбор модели, CLI и усилия, сделанный для всей задачи после её создания.",
+        "en": "Child tasks of a large task inherit the narrowed route set, the model ceiling and the model, CLI and effort choice made for the whole task after it was created."
+      },
+      "how": {
+        "ru": "Выбор для отдельного куска или шага родителя остаётся его и детям не передаётся; предпроверка ребёнка проверяет маршруты родителя, а не настройки.",
+        "en": "A choice for a single piece or step of the parent stays with it and does not pass to the children; the child's preflight checks the parent's routes, not the settings."
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Сообщение шагу не пропадает молча: заметка, если шаг кончился раньше",
+    "en": "A message to a step is never lost silently: a note when the step ended first"
+  },
+  "summary": {
+    "ru": "Текст «На доработку» получает текущий шаг задачи на ближайшей границе хода. Если шаг кончался раньше этой границы, сообщение пропадало без следа. Теперь лента задачи называет такой случай.",
+    "en": "The «What to rework» text reaches the task's current step at the next turn boundary. If the step ended before that boundary, the message vanished without a trace. Now the task feed names that case."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Заметка «Сообщение шагу не доставлено — шаг уже кончился» в ленте задачи — одна на каждое такое сообщение. Справка «Задачи ядра» описывает этот случай рядом с «На доработку».",
+        "en": "The note «Message to the step not delivered — the step had already ended» in the task feed — one per such message. The «Core tasks» help describes the case next to «What to rework»."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ]
+}

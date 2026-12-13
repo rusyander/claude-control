@@ -46,9 +46,11 @@ group or the user names it.
   a backend report.
 - **Any code to review** — MR, branch, directory, whole repo → `agentdeck-kit:deep-review`: findings proved by a run
   or `file:line`, second entry from the contract (docs/API vs stand, `axis-2.md` §h), report in
-  `.agent/reviews/`, forge inline on request; floors
+  `.agent/reviews/`, someone else's MR published to the forge unasked; floors
   `deep-review/references/{backend,frontend,data-deploy}.md`, proof ladder L0–L4 `live-proof.md`;
-  tools `review-plan` (lanes, rounds, ledger) · `review-sweep` · `review-harness` (L3 stand) ·
+  tools `review-plan` (lanes, rounds, ledger; default mixed mode = Sonnet lanes + Opus claims twin `--twin`;
+  'strict' / 'thorough' → all Opus; 'quick' / 'surface' → critical preset, critical + important zones deep, the rest
+  skimmed; 'economical' / 'overview' → `--preset breadth`) · `review-sweep` · `review-harness` (L3 stand) ·
   `review-eval` (regression set, `eval.md`). "what did they answer on the review", or the author has replied →
   `node <kit>/tools/review-sync.mjs <report> [--write]` (`--all` = calibration). Own _just-made_
   fixes: correctness → the six classes of `deep-review/references/axis-1.md` (siblings + parity at
@@ -56,6 +58,9 @@ group or the user names it.
 - **A live check on the stand** → no skill: the `live-check` situational rule arrives when a stand
   or browser run starts; depth and entry points from `node <kit>/tools/risk-tier.mjs`. Stand down →
   `agentdeck-kit:stand-doctor`.
+- **An action bound to one moment** (git write, published text, forge or tracker call, test run, docker, PDF,
+  config edit …) → `agentdeck-kit:situational-rules`: its table names the reference to read first; on Claude
+  Code the rule-injector hook delivers it unasked.
 - **Running agent work to watch live** ("watch it live", "watch the group", "fix everything", "be the watchdog") →
   `agentdeck-kit:watchdog`, every deviation fixed at once; an AgentDeck core task step is watched as its Claude Code session.
 - **A design or UX question code has to answer** ("which layout?") → `agentdeck-kit:prototype`: throwaway variants,
@@ -68,7 +73,7 @@ group or the user names it.
 - **"It's slow"** → `agentdeck-kit:perf-audit`: measure first (bundle, network, renders, timings), then fix.
 - **Untranslated UI text or locale drift** → `agentdeck-kit:i18n-audit` (drift gate `tools/i18n-keydiff.mjs`, plural-aware).
 - **Accessibility asked for** (keyboard, contrast, aria) → `agentdeck-kit:a11y-audit`.
-- **Frontend types disagree with the API** → `agentdeck-kit:api-contract-sync`: frontend fixed, backend read-only.
+- **Frontend types disagree with the API** → `agentdeck-kit:api-contract-sync`: the wrong side is fixed, backend included.
 - **A batch of same-shaped units** ("in every file", "en masse", migration sweeps) → `agentdeck-kit:batch-runner`:
   one bounded-context worker per unit, ≥8 homogeneous units, else direct.
 
@@ -98,14 +103,18 @@ For when the _discipline_, not the task, is the problem; the skills above pull t
   remarks (`node <kit>/tools/review-harvest.mjs` pulls them from the forge through `glab`) and feedback memories;
   loaded before the first edit, one self-review per finished batch; `agentdeck-kit:deep-review` and
   `agentdeck-kit:refactor-code-health` read it.
-- `agentdeck-kit:frontend-architecture` — React/TS doctrine, opt-in per project via a project-profile binding; the
+- `agentdeck-kit:frontend-architecture` — React/TS and Flutter/Dart doctrine (Flutter: `flutter-*.md` modules), opt-in per project via a project-profile binding; the
   project idiom outranks it EXCEPT invariants 9/10 (`colocation.md` / `styles.md`), which no idiom waives. Cross-file gate: `node <kit>/tools/fe-arch-check.mjs <src>`.
+  Also the tooling floor (Node ≥22.12, pnpm 12, TS 7/oxlint) and `migration.md` for moving an existing project, on request.
 - `agentdeck-kit:token-economy` — multi-step work, subagents, bloating context: subagent I/O contract, tiered
   verification, model tiering.
 - `agentdeck-kit:skill-authoring` — writing, editing or auditing a skill: invocation axis, information ladder, pruning
   verdicts.
 - `agentdeck-kit:config-draft` — changing the agent config layer (rule, hook, skill, instruction file): which layer
   carries the meaning, draft → gate → English final → gate → proved write. Routed by `skill-hint`.
+- One habit each, short enough for a small model: `agentdeck-kit:read-before-edit`, `agentdeck-kit:one-step-at-a-time`,
+  `agentdeck-kit:fix-red-green`, `agentdeck-kit:verify-by-running`, `agentdeck-kit:report-honestly`,
+  `agentdeck-kit:commit-message` — each description names its moment.
 
 ## Keeping this honest
 

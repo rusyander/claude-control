@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { freshShared } from '@agentdeck/contracts/core/fresh-read';
 import { defaultCoreHome } from './core-home.ts';
 import { powershellExe, runTool, type ToolRun } from './run-tool.ts';
 
@@ -214,7 +215,14 @@ public static class AgentdeckCoreHelper {
     int read = 0, gone = 0, other = 0, closed = 0;
     StringBuilder sb = new StringBuilder();
     sb.Append("reader ").Append(reader.Substring(5)).Append('\\n');
-    foreach (long[] row in Snapshot()) {
+    List<string> names = new List<string>();
+    List<long[]> rows = Snapshot(names);
+    for (int i = 0; i < rows.Count; i++) {
+      long[] row = rows[i];
+      // conhost.exe — хост консоли, который Windows даёт консольному ребёнку, запущенному скрытым или
+      // из родителя без консоли: копирует окружение клиента, работы не делает и уходит с последним
+      // клиентом. Меченым процессом дерева он не бывает (20.11: поиск находил ребёнка дважды).
+      if (string.Equals(names[i], "conhost.exe", StringComparison.OrdinalIgnoreCase)) continue;
       int pid = (int)row[0];
       IntPtr handle = OpenProcess(0x1000 | 0x0010, false, pid);
       if (handle != IntPtr.Zero) {
@@ -395,10 +403,27 @@ function ensureCacheDir(dll: string): void {
 }
 
 /**
+ * Чтения без плана (`table`, `tcp`) — одно на очередь вопросов, начатое после вопроса
+ * (`freshShared`): пир каждой команды и опросы иначе запускали по PowerShell на вопрос, и на
+ * загруженной машине они копились. `kill` и `environ` не делятся никогда: у них свой план.
+ */
+const sharedReads = new Map<'table' | 'tcp', () => Promise<ToolRun>>();
+
+/**
  * Один запуск помощника; `plan` — для `kill` строки `pid created` через `;`, для `environ` —
  * искомая строка окружения `NAME=VALUE`.
  */
 export function runWinHelper(op: HelperOp, plan = ''): Promise<ToolRun> {
+  if (plan !== '' || (op !== 'table' && op !== 'tcp')) return spawnHelper(op, plan);
+  let read = sharedReads.get(op);
+  if (!read) {
+    read = freshShared(() => spawnHelper(op, ''));
+    sharedReads.set(op, read);
+  }
+  return read();
+}
+
+function spawnHelper(op: HelperOp, plan: string): Promise<ToolRun> {
   encoded ??= Buffer.from(SCRIPT, 'utf16le').toString('base64');
   const dll = helperDllPath();
   ensureCacheDir(dll);

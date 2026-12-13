@@ -52,7 +52,7 @@ const PLATFORM: Platform = {
 const GATEWAY = { enabled: true, port: 5179, forceStream: true };
 const PATHS = { claudeSettings: 'C:/tmp/claude/settings.json' };
 
-function targetsOf(model = 'gpt-4o'): ContourTarget[] {
+function targetsOf(model = 'gpt-6.1-sol'): ContourTarget[] {
   const managed = buildManagedProfile(PLATFORM, GATEWAY, model);
   return describeContourTargets(managed, PLATFORM.id, GATEWAY.port, PATHS);
 }
@@ -106,7 +106,7 @@ describe('цели с переменными окружения', () => {
     expect(planValue(claude, 'ANTHROPIC_BASE_URL')).toBe(
       'http://127.0.0.1:5179/company-dev/_s/terminal',
     );
-    expect(planValue(claude, 'ANTHROPIC_MODEL')).toBe('gpt-4o');
+    expect(planValue(claude, 'ANTHROPIC_MODEL')).toBe('gpt-6.1-sol');
     expect(planValue(claude, 'ANTHROPIC_AUTH_TOKEN')).toBe(PLACEHOLDER_KEY);
     expect(claude.plan.find((item) => item.key === 'ANTHROPIC_AUTH_TOKEN')?.placeholder).toBe(true);
   });
@@ -162,7 +162,7 @@ describe('цели с куском конфигурации', () => {
     const file = listProviders().find((item) => item.id === 'codex')?.endpointFile;
     if (!file) throw new Error('у codex нет endpointFile');
     const name = contourEntryName(PLATFORM.id);
-    const plan = filePlanFor(file, PLATFORM.id, 5179, 'gpt-4o');
+    const plan = filePlanFor(file, PLATFORM.id, 5179, 'gpt-6.1-sol');
     const valueOf = (key: string) => plan.find((item) => item.key === key)?.value;
 
     expect(valueOf(`model_providers.${name}.base_url`)).toBe(
@@ -183,7 +183,7 @@ describe('цели с куском конфигурации', () => {
       'http://127.0.0.1:5179/company-dev/_s/terminal/v1',
     );
     expect(planValue(cont, `models[${name}].provider`)).toBe('openai');
-    expect(planValue(cont, `models[${name}].model`)).toBe('gpt-4o');
+    expect(planValue(cont, `models[${name}].model`)).toBe('gpt-6.1-sol');
     expect(planValue(cont, `models[${name}].apiKey`)).toBe(PLACEHOLDER_KEY);
   });
 });

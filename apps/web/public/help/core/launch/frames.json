@@ -8,48 +8,48 @@
       "file": "01-form.png",
       "masked": 1,
       "width": 988,
-      "height": 745,
-      "shotAt": "2026-11-03T18:55:12.117Z",
-      "text": "Задача Название Коротко: что должно получиться. Требования Текст задачи целиком — ядро хранит его как источник требований. Репозитории Путь к репозиторию База Ветка или коммит; пусто — ветка по умолчанию. Добавить репозиторий Сценарий Исправление ошибки Новая возможность Рефакторинг Только ревью Задача из трекера Ответы ревьюерам Пресет ядра или сохранённый сценарий из библиотеки. Ждать CI после публикации По умолчанию выключено: ядро не ждёт пайплайн, пока вы не попросите для этой задачи. Файл репозитория это решение не включает. Оценить",
+      "height": 1079,
+      "shotAt": "2026-11-11T09:33:03.519Z",
+      "text": "Задача Источник Текст Задача трекера Голос Несколько пунктов Откуда требования: текст ниже, задача трекера, диктовка или несколько пунктов — одной задачей или группой. Название Коротко: что должно получиться. Требования Текст задачи целиком — ядро хранит его как источник требований. Репозитории Путь к репозиторию База Ветка или коммит; пусто — ветка по умолчанию. Добавить репозиторий Сценарий Исправление ошибки Новая возможность Рефакторинг Только ревью Задача из трекера Ответы ревьюерам Ведущий Пресет ядра или сохранённый сценарий из библиотеки. Режим моделей ревью По настройке Смешанный Строгий Быстрый Какой моделью шаг ревью зовёт дорожки и проверяющих. «По настройке» — как в блоке «Ведение задачи», если в запросе нет слова режима. Ждать CI после публикации По умолчанию выключено: ядро не ждёт пайплайн, пока вы не попросите для этой задачи. Файл репозитория это решение не включает. Где остановиться до плана до MR до конца До плана — задача ждёт вашего «Запустить» после деления; до MR — открывает MR и останавливается; до конца — ведёт и дальше. Оценить В очередь",
       "en": {
         "file": "01-form.en.png",
         "masked": 1,
         "width": 988,
-        "height": 745,
-        "shotAt": "2026-11-03T18:55:45.313Z",
-        "text": "Task Title Briefly: what should come out. Requirements The whole task text — the core stores it as the requirements source. Repositories Repository path Base Branch or commit; empty — the default branch. Add repository Scenario Bug fix New feature Refactoring Review only Tracker ticket Reviewer replies A core preset or a saved scenario from the library. Wait for CI after publishing Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on. Estimate",
+        "height": 1079,
+        "shotAt": "2026-11-11T09:34:05.758Z",
+        "text": "Task Source Text Tracker issue Voice Several items Where the requirements come from: the text below, a tracker issue, dictation or several items — as one task or as a group. Title Briefly: what should come out. Requirements The whole task text — the core stores it as the requirements source. Repositories Repository path Base Branch or commit; empty — the default branch. Add repository Scenario Bug fix New feature Refactoring Review only Tracker ticket Reviewer replies Lead A core preset or a saved scenario from the library. Review model mode As set Mixed Strict Fast Which model the review step uses for its lanes and provers. “As set” follows the Task leading block unless the request names a mode. Wait for CI after publishing Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on. Where to stop at the plan at the MR to the end At the plan — the task waits for your “Launch” after the split; at the MR — opens the MR and stops; to the end — keeps going. Estimate To queue",
         "seal": {
-          "png": "3e1382c0d82ba7a5",
-          "text": "e97d8b9bdf8f1a5f"
+          "png": "bc4e7e464576fb60",
+          "text": "a7a395e1b7de5ebd"
         }
       },
       "dark": {
         "file": "01-form.dark.png",
         "masked": 1,
         "width": 988,
-        "height": 745,
-        "shotAt": "2026-11-03T18:56:24.433Z",
-        "text": "Задача Название Коротко: что должно получиться. Требования Текст задачи целиком — ядро хранит его как источник требований. Репозитории Путь к репозиторию База Ветка или коммит; пусто — ветка по умолчанию. Добавить репозиторий Сценарий Исправление ошибки Новая возможность Рефакторинг Только ревью Задача из трекера Ответы ревьюерам Пресет ядра или сохранённый сценарий из библиотеки. Ждать CI после публикации По умолчанию выключено: ядро не ждёт пайплайн, пока вы не попросите для этой задачи. Файл репозитория это решение не включает. Оценить",
+        "height": 1079,
+        "shotAt": "2026-11-11T09:35:09.532Z",
+        "text": "Задача Источник Текст Задача трекера Голос Несколько пунктов Откуда требования: текст ниже, задача трекера, диктовка или несколько пунктов — одной задачей или группой. Название Коротко: что должно получиться. Требования Текст задачи целиком — ядро хранит его как источник требований. Репозитории Путь к репозиторию База Ветка или коммит; пусто — ветка по умолчанию. Добавить репозиторий Сценарий Исправление ошибки Новая возможность Рефакторинг Только ревью Задача из трекера Ответы ревьюерам Ведущий Пресет ядра или сохранённый сценарий из библиотеки. Режим моделей ревью По настройке Смешанный Строгий Быстрый Какой моделью шаг ревью зовёт дорожки и проверяющих. «По настройке» — как в блоке «Ведение задачи», если в запросе нет слова режима. Ждать CI после публикации По умолчанию выключено: ядро не ждёт пайплайн, пока вы не попросите для этой задачи. Файл репозитория это решение не включает. Где остановиться до плана до MR до конца До плана — задача ждёт вашего «Запустить» после деления; до MR — открывает MR и останавливается; до конца — ведёт и дальше. Оценить В очередь",
         "seal": {
-          "png": "e1d281c7d30354f0",
-          "text": "0d2020d656094ecc"
+          "png": "0baae21dde1175d3",
+          "text": "6d272e10846f85e0"
         }
       },
       "darkEn": {
         "file": "01-form.dark.en.png",
         "masked": 1,
         "width": 988,
-        "height": 745,
-        "shotAt": "2026-11-03T18:57:12.163Z",
-        "text": "Task Title Briefly: what should come out. Requirements The whole task text — the core stores it as the requirements source. Repositories Repository path Base Branch or commit; empty — the default branch. Add repository Scenario Bug fix New feature Refactoring Review only Tracker ticket Reviewer replies A core preset or a saved scenario from the library. Wait for CI after publishing Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on. Estimate",
+        "height": 1079,
+        "shotAt": "2026-11-11T09:36:13.039Z",
+        "text": "Task Source Text Tracker issue Voice Several items Where the requirements come from: the text below, a tracker issue, dictation or several items — as one task or as a group. Title Briefly: what should come out. Requirements The whole task text — the core stores it as the requirements source. Repositories Repository path Base Branch or commit; empty — the default branch. Add repository Scenario Bug fix New feature Refactoring Review only Tracker ticket Reviewer replies Lead A core preset or a saved scenario from the library. Review model mode As set Mixed Strict Fast Which model the review step uses for its lanes and provers. “As set” follows the Task leading block unless the request names a mode. Wait for CI after publishing Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on. Where to stop at the plan at the MR to the end At the plan — the task waits for your “Launch” after the split; at the MR — opens the MR and stops; to the end — keeps going. Estimate To queue",
         "seal": {
-          "png": "2aa67fececcac4a9",
-          "text": "e97d8b9bdf8f1a5f"
+          "png": "bbfefa9289670392",
+          "text": "a7a395e1b7de5ebd"
         }
       },
       "seal": {
-        "png": "6f6dff290c0f1288",
-        "text": "0d2020d656094ecc"
+        "png": "526665f4359170f3",
+        "text": "6d272e10846f85e0"
       }
     },
     {
@@ -58,48 +58,48 @@
       "file": "02-estimate.png",
       "masked": 5,
       "width": 988,
-      "height": 208,
-      "shotAt": "2026-11-03T18:55:18.158Z",
-      "text": "Оценка Оценивается Задача 01a1a2c3-f9a8-7000-a8d1-e503d4093d75 Время неизвестно Токены неизвестно Разброс неизвестно истории прогонов нет — ядро чисел не придумывает",
+      "height": 227,
+      "shotAt": "2026-11-11T09:33:16.333Z",
+      "text": "Оценка Оценивается Задача 01a1c9f4-465d-7000-8228-7585ca0ee8ba Время неизвестно Токены неизвестно Разброс неизвестно Режим ревью Смешанный по профилю истории прогонов нет — ядро чисел не придумывает",
       "en": {
         "file": "02-estimate.en.png",
         "masked": 5,
         "width": 988,
-        "height": 208,
-        "shotAt": "2026-11-03T18:55:52.938Z",
-        "text": "Estimate Estimating Task 01a1a2c4-780f-7000-bf5f-d3697da794b8 Time unknown Tokens unknown Spread unknown no run history — the core does not invent numbers",
+        "height": 227,
+        "shotAt": "2026-11-11T09:34:22.395Z",
+        "text": "Estimate Estimating Task 01a1c9f5-3223-7000-86a2-69c29588bc91 Time unknown Tokens unknown Spread unknown Review mode Mixed from the profile no run history — the core does not invent numbers",
         "seal": {
-          "png": "82626fb9d8148d17",
-          "text": "e059aa9b0498ad0c"
+          "png": "aee81436b0f4b3d0",
+          "text": "a4820786f24c2339"
         }
       },
       "dark": {
         "file": "02-estimate.dark.png",
         "masked": 5,
         "width": 988,
-        "height": 208,
-        "shotAt": "2026-11-03T18:56:32.573Z",
-        "text": "Оценка Оценивается Задача 01a1a2c5-119e-7000-a68c-95f74e28928e Время неизвестно Токены неизвестно Разброс неизвестно истории прогонов нет — ядро чисел не придумывает",
+        "height": 227,
+        "shotAt": "2026-11-11T09:35:29.511Z",
+        "text": "Оценка Оценивается Задача 01a1c9f6-38a7-7000-8dae-f56de13b375c Время неизвестно Токены неизвестно Разброс неизвестно Режим ревью Смешанный по профилю истории прогонов нет — ядро чисел не придумывает",
         "seal": {
-          "png": "2e05889b3e1891bb",
-          "text": "13a8572dbe61277e"
+          "png": "35aa41d535d80270",
+          "text": "68fd7d3ffd600998"
         }
       },
       "darkEn": {
         "file": "02-estimate.dark.en.png",
         "masked": 5,
         "width": 988,
-        "height": 208,
-        "shotAt": "2026-11-03T18:57:19.786Z",
-        "text": "Estimate Estimating Task 01a1a2c5-cce1-7000-ada6-e3449f5cf0f3 Time unknown Tokens unknown Spread unknown no run history — the core does not invent numbers",
+        "height": 227,
+        "shotAt": "2026-11-11T09:36:25.312Z",
+        "text": "Estimate Estimating Task 01a1c9f7-1b98-7000-9d7e-343397c599ce Time unknown Tokens unknown Spread unknown Review mode Mixed from the profile no run history — the core does not invent numbers",
         "seal": {
-          "png": "55708036a84dfe87",
-          "text": "c37cf6c7387fb429"
+          "png": "ff38e2c1d9b8aa75",
+          "text": "bb8d232a8ff7bc0b"
         }
       },
       "seal": {
-        "png": "d05897baa1b955ba",
-        "text": "bdcc14089aa9b826"
+        "png": "636f0521e850ccab",
+        "text": "c829ce95bc8a65c3"
       }
     },
     {
@@ -158,14 +158,14 @@
       "file": "04-rejected.png",
       "masked": 0,
       "width": 988,
-      "height": 219,
+      "height": 218,
       "shotAt": "2026-11-03T18:55:19.407Z",
       "text": "Отвергнутые правки сценария Репозиторий не может расширить то, что задали вы или ядро: эти значения не применены. Уровень 4 ciWait = true repo-a115562e: .agentdeck/scenario.json: CI wait is the user's live decision for this task (R:S1-09), never a file's",
       "en": {
         "file": "04-rejected.en.png",
         "masked": 0,
         "width": 988,
-        "height": 201,
+        "height": 200,
         "shotAt": "2026-11-03T18:55:54.138Z",
         "text": "Rejected scenario edits A repository cannot widen what you or the core set: these values were not applied. Level 4 ciWait = true repo-a115562e: .agentdeck/scenario.json: CI wait is the user's live decision for this task (R:S1-09), never a file's",
         "seal": {
@@ -177,7 +177,7 @@
         "file": "04-rejected.dark.png",
         "masked": 1,
         "width": 988,
-        "height": 219,
+        "height": 218,
         "shotAt": "2026-11-03T18:56:33.823Z",
         "text": "Отвергнутые правки сценария Репозиторий не может расширить то, что задали вы или ядро: эти значения не применены. Уровень 4 ciWait = true repo-a115562e: .agentdeck/scenario.json: CI wait is the user's live decision for this task (R:S1-09), never a file's",
         "seal": {
@@ -189,7 +189,7 @@
         "file": "04-rejected.dark.en.png",
         "masked": 0,
         "width": 988,
-        "height": 201,
+        "height": 200,
         "shotAt": "2026-11-03T18:57:20.967Z",
         "text": "Rejected scenario edits A repository cannot widen what you or the core set: these values were not applied. Level 4 ciWait = true repo-a115562e: .agentdeck/scenario.json: CI wait is the user's live decision for this task (R:S1-09), never a file's",
         "seal": {
@@ -208,14 +208,14 @@
       "file": "05-split.png",
       "masked": 1,
       "width": 988,
-      "height": 477,
+      "height": 476,
       "shotAt": "2026-11-03T18:55:36.763Z",
       "text": "Деление на части предложил план проверка приняла Часть 1 Имя Репозиторий repo-a115562e Свои пути По одному пути или маске в строке. Меняет контракт Оценка части: неизвестно, неизвестно Добавить часть Сохранить деление",
       "en": {
         "file": "05-split.en.png",
         "masked": 1,
         "width": 988,
-        "height": 477,
+        "height": 476,
         "shotAt": "2026-11-03T18:56:17.607Z",
         "text": "Split into parts proposed by the plan accepted by the check Part 1 Name Repository repo-a115562e Owned paths One path or mask per line. Changes a contract Part estimate: unknown, unknown Add part Save split",
         "seal": {
@@ -227,7 +227,7 @@
         "file": "05-split.dark.png",
         "masked": 1,
         "width": 988,
-        "height": 477,
+        "height": 476,
         "shotAt": "2026-11-03T18:57:02.510Z",
         "text": "Деление на части предложил план проверка приняла Часть 1 Имя Репозиторий repo-a115562e Свои пути По одному пути или маске в строке. Меняет контракт Оценка части: неизвестно, неизвестно Добавить часть Сохранить деление",
         "seal": {
@@ -239,7 +239,7 @@
         "file": "05-split.dark.en.png",
         "masked": 1,
         "width": 988,
-        "height": 477,
+        "height": 476,
         "shotAt": "2026-11-03T18:57:51.123Z",
         "text": "Split into parts proposed by the plan accepted by the check Part 1 Name Repository repo-a115562e Owned paths One path or mask per line. Changes a contract Part estimate: unknown, unknown Add part Save split",
         "seal": {
@@ -258,14 +258,14 @@
       "file": "06-launch.png",
       "masked": 1,
       "width": 988,
-      "height": 137,
+      "height": 136,
       "shotAt": "2026-11-03T18:55:37.371Z",
       "text": "Запуск Запустить",
       "en": {
         "file": "06-launch.en.png",
         "masked": 1,
         "width": 988,
-        "height": 137,
+        "height": 136,
         "shotAt": "2026-11-03T18:56:18.184Z",
         "text": "Launch Launch",
         "seal": {
@@ -277,7 +277,7 @@
         "file": "06-launch.dark.png",
         "masked": 1,
         "width": 988,
-        "height": 137,
+        "height": 136,
         "shotAt": "2026-11-03T18:57:03.135Z",
         "text": "Запуск Запустить",
         "seal": {
@@ -289,7 +289,7 @@
         "file": "06-launch.dark.en.png",
         "masked": 1,
         "width": 988,
-        "height": 137,
+        "height": 136,
         "shotAt": "2026-11-03T18:57:51.715Z",
         "text": "Launch Launch",
         "seal": {
@@ -308,48 +308,48 @@
       "file": "07-review-link.png",
       "masked": 2,
       "width": 988,
-      "height": 452,
-      "shotAt": "2026-11-03T18:55:41.941Z",
-      "text": "Ревью MR по ссылке Ядро читает MR у форжа, проводит ревью его изменений в копии ветки MR и затем спрашивает, что делать с замечаниями: починить в копии, отписать в MR, и то и другое или ничего. Без вашего ответа ничего не отправляется. Ссылка на MR или PR GitLab …/-/merge_requests/N или GitHub …/pull/N. Путь к репозиторию Основная папка проекта MR: по её remote ядро выбирает форж и проект. У этого remote нет API форжа (только пуш и ссылка): MR не прочесть. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Открыть ревью",
+      "height": 563,
+      "shotAt": "2026-11-11T09:33:22.030Z",
+      "text": "Ревью MR по ссылке Ядро читает MR у форжа, проводит ревью его изменений в копии ветки MR и затем спрашивает, что делать с замечаниями: починить в копии, отписать в MR, и то и другое или ничего. Без вашего ответа ничего не отправляется. Ссылка на MR или PR GitLab …/-/merge_requests/N или GitHub …/pull/N. Путь к репозиторию Основная папка проекта MR: по её remote ядро выбирает форж и проект. Режим моделей ревью По настройке Смешанный Строгий Быстрый Какой моделью ревью зовёт дорожки и проверяющих. «По настройке» — как в блоке «Ведение задачи». У этого remote нет API форжа (только пуш и ссылка): MR не прочесть. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Открыть ревью",
       "en": {
         "file": "07-review-link.en.png",
         "masked": 2,
         "width": 988,
-        "height": 452,
-        "shotAt": "2026-11-03T18:56:21.207Z",
-        "text": "Review an MR by link The core reads the MR from the forge, reviews its changes in a copy of the MR branch and then asks what to do with the findings: fix in the copy, post to the MR, both or nothing. Nothing is pushed without your answer. MR or PR link GitLab …/-/merge_requests/N or GitHub …/pull/N. Repository path The main checkout of the MR project: the core picks the forge and the project by its remote. No forge API for this remote (push and link only): the MR cannot be read. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Open the review",
+        "height": 545,
+        "shotAt": "2026-11-11T09:34:28.184Z",
+        "text": "Review an MR by link The core reads the MR from the forge, reviews its changes in a copy of the MR branch and then asks what to do with the findings: fix in the copy, post to the MR, both or nothing. Nothing is pushed without your answer. MR or PR link GitLab …/-/merge_requests/N or GitHub …/pull/N. Repository path The main checkout of the MR project: the core picks the forge and the project by its remote. Review model mode As set Mixed Strict Fast Which model the review uses for its lanes and provers. “As set” follows the Task leading block. No forge API for this remote (push and link only): the MR cannot be read. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Open the review",
         "seal": {
-          "png": "e2a9837d48ab9a2e",
-          "text": "b5c051a75c51ca35"
+          "png": "eb19d8eda6763f4a",
+          "text": "fdfb9e72294a5cd8"
         }
       },
       "dark": {
         "file": "07-review-link.dark.png",
         "masked": 2,
         "width": 988,
-        "height": 452,
-        "shotAt": "2026-11-03T18:57:06.689Z",
-        "text": "Ревью MR по ссылке Ядро читает MR у форжа, проводит ревью его изменений в копии ветки MR и затем спрашивает, что делать с замечаниями: починить в копии, отписать в MR, и то и другое или ничего. Без вашего ответа ничего не отправляется. Ссылка на MR или PR GitLab …/-/merge_requests/N или GitHub …/pull/N. Путь к репозиторию Основная папка проекта MR: по её remote ядро выбирает форж и проект. У этого remote нет API форжа (только пуш и ссылка): MR не прочесть. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Открыть ревью",
+        "height": 563,
+        "shotAt": "2026-11-11T09:35:38.732Z",
+        "text": "Ревью MR по ссылке Ядро читает MR у форжа, проводит ревью его изменений в копии ветки MR и затем спрашивает, что делать с замечаниями: починить в копии, отписать в MR, и то и другое или ничего. Без вашего ответа ничего не отправляется. Ссылка на MR или PR GitLab …/-/merge_requests/N или GitHub …/pull/N. Путь к репозиторию Основная папка проекта MR: по её remote ядро выбирает форж и проект. Режим моделей ревью По настройке Смешанный Строгий Быстрый Какой моделью ревью зовёт дорожки и проверяющих. «По настройке» — как в блоке «Ведение задачи». У этого remote нет API форжа (только пуш и ссылка): MR не прочесть. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Открыть ревью",
         "seal": {
-          "png": "274e058ee38aae8d",
-          "text": "d0d580e53301a328"
+          "png": "cc5b114f4576a1f9",
+          "text": "66336edf0a5a8080"
         }
       },
       "darkEn": {
         "file": "07-review-link.dark.en.png",
         "masked": 2,
         "width": 988,
-        "height": 452,
-        "shotAt": "2026-11-03T18:57:56.807Z",
-        "text": "Review an MR by link The core reads the MR from the forge, reviews its changes in a copy of the MR branch and then asks what to do with the findings: fix in the copy, post to the MR, both or nothing. Nothing is pushed without your answer. MR or PR link GitLab …/-/merge_requests/N or GitHub …/pull/N. Repository path The main checkout of the MR project: the core picks the forge and the project by its remote. No forge API for this remote (push and link only): the MR cannot be read. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Open the review",
+        "height": 545,
+        "shotAt": "2026-11-11T09:36:29.920Z",
+        "text": "Review an MR by link The core reads the MR from the forge, reviews its changes in a copy of the MR branch and then asks what to do with the findings: fix in the copy, post to the MR, both or nothing. Nothing is pushed without your answer. MR or PR link GitLab …/-/merge_requests/N or GitHub …/pull/N. Repository path The main checkout of the MR project: the core picks the forge and the project by its remote. Review model mode As set Mixed Strict Fast Which model the review uses for its lanes and provers. “As set” follows the Task leading block. No forge API for this remote (push and link only): the MR cannot be read. https://tracker.example/group/app.git: no forge API for this remote (push + link only) Open the review",
         "seal": {
-          "png": "987015be2f6360f9",
-          "text": "b5c051a75c51ca35"
+          "png": "60c143da2bb42ed8",
+          "text": "fdfb9e72294a5cd8"
         }
       },
       "seal": {
-        "png": "203adad9e8c1c955",
-        "text": "d0d580e53301a328"
+        "png": "db8daa8159f0cd46",
+        "text": "66336edf0a5a8080"
       }
     },
     {
@@ -408,7 +408,7 @@
       "file": "09-lead.png",
       "masked": 0,
       "width": 988,
-      "height": 755,
+      "height": 754,
       "shotAt": "2026-11-07T08:47:19.627Z",
       "text": "Настройки ведения Профиль задаёт ступени ролей и параллельность; правка проекта сильнее умолчаний машины. Предела расхода нет намеренно — расход судит наблюдатель. Область Умолчания машины Профиль Экономно Усилие medium у всех ролей, 2 сеанса сразу. Сбалансировано Усилие high, 4 сеанса сразу. По умолчанию. Максимум качества Разведка и план на ступень выше, ревью xhigh, 6 сеансов сразу. по профилю Подробно Сохранить Сброс обучения Ключ обучения поднимает ступень после провалов первых проходов. Сброс снимает подъём целиком; пробы до сброса больше не считаются. Проект Вид шага intake plan research split work review fix answer-reviewers report custom chat CLI Маршрут Модель Пусто — модель по умолчанию. Роль по виду шага Разбор Разведка План Работа Механическая работа Ревью Сборка Сбросить ключ",
       "seal": {
@@ -419,7 +419,7 @@
         "file": "09-lead.en.png",
         "masked": 0,
         "width": 988,
-        "height": 755,
+        "height": 754,
         "shotAt": "2026-11-07T08:47:26.650Z",
         "text": "Leading settings The profile sets role rungs and parallelism; a project edit beats the machine defaults. There is no spend cap on purpose — the observer judges spend. Scope Machine defaults Profile Economy Medium effort for every role, 2 sessions at once. Balanced High effort, 4 sessions at once. The default. Maximum quality Recon and plan one rung higher, review at xhigh, 6 sessions at once. from the profile Details Save Learning reset A learning key raises the rung after failed first passes. A reset removes the raise entirely; samples before it no longer count. Project Step kind intake plan research split work review fix answer-reviewers report custom chat CLI Route Model Empty — the default model. Role by step kind Intake Recon Plan Work Mechanical work Review Integration Reset the key",
         "seal": {
@@ -431,7 +431,7 @@
         "file": "09-lead.dark.png",
         "masked": 0,
         "width": 988,
-        "height": 755,
+        "height": 754,
         "shotAt": "2026-11-07T08:47:33.868Z",
         "text": "Настройки ведения Профиль задаёт ступени ролей и параллельность; правка проекта сильнее умолчаний машины. Предела расхода нет намеренно — расход судит наблюдатель. Область Умолчания машины Профиль Экономно Усилие medium у всех ролей, 2 сеанса сразу. Сбалансировано Усилие high, 4 сеанса сразу. По умолчанию. Максимум качества Разведка и план на ступень выше, ревью xhigh, 6 сеансов сразу. по профилю Подробно Сохранить Сброс обучения Ключ обучения поднимает ступень после провалов первых проходов. Сброс снимает подъём целиком; пробы до сброса больше не считаются. Проект Вид шага intake plan research split work review fix answer-reviewers report custom chat CLI Маршрут Модель Пусто — модель по умолчанию. Роль по виду шага Разбор Разведка План Работа Механическая работа Ревью Сборка Сбросить ключ",
         "seal": {
@@ -443,7 +443,7 @@
         "file": "09-lead.dark.en.png",
         "masked": 0,
         "width": 988,
-        "height": 755,
+        "height": 754,
         "shotAt": "2026-11-07T08:47:39.949Z",
         "text": "Leading settings The profile sets role rungs and parallelism; a project edit beats the machine defaults. There is no spend cap on purpose — the observer judges spend. Scope Machine defaults Profile Economy Medium effort for every role, 2 sessions at once. Balanced High effort, 4 sessions at once. The default. Maximum quality Recon and plan one rung higher, review at xhigh, 6 sessions at once. from the profile Details Save Learning reset A learning key raises the rung after failed first passes. A reset removes the raise entirely; samples before it no longer count. Project Step kind intake plan research split work review fix answer-reviewers report custom chat CLI Route Model Empty — the default model. Role by step kind Intake Recon Plan Work Mechanical work Review Integration Reset the key",
         "seal": {
@@ -506,49 +506,49 @@
       "id": "11-group-estimate",
       "side": "panel",
       "file": "11-group-estimate.png",
-      "masked": 5,
+      "masked": 2,
       "width": 988,
-      "height": 633,
-      "shotAt": "2026-11-07T09:41:36.197Z",
-      "text": "Оценка Оценивается Задача 01a1b562-6e1e-7000-896c-cedf2f3bcf1c Время неизвестно Токены неизвестно Разброс неизвестно истории прогонов нет — ядро чисел не придумывает Ведение Профиль Сбалансировано Класс задачи решится после разведки Сеансов сразу 4 Ожидание места сеанса сразу — место свободно Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта Группа group-01a1b562-65ca-7141-adab-2bc5dedb654a: задач 2 Числа и ход ниже — первой задачи группы; каждая задача группы открывается в «Задачах ядра». Задача 1: 01a1b562-6e1e-7000-896c-cedf2f3bcf1c Задача 2: 01a1b562-6fd4-7000-ac9e-19d01082d643",
+      "height": 652,
+      "shotAt": "2026-11-11T09:34:00.179Z",
+      "text": "Оценка Оценивается Задача 01a1c9f4-9ac6-7000-9455-52b50916fc89 Время неизвестно Токены неизвестно Разброс неизвестно Режим ревью Смешанный по профилю истории прогонов нет — ядро чисел не придумывает Ведение Профиль Сбалансировано Класс задачи решится после разведки Сеансов сразу 4 Ожидание места сеанса сразу — место свободно Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта Группа group-01a1c9f4-761d-7010-bc2a-86d0aaa29592: задач 2 Числа и ход ниже — первой задачи группы; каждая задача группы открывается в «Задачах ядра». Задача 1: 01a1c9f4-9ac6-7000-9455-52b50916fc89 Задача 2: 01a1c9f4-a489-7000-b3a1-2d59e5d3d8a5",
       "seal": {
-        "png": "fabfe7847f9d24b8",
-        "text": "add8665957ffd94b"
+        "png": "ff57240636fc77c8",
+        "text": "3af3855491d3b1a3"
       },
       "en": {
         "file": "11-group-estimate.en.png",
-        "masked": 5,
+        "masked": 2,
         "width": 988,
-        "height": 633,
-        "shotAt": "2026-11-07T09:41:55.015Z",
-        "text": "Estimate Estimating Task 01a1b562-a1bf-7000-bac7-0a2ea383e30a Time unknown Tokens unknown Spread unknown no run history — the core does not invent numbers Leading Profile Balanced Task class decided after recon Sessions at once 4 Session slot wait none — a slot is free Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project Group group-01a1b562-94fe-75e5-81bd-d1ff9a48dba2: 2 tasks The numbers and progress below are for the first task of the group; every task of the group opens in Core tasks. Task 1: 01a1b562-a1bf-7000-bac7-0a2ea383e30a Task 2: 01a1b562-a374-7000-84f8-21ff4acb9b85",
+        "height": 652,
+        "shotAt": "2026-11-11T09:35:04.536Z",
+        "text": "Estimate Estimating Task 01a1c9f5-95bc-7000-a164-eefda460dc08 Time unknown Tokens unknown Spread unknown Review mode Mixed from the profile no run history — the core does not invent numbers Leading Profile Balanced Task class decided after recon Sessions at once 4 Session slot wait none — a slot is free Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project The project key arrives from the task feed. Group group-01a1c9f5-7923-7a8e-b25f-c2cb6e9bf3a2: 2 tasks The numbers and progress below are for the first task of the group; every task of the group opens in Core tasks. Task 1: 01a1c9f5-95bc-7000-a164-eefda460dc08 Task 2: 01a1c9f5-9b4f-7000-a2ed-98974667c070",
         "seal": {
-          "png": "a20a2eb8c2b28b64",
-          "text": "e6af7c4192673698"
+          "png": "5a4d3e903fa8f53a",
+          "text": "6de16d6ee84fafba"
         }
       },
       "dark": {
         "file": "11-group-estimate.dark.png",
-        "masked": 5,
+        "masked": 2,
         "width": 988,
-        "height": 633,
-        "shotAt": "2026-11-07T09:42:15.045Z",
-        "text": "Оценка Оценивается Задача 01a1b562-eb30-7000-aca1-c94091df54d1 Время неизвестно Токены неизвестно Разброс неизвестно истории прогонов нет — ядро чисел не придумывает Ведение Профиль Сбалансировано Класс задачи решится после разведки Сеансов сразу 4 Ожидание места сеанса не оценено Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта Группа group-01a1b562-df4a-758e-83bf-6d7de1fcb219: задач 2 Числа и ход ниже — первой задачи группы; каждая задача группы открывается в «Задачах ядра». Задача 1: 01a1b562-eb30-7000-aca1-c94091df54d1 Задача 2: 01a1b562-ed8d-7000-980f-01a33f2282d0",
+        "height": 652,
+        "shotAt": "2026-11-11T09:36:08.677Z",
+        "text": "Оценка Оценивается Задача 01a1c9f6-a796-7000-8b28-d7590f9ef20a Время неизвестно Токены неизвестно Разброс неизвестно Режим ревью Смешанный по профилю истории прогонов нет — ядро чисел не придумывает Ведение Профиль Сбалансировано Класс задачи решится после разведки Сеансов сразу 4 Ожидание места сеанса сразу — место свободно Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта Группа group-01a1c9f6-8be9-7b06-82dd-3820d6b65ad7: задач 2 Числа и ход ниже — первой задачи группы; каждая задача группы открывается в «Задачах ядра». Задача 1: 01a1c9f6-a796-7000-8b28-d7590f9ef20a Задача 2: 01a1c9f6-ab62-7000-979a-1b3e39433ed7",
         "seal": {
-          "png": "c73e401d19e64e98",
-          "text": "83bca5c3db89c148"
+          "png": "a8d6a9512d82595d",
+          "text": "94b3430ca16f177b"
         }
       },
       "darkEn": {
         "file": "11-group-estimate.dark.en.png",
-        "masked": 5,
+        "masked": 2,
         "width": 988,
-        "height": 633,
-        "shotAt": "2026-11-07T09:42:33.307Z",
-        "text": "Estimate Estimating Task 01a1b563-382a-7000-bf29-8fb95d1cab2e Time unknown Tokens unknown Spread unknown no run history — the core does not invent numbers Leading Profile Balanced Task class decided after recon Sessions at once 4 Session slot wait none — a slot is free Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project Group group-01a1b563-2cab-7532-86e2-6120c55429c8: 2 tasks The numbers and progress below are for the first task of the group; every task of the group opens in Core tasks. Task 1: 01a1b563-382a-7000-bf29-8fb95d1cab2e Task 2: 01a1b563-3a62-7000-86e8-d7065d4d6ee0",
+        "height": 652,
+        "shotAt": "2026-11-11T09:36:53.107Z",
+        "text": "Estimate Estimating Task 01a1c9f7-60d5-7000-9489-dea3e588be43 Time unknown Tokens unknown Spread unknown Review mode Mixed from the profile no run history — the core does not invent numbers Leading Profile Balanced Task class decided after recon Sessions at once 4 Session slot wait none — a slot is free Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project Group group-01a1c9f7-537d-7ea2-a1eb-e2b01d73753b: 2 tasks The numbers and progress below are for the first task of the group; every task of the group opens in Core tasks. Task 1: 01a1c9f7-60d5-7000-9489-dea3e588be43 Task 2: 01a1c9f7-6290-7000-b98a-53060e5ba708",
         "seal": {
-          "png": "b972bb718c9ce623",
-          "text": "0d73e405159537b8"
+          "png": "029915d9d65ab825",
+          "text": "abb5c849a8e778fd"
         }
       }
     },
@@ -558,7 +558,7 @@
       "file": "12-group-launch.png",
       "masked": 1,
       "width": 988,
-      "height": 326,
+      "height": 325,
       "shotAt": "2026-11-07T08:49:33.218Z",
       "text": "Запуск Ждут вашего ответа о классе задачи — задач: 1. Класс выбирается в ленте задачи, кнопки для него здесь нет. Задача 2: 01a1b532-be2a-7000-8ece-8f5771ffca01 Каждая задача группы ждёт подтверждения своей карточки приёма. Кнопка отвечает каждой «Подтвердить карточку», как в её ленте; ответ записан в журнал задачи от вас. Подтвердить карточки группы: 1 Деление ещё не готово. Запустить группу: задач 2",
       "seal": {
@@ -569,7 +569,7 @@
         "file": "12-group-launch.en.png",
         "masked": 0,
         "width": 988,
-        "height": 326,
+        "height": 325,
         "shotAt": "2026-11-07T08:50:05.734Z",
         "text": "Launch Waiting for your answer about the task class — tasks: 1. The class is chosen in the task feed; there is no button for it here. Task 2: 01a1b533-1273-7000-a2cd-940a77704f4a Each group task waits for its intake card to be confirmed. The button answers each one “Confirm the card”, as in its feed; the answer is written to the task journal as yours. Confirm the group cards: 1 The split is not ready yet. Launch the group: 2 tasks",
         "seal": {
@@ -581,7 +581,7 @@
         "file": "12-group-launch.dark.png",
         "masked": 0,
         "width": 988,
-        "height": 326,
+        "height": 325,
         "shotAt": "2026-11-07T08:50:41.802Z",
         "text": "Запуск Ждут вашего ответа о классе задачи — задач: 1. Класс выбирается в ленте задачи, кнопки для него здесь нет. Задача 2: 01a1b533-90d6-7000-b82f-ba85ffc76372 Каждая задача группы ждёт подтверждения своей карточки приёма. Кнопка отвечает каждой «Подтвердить карточку», как в её ленте; ответ записан в журнал задачи от вас. Подтвердить карточки группы: 1 Деление ещё не готово. Запустить группу: задач 2",
         "seal": {
@@ -593,12 +593,512 @@
         "file": "12-group-launch.dark.en.png",
         "masked": 0,
         "width": 988,
-        "height": 326,
+        "height": 325,
         "shotAt": "2026-11-07T08:51:10.861Z",
         "text": "Launch Waiting for your answer about the task class — tasks: 1. The class is chosen in the task feed; there is no button for it here. Task 2: 01a1b534-204b-7000-8da1-fb4a55694e7f Each group task waits for its intake card to be confirmed. The button answers each one “Confirm the card”, as in its feed; the answer is written to the task journal as yours. Confirm the group cards: 1 The split is not ready yet. Launch the group: 2 tasks",
         "seal": {
           "png": "f499845589bf0b50",
           "text": "4b3bc3ffaa089598"
+        }
+      }
+    },
+    {
+      "id": "13-review-mode",
+      "side": "panel",
+      "file": "13-review-mode.png",
+      "masked": 2,
+      "width": 954,
+      "height": 193,
+      "shotAt": "2026-11-11T09:33:22.796Z",
+      "text": "Режим моделей ревью Какой моделью шаг ревью зовёт дорожки, близнеца и проверяющих. Сеанс ревью и его ступень режим не меняет. Слова «строгое» или «быстрое» рядом с «ревью» в запросе выбирают режим этой задачи. Смешанный — дорожки на Sonnet, близнец дорожки утверждений и проверяющие важных находок на Opus Строгий — всё на Opus, без близнеца — дороже всего Быстрый — широкий пресет дорожек на Sonnet и один агент слияния на Opus — дешевле всего",
+      "seal": {
+        "png": "a9277c16b39ae9b6",
+        "text": "9909af66677ff52f"
+      },
+      "en": {
+        "file": "13-review-mode.en.png",
+        "masked": 2,
+        "width": 954,
+        "height": 193,
+        "shotAt": "2026-11-11T09:34:29.006Z",
+        "text": "Review model mode Which model the review step uses for its lanes, twin and provers. The review session and its rung stay as they are. The words “strict” or “fast” next to “review” in a request pick the mode for that task. Mixed — lanes on Sonnet; the claims-lane twin and the provers of important findings on Opus Strict — everything on Opus, no twin — the most expensive Fast — the breadth lane preset on Sonnet and one merge agent on Opus — the cheapest",
+        "seal": {
+          "png": "32bd91b1da80508b",
+          "text": "29432bf762f43258"
+        }
+      },
+      "dark": {
+        "file": "13-review-mode.dark.png",
+        "masked": 2,
+        "width": 954,
+        "height": 193,
+        "shotAt": "2026-11-11T09:35:39.473Z",
+        "text": "Режим моделей ревью Какой моделью шаг ревью зовёт дорожки, близнеца и проверяющих. Сеанс ревью и его ступень режим не меняет. Слова «строгое» или «быстрое» рядом с «ревью» в запросе выбирают режим этой задачи. Смешанный — дорожки на Sonnet, близнец дорожки утверждений и проверяющие важных находок на Opus Строгий — всё на Opus, без близнеца — дороже всего Быстрый — широкий пресет дорожек на Sonnet и один агент слияния на Opus — дешевле всего",
+        "seal": {
+          "png": "4811f4fe7b241807",
+          "text": "9909af66677ff52f"
+        }
+      },
+      "darkEn": {
+        "file": "13-review-mode.dark.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 193,
+        "shotAt": "2026-11-11T09:36:30.728Z",
+        "text": "Review model mode Which model the review step uses for its lanes, twin and provers. The review session and its rung stay as they are. The words “strict” or “fast” next to “review” in a request pick the mode for that task. Mixed — lanes on Sonnet; the claims-lane twin and the provers of important findings on Opus Strict — everything on Opus, no twin — the most expensive Fast — the breadth lane preset on Sonnet and one merge agent on Opus — the cheapest",
+        "seal": {
+          "png": "7976456d95cb58a2",
+          "text": "29432bf762f43258"
+        }
+      }
+    },
+    {
+      "id": "14-review-words",
+      "side": "panel",
+      "file": "14-review-words.png",
+      "masked": 2,
+      "width": 988,
+      "height": 1109,
+      "shotAt": "2026-11-11T09:33:23.511Z",
+      "text": "Задача Источник Текст Задача трекера Голос Несколько пунктов Откуда требования: текст ниже, задача трекера, диктовка или несколько пунктов — одной задачей или группой. Название Коротко: что должно получиться. Требования Текст задачи целиком — ядро хранит его как источник требований. Ревью: строгое — по слову «строгое» Репозитории Путь к репозиторию База Ветка или коммит; пусто — ветка по умолчанию. Добавить репозиторий Сценарий Исправление ошибки Новая возможность Рефакторинг Только ревью Задача из трекера Ответы ревьюерам Ведущий Пресет ядра или сохранённый сценарий из библиотеки. Режим моделей ревью По настройке Смешанный Строгий Быстрый Какой моделью шаг ревью зовёт дорожки и проверяющих. «По настройке» — как в блоке «Ведение задачи», если в запросе нет слова режима. Ждать CI после публикации По умолчанию выключено: ядро не ждёт пайплайн, пока вы не попросите для этой задачи. Файл репозитория это решение не включает. Где остановиться до плана до MR до конца До плана — задача ждёт вашего «Запустить» после деления; до MR — открывает MR и останавливается; до конца — ведёт и дальше. Оценить В очередь",
+      "seal": {
+        "png": "5c7f1cdda2ada879",
+        "text": "3b86bf5ec034b8a7"
+      },
+      "en": {
+        "file": "14-review-words.en.png",
+        "masked": 1,
+        "width": 988,
+        "height": 1109,
+        "shotAt": "2026-11-11T09:34:29.731Z",
+        "text": "Task Source Text Tracker issue Voice Several items Where the requirements come from: the text below, a tracker issue, dictation or several items — as one task or as a group. Title Briefly: what should come out. Requirements The whole task text — the core stores it as the requirements source. Review: strict — from the word “strict” Repositories Repository path Base Branch or commit; empty — the default branch. Add repository Scenario Bug fix New feature Refactoring Review only Tracker ticket Reviewer replies Lead A core preset or a saved scenario from the library. Review model mode As set Mixed Strict Fast Which model the review step uses for its lanes and provers. “As set” follows the Task leading block unless the request names a mode. Wait for CI after publishing Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on. Where to stop at the plan at the MR to the end At the plan — the task waits for your “Launch” after the split; at the MR — opens the MR and stops; to the end — keeps going. Estimate To queue",
+        "seal": {
+          "png": "0fda6cbc745dc947",
+          "text": "69c6e24c6a2315a9"
+        }
+      },
+      "dark": {
+        "file": "14-review-words.dark.png",
+        "masked": 2,
+        "width": 988,
+        "height": 1109,
+        "shotAt": "2026-11-11T09:35:40.193Z",
+        "text": "Задача Источник Текст Задача трекера Голос Несколько пунктов Откуда требования: текст ниже, задача трекера, диктовка или несколько пунктов — одной задачей или группой. Название Коротко: что должно получиться. Требования Текст задачи целиком — ядро хранит его как источник требований. Ревью: строгое — по слову «строгое» Репозитории Путь к репозиторию База Ветка или коммит; пусто — ветка по умолчанию. Добавить репозиторий Сценарий Исправление ошибки Новая возможность Рефакторинг Только ревью Задача из трекера Ответы ревьюерам Ведущий Пресет ядра или сохранённый сценарий из библиотеки. Режим моделей ревью По настройке Смешанный Строгий Быстрый Какой моделью шаг ревью зовёт дорожки и проверяющих. «По настройке» — как в блоке «Ведение задачи», если в запросе нет слова режима. Ждать CI после публикации По умолчанию выключено: ядро не ждёт пайплайн, пока вы не попросите для этой задачи. Файл репозитория это решение не включает. Где остановиться до плана до MR до конца До плана — задача ждёт вашего «Запустить» после деления; до MR — открывает MR и останавливается; до конца — ведёт и дальше. Оценить В очередь",
+        "seal": {
+          "png": "9e7db3f3f6e1dbce",
+          "text": "3b86bf5ec034b8a7"
+        }
+      },
+      "darkEn": {
+        "file": "14-review-words.dark.en.png",
+        "masked": 1,
+        "width": 988,
+        "height": 1109,
+        "shotAt": "2026-11-11T09:36:31.383Z",
+        "text": "Task Source Text Tracker issue Voice Several items Where the requirements come from: the text below, a tracker issue, dictation or several items — as one task or as a group. Title Briefly: what should come out. Requirements The whole task text — the core stores it as the requirements source. Review: strict — from the word “strict” Repositories Repository path Base Branch or commit; empty — the default branch. Add repository Scenario Bug fix New feature Refactoring Review only Tracker ticket Reviewer replies Lead A core preset or a saved scenario from the library. Review model mode As set Mixed Strict Fast Which model the review step uses for its lanes and provers. “As set” follows the Task leading block unless the request names a mode. Wait for CI after publishing Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on. Where to stop at the plan at the MR to the end At the plan — the task waits for your “Launch” after the split; at the MR — opens the MR and stops; to the end — keeps going. Estimate To queue",
+        "seal": {
+          "png": "ca2878f3872080fe",
+          "text": "69c6e24c6a2315a9"
+        }
+      }
+    },
+    {
+      "id": "15-plan-floor",
+      "side": "panel",
+      "file": "15-plan-floor.png",
+      "masked": 0,
+      "width": 954,
+      "height": 171,
+      "shotAt": "2026-11-11T13:38:32.197Z",
+      "text": "Модель для шага плана План всегда идёт не ниже этой модели на усилии xhigh — даже в «Экономно» и под потолком задачи. У других CLI — их сильнейшая модель. Модель, названная вами в строке роли «план», главнее. Стандартный — Opus у Claude Сильнейший — Fable у Claude — дороже",
+      "seal": {
+        "png": "6cb43a72d5221f85",
+        "text": "0b6f5c85f7ff1bdb"
+      },
+      "en": {
+        "file": "15-plan-floor.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 153,
+        "shotAt": "2026-11-11T13:38:35.878Z",
+        "text": "Model for the plan step The plan never runs below this model, at xhigh effort — even on “Economy” and under the task ceiling. Other CLIs use their strongest model. A model you name in the “plan” role row wins. Standard — Opus on Claude Strongest — Fable on Claude — costs more",
+        "seal": {
+          "png": "4976d8ce7326d6bf",
+          "text": "81f2eb6565bc1b4b"
+        }
+      },
+      "dark": {
+        "file": "15-plan-floor.dark.png",
+        "masked": 0,
+        "width": 954,
+        "height": 171,
+        "shotAt": "2026-11-11T13:38:39.291Z",
+        "text": "Модель для шага плана План всегда идёт не ниже этой модели на усилии xhigh — даже в «Экономно» и под потолком задачи. У других CLI — их сильнейшая модель. Модель, названная вами в строке роли «план», главнее. Стандартный — Opus у Claude Сильнейший — Fable у Claude — дороже",
+        "seal": {
+          "png": "240983bd1c79e391",
+          "text": "0b6f5c85f7ff1bdb"
+        }
+      },
+      "darkEn": {
+        "file": "15-plan-floor.dark.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 153,
+        "shotAt": "2026-11-11T13:38:43.760Z",
+        "text": "Model for the plan step The plan never runs below this model, at xhigh effort — even on “Economy” and under the task ceiling. Other CLIs use their strongest model. A model you name in the “plan” role row wins. Standard — Opus on Claude Strongest — Fable on Claude — costs more",
+        "seal": {
+          "png": "36a9ba9baa3e32d4",
+          "text": "81f2eb6565bc1b4b"
+        }
+      }
+    },
+    {
+      "id": "16-routes",
+      "side": "panel",
+      "file": "16-routes.png",
+      "masked": 0,
+      "width": 988,
+      "height": 949,
+      "shotAt": "2026-12-12T20:45:15.385Z",
+      "text": "Маршруты моделей Чем ядро может ходить к моделям: вид, доступ (только наличие), цена и предел. cli-login:claude cli-login доступ не нужен · без цены · без предела Модели: sonnet-x, haiku-x Класс sonnet-x сильный поставщик haiku-x стандартный поставщик local:own local доступ не нужен · без цены · без предела Модели: qwen-small, qwen-large, qwen-xl Класс qwen-small лёгкий вы Класс модели qwen-small не задан лёгкий стандартный сильный передовой qwen-large стандартный понижен обучением: repo · Работа Только в паре repo · Работа: в других проектах и ролях модель куски получает. Суд не отдаёт этой модели куски: её собственный первый проход держится ниже порога (qwen-large on claude/local:own: first pass 5/10 for implement in repo, below 0.85). Класс остаётся. Чтобы вернуть модель в набор, сбросьте её ключ в разделе «Сброс обучения» карточки «Настройки ведения». Класс модели qwen-large не задан лёгкий стандартный сильный передовой qwen-xl сильный вы Класс модели qwen-xl не задан лёгкий стандартный сильный передовой local:user:lab local доступ не нужен · без цены · без предела Модели: lab-model, lab-unknown Класс lab-model лёгкий вы в проекте repo: стандартный lab-unknown не определён не задан",
+      "seal": {
+        "png": "6dd835057b84dc88",
+        "text": "19757aa22b47365f"
+      },
+      "en": {
+        "file": "16-routes.en.png",
+        "masked": 0,
+        "width": 988,
+        "height": 931,
+        "shotAt": "2026-12-12T20:46:53.201Z",
+        "text": "Model routes How the core may reach models: kind, access (presence only), price and limit. cli-login:claude cli-login no access needed · no price · no limit Models: sonnet-x, haiku-x Class sonnet-x strong provider haiku-x standard provider local:own local no access needed · no price · no limit Models: qwen-small, qwen-large, qwen-xl Class qwen-small light you Class of model qwen-small not set light standard strong frontier qwen-large standard demoted by learning: repo · Work Only for the pair repo · Work: in other projects and roles the model still gets pieces. The judge hands this model no pieces: its own first pass stays below the threshold (qwen-large on claude/local:own: first pass 5/10 for implement in repo, below 0.85). The class stays. To put the model back in the set, reset its key under “Learning reset” in the “Leading settings” card. Class of model qwen-large not set light standard strong frontier qwen-xl strong you Class of model qwen-xl not set light standard strong frontier local:user:lab local no access needed · no price · no limit Models: lab-model, lab-unknown Class lab-model light you in project repo: standard lab-unknown not determined not set",
+        "seal": {
+          "png": "33a5ca020f00b49b",
+          "text": "16402179f03cffb5"
+        }
+      },
+      "dark": {
+        "file": "16-routes.dark.png",
+        "masked": 0,
+        "width": 988,
+        "height": 949,
+        "shotAt": "2026-12-12T20:50:30.217Z",
+        "text": "Маршруты моделей Чем ядро может ходить к моделям: вид, доступ (только наличие), цена и предел. cli-login:claude cli-login доступ не нужен · без цены · без предела Модели: sonnet-x, haiku-x Класс sonnet-x сильный поставщик haiku-x стандартный поставщик local:own local доступ не нужен · без цены · без предела Модели: qwen-small, qwen-large, qwen-xl Класс qwen-small лёгкий вы Класс модели qwen-small не задан лёгкий стандартный сильный передовой qwen-large стандартный понижен обучением: repo · Работа Только в паре repo · Работа: в других проектах и ролях модель куски получает. Суд не отдаёт этой модели куски: её собственный первый проход держится ниже порога (qwen-large on claude/local:own: first pass 5/10 for implement in repo, below 0.85). Класс остаётся. Чтобы вернуть модель в набор, сбросьте её ключ в разделе «Сброс обучения» карточки «Настройки ведения». Класс модели qwen-large не задан лёгкий стандартный сильный передовой qwen-xl сильный вы Класс модели qwen-xl не задан лёгкий стандартный сильный передовой local:user:lab local доступ не нужен · без цены · без предела Модели: lab-model, lab-unknown Класс lab-model лёгкий вы в проекте repo: стандартный lab-unknown не определён не задан",
+        "seal": {
+          "png": "05c85e210e1436c9",
+          "text": "19757aa22b47365f"
+        }
+      },
+      "darkEn": {
+        "file": "16-routes.dark.en.png",
+        "masked": 0,
+        "width": 988,
+        "height": 931,
+        "shotAt": "2026-12-12T20:52:28.791Z",
+        "text": "Model routes How the core may reach models: kind, access (presence only), price and limit. cli-login:claude cli-login no access needed · no price · no limit Models: sonnet-x, haiku-x Class sonnet-x strong provider haiku-x standard provider local:own local no access needed · no price · no limit Models: qwen-small, qwen-large, qwen-xl Class qwen-small light you Class of model qwen-small not set light standard strong frontier qwen-large standard demoted by learning: repo · Work Only for the pair repo · Work: in other projects and roles the model still gets pieces. The judge hands this model no pieces: its own first pass stays below the threshold (qwen-large on claude/local:own: first pass 5/10 for implement in repo, below 0.85). The class stays. To put the model back in the set, reset its key under “Learning reset” in the “Leading settings” card. Class of model qwen-large not set light standard strong frontier qwen-xl strong you Class of model qwen-xl not set light standard strong frontier local:user:lab local no access needed · no price · no limit Models: lab-model, lab-unknown Class lab-model light you in project repo: standard lab-unknown not determined not set",
+        "seal": {
+          "png": "1deb914bcf30f135",
+          "text": "16402179f03cffb5"
+        }
+      }
+    },
+    {
+      "id": "17-delegation-pieces",
+      "side": "panel",
+      "file": "17-delegation-pieces.png",
+      "masked": 5,
+      "width": 922,
+      "height": 583,
+      "shotAt": "2026-12-12T20:45:35.138Z",
+      "text": "Ведение Профиль Сбалансировано Класс задачи S Сеансов сразу 4 Ожидание места сеанса не оценено Делегирование механика → local:own Проверка каждого куска: проверки шага, правки только в своих путях, ревью на провайдере по умолчанию. Сколько кусков уйдёт и сколько окна это сбережёт, видно после плана — в блоке «Куски делегирования» ниже и в ленте задачи. Куски делегирования: Отдано 2 из 3 unit-1: extract constants · отдан → local:own · сложность: тривиальный, пол класса: light · экономия ≈ 4 200 trivial piece, floor light: delegates meeting it claude/local:own/*=qwen-small, claude/local:own/*=qwen-large, claude/local:own/*=qwen-xl unit-2: migrate callers · отдан → local:own · сложность: обычный, пол класса: strong · экономия не оценена routine piece, floor strong: delegates meeting it claude/local:own/*=qwen-xl unit-3: rework scheduler · остаётся у провайдера по умолчанию · сложность: трудный, пол класса: strong piece is not covered by its contract check: contract check tests does not reach src/scheduler Ожидаемая экономия окна ≈ 4 200 токенов бюджета Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта",
+      "seal": {
+        "png": "d44e6d39f52f81ca",
+        "text": "ca98e8c102577396"
+      },
+      "en": {
+        "file": "17-delegation-pieces.en.png",
+        "masked": 5,
+        "width": 922,
+        "height": 583,
+        "shotAt": "2026-12-12T20:47:29.434Z",
+        "text": "Leading Profile Balanced Task class S Sessions at once 4 Session slot wait not estimated Delegation mechanical → local:own Each piece is checked: the step checks, edits only inside its paths, review on the default provider. How many pieces go and how much window that saves shows after the plan — in the “Delegation pieces” block below and in the task feed. Delegation pieces: 2 of 3 delegated unit-1: extract constants · delegated → local:own · difficulty: trivial, class floor: light · saving ≈ 4,200 trivial piece, floor light: delegates meeting it claude/local:own/*=qwen-small, claude/local:own/*=qwen-large, claude/local:own/*=qwen-xl unit-2: migrate callers · delegated → local:own · difficulty: routine, class floor: strong · saving not estimated routine piece, floor strong: delegates meeting it claude/local:own/*=qwen-xl unit-3: rework scheduler · kept on the default provider · difficulty: hard, class floor: strong piece is not covered by its contract check: contract check tests does not reach src/scheduler Expected window saving ≈ 4,200 budget tokens Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project",
+        "seal": {
+          "png": "b16205497e17cf38",
+          "text": "01d00abb0cc5a981"
+        }
+      },
+      "dark": {
+        "file": "17-delegation-pieces.dark.png",
+        "masked": 5,
+        "width": 922,
+        "height": 583,
+        "shotAt": "2026-12-12T20:51:04.441Z",
+        "text": "Ведение Профиль Сбалансировано Класс задачи S Сеансов сразу 4 Ожидание места сеанса не оценено Делегирование механика → local:own Проверка каждого куска: проверки шага, правки только в своих путях, ревью на провайдере по умолчанию. Сколько кусков уйдёт и сколько окна это сбережёт, видно после плана — в блоке «Куски делегирования» ниже и в ленте задачи. Куски делегирования: Отдано 2 из 3 unit-1: extract constants · отдан → local:own · сложность: тривиальный, пол класса: light · экономия ≈ 4 200 trivial piece, floor light: delegates meeting it claude/local:own/*=qwen-small, claude/local:own/*=qwen-large, claude/local:own/*=qwen-xl unit-2: migrate callers · отдан → local:own · сложность: обычный, пол класса: strong · экономия не оценена routine piece, floor strong: delegates meeting it claude/local:own/*=qwen-xl unit-3: rework scheduler · остаётся у провайдера по умолчанию · сложность: трудный, пол класса: strong piece is not covered by its contract check: contract check tests does not reach src/scheduler Ожидаемая экономия окна ≈ 4 200 токенов бюджета Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта",
+        "seal": {
+          "png": "15614f191adc0955",
+          "text": "ca98e8c102577396"
+        }
+      },
+      "darkEn": {
+        "file": "17-delegation-pieces.dark.en.png",
+        "masked": 5,
+        "width": 922,
+        "height": 583,
+        "shotAt": "2026-12-12T20:52:46.800Z",
+        "text": "Leading Profile Balanced Task class S Sessions at once 4 Session slot wait not estimated Delegation mechanical → local:own Each piece is checked: the step checks, edits only inside its paths, review on the default provider. How many pieces go and how much window that saves shows after the plan — in the “Delegation pieces” block below and in the task feed. Delegation pieces: 2 of 3 delegated unit-1: extract constants · delegated → local:own · difficulty: trivial, class floor: light · saving ≈ 4,200 trivial piece, floor light: delegates meeting it claude/local:own/*=qwen-small, claude/local:own/*=qwen-large, claude/local:own/*=qwen-xl unit-2: migrate callers · delegated → local:own · difficulty: routine, class floor: strong · saving not estimated routine piece, floor strong: delegates meeting it claude/local:own/*=qwen-xl unit-3: rework scheduler · kept on the default provider · difficulty: hard, class floor: strong piece is not covered by its contract check: contract check tests does not reach src/scheduler Expected window saving ≈ 4,200 budget tokens Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project",
+        "seal": {
+          "png": "c574c7a8022513f2",
+          "text": "01d00abb0cc5a981"
+        }
+      }
+    },
+    {
+      "id": "18-learned-rings",
+      "side": "panel",
+      "file": "18-learned-rings.png",
+      "masked": 0,
+      "width": 954,
+      "height": 501,
+      "shotAt": "2026-12-12T20:45:17.164Z",
+      "text": "Сброс обучения Ключ обучения поднимает ступень после провалов первых проходов. Сброс снимает подъём целиком; пробы до сброса больше не считаются. Первый проход по классам модели Последние 20 проб на кольцо, по всем рукам (потолок, понижение, делегат). repo · Механическая работа · лёгкий: 13 из 14 (93 %) потолок 4, понижение 0, делегат 10 repo · Работа · стандартный: 5 из 10 (50 %) потолок 0, понижение 0, делегат 10 · класс выведен по таблице: 2 repo · Работа · сильный: — потолок 0, понижение 0, делегат 0 Проект Вид шага intake plan research split work review fix answer-reviewers report custom chat walk CLI Маршрут Модель Пусто — модель по умолчанию. Роль по виду шага Разбор Разведка План Работа Механическая работа Ревью Сборка Сбросить ключ",
+      "seal": {
+        "png": "c938d3b6d1b5bb97",
+        "text": "10f2896f3c402fbe"
+      },
+      "en": {
+        "file": "18-learned-rings.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 501,
+        "shotAt": "2026-12-12T20:46:54.488Z",
+        "text": "Learning reset A learning key raises the rung after failed first passes. A reset removes the raise entirely; samples before it no longer count. First pass by model class The last 20 samples per ring, across all arms (ceiling, lowered, delegate). repo · Mechanical work · light: 13 of 14 (93 %) ceiling 4, lowered 0, delegate 10 repo · Work · standard: 5 of 10 (50 %) ceiling 0, lowered 0, delegate 10 · class inferred from the table: 2 repo · Work · strong: — ceiling 0, lowered 0, delegate 0 Project Step kind intake plan research split work review fix answer-reviewers report custom chat walk CLI Route Model Empty — the default model. Role by step kind Intake Recon Plan Work Mechanical work Review Integration Reset the key",
+        "seal": {
+          "png": "16f0c43dd8ccb7ed",
+          "text": "9119b4f53c2d90bc"
+        }
+      },
+      "dark": {
+        "file": "18-learned-rings.dark.png",
+        "masked": 0,
+        "width": 954,
+        "height": 501,
+        "shotAt": "2026-12-12T20:50:31.830Z",
+        "text": "Сброс обучения Ключ обучения поднимает ступень после провалов первых проходов. Сброс снимает подъём целиком; пробы до сброса больше не считаются. Первый проход по классам модели Последние 20 проб на кольцо, по всем рукам (потолок, понижение, делегат). repo · Механическая работа · лёгкий: 13 из 14 (93 %) потолок 4, понижение 0, делегат 10 repo · Работа · стандартный: 5 из 10 (50 %) потолок 0, понижение 0, делегат 10 · класс выведен по таблице: 2 repo · Работа · сильный: — потолок 0, понижение 0, делегат 0 Проект Вид шага intake plan research split work review fix answer-reviewers report custom chat walk CLI Маршрут Модель Пусто — модель по умолчанию. Роль по виду шага Разбор Разведка План Работа Механическая работа Ревью Сборка Сбросить ключ",
+        "seal": {
+          "png": "d87ef4fa38965340",
+          "text": "10f2896f3c402fbe"
+        }
+      },
+      "darkEn": {
+        "file": "18-learned-rings.dark.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 501,
+        "shotAt": "2026-12-12T20:52:29.455Z",
+        "text": "Learning reset A learning key raises the rung after failed first passes. A reset removes the raise entirely; samples before it no longer count. First pass by model class The last 20 samples per ring, across all arms (ceiling, lowered, delegate). repo · Mechanical work · light: 13 of 14 (93 %) ceiling 4, lowered 0, delegate 10 repo · Work · standard: 5 of 10 (50 %) ceiling 0, lowered 0, delegate 10 · class inferred from the table: 2 repo · Work · strong: — ceiling 0, lowered 0, delegate 0 Project Step kind intake plan research split work review fix answer-reviewers report custom chat walk CLI Route Model Empty — the default model. Role by step kind Intake Recon Plan Work Mechanical work Review Integration Reset the key",
+        "seal": {
+          "png": "e87f631aaa679311",
+          "text": "9119b4f53c2d90bc"
+        }
+      }
+    },
+    {
+      "id": "19-fusion-switch",
+      "side": "panel",
+      "file": "19-fusion-switch.png",
+      "masked": 0,
+      "width": 930,
+      "height": 253,
+      "shotAt": "2026-12-12T20:45:42.922Z",
+      "text": "Слияние планов Слияние планов Задача класса L или XL до шага плана просит выбранные CLI составить свои планы, а провайдер по умолчанию выбирает один, сливает их или пишет свой и называет почему. Каждый кандидат — лишний сеанс плана до 20 минут, только чтение. Настройка закрепляется при создании задачи. Планировщики (до трёх) Claude · своя модель не проверено вживую Qwen Code · своя модель не проверено вживую Qwen Code · свой вход не проверено вживую",
+      "seal": {
+        "png": "8e21cee28d15623a",
+        "text": "8e1cee653f18b6f9"
+      },
+      "en": {
+        "file": "19-fusion-switch.en.png",
+        "masked": 0,
+        "width": 930,
+        "height": 253,
+        "shotAt": "2026-12-12T20:47:40.356Z",
+        "text": "Plan fusion Plan fusion Before the plan step, a task of class L or XL asks the picked CLIs for their own plans; the default provider then picks one, merges them or writes its own, and says why. Each candidate is one extra plan session of up to 20 minutes, read-only. The setting is pinned when the task is created. Planners (up to three) Claude · own model not verified live Qwen Code · own model not verified live Qwen Code · own login not verified live",
+        "seal": {
+          "png": "ec74ba7ad1a9daf2",
+          "text": "119346c9386af992"
+        }
+      },
+      "dark": {
+        "file": "19-fusion-switch.dark.png",
+        "masked": 0,
+        "width": 930,
+        "height": 253,
+        "shotAt": "2026-12-12T20:51:12.799Z",
+        "text": "Слияние планов Слияние планов Задача класса L или XL до шага плана просит выбранные CLI составить свои планы, а провайдер по умолчанию выбирает один, сливает их или пишет свой и называет почему. Каждый кандидат — лишний сеанс плана до 20 минут, только чтение. Настройка закрепляется при создании задачи. Планировщики (до трёх) Claude · своя модель не проверено вживую Qwen Code · своя модель не проверено вживую Qwen Code · свой вход не проверено вживую",
+        "seal": {
+          "png": "dbf528084cffe57b",
+          "text": "8e1cee653f18b6f9"
+        }
+      },
+      "darkEn": {
+        "file": "19-fusion-switch.dark.en.png",
+        "masked": 0,
+        "width": 930,
+        "height": 253,
+        "shotAt": "2026-12-12T20:52:51.635Z",
+        "text": "Plan fusion Plan fusion Before the plan step, a task of class L or XL asks the picked CLIs for their own plans; the default provider then picks one, merges them or writes its own, and says why. Each candidate is one extra plan session of up to 20 minutes, read-only. The setting is pinned when the task is created. Planners (up to three) Claude · own model not verified live Qwen Code · own model not verified live Qwen Code · own login not verified live",
+        "seal": {
+          "png": "db86c96365cb5e91",
+          "text": "119346c9386af992"
+        }
+      }
+    },
+    {
+      "id": "20-fusion-estimate",
+      "side": "panel",
+      "file": "20-fusion-estimate.png",
+      "masked": 5,
+      "width": 922,
+      "height": 383,
+      "shotAt": "2026-12-12T20:46:01.802Z",
+      "text": "Ведение Профиль Сбалансировано Класс задачи L Сеансов сразу 4 Ожидание места сеанса не оценено Слияние планов планировщики claude/local:own/*, qwen/cli-login:qwen/* — для задач классов L, XL 2 лишних сеанса плана, до 40 мин · ≈ 38 000 токенов по истории · без расхода окна: claude/local:own/* Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта",
+      "seal": {
+        "png": "a9d0c9ca815ae9f2",
+        "text": "036a3d2c9382cfd8"
+      },
+      "en": {
+        "file": "20-fusion-estimate.en.png",
+        "masked": 5,
+        "width": 922,
+        "height": 383,
+        "shotAt": "2026-12-12T20:49:44.705Z",
+        "text": "Leading Profile Balanced Task class L Sessions at once 4 Session slot wait not estimated Plan fusion planners claude/local:own/*, qwen/cli-login:qwen/* — for tasks of classes L, XL 2 extra plan sessions, up to 40 min · ≈ 38,000 tokens by history · no window spend: claude/local:own/* Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project",
+        "seal": {
+          "png": "017e8f7ef9fa0cd8",
+          "text": "c969593d462e08dc"
+        }
+      },
+      "dark": {
+        "file": "20-fusion-estimate.dark.png",
+        "masked": 5,
+        "width": 922,
+        "height": 383,
+        "shotAt": "2026-12-12T20:51:49.209Z",
+        "text": "Ведение Профиль Сбалансировано Класс задачи L Сеансов сразу 4 Ожидание места сеанса не оценено Слияние планов планировщики claude/local:own/*, qwen/cli-login:qwen/* — для задач классов L, XL 2 лишних сеанса плана, до 40 мин · ≈ 38 000 токенов по истории · без расхода окна: claude/local:own/* Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта",
+        "seal": {
+          "png": "9e20c85d0ba5edcd",
+          "text": "036a3d2c9382cfd8"
+        }
+      },
+      "darkEn": {
+        "file": "20-fusion-estimate.dark.en.png",
+        "masked": 5,
+        "width": 922,
+        "height": 383,
+        "shotAt": "2026-12-12T20:53:06.348Z",
+        "text": "Leading Profile Balanced Task class L Sessions at once 4 Session slot wait not estimated Plan fusion planners claude/local:own/*, qwen/cli-login:qwen/* — for tasks of classes L, XL 2 extra plan sessions, up to 40 min · ≈ 38,000 tokens by history · no window spend: claude/local:own/* Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project",
+        "seal": {
+          "png": "5533c292392b37cd",
+          "text": "c969593d462e08dc"
+        }
+      }
+    },
+    {
+      "id": "21-fusion-verdict",
+      "side": "panel",
+      "file": "21-fusion-verdict.png",
+      "masked": 1,
+      "width": 922,
+      "height": 439,
+      "shotAt": "2026-12-12T20:46:35.510Z",
+      "text": "Ведение Профиль Сбалансировано Класс задачи L Сеансов сразу 4 Ожидание места сеанса не оценено Слияние планов планировщики claude/local:own/*, qwen/cli-login:qwen/* — для задач классов L, XL 2 лишних сеанса плана, до 40 мин · ≈ 38 000 токенов по истории · без расхода окна: claude/local:own/* Судья слил планы C1, C2 — C1 режет миграцию по пакетам, у C2 строже перечень проверок — берутся оба; пути кусков C1 и C2 не пересекаются, общий интерфейс остаётся в куске C1 Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта",
+      "seal": {
+        "png": "dca3638a617a7f28",
+        "text": "1bbd56ee720d034f"
+      },
+      "en": {
+        "file": "21-fusion-verdict.en.png",
+        "masked": 1,
+        "width": 922,
+        "height": 439,
+        "shotAt": "2026-12-12T20:50:10.665Z",
+        "text": "Leading Profile Balanced Task class L Sessions at once 4 Session slot wait not estimated Plan fusion planners claude/local:own/*, qwen/cli-login:qwen/* — for tasks of classes L, XL 2 extra plan sessions, up to 40 min · ≈ 38,000 tokens by history · no window spend: claude/local:own/* The judge merged plans C1, C2 — C1 cuts the migration by package and C2 has the stricter check list, so both are taken; the paths of the C1 and C2 pieces do not overlap, the shared interface stays in a C1 piece Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project",
+        "seal": {
+          "png": "024f57820a80caa2",
+          "text": "c13a9a54cafb2419"
+        }
+      },
+      "dark": {
+        "file": "21-fusion-verdict.dark.png",
+        "masked": 1,
+        "width": 922,
+        "height": 439,
+        "shotAt": "2026-12-12T20:52:15.066Z",
+        "text": "Ведение Профиль Сбалансировано Класс задачи L Сеансов сразу 4 Ожидание места сеанса не оценено Слияние планов планировщики claude/local:own/*, qwen/cli-login:qwen/* — для задач классов L, XL 2 лишних сеанса плана, до 40 мин · ≈ 38 000 токенов по истории · без расхода окна: claude/local:own/* Судья слил планы C1, C2 — C1 режет миграцию по пакетам, у C2 строже перечень проверок — берутся оба; пути кусков C1 и C2 не пересекаются, общий интерфейс остаётся в куске C1 Ступени ролей Разбор: потолок лестницы, усилие high Разведка: потолок лестницы, усилие high План: потолок лестницы, усилие high Работа: потолок лестницы, усилие high Механическая работа: ниже, если механика, усилие high Ревью: потолок лестницы, усилие high Сборка: потолок лестницы, усилие high Настроить для этого проекта",
+        "seal": {
+          "png": "650f7fa0633b0ce7",
+          "text": "1bbd56ee720d034f"
+        }
+      },
+      "darkEn": {
+        "file": "21-fusion-verdict.dark.en.png",
+        "masked": 1,
+        "width": 922,
+        "height": 439,
+        "shotAt": "2026-12-12T20:53:19.835Z",
+        "text": "Leading Profile Balanced Task class L Sessions at once 4 Session slot wait not estimated Plan fusion planners claude/local:own/*, qwen/cli-login:qwen/* — for tasks of classes L, XL 2 extra plan sessions, up to 40 min · ≈ 38,000 tokens by history · no window spend: claude/local:own/* The judge merged plans C1, C2 — C1 cuts the migration by package and C2 has the stricter check list, so both are taken; the paths of the C1 and C2 pieces do not overlap, the shared interface stays in a C1 piece Role rungs Intake: ladder ceiling, effort high Recon: ladder ceiling, effort high Plan: ladder ceiling, effort high Work: ladder ceiling, effort high Mechanical work: lower if mechanical, effort high Review: ladder ceiling, effort high Integration: ladder ceiling, effort high Configure for this project",
+        "seal": {
+          "png": "8e431782389703ac",
+          "text": "c13a9a54cafb2419"
+        }
+      }
+    },
+    {
+      "id": "22-delegation-grants",
+      "side": "panel",
+      "file": "22-delegation-grants.png",
+      "masked": 0,
+      "width": 954,
+      "height": 695,
+      "shotAt": "2026-12-12T20:57:43.500Z",
+      "text": "Несколько провайдеров (пилот) Отдавать куски другим CLI и своей модели Механический кусок с полным контрактом, покрытый проверкой и без правил риска, делает делегат из строк ниже. Реализацию — только в задаче S, если она отмечена у строки и модель делегата не ниже класса strong. Красная проверка, правка вне своих путей, мутант, переживший тесты vitest делегата, тест, красный ещё до мутантов, или ответ без исхода — кусок переделывает провайдер по умолчанию на верхнем выборе, повторно он не делегируется. Нет теста vitest, нет vitest у пакета теста, ни один мутант не лёг в код, дерево занято чужим прогоном мутантов, база куска неизвестна, задача кончилась или ждала очереди мутантов дольше 30 минут — ступень мутантов отмечается как непрогнанная, кусок не возвращается. Выживший мутант в одном пакете возвращает кусок, даже если другой пакет не прогнался. Ни одна строка делегата ещё не прогонялась вживую. Провайдер по умолчанию ядра — Claude: его собственный вход ведёт работу и не становится ни делегатом, ни планировщиком. Кто какие роли несёт «Механика» и «реализация» — куски работы: суд по кускам отдаёт реализацию, когда она отмечена, задача класса S, риск низкий и модель делегата не ниже класса strong. Строка без галочек ничего не разрешает; CLI строки нет в PATH или в ядре нет её маршрута — ядро такое разрешение отбросит, и новую галочку не поставить. Отдать некому: у строк и записей с «механикой» или «реализацией» нет CLI или маршрута в ядре — ядро такие разрешения отбросит. Claude · своя модель маршрута нет в ядре не проверено вживую механика реализация Qwen Code · своя модель CLI не найден маршрута нет в ядре не проверено вживую механика реализация Qwen Code · свой вход CLI не найден не проверено вживую механика реализация",
+      "seal": {
+        "png": "da6d4f689459e271",
+        "text": "f28225f3b69d5c44"
+      },
+      "en": {
+        "file": "22-delegation-grants.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 677,
+        "shotAt": "2026-12-12T20:57:54.278Z",
+        "text": "Several providers (pilot) Hand pieces to other CLIs and the own model A mechanical piece with a complete contract, covered by a check and free of risk rules, is done by a delegate from the rows below. Implementation only in a task of class S, when the row has it ticked and the delegate model is at least strong. A red check, an edit outside its paths, a mutant that survives the delegate’s vitest tests, a test already red before any mutant or a reply with no outcome sends the piece back to the default provider at its top pick; it is never delegated again. With no vitest test, no vitest in the test’s package, no mutant applied to the code, the tree busy with another mutant run, an unknown base of the piece, or the task ended or queued for mutants over 30 minutes, the mutant rung is noted as not run and the piece is not sent back. A surviving mutant in one package sends the piece back even when another package did not run. No delegate row has been run live yet. The core’s default provider is Claude: its own login does the work and becomes neither a delegate nor a planner. Who carries which roles “Mechanical” and “implement” are pieces of work: the per-piece judge hands out implement when it is ticked, the task is class S, the risk is low and the delegate’s model is at least class strong. A row with no ticks grants nothing; with the row’s CLI missing from PATH or its route missing from the core, the core drops such a grant and no new tick can be set. Nobody can take a piece: the rows and entries with “mechanical” or “implement” lack their CLI or their core route — the core drops such grants. Claude · own model no such route in the core not verified live mechanical implement Qwen Code · own model CLI not found no such route in the core not verified live mechanical implement Qwen Code · own login CLI not found not verified live mechanical implement",
+        "seal": {
+          "png": "1f8d021c4bcdc23f",
+          "text": "5d4625809fd294c5"
+        }
+      },
+      "dark": {
+        "file": "22-delegation-grants.dark.png",
+        "masked": 0,
+        "width": 954,
+        "height": 695,
+        "shotAt": "2026-12-12T20:58:01.482Z",
+        "text": "Несколько провайдеров (пилот) Отдавать куски другим CLI и своей модели Механический кусок с полным контрактом, покрытый проверкой и без правил риска, делает делегат из строк ниже. Реализацию — только в задаче S, если она отмечена у строки и модель делегата не ниже класса strong. Красная проверка, правка вне своих путей, мутант, переживший тесты vitest делегата, тест, красный ещё до мутантов, или ответ без исхода — кусок переделывает провайдер по умолчанию на верхнем выборе, повторно он не делегируется. Нет теста vitest, нет vitest у пакета теста, ни один мутант не лёг в код, дерево занято чужим прогоном мутантов, база куска неизвестна, задача кончилась или ждала очереди мутантов дольше 30 минут — ступень мутантов отмечается как непрогнанная, кусок не возвращается. Выживший мутант в одном пакете возвращает кусок, даже если другой пакет не прогнался. Ни одна строка делегата ещё не прогонялась вживую. Провайдер по умолчанию ядра — Claude: его собственный вход ведёт работу и не становится ни делегатом, ни планировщиком. Кто какие роли несёт «Механика» и «реализация» — куски работы: суд по кускам отдаёт реализацию, когда она отмечена, задача класса S, риск низкий и модель делегата не ниже класса strong. Строка без галочек ничего не разрешает; CLI строки нет в PATH или в ядре нет её маршрута — ядро такое разрешение отбросит, и новую галочку не поставить. Отдать некому: у строк и записей с «механикой» или «реализацией» нет CLI или маршрута в ядре — ядро такие разрешения отбросит. Claude · своя модель маршрута нет в ядре не проверено вживую механика реализация Qwen Code · своя модель CLI не найден маршрута нет в ядре не проверено вживую механика реализация Qwen Code · свой вход CLI не найден не проверено вживую механика реализация",
+        "seal": {
+          "png": "c23ff5d93b09742d",
+          "text": "f28225f3b69d5c44"
+        }
+      },
+      "darkEn": {
+        "file": "22-delegation-grants.dark.en.png",
+        "masked": 0,
+        "width": 954,
+        "height": 677,
+        "shotAt": "2026-12-12T20:58:09.447Z",
+        "text": "Several providers (pilot) Hand pieces to other CLIs and the own model A mechanical piece with a complete contract, covered by a check and free of risk rules, is done by a delegate from the rows below. Implementation only in a task of class S, when the row has it ticked and the delegate model is at least strong. A red check, an edit outside its paths, a mutant that survives the delegate’s vitest tests, a test already red before any mutant or a reply with no outcome sends the piece back to the default provider at its top pick; it is never delegated again. With no vitest test, no vitest in the test’s package, no mutant applied to the code, the tree busy with another mutant run, an unknown base of the piece, or the task ended or queued for mutants over 30 minutes, the mutant rung is noted as not run and the piece is not sent back. A surviving mutant in one package sends the piece back even when another package did not run. No delegate row has been run live yet. The core’s default provider is Claude: its own login does the work and becomes neither a delegate nor a planner. Who carries which roles “Mechanical” and “implement” are pieces of work: the per-piece judge hands out implement when it is ticked, the task is class S, the risk is low and the delegate’s model is at least class strong. A row with no ticks grants nothing; with the row’s CLI missing from PATH or its route missing from the core, the core drops such a grant and no new tick can be set. Nobody can take a piece: the rows and entries with “mechanical” or “implement” lack their CLI or their core route — the core drops such grants. Claude · own model no such route in the core not verified live mechanical implement Qwen Code · own model CLI not found no such route in the core not verified live mechanical implement Qwen Code · own login CLI not found not verified live mechanical implement",
+        "seal": {
+          "png": "3f33e72b6e0e78fb",
+          "text": "5d4625809fd294c5"
         }
       }
     }

@@ -1,0 +1,84 @@
+{
+  "topic": "integrations",
+  "scenario": "telegram-examples",
+  "frames": [
+    {
+      "id": "01-question",
+      "side": "phone",
+      "file": "01-question.png",
+      "masked": 0,
+      "width": 440,
+      "height": 390,
+      "shotAt": "2026-11-15T09:53:55.289Z",
+      "text": "D Deck · ответы бот ❓ ВОПРОС · 📁 shop · VS Code · подготовь отчёты по заказам Какую базу взять для отчётов? 1. PostgreSQL — уже стоит в проекте 2. ClickHouse — быстрее на больших выборках Открыть чат → 12:04 1. PostgreSQL 2. ClickHouse ✍️ Свой ответ",
+      "seal": {
+        "png": "214b600b9d74a95d",
+        "text": "eeb49bc8b5153f32"
+      },
+      "en": {
+        "file": "01-question.en.png",
+        "masked": 0,
+        "width": 440,
+        "height": 390,
+        "shotAt": "2026-11-15T09:53:56.320Z",
+        "text": "D Deck · ответы бот ❓ ВОПРОС · 📁 shop · VS Code · подготовь отчёты по заказам Какую базу взять для отчётов? 1. PostgreSQL — уже стоит в проекте 2. ClickHouse — быстрее на больших выборках Открыть чат → 12:04 1. PostgreSQL 2. ClickHouse ✍️ Свой ответ",
+        "seal": {
+          "png": "214b600b9d74a95d",
+          "text": "eeb49bc8b5153f32"
+        }
+      }
+    },
+    {
+      "id": "02-permission",
+      "side": "phone",
+      "file": "02-permission.png",
+      "masked": 0,
+      "width": 440,
+      "height": 293,
+      "shotAt": "2026-11-15T09:53:55.554Z",
+      "text": "D Deck · ответы бот 🔐 РАЗРЕШЕНИЕ · 📁 shop · VS Code · подготовь отчёты по заказам pnpm db:migrate --env dev Открыть чат → 12:04 ✅ Разрешить ⛔ Запретить ✍️ Свой ответ",
+      "seal": {
+        "png": "0f79c7c22906f21d",
+        "text": "463daf322e7443a3"
+      },
+      "en": {
+        "file": "02-permission.en.png",
+        "masked": 0,
+        "width": 440,
+        "height": 293,
+        "shotAt": "2026-11-15T09:53:56.493Z",
+        "text": "D Deck · ответы бот 🔐 РАЗРЕШЕНИЕ · 📁 shop · VS Code · подготовь отчёты по заказам pnpm db:migrate --env dev Открыть чат → 12:04 ✅ Разрешить ⛔ Запретить ✍️ Свой ответ",
+        "seal": {
+          "png": "0f79c7c22906f21d",
+          "text": "463daf322e7443a3"
+        }
+      }
+    },
+    {
+      "id": "03-turn-end",
+      "side": "phone",
+      "file": "03-turn-end.png",
+      "masked": 0,
+      "width": 440,
+      "height": 236,
+      "shotAt": "2026-11-15T09:53:55.685Z",
+      "text": "D Deck · ответы бот ⏳ Агент ждёт вас · 📁 shop · VS Code · подготовь отчёты по заказам Нужно решить: Применить её к базе разработки сейчас или после ревью? Открыть чат → 12:04",
+      "seal": {
+        "png": "395e814459692dad",
+        "text": "91c0ace3cf6517e6"
+      },
+      "en": {
+        "file": "03-turn-end.en.png",
+        "masked": 0,
+        "width": 440,
+        "height": 236,
+        "shotAt": "2026-11-15T09:53:56.646Z",
+        "text": "D Deck · ответы бот ⏳ Агент ждёт вас · 📁 shop · VS Code · подготовь отчёты по заказам Нужно решить: Применить её к базе разработки сейчас или после ревью? Открыть чат → 12:04",
+        "seal": {
+          "png": "395e814459692dad",
+          "text": "91c0ace3cf6517e6"
+        }
+      }
+    }
+  ]
+}

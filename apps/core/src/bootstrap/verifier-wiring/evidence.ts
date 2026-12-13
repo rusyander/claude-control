@@ -4,6 +4,7 @@ import type {
   EvidenceReader,
   SessionBinding,
 } from '../../conductor/model-tools/model-tools.types.ts';
+import { gateBaseOf, unitCopyOf } from '../../conductor/copy/index.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { diffUnit } from '../../platform/git.ts';
 import { closureOf } from '../../verifier/key/index.ts';
@@ -16,8 +17,10 @@ import { classOf, type QueueWiring } from './queue.ts';
  * дифф единицы против базы задачи (`git.diff-unit`). Любое нечитаемое — `unknown` с причиной:
  * `step_done` отказывает, никогда не принимает (P44).
  *
- * Копия — папка репозитория единицы шага (как `contextOf` очереди): пока копий нет (G7), это папка
- * репозитория задачи.
+ * Папка и база — те же, что у `contextOf` очереди: копия единицы шага (G7) от её базы проверок
+ * (`gateBaseOf`: у интеграции — закреплённая база задачи, от слияния голов дифф пуст);
+ * копии нет (псевдозадача) — папка репозитория задачи. Настоящий прогон этапа 13 (001g): проверка
+ * шла в копии, а ключ и дифф считались в папке репозитория — каждая запись «stale», изменённых 0.
  */
 
 const why = (f: Fact<unknown>): string => ('unknown' in f ? f.unknown : 'absent');
@@ -25,7 +28,11 @@ const why = (f: Fact<unknown>): string => ('unknown' in f ? f.unknown : 'absent'
 function repoOf(task: LiveTask, b: SessionBinding) {
   const repos = task.state.created?.repos ?? [];
   const repoKey = task.state.units[b.unitId]?.repoKey;
-  return repos.find((r) => r.repoKey === repoKey) ?? repos[0];
+  const repo = repos.find((r) => r.repoKey === repoKey) ?? repos[0];
+  if (!repo) return undefined;
+  const copy = b.unitId ? unitCopyOf(task, b.unitId) : undefined;
+  const base = b.unitId ? gateBaseOf(task, b.unitId) : undefined;
+  return { repoKey: repo.repoKey, dir: copy?.dir ?? repo.path, baseRef: base ?? repo.baseRef };
 }
 
 /** Единица `''` и `.` — вся копия (как `argv.ts` прогона); иначе замыкание по реестру. */
@@ -49,7 +56,7 @@ export function evidenceWiring(queue: Pick<QueueWiring, 'parts'>): EvidenceReade
         taskId: task.taskId,
         stepId: b.stepId,
         project: repo.repoKey,
-        copyDir: repo.path,
+        copyDir: repo.dir,
         class: classOf(b.stepKind),
         phase: b.stepKind === 'final-gate' ? 'final' : 'mid-task',
         checkId: record.checkId,
@@ -80,7 +87,7 @@ export function evidenceWiring(queue: Pick<QueueWiring, 'parts'>): EvidenceReade
       if (!repo) return { unknown: 'task has no repository pinned' };
       // Базы нет (псевдозадача) — от чего считать дифф, неизвестно: сомнение, не «пусто».
       if (repo.baseRef === null) return { unknown: 'task has no base revision' };
-      return diffUnit(repo.path, repo.baseRef);
+      return diffUnit(repo.dir, repo.baseRef);
     },
   };
 }

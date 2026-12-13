@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AppStore } from '../../../lib/app-store/app-store.ts';
 import { writeLink } from '../../integrations/links.ts';
+import { removeConnection, saveConnection } from '../../integrations/connections/connections.ts';
 import { writeSettings, writeToken } from '../../integrations/store/store.ts';
 import { readGroups } from '../store/store.ts';
 import { buildCoverage, requirementKey, type CoverageDeps } from './coverage-matrix.ts';
@@ -194,6 +195,38 @@ describe('project-tests/coverage: требования из Jira', () => {
 
     const coverage = await buildCoverage(deps(), readGroups(root), { jql: '  labels = smoke  ' });
     expect(coverage.jql).toBe('labels = smoke');
+  });
+
+  it('a project link pinned to the second Jira site reads that site; a gone pin reads none (P207)', async () => {
+    connectJira();
+    saveConnection(
+      store,
+      dir,
+      'jira',
+      'second-site',
+      {
+        label: 'Второй',
+        enabled: true,
+        baseUrl: 'https://jira.second.example.com',
+        email: '',
+        deployment: 'server',
+      },
+      'SECOND-SECRET',
+    );
+    writeLink(store, root, undefined, { jiraProjectKey: 'QA', jiraConnection: 'second-site' });
+    const { urls } = stubSearch({ body: { issues: [issue('QA-5', 'Со второго сайта')] } });
+
+    const pinned = await buildCoverage(deps(), readGroups(root));
+    expect(pinned.source).toBe('jira');
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/^https:\/\/jira\.second\.example\.com\/rest\/api\/2\//);
+    expect(pinned.items.map((one) => one.key)).toEqual(['QA-5']);
+
+    removeConnection(store, dir, 'jira', 'second-site');
+    const gone = await buildCoverage(deps(), readGroups(root));
+    expect(urls).toHaveLength(1);
+    expect(gone.source).toBe('links');
+    expect(gone.warningCode).toBe('coverage-atlassian-off');
   });
 
   it('мёртвая Jira не отменяет матрицу — она объясняется оговоркой', async () => {

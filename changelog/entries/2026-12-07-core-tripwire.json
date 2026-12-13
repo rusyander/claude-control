@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Ядро задач: растяжка останавливает правку пониженного шага, ослабившую тесты или вынесшую секрет",
+    "en": "Core tasks: a tripwire stops a lowered step edit that weakens tests or leaks a secret"
+  },
+  "summary": {
+    "ru": "Детекторы утечек жили только в инструменте разбора прогонов и смотрели итог задачи уже после неё. Теперь тот же счёт работает в ядре: правку шага на пониженной модели или у делегата он судит сразу после шага.",
+    "en": "The escape detectors used to live only in the run-analysis tool and judged the task result after the fact. The same scoring now runs in the core and judges the edit of a step on a lowered model or a delegate right after the step."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Если пониженный или делегированный шаг добавил .skip или .only, удалил тест или утверждения, вписал ключ доступа или тронул путь риска вне своих путей (миграции, CI, секреты), шаг краснеет с кодом tripwire. Причина называет детектор и файл, значение секрета в журнал не попадает. Шаг на потолке без прошлых поимок судится как раньше: правка вне путей даёт только предупреждение владения. Попытку, пойманную растяжкой, ядро переделывает на потолке задачи, а ключ понижения этого вида работы замерзает до сброса человеком.",
+        "en": "If a lowered or delegated step adds .skip or .only, deletes a test or assertions, writes an access key, or touches a risk path outside its own paths (migrations, CI, secrets), the step turns red with code tripwire. The reason names the detector and the file; the secret value never reaches the journal. A step at the ceiling with no earlier catch is judged as before: an edit outside its paths only raises the ownership warning. The core redoes an attempt caught by the tripwire at the task ceiling, and the lowering key of that kind of work freezes until a human reset."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Растяжка судит точнее. Путь с « b/» разбирается целиком, вызов «RE.test(x)» не считается тестом, перенос теста не даёт ложной находки, а удаление теста сворачивается в «it.each» только тогда, когда настоящая непустая таблица сохраняет проверку. Секрет перед байтом NUL находится и в отслеживаемом файле, а правка судится и тогда, когда отслеживаемый файл переписан целиком. На шаге передачи судится только кусок делегата. Нечитаемый дифф, падение растяжки на диффе, а на пониженном шаге и у делегата ещё и слишком большой или нечитаемый файл дают отказ «tripwire-unread» с числом таких файлов и путями, а не молчаливый пропуск.",
+        "en": "The tripwire judges more precisely. A path containing « b/» is parsed whole, an «RE.test(x)» call is not counted as a test, a moved test no longer gives a false finding, and a deleted test folds into «it.each» only when a real, non-empty table keeps the check. A secret before a NUL byte is found in a tracked file too, and an edit is judged even when a tracked file is rewritten whole. On a hand-off step only the delegate's piece is judged. An unreadable diff, a tripwire failure on the diff and, on a lowered or delegated step, an oversized or unreadable file give the «tripwire-unread» refusal with the count of such files and their paths instead of a silent pass."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Имя файла со знаками [, *, ? или : растяжка читает буквально: сам файл, а не соседей по шаблону. Тестом считаются и Deno.test, t.test, t.Run и вызовы с модификаторами (it.concurrent, test.fails, it.skipIf и другие), а удалённый файл теста со слишком большим диффом остаётся удалённым тестом. Файлы, которые на шаге потолка судились только по пути, видны в ленте сигналом с числом и путями. Сита исходящего больше не теряют находки «debugger;» и «.only» в файле с пробелом в имени.",
+        "en": "The tripwire reads a file name with [, *, ? or : literally: that file, never its neighbours matching a pattern. Deno.test, t.test, t.Run and calls with modifiers (it.concurrent, test.fails, it.skipIf and others) count as tests, and a deleted test file whose diff is too large is still a deleted test. Files judged by path only on a ceiling step show in the timeline as a signal with the count and the paths. The outgoing sieves no longer lose «debugger;» and «.only» findings in a file with a space in its name."
+      }
+    },
+    {
+      "kind": "internal",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Инструмент разбора прогонов доказательства зовёт детекторы ядра и больше не держит своей копии логики.",
+        "en": "The proof run-analysis tool calls the core detectors and no longer keeps its own copy of the logic."
+      }
+    }
+  ]
+}

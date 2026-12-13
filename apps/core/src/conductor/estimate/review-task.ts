@@ -2,6 +2,7 @@ import type { EstimateBody } from '@agentdeck/contracts/core/estimate';
 import type { ForgeMr } from '@agentdeck/contracts/core/forge';
 import type { JournalDataV1 } from '@agentdeck/contracts/core/journal';
 import { REVIEW_LINK_PRESET } from '@agentdeck/contracts/core/review-link';
+import type { ReviewMode } from '@agentdeck/contracts/review-mode';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { commitOf, mergeBaseOf, type CopyGitOptions } from '../../platform/copy-git.ts';
 import type { TaskRegistry } from '../tasks.ts';
@@ -27,17 +28,26 @@ export interface ReviewTaskInput {
   repo: string;
   remote: string;
   forge: 'gitlab' | 'github';
-  mr: Pick<ForgeMr, 'id' | 'iid' | 'url' | 'sourceBranch' | 'targetBranch'> & { title: string };
+  /** Описание MR сюда не входит: шаги читают его у форжа живым (`review-link-wiring`, секция `threads`). */
+  mr: Pick<ForgeMr, 'id' | 'iid' | 'url' | 'sourceBranch' | 'targetBranch' | 'title'>;
   lang?: 'ru' | 'en';
+  /** Режим моделей ревью из формы ссылки; нет — решит настройка ведущего. */
+  mode?: ReviewMode;
   /** Этап 12: задача пришла с доски — запись, остановка, источник и доказательство старта. */
   boardEntry?: JournalDataV1['task.created']['boardEntry'];
+  /** Запись доски связана ходом `group` (P231): задача несёт её группу. */
+  groupId?: string;
 }
+
+/** Заголовок MR, как его назвал автор; пустой (форж его не отдал) — ветки MR. */
+const titleOf = (mr: ReviewTaskInput['mr']): string =>
+  mr.title.trim() || `${mr.sourceBranch} → ${mr.targetBranch}`;
 
 /** Текст запроса: какой MR и что от ревью ждут; нити и дифф шаги читают сами. */
 export function reviewRequestOf(input: ReviewTaskInput): string {
   const { mr } = input;
   return [
-    `Ревью MR ${mr.url} (!${mr.iid}, ${mr.sourceBranch} → ${mr.targetBranch}) — «${mr.title}».`,
+    `Ревью MR ${mr.url} (!${mr.iid}, ${mr.sourceBranch} → ${mr.targetBranch}) — «${titleOf(mr)}».`,
     'Прочитать изменения MR и открытые нити, дать замечания (файл, строка, важность, текст).',
     'Файлы на шаге ревью не менять: что делать с замечаниями, решает человек после ревью.',
   ].join('\n');
@@ -73,7 +83,7 @@ async function createReviewTask(
 ): Promise<EstimateOutcome> {
   const { mr } = input;
   const branch = mr.sourceBranch;
-  const title = `Ревью !${mr.iid}: ${mr.title}`.slice(0, 300);
+  const title = `Ревью !${mr.iid}: ${titleOf(mr)}`.slice(0, 300);
   const body: EstimateBody = {
     cmdId: input.cmdId,
     proof: {},
@@ -85,6 +95,8 @@ async function createReviewTask(
       launchPolicy: 'confirm',
       ciWait: false,
       ...(input.lang ? { lang: input.lang } : {}),
+      // Запрос здесь пишет ядро — слов человека в нём нет: режим только из формы (D2).
+      ...(input.mode ? { reviewMode: { mode: input.mode, source: 'form' as const } } : {}),
     },
   };
   let reviewBase: string | null = null;
@@ -123,6 +135,7 @@ async function createReviewTask(
         reviewBase: reviewBase!,
       },
       ...(input.boardEntry ? { boardEntry: input.boardEntry } : {}),
+      ...(input.groupId ? { groupId: input.groupId } : {}),
     }),
     afterUnitZero(task: LiveTask, zero, cmdId) {
       // Личность MR от форжа (P31): публикатор пушит в этот MR. `actionId` — свой, без действия

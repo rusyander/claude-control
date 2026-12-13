@@ -4,6 +4,7 @@ import {
   agentsQuery,
   buildCoreTree,
   lookText,
+  modelPlaceholder,
   nodeLook,
   ownerOf,
   ownerPool,
@@ -42,6 +43,25 @@ const session = (over: Partial<AgentNode> = {}) =>
   node('sess', { kind: 'unit-session', parentId: null, ...over });
 const bg = (nodeId: string, over: Partial<AgentNode> = {}) =>
   node(nodeId, { kind: 'background-shell', background: true, ...over });
+
+describe('modelPlaceholder — чем заменить модель субагента, которой у узла нет', () => {
+  it('без модели в вызове: идёт — «ещё неизвестна», кончился без ответа — «неизвестна»', () => {
+    expect(modelPlaceholder(node('a', { status: 'running', model: null }))).toBe('pending');
+    for (const status of ['completed', 'failed', 'killed', 'lost', 'reaped', 'stopped'] as const) {
+      expect(modelPlaceholder(node('a', { status, model: null }))).toBe('unknown');
+    }
+  });
+
+  it('модель названа вызовом — заглушки нет, строка показывает её в любом состоянии', () => {
+    for (const status of ['running', 'completed', 'failed'] as const) {
+      expect(modelPlaceholder(node('a', { status, model: 'sonnet' }))).toBeNull();
+    }
+  });
+
+  it('не субагент — заглушки нет', () => {
+    expect(modelPlaceholder(session({ model: null }))).toBeNull();
+  });
+});
 
 describe('runningBackground — число на карточке «фоном: N»', () => {
   it('считает идущие фоновые работы и фоновых субагентов, законченное и передний план — нет', () => {

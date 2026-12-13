@@ -35,6 +35,7 @@ export function useSavePicks() {
         proof: { nonce, page },
       });
     },
+    // Расширение, названное ядром, показывает карточка под кнопкой (`save.data.warnings`).
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.core.config }),
   });
 }

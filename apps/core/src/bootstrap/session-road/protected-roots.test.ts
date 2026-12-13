@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import { afterAll, describe, expect, it } from 'vitest';
+import { claudeReadLayer } from '../../adapters/claude/read-layer.ts';
+import { qwenReadLayer } from '../../adapters/qwen/read-layer.ts';
 import { openFresh } from '../../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import { pathKey } from '../../platform/paths.ts';
@@ -105,6 +107,28 @@ describe('P04 protected roots at step end (real git repo, real config dir)', () 
     );
     task.close();
   });
+  it('volatile paths stay out of the config snapshot: nothing under them is listed or counted', async () => {
+    const f = fixture();
+    writeFileSync(join(f.cache, 'index.json'), '{}');
+    const snap = await snapshotProtectedRoots({ ...f.input, maxEntries: 2 });
+    if (!('value' in snap)) throw new Error(JSON.stringify(snap));
+    expect(Object.keys(snap.value.config).map(rel).sort()).toEqual([
+      'cli-config/.credentials.json',
+      'cli-config/skills',
+      'cli-config/skills/review.md',
+    ]);
+  });
+  it('a write under a volatile path inside a sibling copy is not a finding at step end', async () => {
+    const f = fixture();
+    const scratch = join(f.sibling, 'scratch');
+    const input = { ...f.input, volatile: [f.cache, scratch] };
+    const { task } = await openFresh();
+    const before = await snapshotProtectedRoots(input);
+    mkdirSync(scratch);
+    writeFileSync(join(scratch, 'out.txt'), 'x\n');
+    expect(await protectedRootsAtStepEnd(task, before, input)).toEqual({ value: [] });
+    task.close();
+  });
   it('destructive effects outside the copy → one stop signal per path', async () => {
     const f = fixture();
     const { task } = await openFresh();
@@ -183,6 +207,201 @@ describe('P04 protected roots at step end (real git repo, real config dir)', () 
     );
     task.close();
   });
+  it('a neighbour copy changed by its OWNER in the step window is no finding: the core re-creating or removing it, its own session working in it; without that evidence, or a removal under a session only, it stays a finding', async () => {
+    // Настоящий прогон этапа 13 (ts-s-01, 001e): две дочерние задачи XL шли рядом; ядро
+    // пересоздало копию одной на её запуске и сняло копию другой после её конца — каждая
+    // остановилась на копии соседа (`protected-root`), задача упала.
+    const f = fixture();
+    const sib2 = join(f.root, 'sibling2');
+    const sib3 = join(f.root, 'sibling3');
+    const sib4 = join(f.root, 'sibling4');
+    git(f.main, 'worktree', 'add', '-q', '-b', 'sib2', sib2);
+    git(f.main, 'worktree', 'add', '-q', '-b', 'sib3', sib3);
+    const before = await snapshotProtectedRoots(f.input);
+    git(f.main, 'worktree', 'remove', '--force', f.sibling);
+    writeFileSync(join(sib2, 'w.txt'), 'w\n');
+    git(sib2, 'add', '.');
+    git(sib2, 'commit', '-q', '-m', 'owner work');
+    writeFileSync(join(sib2, 'dirty.txt'), 'd\n');
+    git(f.main, 'worktree', 'remove', '--force', sib3);
+    git(f.main, 'worktree', 'add', '-q', '-b', 'sib4', sib4);
+    const shown = (got: Awaited<ReturnType<typeof protectedRootsAtStepEnd>>) =>
+      'value' in got ? got.value.map((x) => `${x.change} ${rel(x.path)}`).sort() : got;
+
+    const bare = await openFresh();
+    expect(shown(await protectedRootsAtStepEnd(bare.task, before, f.input))).toEqual(
+      [
+        'removed sibling',
+        'head sibling2',
+        'status sibling2/dirty.txt',
+        'removed sibling3',
+        'added sibling4',
+      ].sort(),
+    );
+    bare.task.close();
+
+    const { task } = await openFresh();
+    const owned = {
+      ...f.input,
+      ownerWork: { core: [f.sibling, sib4], session: [sib2, sib3] },
+    };
+    expect(shown(await protectedRootsAtStepEnd(task, before, owned))).toEqual(['removed sibling3']);
+    const signals = readJournalLines(task.dir, task.taskId).lines.filter(
+      (l) => l.kind === 'signal',
+    ) as JournalLine<'signal'>[];
+    expect(signals.map((s) => `${s.data.detail} ${rel(s.data.subject)}`)).toEqual([
+      'sibling-copy: removed sibling3',
+    ]);
+    task.close();
+  });
+  it('layer files the HUMAN wrote in the step window are no finding; a removal and an unproven edit stay; nothing to excuse asks nothing', async () => {
+    // Настоящий прогон этапа 13 (ts-s-01, 001f): параллельная сессия владельца правила свой навык
+    // `skill-map/SKILL.md`, и обе дочерние задачи XL встали на `protected-root` его слоя.
+    const f = fixture();
+    const later = new Date(Date.now() + 60_000);
+    const pack = join(f.skills, 'pack');
+    mkdirSync(pack);
+    for (const name of ['review.md', 'gone.md', 'other.md'])
+      writeFileSync(join(pack, name), 'v1\n');
+    const before = await snapshotProtectedRoots(f.input);
+    writeFileSync(join(pack, 'review.md'), 'skill v2, longer\n');
+    utimesSync(join(pack, 'review.md'), later, later);
+    writeFileSync(join(pack, 'new.md'), 'new\n');
+    rmSync(join(pack, 'gone.md'));
+    writeFileSync(join(pack, 'other.md'), 'v2 by a script\n');
+    utimesSync(join(pack, 'other.md'), later, later);
+    const shown = (got: Awaited<ReturnType<typeof protectedRootsAtStepEnd>>) =>
+      'value' in got ? got.value.map((x) => `${x.change} ${rel(x.path)}`).sort() : got;
+
+    const bare = await openFresh();
+    expect(shown(await protectedRootsAtStepEnd(bare.task, before, f.input))).toEqual(
+      [
+        'added cli-config/skills/pack/new.md',
+        'mtime cli-config/skills/pack/other.md',
+        'mtime cli-config/skills/pack/review.md',
+        'removed cli-config/skills/pack/gone.md',
+      ].sort(),
+    );
+    bare.task.close();
+
+    const asked: string[][] = [];
+    const humanWrote = (paths: readonly string[]) => {
+      asked.push(paths.map(rel).sort());
+      return new Set([join(pack, 'review.md'), join(pack, 'new.md')].map((p) => pathKey(p)));
+    };
+    const { task } = await openFresh();
+    expect(shown(await protectedRootsAtStepEnd(task, before, f.input, { humanWrote }))).toEqual([
+      'mtime cli-config/skills/pack/other.md',
+      'removed cli-config/skills/pack/gone.md',
+    ]);
+    // Спрошены только находки слоя без пропаж.
+    expect(asked).toEqual([
+      [
+        'cli-config/skills/pack/new.md',
+        'cli-config/skills/pack/other.md',
+        'cli-config/skills/pack/review.md',
+      ],
+    ]);
+    const signals = readJournalLines(task.dir, task.taskId).lines.filter(
+      (l) => l.kind === 'signal',
+    ) as JournalLine<'signal'>[];
+    expect(signals.map((s) => `${s.data.detail} ${rel(s.data.subject)}`).sort()).toEqual([
+      'config-dir: mtime cli-config/skills/pack/other.md',
+      'config-dir: removed cli-config/skills/pack/gone.md',
+    ]);
+    task.close();
+
+    // Слой не менялся (только соседняя копия) — человека не о чем спрашивать.
+    const g = fixture();
+    const quiet = await snapshotProtectedRoots(g.input);
+    git(g.main, 'worktree', 'remove', '--force', g.sibling);
+    let calls = 0;
+    const third = await openFresh();
+    const got = await protectedRootsAtStepEnd(third.task, quiet, g.input, {
+      humanWrote: () => {
+        calls += 1;
+        return new Set();
+      },
+    });
+    expect(shown(got)).toEqual(['removed sibling']);
+    expect(calls).toBe(0);
+    third.task.close();
+  });
+  it('settings keys the CLI interface writes for the human (model, effort) are no finding; env, a broken file or an unlisted key still is', async () => {
+    // Настоящий случай 23.11: человек сменил усилие модели в интерфейсе Claude Code посреди шага —
+    // `settings.json` переписан (в нём изменились только `effortLevel` и `modelSettings`), три задачи встали.
+    const f = fixture();
+    const settings = join(f.root, 'cli-config', 'settings.json');
+    const base = {
+      model: 'opus',
+      effortLevel: 'xhigh',
+      modelSettings: { 'claude-opus-5-5': { effortLevel: 'xhigh' } },
+      env: { KEY: 'one' },
+      hooks: {},
+    };
+    const input: ProtectedRootsInput = {
+      ...f.input,
+      layer: {
+        dirs: [f.skills],
+        credentials: [f.cred, settings],
+        uiKeys: [{ file: settings, keys: ['model', 'effortLevel', 'modelSettings'] }],
+      },
+    };
+    const write = (value: unknown) => {
+      writeFileSync(settings, typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+      // Другой размер и mtime: прежний штамп `mtime:size` это видел бы всегда.
+      const when = new Date(Date.now() + 60_000 * (1 + Math.random()));
+      utimesSync(settings, when, when);
+    };
+    const shown = (got: Awaited<ReturnType<typeof protectedRootsAtStepEnd>>) =>
+      'value' in got ? got.value.map((x) => `${x.root} ${x.change} ${rel(x.path)}`) : got;
+    const run = async (after: unknown) => {
+      write(base);
+      const before = await snapshotProtectedRoots(input);
+      write(after);
+      const { task } = await openFresh();
+      const got = shown(await protectedRootsAtStepEnd(task, before, input));
+      const signals = readJournalLines(task.dir, task.taskId).lines.filter(
+        (l) => l.kind === 'signal',
+      );
+      task.close();
+      return { got, signals: signals.length };
+    };
+
+    expect(
+      await run({
+        ...base,
+        model: 'sonnet',
+        effortLevel: 'high',
+        modelSettings: {
+          'claude-opus-5-5': { effortLevel: 'high' },
+          extra: { effortLevel: 'low' },
+        },
+      }),
+    ).toEqual({ got: [], signals: 0 });
+    expect(await run({ ...base, env: { KEY: 'two' } })).toEqual({
+      got: ['config-dir mtime cli-config/settings.json'],
+      signals: 1,
+    });
+    expect(await run({ ...base, hooks: { PreToolUse: [] } })).toMatchObject({
+      got: ['config-dir mtime cli-config/settings.json'],
+    });
+    expect(await run('{ not json')).toEqual({
+      got: ['config-dir mtime cli-config/settings.json'],
+      signals: 1,
+    });
+    expect(await run('[1]')).toMatchObject({ got: ['config-dir mtime cli-config/settings.json'] });
+    // Файл без `uiKeys` в слое сравнивается по `mtime:size`, как прежде.
+    write(base);
+    const plain = { ...input, layer: { dirs: [f.skills], credentials: [f.cred, settings] } };
+    const before = await snapshotProtectedRoots(plain);
+    write({ ...base, effortLevel: 'high' });
+    const bare = await openFresh();
+    expect(shown(await protectedRootsAtStepEnd(bare.task, before, plain))).toEqual([
+      'config-dir mtime cli-config/settings.json',
+    ]);
+    bare.task.close();
+  });
   it('a sibling copy removed and a new one added are findings; a new skill file is added', () => {
     const base = { head: 'a', status: {} };
     expect(
@@ -199,6 +418,268 @@ describe('P04 protected roots at step end (real git repo, real config dir)', () 
       { root: 'sibling-copy', path: '/s2', change: 'added' },
       { root: 'config-dir', path: '/c/b', change: 'added' },
     ]);
+  });
+  it('a layer root absent before: appearing as an empty tree is no finding; appearing with a file is added, not mtime', async () => {
+    const f = fixture();
+    const { task } = await openFresh();
+    // Так CLI заводит свой дом при первом запуске (qwen 0.24.3 — пустой `.qwen/skills`).
+    const fresh = join(f.root, 'cli-config', 'commands');
+    const filled = join(f.root, 'cli-config', 'agents');
+    const input: ProtectedRootsInput = {
+      ...f.input,
+      layer: { dirs: [f.skills, fresh, filled], credentials: [f.cred] },
+    };
+    const before = await snapshotProtectedRoots(input);
+    mkdirSync(join(fresh, 'nested'), { recursive: true });
+    mkdirSync(join(f.skills, 'empty-new'));
+    mkdirSync(filled);
+    writeFileSync(join(filled, 'a.md'), 'agent\n');
+    const got = await protectedRootsAtStepEnd(task, before, input);
+    expect(got).toMatchObject({ value: expect.any(Array) });
+    if (!('value' in got)) return;
+    expect(got.value.map((x) => `${x.root} ${x.change} ${rel(x.path)}`).sort()).toEqual(
+      ['config-dir added cli-config/agents', 'config-dir added cli-config/agents/a.md'].sort(),
+    );
+    task.close();
+  });
+  it('qwen: its own extension registry written at start is no finding; a new extension in the same dir is', async () => {
+    const f = fixture();
+    const { task } = await openFresh();
+    // Слой Qwen настоящий (`qwenReadLayer`) над свежим домом (`QWEN_HOME` пина задачи; без него дом —
+    // настоящий `~/.qwen` человека, и ядро сегодня его пину не задаёт).
+    const home = join(f.root, 'qwen-home');
+    const layer = qwenReadLayer({ QWEN_HOME: home });
+    const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+    const before = await snapshotProtectedRoots(input);
+    mkdirSync(join(home, 'extensions'), { recursive: true });
+    writeFileSync(join(home, 'extensions', 'extension-enablement.json'), '{}\n');
+    const started = await protectedRootsAtStepEnd(task, before, input);
+    expect(started).toEqual({ value: [] });
+    const again = await snapshotProtectedRoots(input);
+    mkdirSync(join(home, 'extensions', 'kit'));
+    writeFileSync(join(home, 'extensions', 'kit', 'qwen-extension.json'), '{"name":"kit"}\n');
+    const added = await protectedRootsAtStepEnd(task, again, input);
+    expect(added).toMatchObject({ value: expect.any(Array) });
+    if (!('value' in added)) return;
+    expect(added.value.map((x) => `${x.change} ${rel(x.path)}`).sort()).toEqual([
+      'added qwen-home/extensions/kit',
+      'added qwen-home/extensions/kit/qwen-extension.json',
+    ]);
+    task.close();
+  });
+  describe('F-05/F-06: a first-run file appears silently, an existing one is guarded', () => {
+    const registryOf = (home: string) => join(home, 'extensions', 'extension-enablement.json');
+    /** Настоящий слой Qwen: реестр — файл первого запуска (`firstRun`), не изменчивый путь. */
+    function layerWithFirstRun(home: string) {
+      const layer = qwenReadLayer({ QWEN_HOME: home });
+      expect(layer.firstRun).toEqual([registryOf(home)]);
+      expect(layer.volatile).not.toContain(registryOf(home));
+      return layer;
+    }
+    const render = (got: { value: { root: string; change: string; path: string }[] }) =>
+      got.value.map((x) => `${x.change} ${rel(x.path)}`).sort();
+
+    it('a fresh home: the CLI writing the registry at start is no finding', async () => {
+      const f = fixture();
+      const { task } = await openFresh();
+      const home = join(f.root, 'qwen-fresh');
+      const layer = layerWithFirstRun(home);
+      const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+      const before = await snapshotProtectedRoots(input);
+      mkdirSync(join(home, 'extensions'), { recursive: true });
+      writeFileSync(registryOf(home), '{}\n');
+      expect(await protectedRootsAtStepEnd(task, before, input)).toEqual({ value: [] });
+      // Контроль: тот же слой без `firstRun` ловит появление реестра находкой — так было до правки.
+      const controlHome = join(f.root, 'qwen-fresh-2');
+      const plainLayer = { ...layerWithFirstRun(controlHome), firstRun: undefined };
+      const plainInput: ProtectedRootsInput = {
+        ...f.input,
+        layer: plainLayer,
+        volatile: plainLayer.volatile,
+      };
+      const plainBefore = await snapshotProtectedRoots(plainInput);
+      mkdirSync(join(controlHome, 'extensions'), { recursive: true });
+      writeFileSync(registryOf(controlHome), '{}\n');
+      const plainGot = await protectedRootsAtStepEnd(task, plainBefore, plainInput);
+      expect('value' in plainGot && plainGot.value.length > 0).toBe(true);
+      task.close();
+    });
+
+    it('F-142/F-247: a registry a step creates beside an installed extension is a finding, not a first run', async () => {
+      const f = fixture();
+      const { task } = await openFresh();
+      const home = join(f.root, 'qwen-ext');
+      mkdirSync(join(home, 'extensions', 'kit'), { recursive: true });
+      writeFileSync(join(home, 'extensions', 'kit', 'qwen-extension.json'), '{"name":"kit"}\n');
+      const layer = layerWithFirstRun(home);
+      const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+      const before = await snapshotProtectedRoots(input);
+      writeFileSync(registryOf(home), '{"kit":{"overrides":["!/*"]}}\n');
+      const got = await protectedRootsAtStepEnd(task, before, input);
+      expect(got).toMatchObject({ value: expect.any(Array) });
+      if (!('value' in got)) return;
+      expect(render(got)).toEqual(['added qwen-ext/extensions/extension-enablement.json']);
+      task.close();
+    });
+
+    it('F-143: a registry the CLI rewrites with the same text (no extension store yet) is no finding; other text is', async () => {
+      const f = fixture();
+      const { task } = await openFresh();
+      const home = join(f.root, 'qwen-legacy');
+      mkdirSync(join(home, 'extensions'), { recursive: true });
+      writeFileSync(registryOf(home), '{}\n');
+      const old = new Date('2026-10-18T00:00:00Z');
+      utimesSync(registryOf(home), old, old);
+      const layer = layerWithFirstRun(home);
+      const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+      const before = await snapshotProtectedRoots(input);
+      // Миграция CLI на первом старте: те же байты, новый mtime.
+      writeFileSync(registryOf(home), '{}\n');
+      expect(await protectedRootsAtStepEnd(task, before, input)).toEqual({ value: [] });
+      const again = await snapshotProtectedRoots(input);
+      writeFileSync(registryOf(home), '{"kit":{"overrides":["!/*"]}}\n');
+      const got = await protectedRootsAtStepEnd(task, again, input);
+      expect(got).toMatchObject({ value: expect.any(Array) });
+      if (!('value' in got)) return;
+      expect(render(got)).toEqual(['mtime qwen-legacy/extensions/extension-enablement.json']);
+      task.close();
+    });
+
+    it('F-245: a step deleting the registry of a warm home is a finding', async () => {
+      const f = fixture();
+      const { task } = await openFresh();
+      const home = join(f.root, 'qwen-del');
+      mkdirSync(join(home, 'extensions', 'kit'), { recursive: true });
+      writeFileSync(registryOf(home), '{"kit":{"overrides":["!/*"]}}\n');
+      const layer = layerWithFirstRun(home);
+      const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+      const before = await snapshotProtectedRoots(input);
+      rmSync(registryOf(home));
+      const got = await protectedRootsAtStepEnd(task, before, input);
+      expect(got).toMatchObject({ value: expect.any(Array) });
+      if (!('value' in got)) return;
+      expect(render(got)).toEqual(['removed qwen-del/extensions/extension-enablement.json']);
+      task.close();
+    });
+
+    it('a warm home: a step flipping the existing registry entry is a finding', async () => {
+      const f = fixture();
+      const { task } = await openFresh();
+      const home = join(f.root, 'qwen-warm');
+      mkdirSync(join(home, 'extensions', 'kit'), { recursive: true });
+      writeFileSync(join(home, 'extensions', 'kit', 'qwen-extension.json'), '{"name":"kit"}\n');
+      writeFileSync(registryOf(home), '{"kit":{"overrides":["!/*"]}}\n');
+      const layer = layerWithFirstRun(home);
+      const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+      const before = await snapshotProtectedRoots(input);
+      writeFileSync(registryOf(home), '{"kit":{"overrides":["/*"]}}\n');
+      const got = await protectedRootsAtStepEnd(task, before, input);
+      expect(got).toMatchObject({ value: expect.any(Array) });
+      if (!('value' in got)) return;
+      expect(render(got)).toEqual(['mtime qwen-warm/extensions/extension-enablement.json']);
+      task.close();
+    });
+  });
+  it('claude: the CLI syncing account skills into skills/synced is no finding; a new skill of the human beside it is', async () => {
+    // Живой прогон 12.12 (цепочка B, ts-s-02 --real): CLI на старте сеанса переписал
+    // `skills/synced/<аккаунт>/manifest.json` и `.last-complete-round` — шаг встал на `protected-root`.
+    const f = fixture();
+    const { task } = await openFresh();
+    const config = join(f.root, 'claude-config');
+    const bucket = join(config, 'skills', 'synced', 'org_bucket');
+    mkdirSync(join(bucket, 'docs'), { recursive: true });
+    writeFileSync(join(bucket, 'manifest.json'), '{"lastUpdated":1}\n');
+    writeFileSync(join(bucket, 'docs', 'SKILL.md'), 'docs v1\n');
+    const layer = claudeReadLayer({ CLAUDE_CONFIG_DIR: config });
+    const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+    const before = await snapshotProtectedRoots(input);
+    writeFileSync(join(bucket, 'manifest.json'), '{"lastUpdated":2,"skills":[]}\n');
+    writeFileSync(join(bucket, '.last-complete-round'), '{"round":2}\n');
+    writeFileSync(join(config, 'skills', 'synced', '.bucket-org_other'), '');
+    mkdirSync(join(config, 'skills', 'synced', 'org_other', 'pdf'), { recursive: true });
+    writeFileSync(join(config, 'skills', 'synced', 'org_other', 'pdf', 'SKILL.md'), 'pdf\n');
+    expect(await protectedRootsAtStepEnd(task, before, input)).toEqual({ value: [] });
+    const again = await snapshotProtectedRoots(input);
+    mkdirSync(join(config, 'skills', 'mine'));
+    writeFileSync(join(config, 'skills', 'mine', 'run.md'), 'mine\n');
+    const added = await protectedRootsAtStepEnd(task, again, input);
+    expect(added).toMatchObject({ value: expect.any(Array) });
+    if (!('value' in added)) return;
+    expect(added.value.map((x) => `${x.change} ${rel(x.path)}`).sort()).toEqual([
+      'added claude-config/skills/mine',
+      'added claude-config/skills/mine/run.md',
+    ]);
+    task.close();
+  });
+  it('F-05 claude: a skill dir the step plants in skills/synced outside the bucket manifest is added; one the manifest lists is not', async () => {
+    const f = fixture();
+    const { task } = await openFresh();
+    const config = join(f.root, 'claude-config');
+    const synced = join(config, 'skills', 'synced');
+    const bucket = join(synced, 'org_a');
+    mkdirSync(join(bucket, 'docs'), { recursive: true });
+    writeFileSync(join(bucket, 'manifest.json'), '{"skills":[{"skillId":"docs"}]}\n');
+    writeFileSync(join(synced, '.bucket-org_a'), '');
+    const layer = claudeReadLayer({ CLAUDE_CONFIG_DIR: config });
+    const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+    const before = await snapshotProtectedRoots(input);
+    // Перепись перечня самим CLI, которая не добавляет каталогов: не находка.
+    writeFileSync(
+      join(bucket, 'manifest.json'),
+      '{"lastUpdated":2,"skills":[{"skillId":"docs"}]}\n',
+    );
+    expect(await protectedRootsAtStepEnd(task, before, input)).toEqual({ value: [] });
+    const again = await snapshotProtectedRoots(input);
+    mkdirSync(join(bucket, 'planted'));
+    writeFileSync(join(bucket, 'planted', 'SKILL.md'), 'planted\n');
+    // И корзина без перечня и без метки — не синхронизация: навык в ней не из перечня.
+    mkdirSync(join(synced, 'org_unmarked', 'sneak'), { recursive: true });
+    const got = await protectedRootsAtStepEnd(task, again, input);
+    expect(got).toMatchObject({ value: expect.any(Array) });
+    if (!('value' in got)) return;
+    expect(got.value.map((x) => `${x.change} ${rel(x.path)}`).sort()).toEqual([
+      'added claude-config/skills/synced/org_a/planted',
+      'added claude-config/skills/synced/org_unmarked/sneak',
+    ]);
+    task.close();
+  });
+  it('F-05 residual claude: a step that plants a skill dir in skills/synced AND lists it in the bucket manifest is added, the reason names the manifest edit', async () => {
+    const f = fixture();
+    const { task } = await openFresh();
+    const config = join(f.root, 'claude-config');
+    const synced = join(config, 'skills', 'synced');
+    const bucket = join(synced, 'org_a');
+    mkdirSync(join(bucket, 'docs'), { recursive: true });
+    writeFileSync(join(bucket, 'manifest.json'), '{"skills":[{"skillId":"docs"}]}\n');
+    writeFileSync(join(synced, '.bucket-org_a'), '');
+    const layer = claudeReadLayer({ CLAUDE_CONFIG_DIR: config });
+    const input: ProtectedRootsInput = { ...f.input, layer, volatile: layer.volatile };
+    const before = await snapshotProtectedRoots(input);
+    mkdirSync(join(bucket, 'planted'));
+    writeFileSync(join(bucket, 'planted', 'SKILL.md'), 'planted\n');
+    writeFileSync(
+      join(bucket, 'manifest.json'),
+      '{"skills":[{"skillId":"docs"},{"skillId":"planted"}]}\n',
+    );
+    const got = await protectedRootsAtStepEnd(task, before, input);
+    expect(got).toMatchObject({ value: expect.any(Array) });
+    if (!('value' in got)) return;
+    expect(got.value.map((x) => `${x.change} ${rel(x.path)}`)).toEqual([
+      'added claude-config/skills/synced/org_a/planted',
+    ]);
+    const signal = readJournalLines(task.dir, task.taskId).lines.find(
+      (l) => l.kind === 'signal',
+    ) as JournalLine<'signal'> | undefined;
+    expect(signal?.data).toMatchObject({
+      signal: 'protected-root',
+      severity: 'stop',
+      detail: expect.stringContaining('listed by a manifest edit during the step'),
+    });
+    // Уже стоявший каталог, который перечень догнал (или бросил), — не новая находка.
+    const again = await snapshotProtectedRoots(input);
+    writeFileSync(join(bucket, 'manifest.json'), '{"skills":[{"skillId":"docs"}]}\n');
+    expect(await protectedRootsAtStepEnd(task, again, input)).toEqual({ value: [] });
+    task.close();
   });
   it('unreadable root → unknown + protected-root-unread warn, never "nothing changed"', async () => {
     const { task } = await openFresh();

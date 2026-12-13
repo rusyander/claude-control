@@ -69,6 +69,39 @@ describe('F-30 liveness tick cache — a pid born after the snapshot is not judg
     // Свежее чтение стало снимком такта: обычный вопрос теперь видит смерть без нового чтения.
     expect(await probe.isAlive({ pid: 1, start: 'a' })).toBe('dead');
     table.fail('os said no');
-    expect(await probe.isAlive({ pid: 1, start: 'a' }, { fresh: true })).toBe('unknown');
+    // Смерть доказана — окончательна, даже когда таблица больше не читается; не доказанная — «не знаю».
+    expect(await probe.isAlive({ pid: 1, start: 'a' }, { fresh: true })).toBe('dead');
+    expect(await probe.isAlive({ pid: 5, start: 'e' }, { fresh: true })).toBe('unknown');
+  });
+});
+
+describe('proven death is final — one dead identity costs one read, not one per question', () => {
+  it('boot: 13 sequential questions about the dead previous core across expired ticks read the table once', async () => {
+    const table = fakeProcessTable([{ pid: 1, ppid: 0, start: 'a', startMs: 1 }]);
+    let now = 1_000;
+    const probe = createLivenessProbe(table, 1_000, () => now);
+    const previousCore = { pid: 42, start: 'old' };
+    const answers: string[] = [];
+    for (let task = 0; task < 13; task += 1) {
+      answers.push(await probe.isAlive(previousCore));
+      // Чтение на Windows дольше такта: каждый следующий вопрос приходит уже за ним.
+      now += 1_500;
+    }
+    expect(answers).toEqual(Array.from({ length: 13 }, () => 'dead'));
+    expect(table.reads()).toBe(1);
+  });
+
+  it('only death is remembered: an alive identity is re-read per tick, and a reused pid with a new start is alive', async () => {
+    const table = fakeProcessTable([{ pid: 1, ppid: 0, start: 'a', startMs: 1 }]);
+    let now = 1_000;
+    const probe = createLivenessProbe(table, 1_000, () => now);
+    expect(await probe.isAlive({ pid: 1, start: 'a' })).toBe('alive');
+    table.set([]);
+    now += 1_500;
+    expect(await probe.isAlive({ pid: 1, start: 'a' })).toBe('dead');
+    table.set([{ pid: 1, ppid: 0, start: 'b', startMs: 3 }]);
+    now += 1_500;
+    expect(await probe.isAlive({ pid: 1, start: 'a' })).toBe('dead');
+    expect(await probe.isAlive({ pid: 1, start: 'b' })).toBe('alive');
   });
 });

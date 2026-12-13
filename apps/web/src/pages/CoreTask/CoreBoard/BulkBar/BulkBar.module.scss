@@ -1,0 +1,65 @@
+// Полоса над выбранными: прилипает к верху, пока колонки прокручиваются.
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-accent);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+// Ход массового перемещения и его итог: отдельная полоса, чтобы пережить снятие выбора.
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.refusals {
+  font-size: var(--font-size-caption);
+  color: var(--color-fg-subtle);
+
+  ul {
+    margin: var(--spacing-3xs) 0 0;
+    padding-left: var(--spacing-md);
+  }
+}
+
+// Приёмник «Отклонить» на время перетаскивания.
+.reject {
+  // Прилипает к верху поверх строки действий: на длинной доске страница прокручена, а полоса нужна под рукой.
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--color-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-sm);
+  border: 2px dashed var(--color-danger);
+  border-radius: 10px;
+  color: var(--color-danger);
+}
+
+.rejectOver {
+  background: var(--color-danger-subtle);
+}
+
+// Область объявления для диктора: вне потока, чтобы не давать лишний промежуток между блоками.
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

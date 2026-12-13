@@ -4,8 +4,9 @@ import type {
   LearnedRaiseQuery,
 } from '@agentdeck/contracts/core/economy';
 import type { Promotion } from '@agentdeck/contracts/core/lead';
-import { keyOf } from './derive.ts';
+import { keyOf, roleOfKey } from './derive.ts';
 import type { LearnedTable } from './learned.types.ts';
+import { armRing, capabilityPriorOf } from './prior.ts';
 
 /**
  * Подъём по обучению (этап 11, F1, P140) — заменяет `lowerFailed`. Пробы первого прохода ключа
@@ -51,14 +52,30 @@ export function promotionOf(
 
 /**
  * Подъём ключа для суда `tier`: по ключу с классом задачи, если проб этого класса не меньше
- * `minSamples`, иначе по ключу целиком. Проб нет — `null` (поднимать не по чему).
+ * `minSamples`, иначе по ключу целиком. Проб нет — `null` (поднимать не по чему). Судит только
+ * руку запроса (`query.arm`, нет — потолок; P223, ref B1): пониженные пробы не двигают подъём
+ * потолка, пробы потолка — подъём пониженной руки. Холодный ключ (проб руки меньше `minSamples`) с
+ * названным классом способности берёт совокупность класса (`capabilityPriorOf`), если в ней проб
+ * хватает — `basis: 'capability'` (P201).
  */
 export function learnedRaiseOf(
   table: LearnedTable,
   query: LearnedRaiseQuery,
   promotion: Promotion,
 ): LearnedRaise | null {
-  const all = table.firstPass?.[keyOf(query.key)] ?? [];
+  const all = armRing(table.firstPass?.[keyOf(query.key)] ?? [], query.arm ?? 'ceiling');
+  if (all.length < promotion.minSamples && query.capability) {
+    const prior = capabilityPriorOf(table, {
+      project: query.key.project,
+      role: roleOfKey(query.key),
+      capability: query.capability,
+      ...(query.difficulty ? { difficulty: query.difficulty } : {}),
+    });
+    if (prior.length >= promotion.minSamples) {
+      const got = promotionOf(prior, promotion);
+      return { ...got, basis: 'capability' };
+    }
+  }
   if (all.length === 0) return null;
   const ofClass = query.class === null ? [] : all.filter((s) => s.class === query.class);
   const byClass = ofClass.length >= promotion.minSamples;

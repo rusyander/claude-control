@@ -176,7 +176,9 @@ describe('started task and window (stage 12, P169)', () => {
       route: 'stub:stub-codex',
       started: true,
     });
-    expect(moved.reasons).toContain('the step resumes on a route other than its last session');
+    expect(moved.reasons).toContain(
+      'the step resumes on a route or model other than its last session',
+    );
     await s.stop();
   });
 
@@ -239,6 +241,50 @@ describe('started task and window (stage 12, P169)', () => {
     expect(s.task.state.asks[askId]?.state).toBe('open');
     expect(s.port.opened).toHaveLength(1);
     expect(s.task.state.overrides).toEqual([]);
+    await s.stop();
+  });
+});
+
+describe('a step that point 7 found unstarted (stage 18, F-132)', () => {
+  it('the answer «cli:codex» to point 7 of a queued step: its session is preceded by a tier row with the same stepId', async () => {
+    const econ = book();
+    const TWO: Scenario = {
+      id: 'unstarted-point7',
+      version: 1,
+      title: 't',
+      steps: [
+        presetStep('work', 'work', 'Работа', []),
+        presetStep('work2', 'work', 'Работа 2', ['work']),
+      ],
+    };
+    const s = await stand(TWO, {
+      model: { 'work:0': 'hold' },
+      economy: econ,
+      routes: [ROUTE, CODEX],
+      journalSessions: true,
+    });
+    await s.until(() => s.port.sessions.size === 1);
+    const first = Object.keys(s.task.state.steps)[0]!;
+    econ.set(ROUTE.route.id, 'exhausted');
+    s.port.act(first, 'claim');
+    await s.until(() => openAsk(s.task, 'exhausted:') !== undefined);
+    const second = Object.entries(s.task.state.steps).find(([id]) => id !== first)![0];
+    expect(s.task.state.steps[second]!.state).not.toBe('queued');
+    const tierRow = (l: JournalLine) =>
+      l.kind === 'decision' &&
+      l.stepId === second &&
+      (l.data as { class: string }).class === 'tier';
+    expect(lines(s).some(tierRow)).toBe(false);
+    await s.answer(openAsk(s.task, 'exhausted:')!, 'cli:codex');
+    await s.until(() => s.port.opened.some((o) => o.stepId === second));
+    const all = lines(s);
+    const sessionAt = all.findIndex(
+      (l) => l.kind === 'session.started' && (l.data as { stepId?: string }).stepId === second,
+    );
+    const tierAt = all.findIndex(tierRow);
+    expect(sessionAt).toBeGreaterThan(-1);
+    expect(tierAt).toBeGreaterThan(-1);
+    expect(tierAt).toBeLessThan(sessionAt);
     await s.stop();
   });
 });

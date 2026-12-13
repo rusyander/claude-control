@@ -28,7 +28,7 @@ export const mockChats: ChatSummary[] = [
     createdAt: ago(3 * 60 * 60 * 1000),
     updatedAt: ago(2 * 60 * 1000),
     preview: 'Все проверки прошли: отправка из пустого состояния, продолжение после перезагрузки.',
-    model: 'claude-opus-4-8',
+    model: 'claude-opus-5-5',
   },
   {
     id: 'f36f23b8-def1-4451-9e8a-8e4ca3f02c99',
@@ -40,7 +40,7 @@ export const mockChats: ChatSummary[] = [
     createdAt: ago(5 * 60 * 60 * 1000),
     updatedAt: ago(26 * 60 * 1000),
     preview: 'Серверы отвечают: 98, 115 и 4 инструмента соответственно.',
-    model: 'claude-opus-4-8',
+    model: 'claude-opus-5-5',
   },
   {
     id: 'ddead524-42f4-4ba6-ac22-bacb224798d5',
@@ -52,7 +52,7 @@ export const mockChats: ChatSummary[] = [
     createdAt: ago(DAY),
     updatedAt: ago(DAY),
     preview: 'Готово: page.html с графиком и переключателем периода.',
-    model: 'claude-opus-4-8',
+    model: 'claude-opus-5-5',
   },
   {
     id: '9cd187b0-a69e-432f-a7d7-1707a91c2865',
@@ -64,7 +64,7 @@ export const mockChats: ChatSummary[] = [
     createdAt: ago(2 * DAY),
     updatedAt: ago(2 * DAY),
     preview: 'Нашёл: проект speech-to-text, последняя правка две недели назад.',
-    model: 'claude-fable-5',
+    model: 'claude-fable-5-2',
   },
   {
     id: '57a22f10-d85a-4626-b698-8c8bbc1b2b3b',
@@ -76,7 +76,7 @@ export const mockChats: ChatSummary[] = [
     createdAt: ago(9 * DAY),
     updatedAt: ago(9 * DAY),
     preview: 'Двадцать третья и двадцать четвёртая главы готовы.',
-    model: 'claude-opus-4-8',
+    model: 'claude-opus-5-5',
   },
 ];
 

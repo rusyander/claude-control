@@ -87,9 +87,9 @@ describe('AgentTree «Плана агента» — факты узла у яд�
   });
 
   it('расход неизвестен ядру — счёта нет, ноль не рисуется', () => {
-    const html = render([agent('toolu_a')], [node('toolu_a', { model: 'claude-haiku-4-5' })]);
+    const html = render([agent('toolu_a')], [node('toolu_a', { model: 'claude-haiku-5-5' })]);
     const metrics = /data-agent-metrics[^>]*>([^<]*)</.exec(html)?.[1] ?? '';
-    expect(metrics).toContain('haiku-4-5');
+    expect(metrics).toContain('haiku-5-5');
     expect(metrics).not.toContain('ток.');
   });
 

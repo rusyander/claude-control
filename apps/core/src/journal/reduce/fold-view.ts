@@ -2,6 +2,7 @@ import type { BoardStop } from '@agentdeck/contracts/core/board';
 import type { JournalDataV1 } from '@agentdeck/contracts/core/journal';
 import type { TaskFoldState, UsageTotals } from './reduce.types.ts';
 import { ZERO_USAGE } from './stage5.ts';
+import { own } from '../../lib/own.ts';
 
 /**
  * Чтение полей свёртки v7 (план s5 §3) для судей экономики и проводки: потребители не знают
@@ -11,10 +12,6 @@ import { ZERO_USAGE } from './stage5.ts';
 
 /** Область расхода — та же запись, что у `budget.state.scope`: `task`, `step:<id>`, `session:<id>`. */
 export type UsageScope = 'task' | 'subagents' | `step:${string}` | `session:${string}`;
-
-function own<T>(map: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(map, key) ? map[key] : undefined;
-}
 
 export function usageOf(state: TaskFoldState, scope: UsageScope): UsageTotals {
   if (scope === 'task') return state.usage.task;

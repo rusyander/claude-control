@@ -1,18 +1,13 @@
-import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { ForgePort } from '@agentdeck/contracts/core/forge';
 import { scanOutgoing } from '@agentdeck/sieves';
 import { openActions } from '../../conductor/outbox.ts';
-import { treeFp } from '../../conductor/outcomes/final-gate.ts';
-import type { PublishOutcome, StepCtx } from '../../conductor/run/run.types.ts';
+import type { CoreWrite, PublishOutcome, StepCtx } from '../../conductor/run/run.types.ts';
 import { publicationOf } from '../../journal/reduce/publish.ts';
 import type { LiveTask } from '../../journal/resume.ts';
-import { revParse, unitCommits } from '../../platform/git/commit-shape.ts';
-import type { GitOptions } from '../../platform/git/git.types.ts';
+import { revParse } from '../../platform/git/commit-shape.ts';
 import { lsRemote } from '../../platform/git/ls-remote.ts';
-import { readCommitMessages } from '../../platform/git/messages.ts';
 import { repoHooksPath } from '../../platform/git/push-closure.ts';
 import { pushBranch, type PushRoute } from '../../platform/git/push.ts';
-import { treeRows } from '../../platform/git/tree.ts';
 import { readOnce, sendReplies, wantsCi } from '../../publisher/after/after.ts';
 import { classifyCi } from '../../publisher/ci/index.ts';
 import { publisherPushSpec } from '../../publisher/closure/index.ts';
@@ -20,13 +15,12 @@ import { collectOutgoing } from '../../publisher/collect/outgoing.ts';
 import { ensureMr } from '../../publisher/mr/mr.ts';
 import { pushUnit } from '../../publisher/push/push.ts';
 import type { OutboxPort } from '../../publisher/push/push.types.ts';
-import type { TrackerCommentPort } from '../../publisher/tracker-comment.ts';
 import { backoffMs, nextBackoffAttempt } from '../../publisher/queue/queue.ts';
-import { refusalUnmet, type ReadyJudge } from '../../publisher/ready/ready.ts';
-import type { PublishReadyInput, ReadyNext } from '../../publisher/ready/ready.types.ts';
-import { fetchBase, gitSyncDeps, syncWithBase } from '../../publisher/sync/sync.ts';
-import { detectConvention, loadPublishTextConfig, sieveText } from '../../publisher/text/index.ts';
+import { disclosedFiles, refusalUnmet } from '../../publisher/ready/ready.ts';
+import type { ReadyNext } from '../../publisher/ready/ready.types.ts';
+import type { AttemptDeps, ForgeAccess } from './attempt.types.ts';
 import { describeUnit, syncSiblingBodies } from './describe.ts';
+import { readyInput, why } from './ready-input.ts';
 import { unitViewOf, type UnitView } from './unit-view.ts';
 
 /**
@@ -38,24 +32,9 @@ import { unitViewOf, type UnitView } from './unit-view.ts';
  * КАЖДЫЙ раз — без него повтор шёл бы без паузы.
  */
 
-export interface ForgeAccess {
-  port: ForgePort;
-  /** Доступ к пушу парами окружения; `null` — git берёт свой (помощник человека). */
-  credential: { kind: 'gitlab' | 'github'; token: string } | null;
-}
-
-export interface AttemptDeps {
-  coreHome: string;
-  git: GitOptions;
-  now: () => number;
-  forgeFor(url: string): ForgeAccess | null;
-  judge: ReadyJudge;
-  outbox(task: LiveTask, s: StepCtx): OutboxPort;
-  /** Комментарий назад в тикет при открытии MR (Z7, P166); нет — не пишется никогда. */
-  commentBack?(task: LiveTask, outbox: OutboxPort): TrackerCommentPort;
-}
-
-const why = (f: Fact<unknown>): string => ('unknown' in f ? f.unknown : 'absent');
+// Типы зависимостей — в `attempt.types.ts`, сборка входа готовности — в `ready-input.ts`; путь
+// импорта `attempt.ts` остаётся прежним для всех читателей.
+export type { AttemptDeps, ForgeAccess } from './attempt.types.ts';
 
 function waitForge(task: LiveTask, s: StepCtx, cause: string): PublishOutcome {
   const pub = publicationOf(task.state, s.unitId);
@@ -91,7 +70,15 @@ export type UnitJudgement =
   | { kind: 'wait'; cause: string }
   // Словарь готовности публикатора (`reintegrate` — отказ ворот интеграции, не публикатора).
   | { kind: 'refused'; next: ReadyNext; unmet: string[] }
-  | { kind: 'allowed'; view: UnitView; route: PushRoute; access: ForgeAccess; head: string };
+  | {
+      kind: 'allowed';
+      view: UnitView;
+      route: PushRoute;
+      access: ForgeAccess;
+      head: string;
+      /** Разрушающие файлы исходящего дерева — их называет описание MR (05 §Readiness). */
+      destructive: string[];
+    };
 
 export async function judgeUnit(
   deps: AttemptDeps,
@@ -99,6 +86,7 @@ export async function judgeUnit(
   unitId: string,
   compositionId: string | null,
   probe = false,
+  ownWrite?: CoreWrite,
 ): Promise<UnitJudgement> {
   const wait = (cause: string): UnitJudgement => ({ kind: 'wait', cause });
   const own = openActions(task).filter((a) => task.state.actions[a.actionId]?.unitId === unitId);
@@ -122,14 +110,23 @@ export async function judgeUnit(
   });
   // `mrExists` у пробы — всегда: так `syncWithBase` не перебазирует, а называет конфликт.
   const mrExists = probe || !!pub.mr;
-  const ctx = await readyInput(deps, task, view, route, compositionId, composed.treeFp, mrExists);
+  const ctx = await readyInput(
+    deps,
+    task,
+    view,
+    route,
+    compositionId,
+    composed.treeFp,
+    mrExists,
+    ownWrite,
+  );
   if ('unknown' in ctx) return wait(ctx.unknown);
   const decision = deps.judge.decide(ctx.input);
   if (decision.kind === 'refuse') {
     if (decision.next === 'wait-forge') return wait(refusalUnmet(decision).join('; '));
     return { kind: 'refused', next: decision.next, unmet: refusalUnmet(decision) };
   }
-  return { kind: 'allowed', view, route, access, head: ctx.head };
+  return { kind: 'allowed', view, route, access, head: ctx.head, destructive: ctx.destructive };
 }
 
 export async function publishAttempt(
@@ -138,95 +135,20 @@ export async function publishAttempt(
   s: StepCtx,
   compositionId: string | null,
 ): Promise<PublishOutcome> {
-  const judged = await judgeUnit(deps, task, s.unitId, compositionId);
+  const judged = await judgeUnit(deps, task, s.unitId, compositionId, false, s.ownWrite);
   if (judged.kind === 'wait') return waitForge(task, s, judged.cause);
   if (judged.kind === 'refused') return judged;
-  return publishAllowed(deps, task, s, judged.view, judged.route, judged.access.port, judged.head);
-}
-
-async function readyInput(
-  deps: AttemptDeps,
-  task: LiveTask,
-  view: UnitView,
-  route: PushRoute,
-  compositionId: string,
-  composedFp: string,
-  mrExists: boolean,
-): Promise<{ input: PublishReadyInput; head: string } | { unknown: string }> {
-  let head = await revParse(view.copyDir, 'HEAD', deps.git);
-  const base = await fetchBase(view.copyDir, route, view.baseBranch, deps.git);
-  let mergeTree: PublishReadyInput['mergeTree'] = { unknown: 'base on the server unread' };
-  if ('value' in base) {
-    const sync = await syncWithBase(gitSyncDeps(view.copyDir, deps.git), {
-      baseSha: base.value.sha,
-      head,
-      mrExists,
-    });
-    if (sync.kind === 'rebased') head = sync.head;
-    mergeTree =
-      sync.kind === 'unknown'
-        ? { unknown: sync.reason }
-        : sync.kind === 'conflict'
-          ? 'conflict'
-          : 'clean';
-  }
-  const rows = await treeRows(view.copyDir, head, deps.git);
-  if (!('value' in rows)) return { unknown: `outgoing tree: ${why(rows)}` };
-  const outgoing = await collectOutgoing(view.copyDir, view.base, head, view.ownedPaths, deps.git);
-  if (!('value' in outgoing)) return { unknown: `outgoing diff: ${why(outgoing)}` };
-  const config = await loadPublishTextConfig(deps.coreHome);
-  if (!('value' in config)) return { unknown: `publish text config: ${why(config)}` };
-  const history = await readCommitMessages(view.sourceRepo, view.base, deps.git);
-  const convention = 'value' in history ? detectConvention(history.value) : null;
-  const tctx = {
-    config: config.value,
-    convention,
-    localRoots: [deps.coreHome, view.copyDir, view.sourceRepo],
-  };
-  const commits = await unitCommits(view.copyDir, view.base, head, deps.git);
-  const described = describeUnit(task, view.unitId);
-  const texts: PublishReadyInput['texts'] = [
-    ...commits.map((c) => ({
-      kind: 'commit' as const,
-      verdict: sieveText('commit', c.message, tctx).kind,
-    })),
-    { kind: 'mr-title', verdict: sieveText('mr-title', described.title, tctx).kind },
-    { kind: 'mr-body', verdict: sieveText('mr-body', described.body, tctx).kind },
-  ];
-  const open = Object.values(task.state.requirements)
-    .filter((r) => r.verdict === 'open' || r.verdict === 'unknown')
-    .map((r) => `R${r.ordinal}`);
-  return {
-    head,
-    input: {
-      unitId: view.unitId,
-      compositionId,
-      compositionTreeFp: composedFp,
-      outgoingTreeFp: treeFp(rows.value),
-      baseOnServer: 'value' in base ? base.value : { unknown: why(base) },
-      mergeTree,
-      requirements: open.length === 0 ? 'met' : { unmet: open },
-      // Покрытие уже судила финальная проверка (её отказ состава не дал бы); здесь не повторяется.
-      coverage: { policy: 'warn', gaps: [] },
-      sieves: scanOutgoing(outgoing.value),
-      texts,
-      // Вопрос пункта 9 о комментарии назад в тикет (W2-D) — о записи ВНЕ MR: публикацию он не держит.
-      openHumanPoints: Object.values(task.state.asks)
-        .filter((a) => a.state === 'open' && a.source !== 'tracker-write')
-        .map((a) => a.point),
-    },
-  };
+  return publishAllowed(deps, task, s, judged, judged.access.port);
 }
 
 async function publishAllowed(
   deps: AttemptDeps,
   task: LiveTask,
   s: StepCtx,
-  view: UnitView,
-  route: PushRoute,
+  judged: Extract<UnitJudgement, { kind: 'allowed' }>,
   forge: ForgePort,
-  head: string,
 ): Promise<PublishOutcome> {
+  const { view, route, head, destructive } = judged;
   const unitId = view.unitId;
   const outbox = deps.outbox(task, s);
   const pub = publicationOf(task.state, unitId);
@@ -244,7 +166,7 @@ async function publishAllowed(
   const me = await forge.whoAmI();
   if (!('value' in me)) return waitForge(task, s, `forge account: ${why(me)}`);
   const self = me.value.username;
-  const described = describeUnit(task, unitId);
+  const described = describeUnit(task, unitId, destructive);
   const priorCreate = Object.entries(task.state.actions)
     .filter(([, a]) => a.kind === 'mr-create' && a.unitId === unitId && a.status !== 'done')
     .map(([actionId, a]) => ({ actionId, startedAt: a.startedAt }))
@@ -290,8 +212,32 @@ async function publishAllowed(
   if (replies) return waitForge(task, s, replies);
   const ci = await readCi(task, s, forge, head);
   if (ci) return ci;
-  await syncSiblingBodies(task, { forge, outbox }, view.url, view.repoKey);
+  await syncSiblingBodies(task, { forge, outbox }, view.url, view.repoKey, (id) =>
+    id === unitId ? Promise.resolve(destructive) : siblingDestructive(deps, task, id),
+  );
   return { kind: 'published', mrIid: iid };
+}
+
+/**
+ * Разрушающие файлы соседней единицы — из её исходящего дерева (голова её копии против её базы),
+ * той же механикой сит, что её собственная попытка. Копия не прочиталась — `null`: тело её MR не
+ * переписывается без раздела.
+ */
+async function siblingDestructive(
+  deps: AttemptDeps,
+  task: LiveTask,
+  unitId: string,
+): Promise<string[] | null> {
+  const viewed = await unitViewOf(task, unitId, deps.git);
+  if (!('value' in viewed)) return null;
+  const v = viewed.value;
+  try {
+    const head = await revParse(v.copyDir, 'HEAD', deps.git);
+    const outgoing = await collectOutgoing(v.copyDir, v.base, head, v.ownedPaths, deps.git);
+    return 'value' in outgoing ? disclosedFiles(scanOutgoing(outgoing.value)) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Ответы последнего сданного шага `answer-reviewers` единицы; сбой — причина ожидания. */

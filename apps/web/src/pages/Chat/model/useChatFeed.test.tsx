@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { ChatMessage } from '@agentdeck/contracts';
+import type { ChatMessage, ChatSummary } from '@agentdeck/contracts';
 import type { AgentRun } from '@shared/lib/agent-runs';
 import type { StreamState } from '@shared/lib/chat-stream';
 import { useChatFeed, type ChatFeedInput } from './useChatFeed';
@@ -19,6 +19,15 @@ const calls = vi.hoisted(() => ({
   pane: [] as unknown[][],
   hint: [] as unknown[][],
   history: [] as ChatMessage[],
+  /** Выполнять эффекты хука прямо в рендере: при рендере в строку React их не зовёт. */
+  runEffects: false,
+}));
+
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react')>()),
+  useEffect: (effect: () => void) => {
+    if (calls.runEffects) effect();
+  },
 }));
 
 vi.mock('@entities/Chat', () => ({
@@ -65,11 +74,31 @@ const stream = (over: Partial<StreamState> = {}): StreamState => ({
   ...over,
 });
 
-function run(input: Partial<Omit<ChatFeedInput, 'run'>> & { run?: Partial<AgentRun> }) {
+const NO_PENDING: ChatMessage[] = [];
+
+type FeedArgs = Partial<Omit<ChatFeedInput, 'run' | 'session'>> & {
+  run?: Partial<AgentRun>;
+  /** Id открытого разговора; `undefined` — черновик. */
+  activeChatId?: string | undefined;
+  pending?: ChatMessage[];
+  /** Куда эффект чистки кладёт пузыри (`setPending`). */
+  onPending?: (next: ChatMessage[]) => void;
+};
+
+function run({ pending = NO_PENDING, onPending, ...args }: FeedArgs) {
+  // `activeChatId: undefined` — черновик, его нельзя путать с «не задан».
+  const { activeChatId, ...input } =
+    'activeChatId' in args ? args : { ...args, activeChatId: 'chat-1' };
   let result: ReturnType<typeof useChatFeed> | undefined;
+  const session = {
+    activeChat: activeChatId === undefined ? undefined : ({ id: activeChatId } as ChatSummary),
+    pending,
+    setPending: (next: ChatMessage[] | ((current: ChatMessage[]) => ChatMessage[])) =>
+      onPending?.(typeof next === 'function' ? next(pending) : next),
+  };
   function Probe() {
     result = useChatFeed({
-      activeChatId: 'chat-1',
+      session,
       consumer: 'chat',
       stream: stream(),
       isRunning: false,
@@ -88,6 +117,7 @@ beforeEach(() => {
     list.length = 0;
   }
   calls.history = [];
+  calls.runEffects = false;
 });
 
 describe('useChatFeed', () => {
@@ -157,6 +187,63 @@ describe('useChatFeed', () => {
     run({ isRunning: true, run: { turnAt: 5_000 } });
     run({ isRunning: true });
     expect(calls.refresh.map((args) => args[3])).toEqual([5_000, undefined]);
+  });
+
+  // core-chat-097 (H2): граница хода — поток рисует новый ход, перечитка истории ещё в пути.
+  it('лента: история, пузыри и ответ хода, закрытого границей, пока история его не принесла', () => {
+    calls.history = [
+      message('user', '2026-10-26T10:00:00Z'),
+      message('assistant', '2026-10-26T10:00:00Z'),
+    ];
+    const from = Date.parse('2026-10-26T10:00:05Z');
+    const at = Date.parse('2026-10-26T10:00:09Z');
+    const word: ChatMessage = {
+      ...message('user', '2026-10-26T10:00:09Z'),
+      id: `pending-queue-turn-${at}`,
+      blocks: [{ type: 'text', text: 'ход-3' }],
+    };
+    const feed = run({
+      stream: stream({ isRunning: true }),
+      isRunning: true,
+      pending: [word],
+      run: { startedAt: from, turnAt: at, carried: { text: 'готов', from, at } },
+    });
+    expect(feed.feedMessages.map((item) => item.id)).toEqual([
+      'user-2026-10-26T10:00:00Z',
+      'assistant-2026-10-26T10:00:00Z',
+      `carried-${at}`,
+      `pending-queue-turn-${at}`,
+    ]);
+    // Без переноса и пузырей лента — сама история, тем же массивом.
+    const plain = run({});
+    expect(plain.feedMessages).toBe(plain.shownHistory);
+  });
+
+  // Ревью core-chat-097, повторная проверка (N1): пузырь прошлого прогона — по метке отправки
+  // прогона (`sentAt`, часы окна) — снимается, как только история несёт его реплику.
+  it('пузырь прошлого прогона уходит из ленты идущего прогона, когда история его принесла', () => {
+    const said = (id: string, role: 'user' | 'assistant', text: string, timestamp: string) =>
+      ({ id, role, timestamp, blocks: [{ type: 'text', text }] }) as ChatMessage;
+    calls.history = [
+      said('u-1', 'user', 'ход-1', '2026-10-26T10:00:00Z'),
+      said('a-1', 'assistant', 'готов', '2026-10-26T10:00:01Z'),
+    ];
+    const previous = said('pending-1', 'user', 'ход-1', '2026-10-26T09:59:00Z');
+    const current = said('pending-2', 'user', 'ход-2', '2026-10-26T09:59:30Z');
+    // И состояние: эффект чистки снимает его тем же правилом, пока прогон идёт.
+    calls.runEffects = true;
+    let cleaned: ChatMessage[] | undefined;
+    const feed = run({
+      stream: stream({ isRunning: true }),
+      isRunning: true,
+      pending: [previous, current],
+      run: { startedAt: Date.parse('2026-10-26T10:00:05Z'), sentAt: Date.parse(current.timestamp) },
+      onPending: (next) => {
+        cleaned = next;
+      },
+    });
+    expect(feed.feedMessages.map((item) => item.id)).toEqual(['u-1', 'a-1', 'pending-2']);
+    expect(cleaned?.map((item) => item.id)).toEqual(['pending-2']);
   });
 
   it('подсказка контура спрашивает маршрут тем же потребителем', () => {

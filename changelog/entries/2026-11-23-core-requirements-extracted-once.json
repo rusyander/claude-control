@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Требования задачи извлекаются один раз: шаг плана больше не раздувает список",
+    "en": "Task requirements are extracted once: a plan step no longer inflates the list"
+  },
+  "summary": {
+    "ru": "В разделённой задаче бриф единицы, у которой нет своих требований, просил перечислить каждый пункт запроса. План заново извлекал более широкий пункт как требование запроса, ревью требовало файлы, которых не держала ни одна единица, единица доходила до потолка раундов и закрывалась вместе со своей верной правкой. Теперь повторное извлечение отказывается с объяснением, бриф единицы прямо говорит, что требований у неё нет, а помеха «конфликт требований» по умолчанию ведёт к заявлению «не применимо» с причиной, которое проверяет ревью.",
+    "en": "In a split task, the brief of a unit with no requirements of its own asked to list every point of the request. The plan re-extracted a broader point as a request requirement, review demanded files that no unit owned, the unit reached the round cap and closed together with its correct change. A repeated extraction is now refused with an explanation, the unit brief says plainly that it holds no requirements, and the requirement-conflict blocker by default leads to an n/a claim with a reason that review checks."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Извлечение требований одно на задачу: step_done более позднего шага с полем extracted отказывается, а недостающий пункт возвращается только через requirementsReview.added плана или ревью. Строки карточки трекера оставляют извлекать только разбор. Заметка «сверь список с источником» показывается до первой полной сверки. Помеха «конфликт требований» рекомендует заявить пункт «не применимо» с причиной вместо остановки шага.",
+        "en": "Requirements are extracted once per task: step_done of a later step with the extracted field is refused, and a missing point returns only through requirementsReview.added of a plan or review step. Rows from the tracker card leave only the intake to extract. The note to compare the list with the source shows until the first complete comparison. The requirement-conflict blocker recommends claiming the point n/a with a reason instead of stopping the step."
+      }
+    }
+  ]
+}

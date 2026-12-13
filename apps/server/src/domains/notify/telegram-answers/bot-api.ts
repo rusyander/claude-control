@@ -95,6 +95,8 @@ const MAX_ATTEMPTS = 3;
 export interface HtmlCallOptions {
   /** Пауза перед повтором после 429; подменяется в тестах. */
   sleep?: (ms: number) => Promise<void>;
+  /** Telegram попросил подождать (429) — до паузы: отправитель знает, что сообщение задержится. */
+  onWait?: (ms: number) => void;
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -144,6 +146,7 @@ export function callHtml<T>(
     ) {
       const seconds = Math.max(result.retryAfter ?? 1, 0);
       if (seconds > MAX_RETRY_AFTER_S) break;
+      options.onWait?.(seconds * 1_000);
       await (options.sleep ?? wait)(seconds * 1_000);
       result = await callHtmlOnce<T>(token, method, html, rest);
     }
@@ -169,15 +172,22 @@ export const sendMessage = (
   text: string,
   markup?: ReplyMarkup,
   replyTo?: number,
+  options?: HtmlCallOptions,
 ) =>
-  callHtml<SentBotMessage>(token, 'sendMessage', text, {
-    chat_id: chatId,
-    disable_web_page_preview: true,
-    ...(markup ? { reply_markup: markup } : {}),
-    ...(replyTo
-      ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }
-      : {}),
-  });
+  callHtml<SentBotMessage>(
+    token,
+    'sendMessage',
+    text,
+    {
+      chat_id: chatId,
+      disable_web_page_preview: true,
+      ...(markup ? { reply_markup: markup } : {}),
+      ...(replyTo
+        ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }
+        : {}),
+    },
+    options,
+  );
 
 /** Правка текста; кнопки, которых нет в `keyboard`, снимаются. */
 export const editMessageText = (
@@ -212,6 +222,13 @@ export const deleteMessage = (token: string, chatId: string, messageId: number) 
 /** Удалить до 100 сообщений одного чата разом. */
 export const deleteMessages = (token: string, chatId: string, messageIds: readonly number[]) =>
   callBot<boolean>(token, 'deleteMessages', { chat_id: chatId, message_ids: messageIds });
+
+/**
+ * «Печатает…» в чате на несколько секунд: проверка, что бот снова может писать в этот чат
+ * (сеть, 5xx, 429, 403 — те же отказы, что у sendMessage), без сообщения в истории.
+ */
+export const sendChatAction = (token: string, chatId: string) =>
+  callBot<boolean>(token, 'sendChatAction', { chat_id: chatId, action: 'typing' });
 
 export const answerCallbackQuery = (token: string, id: string, text?: string) =>
   callBot<unknown>(token, 'answerCallbackQuery', {

@@ -10,7 +10,8 @@ import type { CarryOutcome } from './session-carry.ts';
 
 /** Оценка ядра: задача заведена и ждёт запуска, или отказ с причиной ядра дословно. */
 export type CoreEstimateOutcome =
-  { ok: true; taskId: string } | { ok: false; code: string; message: string; taskId?: string };
+  | { ok: true; taskId: string }
+  | { ok: false; code: string; message: string; taskId?: string };
 
 /**
  * Ручки ядра, которыми ход чата идёт как человек панели (этап 10, F2, проход 3). Каждая — звонок
@@ -73,6 +74,34 @@ export interface CoreChatBook {
   cliOf(conversationId: string): string | undefined;
   set(conversationId: string, entry: CoreChatEntry): void;
   forget(conversationId: string): void;
+  /**
+   * Модель, названная словами человека в этом разговоре и принятая ядром (N5), — переживает конец
+   * задачи: идущий сеанс модель не меняет, её берёт следующая задача разговора, пока модель шапки
+   * та же (`header`). Нет метода — книга слов не помнит.
+   */
+  wordsOf?(conversationId: string): CarriedWords | undefined;
+  setWords?(conversationId: string, words: CarriedWords | null): void;
+}
+
+/** Модель из слов человека, которую разговор несёт в следующую задачу. */
+export interface CarriedWords {
+  model: string;
+  phrase: string;
+  /** Модель шапки, при которой слова сказаны: шапка сменилась — новый прямой выбор главнее. */
+  header: string;
+  /**
+   * `set-model` живого разговора, исход смены которого не пришёл к концу ожидания панели: следующий
+   * прогон разговора ставит заметку исхода, увидев его сигнал в журнале задачи. Строка правки живёт
+   * в журнале ЭТОЙ задачи (`taskId`): разговор ушёл в другую задачу — ждать исхода негде, и
+   * отметка снимается (ре-ревью раунда 3, 🟡-R3).
+   */
+  pending?: PendingSwitch;
+}
+
+/** Смена модели, ждущая исхода: команда `set-model` и задача, в журнале которой её строка. */
+export interface PendingSwitch {
+  cmdId: string;
+  taskId: string;
 }
 
 /**
@@ -95,6 +124,10 @@ export interface CoreChatRunDeps {
   /** Нет — карточку показать некому: вопрос права остаётся ждать ответа в ядре. */
   desk?: CorePermissionDesk;
   pollMs?: number;
+  /** Сколько конец хода ждёт исхода смены модели из слов (`SWITCH_WAIT_MS`). */
+  switchWaitMs?: number;
+  /** Сколько конец хода ждёт исхода смены прошлого прогона (`FOLLOW_UP_WAIT_MS`, не дольше `switchWaitMs`). */
+  followUpWaitMs?: number;
   /** Сколько ждать сеанса шага после запуска или после смены сеанса. */
   waitMs?: number;
   now?: () => number;

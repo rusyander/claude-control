@@ -22,6 +22,24 @@ export interface VoiceInput {
   toggle: () => void;
 }
 
+/**
+ * Распознавания на телефоне нет. Android: нет ни одной службы (эмулятор без сервисов
+ * Google, урезанная прошивка); список служб — метод только Android, на iOS его вызов
+ * бросает. iOS: системный распознаватель недоступен (язык не поддержан, ограничения
+ * устройства, на симуляторе без сети).
+ */
+export function recognitionMissing(
+  os: string,
+  recognizer: Pick<
+    typeof ExpoSpeechRecognitionModule,
+    'getSpeechRecognitionServices' | 'isRecognitionAvailable'
+  >,
+): boolean {
+  if (os === 'android') return recognizer.getSpeechRecognitionServices().length === 0;
+  if (os === 'ios') return !recognizer.isRecognitionAvailable();
+  return false;
+}
+
 export function useVoice(onText: (text: string) => void): VoiceInput {
   const language = useLanguage();
   const [listening, setListening] = useState(false);
@@ -54,13 +72,9 @@ export function useVoice(onText: (text: string) => void): VoiceInput {
     }
     setProblem('');
     void (async () => {
-      // На Android распознавание бывает не установлено вовсе (эмулятор без
-      // сервисов Google, урезанная прошивка) — тогда `start` молча ничего не
+      // Распознавания может не быть вовсе — тогда `start` молча ничего не
       // делает, и человек жмёт в пустоту.
-      if (
-        Platform.OS === 'android' &&
-        ExpoSpeechRecognitionModule.getSpeechRecognitionServices().length === 0
-      ) {
+      if (recognitionMissing(Platform.OS, ExpoSpeechRecognitionModule)) {
         setProblem(dict().composer.voiceUnavailable);
         return;
       }

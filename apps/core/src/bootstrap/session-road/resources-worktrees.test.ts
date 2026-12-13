@@ -7,7 +7,9 @@ import type { SessionHandle } from '../../adapters/index.ts';
 import { seedSession } from '../../conductor/model-tools/__fixtures__/seed.ts';
 import { createTaskRegistry } from '../../conductor/tasks.ts';
 import { CREATED, deps } from '../../journal/__fixtures__/journal-harness.ts';
+import { newId } from '../../lib/ids/uuidv7.ts';
 import { listWorktrees } from '../../platform/resource-scan.ts';
+import { liveCopiesOf } from './protected-step.ts';
 import {
   releaseTaskResources,
   scanAfterStop,
@@ -82,7 +84,7 @@ describe('worktrees found at step end belong to the session, not to the time win
         readers,
         note: () => undefined,
         baseline: { value: baseline },
-        liveCopies: [copyB],
+        liveCopies: () => [copyB],
       },
       { ports: [], unread: [] },
       { how: 'exited', residual: [] },
@@ -101,5 +103,74 @@ describe('worktrees found at step end belong to the session, not to the time win
     expect(released.leaks.map((l) => l.reason)).toEqual([
       expect.stringMatching(/scratch has 1 uncommitted path\(s\) — left for the human$/),
     ]);
+  });
+
+  it("a live task's copy made while the session is stopping is not the session's find", async () => {
+    // Прогон этапа 13 (ts-s-01): шаг плана родителя кончился, человек одобрил разбиение, ядро
+    // создало копии дочерних задач, пока CLI родителя ещё останавливался; список рабочих копий
+    // читается после остановки. Здесь копия задачи B появляется ровно во время этого чтения.
+    const fx = mkdtempSync(join(tmpdir(), 'agentdeck-wt-'));
+    temps.push(fx);
+    const main = join(fx, 'repo');
+    mkdirSync(main);
+    git(main, 'init', '-q', '-b', 'main');
+    writeFileSync(join(main, 'README.md'), 'x\n');
+    git(main, 'add', '.');
+    git(main, 'commit', '-q', '-m', 'init');
+    const copyA = join(fx, 'parent-copy');
+    git(main, 'worktree', 'add', '-q', '-b', 'a', copyA);
+
+    const registry = createTaskRegistry(join(fx, 'tasks'), deps());
+    const parent = await registry.create(CREATED);
+    const session = seedSession(parent, { stepKind: 'plan' });
+    const dir = join(fx, 'session');
+    mkdirSync(dir);
+    const baseline = await takeBaseline(
+      {
+        task: parent,
+        sessionId: session.sessionId,
+        stateDir: join(fx, 'state'),
+        cwd: copyA,
+        engines: [],
+      },
+      readers,
+    );
+    const copyB = join(fx, 'child-copy');
+    const racing: ResourceReaders = {
+      ...readers,
+      worktrees: async (repo) => {
+        // Ядро делает копию дочерней задачи и пишет её строку `resource.created` в журнал задачи.
+        git(main, 'worktree', 'add', '-q', '-b', 'b', copyB);
+        const child = await registry.create(CREATED);
+        child.append({
+          kind: 'resource.created',
+          actor: 'core',
+          data: {
+            rid: newId(),
+            kind: 'copy',
+            owner: 'core',
+            release: 'task-end',
+            ref: JSON.stringify({ worktree: copyB, repo: main }),
+          },
+        });
+        return listWorktrees(repo);
+      },
+    };
+    const handle = { sessionId: session.sessionId, dir, host: { pid: 1, start: 'x' } };
+    const out = await scanAfterStop(
+      {
+        task: parent,
+        handle: handle as unknown as SessionHandle,
+        tmpDir: join(dir, 'none'),
+        readers: racing,
+        note: () => undefined,
+        baseline: { value: baseline },
+        liveCopies: () => liveCopiesOf(registry),
+      },
+      { ports: [], unread: [] },
+      { how: 'exited', residual: [] },
+    );
+    registry.closeAll();
+    expect(out.found.filter((f) => f.kind === 'copy')).toEqual([]);
   });
 });

@@ -156,7 +156,7 @@ const SETS = [
   {
     source: 'docs/diagrams/integrations-guide/integrations-guide.drawio',
     topic: 'integrations',
-    pages: ['who-calls-whom', 'telegram-core'],
+    pages: ['who-calls-whom', 'telegram-core', 'telegram-writers'],
   },
   {
     source: 'docs/diagrams/dlp-guide/dlp-guide.drawio',
@@ -196,6 +196,8 @@ const SETS = [
       'group-lanes',
       'inbox-flow',
       'related-merge',
+      'delegation-ladder',
+      'fusion-plans',
     ],
   },
 ];

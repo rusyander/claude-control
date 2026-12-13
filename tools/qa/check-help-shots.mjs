@@ -53,9 +53,19 @@
  * Запуск: `node tools/qa/check-help-shots.mjs` (`--selftest` — прогон самого
  * сторожа: он обязан краснеть на подложенной утечке; `--topic <раздел>` —
  * только этот раздел: его кадры, схемы, ссылки на них и опись исходников, чтобы
- * кейс одного раздела не краснел от чужого отставания; без флага — весь каталог).
+ * кейс одного раздела не краснел от чужого отставания; без флага — весь каталог;
+ * `--fix-sizes` — подогнать размеры в описях под PNG при расхождении до 2 px).
  */
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import {
+  readFileSync,
+  readdirSync,
+  existsSync,
+  statSync,
+  writeFileSync,
+  openSync,
+  readSync,
+  closeSync,
+} from 'node:fs';
 import { brandInText, readBrandMask } from '../help-shots/brand-mask.mjs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -68,6 +78,7 @@ import {
   SHOT_VARIANTS,
   VARIANT_INDEX,
   renderVariantIndex,
+  writeVariantIndex,
   requiredVariants,
   variantOf,
   diagramPages,
@@ -185,6 +196,54 @@ function readDictionary(dir = RU_DICT_DIR) {
  */
 const DIAGRAMS = 'diagrams';
 
+/**
+ * Размеры PNG из заголовка IHDR (байты 16–23): файл целиком не читается, а опись
+ * `frames.json` с размером, на 1 px расходящимся с файлом, больше не проходит (F-161).
+ */
+function pngSizesOf(dir) {
+  const sizes = {};
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.png')) continue;
+    const head = Buffer.alloc(24);
+    try {
+      const fd = openSync(join(dir, name), 'r');
+      try {
+        if (readSync(fd, head, 0, 24, 0) < 24) {
+          sizes[name] = { broken: 'короче заголовка PNG (24 байта)' };
+          continue;
+        }
+      } finally {
+        closeSync(fd);
+      }
+    } catch (error) {
+      sizes[name] = { broken: `не читается (${error?.code ?? error})` };
+      continue;
+    }
+    if (head.readUInt32BE(0) !== 0x89504e47) {
+      sizes[name] = { broken: 'не PNG (нет сигнатуры)' };
+      continue;
+    }
+    sizes[name] = { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
+  }
+  return sizes;
+}
+
+/** Хвост красного про размер: снимок неверен — переснять; сдвиг на пиксель-два от округления — `--fix-sizes`. */
+const FIX_HINT =
+  'переснимите (расхождение до 2 px от округления — `node tools/qa/check-help-shots.mjs --fix-sizes`)';
+/** Больше этого расхождения `--fix-sizes` не правит: кадр снят не тот, описи не чинят. */
+const FIT_TOLERANCE_PX = 2;
+
+/** Расхождение размера кадра в описи и в файле — строка для списка поломок или `undefined`. */
+function sizeMismatch(entry, frameLike, file) {
+  const actual = entry.sizes?.[file];
+  // Битый файл красит кадр независимо от описи: размера у него нет, сверять нечего (F-438).
+  if (actual?.broken) return `файл ${actual.broken}`;
+  if (!actual || frameLike.width === undefined || frameLike.height === undefined) return undefined;
+  if (frameLike.width === actual.width && frameLike.height === actual.height) return undefined;
+  return `размер в описи ${frameLike.width}×${frameLike.height}, в файле ${actual.width}×${actual.height}`;
+}
+
 /** Прочитать каталог: `раздел → сценарий → опись + файлы`. */
 function readCatalog(root = SHOTS_ROOT) {
   const scenarios = [];
@@ -205,6 +264,7 @@ function readCatalog(root = SHOTS_ROOT) {
           ? JSON.parse(readFileSync(manifestPath, 'utf8'))
           : undefined,
         files: readdirSync(dir).filter((name) => name.endsWith('.png')),
+        sizes: pngSizesOf(dir),
       });
     }
   }
@@ -452,6 +512,11 @@ function verify(catalog, usages, dictionary, secrets, diagrams = [], freshness =
         // Секретный скан идёт по КАЖДОМУ варианту. Вариант снят своим
         // прогоном, с другой обстановкой и другими подменами: утечка в нём
         // ничем не связана со светлым русским и ловится только своим осмотром.
+        const variantMismatch = sizeMismatch(entry, taken, taken.file);
+        if (variantMismatch) {
+          problems.push(`${where}/${frame.id} [${variant.key}]: ${variantMismatch} — ${FIX_HINT}`);
+          broken = true;
+        }
         const variantLeaks = auditText(taken.text ?? '', secrets);
         if (variantLeaks.length) {
           problems.push(
@@ -464,6 +529,12 @@ function verify(catalog, usages, dictionary, secrets, diagrams = [], freshness =
 
       if (!entry.files.includes(frame.file)) {
         problems.push(`${where}/${frame.id}: в описи есть, файла нет`);
+        continue;
+      }
+
+      const mismatch = sizeMismatch(entry, frame, frame.file);
+      if (mismatch) {
+        problems.push(`${where}/${frame.id}: ${mismatch} — ${FIX_HINT}`);
         continue;
       }
 
@@ -817,6 +888,38 @@ function selftest() {
         '05-чужая-сторона.png',
       ],
     },
+    // F-161: опись называет размер кадра, а в файле он другой (кадр на 1 px выше).
+    // Файл на месте, текст чист — краснеть должен только размер.
+    {
+      topic: 'размеры',
+      scenario: 'проверка',
+      dir: '',
+      manifest: {
+        frames: [
+          {
+            id: '01-выше-на-пиксель',
+            file: '01-выше-на-пиксель.png',
+            side: 'panel',
+            text: '',
+            width: 1440,
+            height: 701,
+          },
+          {
+            id: '02-размер-верный',
+            file: '02-размер-верный.png',
+            side: 'panel',
+            text: '',
+            width: 1440,
+            height: 700,
+          },
+        ],
+      },
+      files: ['01-выше-на-пиксель.png', '02-размер-верный.png'],
+      sizes: {
+        '01-выше-на-пиксель.png': { width: 1440, height: 700 },
+        '02-размер-верный.png': { width: 1440, height: 700 },
+      },
+    },
   ];
   const usages = {
     shots: [
@@ -854,7 +957,15 @@ function selftest() {
     'не PNG',
     'отстала от исходника',
     'нечем сверить',
+    '01-выше-на-пиксель: размер в описи 1440×701, в файле 1440×700',
   ];
+  const sizeNoise = structural.problems.filter(
+    (problem) => problem.includes('02-размер-верный') && problem.includes('размер в описи'),
+  );
+  if (sizeNoise.length) {
+    console.log(`ПЛОХО краснеет на верный размер: ${sizeNoise.join('; ')}`);
+    failed += 1;
+  }
   for (const fragment of expected) {
     const found = structural.problems.some((problem) => problem.includes(fragment));
     console.log(`${found ? 'ок   ' : 'ПЛОХО'} краснеет: ${fragment}`);
@@ -865,6 +976,7 @@ function selftest() {
   failed += selftestSources();
   failed += selftestTopic(broken, usages);
   failed += selftestSeal();
+  failed += selftestFixSizes();
 
   console.log(
     failed === 0
@@ -872,6 +984,46 @@ function selftest() {
       : `\nСамопроверка провалена: молча проходит поломок — ${failed}`,
   );
   return failed === 0 ? 0 : 1;
+}
+
+/**
+ * `--fix-sizes` и битый PNG: сдвиг на пиксель подгоняется, чужой кадр (большое расхождение) — нет,
+ * битый файл сам краснит кадр, а правка его не трогает (F-438).
+ */
+function selftestFixSizes() {
+  let failed = 0;
+  const check = (name, good) => {
+    console.log(`${good ? 'ок   ' : 'ПЛОХО'} ${name}`);
+    if (!good) failed += 1;
+  };
+  const frame = (id, width, height) => ({ id, file: `${id}.png`, width, height });
+  const entry = {
+    manifest: {
+      frames: [frame('near', 1440, 701), frame('far', 1440, 900), frame('torn', 10, 10)],
+    },
+    sizes: {
+      'near.png': { width: 1440, height: 700 },
+      'far.png': { width: 1440, height: 700 },
+      'torn.png': { broken: 'не PNG (нет сигнатуры)' },
+    },
+  };
+  const got = fitSizes(entry);
+  check(
+    '--fix-sizes: сдвиг на пиксель подогнан',
+    got.changed === 1 && entry.manifest.frames[0].height === 700,
+  );
+  check(
+    '--fix-sizes: чужой кадр не подгоняется, а называется',
+    entry.manifest.frames[1].height === 900 &&
+      got.refused.length === 1 &&
+      got.refused[0].startsWith('far:'),
+  );
+  check('--fix-sizes: битый файл опись не меняет', entry.manifest.frames[2].width === 10);
+  check(
+    'битый PNG краснит кадр независимо от описи',
+    sizeMismatch(entry, { width: 10, height: 10 }, 'torn.png')?.includes('не PNG') === true,
+  );
+  return failed;
 }
 
 /**
@@ -1073,8 +1225,77 @@ function selftestTopic(broken, usages) {
   return failed;
 }
 
+/**
+ * `--fix-sizes`: переписать в описях `width`/`height` кадров и вариантов по заголовкам PNG
+ * (расхождение до `FIT_TOLERANCE_PX`) и пересобрать `variants.json` затронутых разделов. Картинки и
+ * тексты не трогает: размер в описи — производная от файла, а не отдельный факт. Выход 1 — остались
+ * кадры с большим расхождением, их надо переснять.
+ */
+function fixSizes() {
+  const topics = new Set();
+  let changed = 0;
+  const refused = [];
+  for (const entry of readCatalog()) {
+    if (!entry.manifest) continue;
+    const fitted = fitSizes(entry);
+    changed += fitted.changed;
+    refused.push(...fitted.refused.map((line) => `${entry.topic}/${entry.scenario}/${line}`));
+    if (fitted.changed === 0) continue;
+    writeFileSync(
+      join(entry.dir, 'frames.json'),
+      `${JSON.stringify(entry.manifest, null, 2)}\n`,
+      'utf8',
+    );
+    topics.add(entry.topic);
+  }
+  for (const topic of topics) writeVariantIndex(topic);
+  console.log(
+    `Размеров исправлено: ${changed}; разделов с пересобранной описью вариантов: ${topics.size}`,
+  );
+  // Кадр, чей размер разошёлся с описью больше чем на округление, снят не тот: опись под него не правится.
+  for (const line of refused) console.log(`НЕ исправлено — ${line}`);
+  return refused.length > 0 ? 1 : 0;
+}
+
+/**
+ * Подгоняет `width`/`height` кадров и вариантов описи сценария под заголовки PNG, но только при
+ * расхождении до `FIT_TOLERANCE_PX` (округление при съёмке); большее — в `refused`, опись цела.
+ * Битый файл размера не даёт — его не трогаем, его краснит сама проверка.
+ */
+function fitSizes(entry) {
+  let changed = 0;
+  const refused = [];
+  const fit = (target, file, id) => {
+    const actual = file && entry.sizes[file];
+    if (!actual || actual.broken || target.width === undefined) return;
+    if (target.width === actual.width && target.height === actual.height) return;
+    const drift = Math.max(
+      Math.abs(target.width - actual.width),
+      Math.abs(target.height - actual.height),
+    );
+    if (drift > FIT_TOLERANCE_PX) {
+      refused.push(
+        `${id}: в описи ${target.width}×${target.height}, в файле ${actual.width}×${actual.height} — переснимите`,
+      );
+      return;
+    }
+    target.width = actual.width;
+    target.height = actual.height;
+    changed += 1;
+  };
+  for (const frame of entry.manifest.frames) {
+    fit(frame, frame.file, frame.id);
+    for (const variant of SHOT_VARIANTS) {
+      const taken = variant.field ? frame[variant.field] : undefined;
+      if (taken) fit(taken, taken.file, `${frame.id} [${variant.key}]`);
+    }
+  }
+  return { changed, refused };
+}
+
 function main() {
   if (process.argv.includes('--selftest')) return selftest();
+  if (process.argv.includes('--fix-sizes')) return fixSizes();
 
   const { topic, error } = topicArg(process.argv.slice(2));
   if (error) {

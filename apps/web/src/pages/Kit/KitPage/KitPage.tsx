@@ -16,6 +16,7 @@ import { useKit } from '@entities/Kit';
 import { KitModesCard } from '@features/KitModes';
 import { KitItemRow } from '../KitItemRow/KitItemRow';
 import { KitItemEditor } from '../KitItemEditor/KitItemEditor';
+import type { View } from '../KitItemEditor/KitItemEditor.types';
 import { KitGlobalOnly } from '../KitGlobalOnly/KitGlobalOnly';
 import { KIT_TABS, KIT_TAB_ICONS } from '../model/tabs';
 import { improvePrompt } from '../model/improvePrompt';
@@ -31,6 +32,12 @@ export function KitPage() {
   const { data, isLoading, isError, refetch } = useKit();
   const { active, select } = usePageTab('kit', KIT_TABS);
   const [open, setOpen] = useState<KitItem | undefined>(undefined);
+  // Окно элемента открывается на тексте набора, а из спора имён — сразу на разнице «наш — ваш».
+  const [view, setView] = useState<View>('text');
+  const openItem = (item: KitItem, first: View = 'text'): void => {
+    setView(first);
+    setOpen(item);
+  };
 
   /**
    * «Улучшить» — задание агенту, а не запись панели: текст кладётся в поле ввода
@@ -55,6 +62,10 @@ export function KitPage() {
   };
 
   const items = data?.items.filter((item) => item.kind === active) ?? [];
+  // Одноимённые с разным текстом, по которым человек ещё не выбрал победителя.
+  const unresolved =
+    data?.items.filter((item) => item.conflict && !item.conflict.chosen && !item.conflict.same)
+      .length ?? 0;
   const tabs = KIT_TABS.map((id) => ({
     id,
     label: t(`kit.tabs.${id}`),
@@ -70,6 +81,11 @@ export function KitPage() {
       {data ? (
         <>
           <KitModesCard providers={data.providers} />
+          {unresolved > 0 ? (
+            <Typography variant="body-sm" color="muted" role="status">
+              {t('kit.clash.summary', { count: unresolved })}
+            </Typography>
+          ) : null}
           <PageTabs
             page="kit"
             label={t('kit.tabs.label')}
@@ -85,7 +101,8 @@ export function KitPage() {
                     key={item.id}
                     item={item}
                     globalDir={data.globalDir}
-                    onOpen={setOpen}
+                    onOpen={openItem}
+                    onCompare={(entry) => openItem(entry, 'diff')}
                     onImprove={improve}
                   />
                 ))}
@@ -102,7 +119,7 @@ export function KitPage() {
               {t('kit.version', { version: data.version })}
             </Typography>
           ) : null}
-          <KitItemEditor item={open} onClose={() => setOpen(undefined)} />
+          <KitItemEditor item={open} initialView={view} onClose={() => setOpen(undefined)} />
         </>
       ) : null}
     </Stack>

@@ -17,6 +17,7 @@ import {
   until,
   waitFiles,
 } from './__fixtures__/restart-kit.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * F-88 для `local:own` (11 R:PR-04, решение владельца 28.10): место ждущего ЖИВОГО чужого ядра
@@ -139,7 +140,7 @@ describe('F-88 local:own — a live foreign core’s place is never cancelled; o
     // Перезапуск этого ядра посреди ожидания: задача снята, ядро остановлено чисто.
     mine.abort();
     await expect(mine.acquired).rejects.toBeInstanceOf(RouteAborted);
-    expect((await first.shutdown(recorder().record)).leaks).toEqual([]);
+    expectNoLeaks((await first.shutdown(recorder().record)).leaks);
     expect(waitOwnedBy(layout.workRoot, place)).toBe(true);
     const journal2 = recorder();
     const { route: second } = restartedRoute(layout, {
@@ -174,10 +175,10 @@ describe('F-88 local:own — a live foreign core’s place is never cancelled; o
     ]);
     expect(points(again.r.decisions)).toEqual([]);
     expect(waitOwnedBy(layout.workRoot, place)).toBe(false);
-    expect((await second.release(lease, again.r.record)).leaks).toEqual([]);
+    expectNoLeaks((await second.release(lease, again.r.record)).leaks);
     const lateLease = await late.acquired;
     expect(points(late.r.decisions)).toEqual([]);
-    expect((await second.release(lateLease, late.r.record)).leaks).toEqual([]);
+    expectNoLeaks((await second.release(lateLease, late.r.record)).leaks);
     expect(waitFiles(layout)).toEqual([]);
   }, 120_000);
 
@@ -229,7 +230,7 @@ describe('F-88 local:own — a live foreign core’s place is never cancelled; o
     expect(await until(mine.slotTaken, 15_000)).toBe(true);
     expect(points(mine.r.decisions)).toHaveLength(2);
     const lease = await mine.acquired;
-    expect((await route.release(lease, mine.r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, mine.r.record)).leaks);
     expect(waitFiles(layout)).toEqual([]);
     await b.kill();
     await c.kill();
@@ -280,7 +281,7 @@ describe('F-88 local:own — a live foreign core’s place is never cancelled; o
     dropWait(layout.workRoot, SLOT, 'other');
     expect(await until(mine.slotTaken, 15_000)).toBe(true);
     const lease = await mine.acquired;
-    expect((await route.release(lease, mine.r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, mine.r.record)).leaks);
     await c.kill();
   }, 120_000);
 });

@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CORE_ECONOMY_DEFAULTS } from '@agentdeck/contracts/core/config';
+import { reviewModeTag } from '@agentdeck/contracts/review-mode';
 import { codexRunFacts } from '@agentdeck/providers/codex';
 import { gooseRunFacts } from '@agentdeck/providers/goose';
 import { kimiRunFacts } from '@agentdeck/providers/kimi';
@@ -224,6 +225,31 @@ describe('session road: economy levers from config.economy reach task steps, nev
       expect(off.prepared.spec.brief).not.toContain(WORK_HABITS_LINE);
       const chat = await prepareAs('claude', 'chat');
       expect(chat.prepared.spec.economy).toBeUndefined();
+    } finally {
+      writeFileSync(core.layout.config, config);
+    }
+  }, 60_000);
+});
+
+describe('session road: the review mode reaches the brief (S4, D4)', () => {
+  it('a review step always names the mode; work and chat only off mixed; chat reads the setting live', async () => {
+    const config = readFileSync(core.layout.config, 'utf8');
+    try {
+      writeFileSync(core.layout.config, JSON.stringify({ lead: { defaults: {} } }));
+      const review = await prepareAs('claude', 'review');
+      expect(review.prepared.spec.brief).toContain(reviewModeTag('mixed'));
+      const work = await prepareAs('claude', 'work');
+      expect(work.prepared.spec.brief).not.toContain('[review-mode ');
+      writeFileSync(
+        core.layout.config,
+        JSON.stringify({ lead: { defaults: { reviewMode: 'strict' } } }),
+      );
+      expect((await prepareAs('claude', 'work')).prepared.spec.brief).toContain(
+        reviewModeTag('strict'),
+      );
+      expect((await prepareAs('claude', 'chat')).prepared.spec.brief).toContain(
+        reviewModeTag('strict'),
+      );
     } finally {
       writeFileSync(core.layout.config, config);
     }

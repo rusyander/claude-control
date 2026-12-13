@@ -1,0 +1,32 @@
+{
+  "title": {
+    "ru": "Ядро: шаг с недоставленной вводной больше не висит",
+    "en": "Core: a step whose brief never arrived no longer hangs"
+  },
+  "summary": {
+    "ru": "Если вводная не доходила до CLI (сбой подключения к сессии, ошибка записи), шаг оставался в работе навсегда: отказ был виден только в журнале ядра, а CLI, прошедший хуки старта, не считался немым. Теперь такой шаг продолжается новой сессией.",
+    "en": "When the brief never reached the CLI (a session connect failure, a write error), the step stayed running forever: the refusal showed only in the core log, and a CLI past its start hooks was never judged mute. Such a step now continues with a new session."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Отправка в свежую сессию переживает короткий сбой подключения: она повторяется с растущей паузой, до пяти попыток. Окончательный отказ отправки вводной снимает сессию, в журнале задачи появляется отказ сессии «brief-undelivered», и тот же шаг открывает новую сессию; после трёх отказов подряд шаг завершается без результата.",
+        "en": "A send to a fresh session survives a short connect failure: it is retried with a growing pause, up to five attempts. A final failure to send the brief ends the session, the task journal gets a session refusal «brief-undelivered», and the same step opens a new session; after three refusals in a row the step ends without an outcome."
+      },
+      "how": {
+        "ru": "Хуки старта CLI освобождают сессию от проверки немого старта, только пока они идут. Когда все хуки ответили, а CLI так и не подтвердил вводную, немой старт отсчитывается от конца последнего хука.",
+        "en": "The CLI's start hooks exempt the session from the mute-start check only while they run. Once every hook has answered and the CLI still has not acknowledged the brief, mute start is counted from the end of the last hook."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Немой старт распознаётся и после долгих хуков старта: если хуки шли дольше порога тишины, сессия уходила в тишину и стояла до проверки зависания, а шаг не повторялся. Повисшее подключение к сессии теперь ограничено сроком, как и ожидание подтверждения записи: если хост не подтвердил запись за 30 с (CLI не читает свой ввод), отправка отказывает, а канал закрывается. Отправки, оставшиеся от прошлого запуска ядра, повторяются с паузой ограниченное число раз, и их отказ доходит до шага. Строка об отправленной вводной пишется в журнал задачи только после доставки.",
+        "en": "Mute start is now detected after long start hooks too: when the hooks ran longer than the quiet threshold, the session went quiet and waited for the stall check, and the step was not retried. A hung session connect now has a time limit, and so does the wait for the write acknowledgement: if the host does not confirm the write within 30 s (the CLI is not reading its input), the send fails and the channel is closed. Sends left over from the previous core run are retried with a pause a limited number of times and their failure reaches the step. The task journal records a brief as sent only after it was delivered."
+      }
+    }
+  ]
+}

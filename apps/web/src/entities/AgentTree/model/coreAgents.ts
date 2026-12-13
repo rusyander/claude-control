@@ -167,6 +167,44 @@ export function lookText(
   return { key: `agentTree.status.${look}` };
 }
 
+/**
+ * Заголовок узла: метка запуска субагента («deep-review r1 lane Z1»), иначе первая строка задания
+ * или команды фоновой работы; нет ни того, ни другого — вид узла.
+ */
+export function nodeHeadline(
+  node: Pick<AgentNode, 'label' | 'briefExcerpt'>,
+  kindLabel: string,
+): string {
+  return node.label ?? (node.briefExcerpt?.split('\n')[0]?.trim() || kindLabel);
+}
+
+/**
+ * Модель субагента ещё не известна. Свёртка журнала кладёт в `model` модель вызова (параметр
+ * `model`), если вызов её назвал, а каждый ход помощника перезаписывает её ответившей моделью —
+ * последней. `null` у идущего субагента значит «вызов модель не назвал и хода ещё не было». Не «как
+ * у сеанса»: без параметра вызова Claude Code выбирает модель по описанию агента, затем по
+ * `CLAUDE_CODE_SUBAGENT_MODEL`, затем по сеансу.
+ */
+export function modelNotKnownYet(node: Pick<AgentNode, 'kind' | 'model' | 'status'>): boolean {
+  return node.kind === 'subagent' && node.model === null && node.status === 'running';
+}
+
+/**
+ * Субагент кончился (завершён, упал, снят), ни разу не ответив и без модели в вызове: ответа уже
+ * не будет, «станет известна» было бы обещанием, которое не исполнится.
+ */
+export function modelNeverKnown(node: Pick<AgentNode, 'kind' | 'model' | 'status'>): boolean {
+  return node.kind === 'subagent' && node.model === null && node.status !== 'running';
+}
+
+/** Чем заменить модель, которой у узла нет: «ещё не известна», «не появится» или ничем. */
+export function modelPlaceholder(
+  node: Pick<AgentNode, 'kind' | 'model' | 'status'>,
+): 'pending' | 'unknown' | null {
+  if (modelNotKnownYet(node)) return 'pending';
+  return modelNeverKnown(node) ? 'unknown' : null;
+}
+
 /** Сколько шёл узел: законченный — до конца, идущий — до `now`. */
 export function nodeDurationMs(
   node: Pick<AgentNode, 'startedAt' | 'endedAt'>,

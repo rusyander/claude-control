@@ -10,7 +10,7 @@
 //
 //   node review-bench.mjs seed --repo <dir> --base <sha> --head <sha> --case <slug> [--n 12] [--rng 1]
 //                              [--mr-text <file>] [--scratch <dir>] [--cases <dir>] [--parent head|twin] [--dry]
-//   node review-bench.mjs prompts --case <slug> --label <name> --tools <dir> --scratch-root <dir> [--cases <dir>] [--raw]
+//   node review-bench.mjs prompts --case <slug> --label <name> --tools <dir> --scratch-root <dir> [--preset breadth] [--cases <dir>] [--raw]
 //                              (writes every lane-round prompt; --raw = tools rewrite only, no fidelity patch)
 //   node review-bench.mjs score --case <slug> --label <name> [--session-dir <dir>] [--write] [--cases <dir>]
 //
@@ -817,6 +817,8 @@ function prompts(o) {
         ?.trim() || scope;
   }
   a.push('--scope', scope);
+  // Presets are measured like any edit (eval.md): breadth vs full on one seeded case.
+  if (o.preset && o.preset !== true) a.push('--preset', String(o.preset));
   const runPlan = (extra = []) =>
     spawnSync(process.execPath, [planTool, ...a, ...extra], {
       cwd: c.repo,
@@ -1125,7 +1127,7 @@ function main() {
   if (cmd === 'prompts') return prompts(o);
   if (cmd === 'score') return score(o);
   console.error(
-    'usage: review-bench.mjs seed --repo <dir> --base <sha> --head <sha> --case <slug> [--n 12] [--rng 1] [--mr-text f] [--scratch <dir>] [--parent head|twin] | prompts --case <slug> --label <name> --tools <dir> --scratch-root <dir> | score --case <slug> --label <name> [--session-dir <dir>] [--write]  (all: [--cases <dir>])',
+    'usage: review-bench.mjs seed --repo <dir> --base <sha> --head <sha> --case <slug> [--n 12] [--rng 1] [--mr-text f] [--scratch <dir>] [--parent head|twin] | prompts --case <slug> --label <name> --tools <dir> --scratch-root <dir> [--preset breadth] | score --case <slug> --label <name> [--session-dir <dir>] [--write]  (all: [--cases <dir>])',
   );
   return 2;
 }

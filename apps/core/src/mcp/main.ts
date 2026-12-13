@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { CORE_MCP_SERVER, PERMIT_MCP_SERVER } from '@agentdeck/contracts/core/model-tools';
 import type { McpStdioEntry } from '../adapters/adapter.types.ts';
+import { own } from '../lib/own.ts';
 import { agentdeckHandlers, bridgeEnv, permitHandlers, type BridgeEnv } from './bridges.ts';
 import { coreCheck, coreSince, newestCore } from './core-discovery.ts';
 import { createCoreClient, type CoreClient } from './core-client.ts';
@@ -71,7 +72,7 @@ export async function runBridge(which: string | undefined): Promise<number> {
     const { runStateCli } = await import('./state-cli.ts');
     return runStateCli(process.argv.slice(3));
   }
-  const bridge = which ? BRIDGES[which] : undefined;
+  const bridge = which ? own(BRIDGES, which) : undefined;
   if (!bridge) {
     process.stderr.write(`agentdeck mcp: unknown bridge ${String(which)}\n`);
     return 2;

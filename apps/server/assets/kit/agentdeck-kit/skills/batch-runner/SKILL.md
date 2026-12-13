@@ -36,7 +36,7 @@ Shapes in `<kit>/tools/skillstate/templates/` — copy and fill:
   worker's path guard: it answers `blocked` on the first write), `allowedTools` minimal for the
   procedure — **a verify step that runs a command needs `Bash` in that list**, `permissionMode`
   alone does not grant it — `gate` = the repo's real check (`type-check && lint` …), model default
-  `claude-sonnet-5`, `effort` null (CLI default) — a mechanical procedure usually holds at `low`, and
+  `claude-sonnet-5-5`, `effort` null (CLI default) — a mechanical procedure usually holds at `low`, and
   the §3 trial is where the cheapest model + effort pair that still gets the unit right is picked.
   Workers answer through `--json-schema`; one that stops without its answer is resumed up to
   `maxContinuations` (2) times before the attempt counts as invalid. `stateBudgetChars` (4000) caps Σ in the worker's prompt: over it the OLDEST

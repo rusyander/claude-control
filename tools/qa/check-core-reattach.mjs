@@ -175,7 +175,11 @@ await runOnStand(
           res.request().method() !== 'POST'
         )
           return;
-        answers.push(`${res.status()} ${(await res.text().catch(() => '')).slice(0, 200)}`);
+        // Путь и миг от падения — в разбор: чей это запрос и пришёл ли он до подъёма нового ядра.
+        const at = Date.now() - killedAt;
+        answers.push(
+          `${res.status()} ${new URL(res.url()).pathname} +${at}мс ${(await res.text().catch(() => '')).slice(0, 200)}`,
+        );
       });
       const killedAt = Date.now();
       // Падение — смерть ОДНОГО процесса ядра (на Windows `TerminateProcess`): его отвязанные

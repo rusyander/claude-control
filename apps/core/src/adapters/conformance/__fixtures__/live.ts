@@ -30,8 +30,9 @@ export interface LiveRoot {
   logs: { core: string; recorder: string; user: string; permit: string };
 }
 
-export function liveRoot(prefix = 'adp-live-'): LiveRoot {
-  const root = realpathSync(mkdtempSync(join(liveBase(), prefix)));
+/** `base` — своя база стенда (уже проверенная `liveBase`), иначе общая. */
+export function liveRoot(prefix = 'adp-live-', base: string = liveBase()): LiveRoot {
+  const root = realpathSync(mkdtempSync(join(base, prefix)));
   const home = join(root, 'home');
   const cwd = join(root, 'work');
   const sessions = join(root, 'sessions');

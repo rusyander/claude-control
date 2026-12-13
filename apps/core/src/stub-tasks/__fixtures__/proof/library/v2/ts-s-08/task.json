@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-08",
+  "title": "Translation: transfer sent message",
+  "prompt": "Добавь в каталоги переводов веб-страницы сообщение об отправленном переводе: ключ `transfer.done`, по-английски `Sent {amount} to {to}`, по-русски `Отправлено {amount} на счёт {to}`.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

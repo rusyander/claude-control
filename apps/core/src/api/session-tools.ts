@@ -128,7 +128,7 @@ export function registerSessionTools(app: FastifyInstance, deps: SessionToolsDep
 
   // Хук ядра PreToolUse (`run.ts hook`): решение тем же судьёй и теми же фактами сессии, что
   // у сервера права. Неприкреплённая сессия — 503 (хук повторяет, потом отказывает).
-  app.post<{ Body: { tool?: unknown; input?: unknown; toolUseId?: unknown } }>(
+  app.post<{ Body: { tool?: unknown; input?: unknown; toolUseId?: unknown; cwd?: unknown } }>(
     '/v1/session/hook',
     async (request, reply) => {
       const got = await bind(deps, request, reply);
@@ -140,7 +140,8 @@ export function registerSessionTools(app: FastifyInstance, deps: SessionToolsDep
           .send(apiError('permit-unavailable', 'Сессия не прикреплена — вызов отказан'));
       }
       const body = request.body as
-        { tool?: unknown; input?: unknown; toolUseId?: unknown } | undefined;
+        | { tool?: unknown; input?: unknown; toolUseId?: unknown; cwd?: unknown }
+        | undefined;
       const input = body?.input ?? {};
       if (
         typeof body?.tool !== 'string' ||
@@ -161,6 +162,7 @@ export function registerSessionTools(app: FastifyInstance, deps: SessionToolsDep
           ...(typeof body.toolUseId === 'string' && body.toolUseId !== ''
             ? { toolUseId: body.toolUseId }
             : {}),
+          ...(typeof body.cwd === 'string' && body.cwd !== '' ? { cwd: body.cwd } : {}),
         },
         permit,
       );

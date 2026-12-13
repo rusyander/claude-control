@@ -1,11 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CoreContoursApplyReply } from '@agentdeck/contracts/core/hops';
 import { setStoredKey } from '@agentdeck/keys/provider-keys';
 import { startStubModel, type StubModel } from '@agentdeck/stub-model';
+import { portTaken, withStablePort } from '../__fixtures__/stable-port.ts';
 import { anthropicBody } from '../hop-host/__fixtures__/hop-stand.ts';
 import { startHopHost, type RunningHopHost } from '../hop-host/host.ts';
 import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
@@ -70,28 +69,35 @@ async function apply(): Promise<{ status: number; body: CoreContoursApplyReply }
   return { status: response.status, body: (await response.json()) as CoreContoursApplyReply };
 }
 
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((done) => probe.listen({ host: '127.0.0.1', port: 0 }, () => done()));
-  const free = (probe.address() as AddressInfo).port;
-  await new Promise<void>((done) => probe.close(() => done()));
-  return free;
-}
+/** Первый зов apply сразу после загрузки (идёт наперегонки с первым тактом). */
+let first: Awaited<ReturnType<typeof apply>>;
 
 beforeAll(async () => {
   stub = await startStubModel({ script: ['one', 'two', 'three', 'four'] });
   appData = tempDir('ugw-apply-panel-');
   writeState(['chat', 'assistant']);
   setStoredKey(appData, 'platform:c1', CONTOUR_KEY);
-  port = await freePort();
   const home = join(tempDir('ugw-apply-core-'), 'core');
   host = await startHopHost({ home, panelAppData: appData, retryPauseMs: 10 });
-  core = await bootCore({
-    home,
-    build: 'ugw-apply-test',
-    panelAppData: appData,
-    loop: false,
-    userGateway: { port, intervalMs: 600_000 },
+  // Порт шлюза задан ядру до запуска: вне эфемерного диапазона; занят всё же (первый apply
+  // называет шлюз «ждёт» с EADDRINUSE) — ядро останавливается и поднимается на другом порту.
+  await withStablePort(async (stable) => {
+    port = stable;
+    core = await bootCore({
+      home,
+      build: 'ugw-apply-test',
+      panelAppData: appData,
+      loop: false,
+      userGateway: { port, intervalMs: 600_000 },
+    });
+    const reply = await apply();
+    const gateway = reply.body.userGateway;
+    if (gateway?.state === 'waiting' && gateway.lastError === 'EADDRINUSE') {
+      await core.stop();
+      core = undefined;
+      throw portTaken(stable, 'user gateway is waiting for the port');
+    }
+    first = reply;
   });
 }, 60_000);
 
@@ -103,8 +109,8 @@ afterAll(async () => {
 
 describe('шлюз человека: правка контура применяется зовом панели, не тактом', () => {
   it('снятый раздел отвечает 403 сразу после ответа apply; возвращённый — 200 сразу', async () => {
-    // Первый такт загрузки идёт без ожидания — apply дожидается его и настраивает заново.
-    const first = await apply();
+    // Первый такт загрузки идёт без ожидания — apply дожидается его и настраивает заново
+    // (зов — в beforeAll, сразу после загрузки: там же выбор порта шлюза).
     expect(first.status).toBe(200);
     expect(first.body.applied).toBe(true);
     expect(first.body.userGateway?.state).toBe('listening');

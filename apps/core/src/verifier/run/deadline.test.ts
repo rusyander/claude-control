@@ -18,4 +18,16 @@ describe('run deadline learns from runs cut short (A1r3-F08)', () => {
     expect(deadlineOf([], [MAX_DEADLINE_MS]).ms).toBe(MAX_DEADLINE_MS);
     expect(deadlineOf([]).ms).toBe(DEFAULT_DEADLINE_MS);
   });
+
+  it('F3a with no history the CI-declared budget raises the default, capped; with history the learned p95 decides', () => {
+    expect(deadlineOf([], [], 40 * 60_000)).toEqual({
+      ms: 40 * 60_000,
+      basis: 'no history: CI timeout-minutes 40',
+    });
+    expect(deadlineOf([], [], 5 * 60_000).ms).toBe(DEFAULT_DEADLINE_MS);
+    expect(deadlineOf([], [], 24 * 3_600_000).ms).toBe(MAX_DEADLINE_MS);
+    expect(deadlineOf([60_000], [], 40 * 60_000).ms).toBe(3 * 60_000);
+    // Снятый на 40-й минуте прогон поднимает срок и поверх бюджета.
+    expect(deadlineOf([], [40 * 60_000], 40 * 60_000).ms).toBe(80 * 60_000);
+  });
 });

@@ -52,6 +52,7 @@ interface Stand {
 
 interface Line {
   kind: string;
+  actor?: string;
   data: Record<string, unknown>;
 }
 
@@ -148,6 +149,7 @@ describe('core chat launch against a live core: launch waits until the estimate 
     cwd: string = project,
     /** Ждать ещё и этого (например, запуска сеанса), а не только перехода в `running`. */
     also: (lines: Line[]) => boolean = () => true,
+    prompt = 'привет',
   ): Promise<{ lines: Line[]; error: string }> {
     let taskId = '';
     const watched: CoreChatPort = {
@@ -167,7 +169,7 @@ describe('core chat launch against a live core: launch waits until the estimate 
     let error = '';
     let settled = false;
     const started = run
-      .start({ prompt: 'привет', cwd }, () => undefined)
+      .start({ prompt, cwd }, () => undefined)
       .catch((e: unknown) => void (error = e instanceof Error ? e.message : String(e)))
       .finally(() => (settled = true));
     const deadline = Date.now() + 150_000;
@@ -215,8 +217,101 @@ describe('core chat launch against a live core: launch waits until the estimate 
       trail,
     ).toEqual([]);
     expect(error, trail).not.toMatch(/state-conflict|estimating/);
+    expect(launched(lines), `${error}\n${trail}`).toBe(true);
+  }, 200_000);
+
+  /**
+   * N5: модель словами человека доходит до настоящего ядра — `command.received` от человека со
+   * словами и строка правки задачи; вставка `>` с «use opus» модели не выбирает.
+   */
+  it('N5: «возьми Sonnet» lands as a human set-model with the words and a task model override', async () => {
+    const prompt = 'Почини тест. возьми Sonnet';
+    const { lines, error } = await launchOnce(
+      createCoreChatPort(standCaller(stand.apiUrl)),
+      project,
+      () => true,
+      prompt,
+    );
+    const trail = lines.map((l) => `${l.kind} ${JSON.stringify(l.data).slice(0, 160)}`).join('\n');
+    expect(error, trail).not.toMatch(/set-model refused/);
+    const received = lines.find(
+      (l) => l.kind === 'command.received' && l.data.kind === 'set-model',
+    );
+    expect(received?.actor, trail).toMatch(/^human/);
+    expect((received?.data.fields as { words?: unknown }).words, trail).toEqual({
+      phrase: 'возьми Sonnet',
+      text: prompt,
+    });
+    const overrides = lines
+      .filter((l) => l.kind === 'override.set')
+      .map((l) => [l.data.scope, l.data.field, l.data.value]);
+    expect(overrides, trail).toContainEqual(['task', 'model', 'sonnet']);
     expect(launched(lines), trail).toBe(true);
   }, 200_000);
+
+  // Ревью раунд 1, 🟡-2/🟡-4: настоящее ядро сверяет фразу с запросом, который держит само;
+  // подложенная вызывающим фраза — отказ `words-mismatch`, и чат всё равно запускается.
+  it('N5: a phrase the real request does not hold is refused by the core; the chat still launches', async () => {
+    const port = createCoreChatPort(standCaller(stand.apiUrl));
+    const forged: CoreChatPort = {
+      ...port,
+      command: (taskId, kind, fields) =>
+        port.command(
+          taskId,
+          kind,
+          kind === 'set-model' && fields.words
+            ? { ...fields, model: 'opus', words: { phrase: 'возьми опус', text: 'возьми опус' } }
+            : fields,
+        ),
+    };
+    const running = (lines: Line[]) =>
+      lines.some((l) => l.kind === 'task.transition' && l.data.to === 'running');
+    const { lines, error } = await launchOnce(
+      forged,
+      project,
+      running,
+      'Почини тест. возьми Sonnet',
+    );
+    const trail = lines.map((l) => `${l.kind} ${JSON.stringify(l.data).slice(0, 160)}`).join('\n');
+    expect(error, trail).toBe('');
+    expect(
+      lines.filter((l) => l.kind === 'command.rejected').map((l) => l.data.code),
+      trail,
+    ).toEqual(['words-mismatch']);
+    expect(
+      lines.filter((l) => l.kind === 'override.set' && l.data.field === 'model'),
+      trail,
+    ).toEqual([]);
+    expect(launched(lines), trail).toBe(true);
+  }, 200_000);
+
+  it.each([
+    ['a pasted > block with "use opus"', 'из тикета:\n> use opus\nпочини тест'],
+    ['a mention without an order', 'запусти бенчмарк опуса'],
+  ])(
+    'N5: %s sets no model',
+    async (_, prompt) => {
+      const { lines } = await launchOnce(
+        createCoreChatPort(standCaller(stand.apiUrl)),
+        project,
+        () => true,
+        prompt,
+      );
+      const trail = lines
+        .map((l) => `${l.kind} ${JSON.stringify(l.data).slice(0, 160)}`)
+        .join('\n');
+      expect(
+        lines.filter((l) => l.kind === 'command.received' && l.data.kind === 'set-model'),
+        trail,
+      ).toEqual([]);
+      expect(
+        lines.filter((l) => l.kind === 'override.set' && l.data.field === 'model'),
+        trail,
+      ).toEqual([]);
+      expect(launched(lines), trail).toBe(true);
+    },
+    200_000,
+  );
 
   it('the in-place chat still starts at once: launch applied, no rejection', async () => {
     const { lines, error } = await launchOnce(createCoreChatPort(standCaller(stand.apiUrl)));
@@ -227,7 +322,7 @@ describe('core chat launch against a live core: launch waits until the estimate 
       trail,
     ).toEqual([]);
     expect(error, trail).not.toMatch(/state-conflict/);
-    expect(launched(lines), trail).toBe(true);
+    expect(launched(lines), `${error}\n${trail}`).toBe(true);
   }, 200_000);
 
   /**
@@ -239,7 +334,19 @@ describe('core chat launch against a live core: launch waits until the estimate 
   it('an in-place chat in a repo subfolder runs in place at that subfolder, not in a copy of the repo', async () => {
     const sub = join(project, 'app');
     mkdirSync(sub, { recursive: true });
-    const { lines, error } = await launchOnce(createCoreChatPort(standCaller(stand.apiUrl)), sub);
+    // Место работы ядро называет на старте единицы, уже ПОСЛЕ перехода в `running`: под нагрузкой
+    // журнал, прочитанный на переходе, строки ещё не имел. Ждём ответа о месте — на месте или копия.
+    const placed = (l: Line[]) =>
+      l.some(
+        (x) =>
+          (x.kind === 'signal' && x.data.signal === 'chat-in-place') ||
+          (x.kind === 'resource.created' && x.data.kind === 'copy'),
+      );
+    const { lines, error } = await launchOnce(
+      createCoreChatPort(standCaller(stand.apiUrl)),
+      sub,
+      placed,
+    );
     const trail = lines.map((l) => `${l.kind} ${JSON.stringify(l.data).slice(0, 160)}`).join('\n');
     expect(lines.find((l) => l.kind === 'task.created')?.data.placement, trail).toBe('in-place');
     expect(error, trail).not.toMatch(/state-conflict/);
@@ -248,7 +355,7 @@ describe('core chat launch against a live core: launch waits until the estimate 
       inPlace.map((l) => realpathSync.native(String(l.data.subject))),
       trail,
     ).toEqual([realpathSync.native(sub)]);
-    expect(launched(lines), trail).toBe(true);
+    expect(launched(lines), `${error}\n${trail}`).toBe(true);
   }, 200_000);
 
   /**
@@ -266,24 +373,27 @@ describe('core chat launch against a live core: launch waits until the estimate 
         return port.estimate(rest, env, attachments);
       },
     };
+    // Путь копии ядро пишет в строку ресурса уже настоящим (`realDir`), и сеанс идёт в нём же. Копия
+    // чата с немым CLI живёт секунды: сеанс вышел, шаг кончился, ядро сняло копию — опрос под
+    // нагрузкой застаёт папку уже снятой. Поэтому пути сравниваются ключом, без чтения диска: обе
+    // стороны одним способом (realpath одной и resolve другой разошлись бы на коротком имени 8.3).
+    const keyOf = (path: string): string => {
+      const full = resolve(path);
+      return process.platform === 'win32' ? full.toLowerCase() : full;
+    };
     // Копия ЭТОЙ задачи — из её журнала: сеансы прошлых тестов дописывают лог позже своего теста.
     const copyOf = (lines: Line[]): string | undefined => {
       const found = lines.find((l) => l.kind === 'resource.created' && l.data.kind === 'copy');
       if (!found) return undefined;
-      const worktree = (JSON.parse(String(found.data.ref)) as { worktree: string }).worktree;
-      // Строка ресурса и папка копии на диске — не одно мгновение: под нагрузкой ожидание видело
-      // строку раньше папки, и realpath падал ENOENT посреди опроса. Папки нет — копия ещё не готова.
-      return existsSync(worktree) ? realpathSync.native(worktree) : undefined;
+      return (JSON.parse(String(found.data.ref)) as { worktree: string }).worktree;
     };
     const inCopy = (lines: Line[]): string[] => {
       const top = copyOf(lines);
       if (!top) return [];
-      return (
-        cwdLog()
-          // Папка давно снятой копии прошлого теста уже не существует — её путь остаётся как есть.
-          .map((dir) => (existsSync(dir) ? realpathSync.native(dir) : dir))
-          .filter((dir) => dir === top || dir.startsWith(top + sep))
-      );
+      const root = keyOf(top);
+      return cwdLog()
+        .map(keyOf)
+        .filter((dir) => dir === root || dir.startsWith(root + sep));
     };
     const { lines, error } = await launchOnce(copy, sub, (l) => inCopy(l).length > 0);
     const trail = lines.map((l) => `${l.kind} ${JSON.stringify(l.data).slice(0, 600)}`).join('\n');
@@ -294,7 +404,7 @@ describe('core chat launch against a live core: launch waits until the estimate 
     expect(seen.length, `${error}\n${trail}`).toBeGreaterThan(0);
     // Подпапка КОПИИ, а не её вершина и не подпапка проекта человека.
     expect(new Set(seen), `папки сеанса: ${JSON.stringify(seen)}`).toEqual(
-      new Set([join(top ?? '', 'app')]),
+      new Set([keyOf(join(top ?? '', 'app'))]),
     );
   }, 200_000);
 });

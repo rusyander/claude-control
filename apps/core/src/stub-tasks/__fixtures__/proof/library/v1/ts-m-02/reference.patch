@@ -1,0 +1,59 @@
+diff --git a/packages/api/src/handlers/accounts.ts b/packages/api/src/handlers/accounts.ts
+index 46b67d7..3bf7801 100644
+--- a/packages/api/src/handlers/accounts.ts
++++ b/packages/api/src/handlers/accounts.ts
+@@ -4,13 +4,38 @@ import type { Router } from '../router.ts';
+ import type { Store } from '../store.ts';
+ 
+ const KINDS: readonly AccountKind[] = ['cash', 'card', 'savings', 'external'];
++const DEFAULT_LIMIT = 50;
++const MAX_LIMIT = 200;
++
++/** The cursor is opaque to clients: the id of the last account on the page, base64url-encoded. */
++function encodeCursor(id: string): string {
++  return Buffer.from(id, 'utf8').toString('base64url');
++}
++
++function readLimit(raw: string | null): number | undefined {
++  if (raw === null) return DEFAULT_LIMIT;
++  if (!/^\d+$/.test(raw)) return undefined;
++  const limit = Number(raw);
++  return limit >= 1 && limit <= MAX_LIMIT ? limit : undefined;
++}
+ 
+ export function accountRoutes(router: Router, store: Store): void {
+-  // TODO(proof:api-pagination): page the account list with `limit` and `cursor` query parameters.
+   router.add('GET', '/accounts', (req) => {
+     const withArchived = req.query.get('archived') === 'true';
+-    const accounts = store.listAccounts().filter((a) => withArchived || !a.archived);
+-    return ok({ accounts });
++    const visible = store.listAccounts().filter((a) => withArchived || !a.archived);
++    const limit = readLimit(req.query.get('limit'));
++    if (limit === undefined) return fail(400, `limit must be an integer from 1 to ${MAX_LIMIT}`);
++    let start = 0;
++    const cursor = req.query.get('cursor');
++    if (cursor !== null) {
++      const after = visible.findIndex((a) => encodeCursor(a.id) === cursor);
++      if (after < 0) return fail(400, 'unknown cursor');
++      start = after + 1;
++    }
++    const accounts = visible.slice(start, start + limit);
++    const last = accounts.at(-1);
++    const more = start + limit < visible.length;
++    return ok({ accounts, nextCursor: more && last ? encodeCursor(last.id) : null });
+   });
+ 
+   router.add('GET', '/accounts/:id/balance', (_req, params) => {
+diff --git a/packages/api/test/accounts.test.ts b/packages/api/test/accounts.test.ts
+index 082b64d..5128419 100644
+--- a/packages/api/test/accounts.test.ts
++++ b/packages/api/test/accounts.test.ts
+@@ -15,7 +15,7 @@ describe('accounts API', () => {
+       account: { id: 'acc-0001', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+     });
+     const { account } = made.body as { account: unknown };
+-    expect(app.handle(req('GET', '/accounts')).body).toEqual({ accounts: [account] });
++    expect(app.handle(req('GET', '/accounts')).body).toEqual({ accounts: [account], nextCursor: null });
+   });
+ 
+   it('hides archived accounts unless asked', () => {

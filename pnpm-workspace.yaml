@@ -6,3 +6,11 @@ packages:
   # одного пакета дороже, чем держать его вне воркспейса. Типы контрактов оно
   # тянет из исходников (`packages/contracts/src`) — расходиться им не с чего.
   - '!apps/mobile'
+# pnpm ≥11 падает на зависимостях с непринятыми скриптами сборки (strictDepBuilds по умолчанию).
+# Обе пропускались и при pnpm 10 (.modules.yaml ignoredBuilds) и работают из готовых бинарников платформы.
+allowBuilds:
+  esbuild: false
+  '@parcel/watcher': false
+# pnpm ≥11 сам ставит зависимости перед `pnpm run`/`exec`, если считает их устаревшими: гейт, хук
+# коммита и core-linux рассчитаны на поведение pnpm 10 — установка только явной командой.
+verifyDepsBeforeRun: false

@@ -27,6 +27,8 @@ export interface TaskSummary {
   groupId?: string;
   /** Этап 11 (W3-18): родитель дочерней задачи XL (`task.created.parentTaskId`). */
   parentTaskId?: string;
+  /** Этап 13: оценка ждёт окна (`estimateWindow` свёртки) — уведомления берут её, как `waiting-window`. */
+  estimateWindow?: true;
 }
 
 export interface TaskRegistry {
@@ -81,6 +83,7 @@ function summary(
     attention,
     ...(state.created?.groupId ? { groupId: state.created.groupId } : {}),
     ...(state.created?.parentTaskId ? { parentTaskId: state.created.parentTaskId } : {}),
+    ...(state.estimateWindow === true ? { estimateWindow: true as const } : {}),
   };
 }
 

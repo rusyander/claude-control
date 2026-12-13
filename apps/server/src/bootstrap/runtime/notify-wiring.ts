@@ -14,6 +14,8 @@ import { readToken } from '../../domains/integrations/store/store.ts';
 import { createCoreAskDelivery } from '../../domains/notify/core-ask-delivery.ts';
 import { coreTaskLink } from '../../domains/notify/core-notice.ts';
 import { createOutsideDone } from '../../domains/notify/outside-done.ts';
+import { bridgeCanSend } from '../../domains/notify/foreign-bridge.ts';
+import { stopNoteSent } from '../../domains/notify/stop-note-mirror.ts';
 import { SentLog } from '../../domains/notify/telegram-answers/sent-log.ts';
 import { noticesStoreAt } from '../../domains/notify/telegram-notices/index.ts';
 import { writeLastSend } from '../../domains/notify/telegram-delivery.ts';
@@ -96,6 +98,31 @@ export function wireNotify(ctx: ServerContext, deps: NotifyWiringDeps): NotifyWi
     cliNameOf: (id) => (isKnownProviderId(id) ? getProvider(id).name : undefined),
     // Опрос ответов живёт в маршрутах и подставляет сюда своё «покрываю».
     answersCover: () => telegramAnswersCover.covers(),
+    // Свой мост агента в Telegram в настройках Claude Code уже написал «ждёт ответа»
+    // о ходе вне панели — по его же записи; не написал (правило уже) — пишет панель.
+    // Запись мост делает до отправки, а без бота и чата выходит молча (ревью N1): верим
+    // ей, только когда мосту есть чем писать.
+    bridgeNoted: (sessionId) => {
+      const paths = ctx.location.paths;
+      if (
+        !bridgeCanSend({
+          settings: paths.settings,
+          settingsLocal: paths.settingsLocal,
+          secretsEnv: paths.secretsEnv,
+        })
+      ) {
+        return false;
+      }
+      const transcript = findTranscript(join(ctx.location.paths.root, 'projects'), sessionId);
+      return Boolean(
+        transcript &&
+        stopNoteSent(
+          join(ctx.location.paths.root, 'cache', 'telegram-stop-note.json'),
+          sessionId,
+          transcript,
+        ),
+      );
+    },
     // Конец хода, за которым чат снова работает, — промежуточный. Ход чужого CLI
     // идёт задачей ядра (этап 10, F2c), и о нём говорит пересылка ядра, а не этот
     // уведомитель: занятость здесь — только у прогонов реестра чата.
@@ -228,6 +255,16 @@ export interface NotifyRouteDeps {
   chatRuns: ChatRunRegistry;
   chatSession: ChatSession;
   telegramAnswersCover: TelegramAnswersCover;
+  /** Чем кончился запрос хука панели — `OutsideRelay.endedOf`. */
+  relayEnded?: (toolUseId: string) => { by: 'pc' | 'elsewhere'; at: number } | undefined;
+  /** Хук регистрировал вызов заново после перезапуска панели — `OutsideRelay.reclaimed`. */
+  relayReclaimed?: (toolUseId: string) => boolean;
+  /** Старт хука вызова — `OutsideRelay.hookStartedAt`. */
+  relayHookStartedAt?: (toolUseId: string) => number | undefined;
+  /** Мост агента следит за вызовом — `OutsideRelay.bridgeWatched`. */
+  relayBridgeWatched?: (toolUseId: string) => boolean;
+  /** Мост следил за вызовом и пропал — `OutsideRelay.bridgeLost`. */
+  relayBridgeLost?: (toolUseId: string) => boolean;
   chatTitle: (chatId: string) => string | undefined;
   notifyRun: NotifyWiring['notifyRun'];
 }
@@ -243,6 +280,11 @@ export function notifyRoutes(deps: NotifyRouteDeps): RouteRegistrar[] {
         session: deps.chatSession,
         cover: deps.telegramAnswersCover,
         chatTitle: deps.chatTitle,
+        ...(deps.relayEnded ? { relayEnded: deps.relayEnded } : {}),
+        ...(deps.relayReclaimed ? { relayReclaimed: deps.relayReclaimed } : {}),
+        ...(deps.relayHookStartedAt ? { relayHookStartedAt: deps.relayHookStartedAt } : {}),
+        ...(deps.relayBridgeWatched ? { relayBridgeWatched: deps.relayBridgeWatched } : {}),
+        ...(deps.relayBridgeLost ? { relayBridgeLost: deps.relayBridgeLost } : {}),
       }),
     (instance, context) => registerRemoteRoutes(instance, context, deps.notifyRun),
   ];

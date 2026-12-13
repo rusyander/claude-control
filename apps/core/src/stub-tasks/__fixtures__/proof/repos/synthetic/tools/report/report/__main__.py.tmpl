@@ -1,0 +1,29 @@
+"""``python -m report ledger.json [--month YYYY-MM]``"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from report.aggregate import monthly_totals
+from report.loader import LedgerFileError, load_entries
+from report.render import render_text
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ledgerly-report")
+    parser.add_argument("ledger", help="path to the CLI ledger.json")
+    parser.add_argument("--month", help="YYYY-MM; all months when omitted")
+    args = parser.parse_args(argv)
+    try:
+        entries = load_entries(args.ledger)
+    except (OSError, LedgerFileError) as error:
+        print(f"ledgerly-report: {error}", file=sys.stderr)
+        return 1
+    title = f"Statement {args.month}" if args.month else "Statement, all months"
+    print(render_text(monthly_totals(entries, args.month), title))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

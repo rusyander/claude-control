@@ -35,8 +35,10 @@ import { readTextFact } from '../../platform/safe-io/files.ts';
 /**
  * Проводка контекста этапа 5 (зона C): первое сообщение сессии — бриф или дельта по набору
  * отданного из свёртки (`sent[sessionId]`), пакет ревью, замер базы (G9) и дрейф первого хода.
- * Каждая отправка пишет `brief.sent` — по нему свёртка ведёт набор отданного, и та же секция в
- * этой сессии второй раз не уходит (P13). Замер базы пишет `context.base` один раз на задачу и
+ * Каждая ДОШЕДШАЯ отправка пишет `brief.sent` (`delivered`, после подтверждения хоста, D4) — по
+ * нему свёртка ведёт набор отданного, и та же секция в этой сессии второй раз не уходит (P13).
+ * Ядро, снятое между записью в хост и строкой, соберёт ту же вводную снова и отправит тем же
+ * ключом — хост ответит дублем, строка допишется. Замер базы пишет `context.base` один раз на задачу и
  * ключ. W подключает это к дороге сессии; сборка брифа сверх бюджета бросает `BriefOverBudget` —
  * W превращает его в отказ шага, называя корзины.
  */
@@ -54,7 +56,10 @@ export interface ContextWiringDeps {
 }
 
 export interface ContextWiring {
-  /** Бриф (сессия ещё ничего не получала) или дельта; `null` — всё уже у модели. */
+  /**
+   * Бриф (сессия ещё ничего не получала) или дельта; `null` — всё уже у модели. Ничего не пишет:
+   * `brief.sent` — после доставки, `delivered` (D4).
+   */
   opening(
     task: LiveTask,
     sessionId: string,
@@ -64,11 +69,28 @@ export interface ContextWiring {
   ): Opening | null;
   /**
    * Отказ брифа до запуска сессии (`RunEconomy.briefRefusal`): текст `BriefOverBudget` с
-   * корзинами; `null` — бриф в бюджете. Ничего не пишет: шаг ещё не начал сессию.
+   * корзинами; `null` — бриф в бюджете. Ничего не пишет: шаг ещё не начал сессию. `known` — те же
+   * значения секретов, что замаскирует бриф (`RunEconomy.briefKnown`): мерится то, что уедет.
    */
-  refusal(parts: readonly BriefPart[], stepKind: string): string | null;
-  /** Пакет ревью: в той же сессии — только изменённые его секции; `null` — пакет уже у модели. */
+  refusal(parts: readonly BriefPart[], stepKind: string, known?: readonly string[]): string | null;
+  /**
+   * Пакет ревью: в той же сессии — только изменённые его секции; `null` — пакет уже у модели.
+   * Ничего не пишет, как `opening`.
+   */
   pack(task: LiveTask, sessionId: string, input: ReviewPackInput): Opening | null;
+  /**
+   * Слово с этим `opening`/`pack` дошло до CLI (хост подтвердил запись) — строка `brief.sent` с
+   * его секциями. Раньше она писалась при сборке, до отправки, и журнал называл отосланной
+   * вводную, которая не дошла (D4). Слово без секций не пишется.
+   */
+  delivered(task: LiveTask, sessionId: string, opening: Opening): void;
+  /**
+   * Слово сессии не дошло — сессия снята, остановка ядра, либо дубль вводной возобновлённой сессии
+   * не ушёл (сессия жива, но первый ход под этой вводной был в прошлом ядре, ждать его здесь нечего):
+   * ожидание дрейфа первого хода, поставленное при сборке (`sent`/`arm`), снимается, а запоздавшая
+   * половина (`arm` из фонового замера базы) ожидания не достраивает.
+   */
+  unsent(sessionId: string): void;
   /** Замер базы по ключу (кэш или проба); новый для задачи ключ — строка `context.base`. */
   base(task: LiveTask, key: BaseKey, probe: BaseDeps['probe']): Promise<BaseOutcome>;
   /** Ожидание первого хода сессии: база + бриф — для дрейфа. */
@@ -83,6 +105,9 @@ export interface ContextWiring {
   /** Кран потока сессии: первый `usage` сессии сверяется с ожиданием. */
   onEvent(task: LiveTask, binding: SessionBinding, event: AdapterEvent): void;
 }
+
+/** Сколько недавних сессий помнят `firstSeen` и `unsentIds`. */
+export const SESSION_MEMORY_MAX = 2048;
 
 const sentOf = (task: LiveTask, sessionId: string): Readonly<Record<string, string>> =>
   foldSentOf(task.state, sessionId);
@@ -122,11 +147,21 @@ export function createContextWiring(deps: ContextWiringDeps): ContextWiring {
   const halves = new Map<string, { key?: BaseKey; baseTokens?: number; briefBytes?: number }>();
   // Сессии, чей первый ход уже прошёл без ожидания: поздний замер их не судит.
   const firstSeen = new Set<string>();
+  // Сессии, чьё слово не дошло (`unsent`): запоздавший `arm` фонового замера не оставляет половину,
+  // которую некому достроить и некому очистить.
+  const unsentIds = new Set<string>();
+  // Оба множества помнят только недавние сессии: id сессии не переиспользуется, а запоздавший замер
+  // приходит через секунды, поэтому самая старая запись уходит первой и память не растёт с жизнью ядра.
+  const remember = (ids: Set<string>, sessionId: string): void => {
+    ids.delete(sessionId);
+    ids.add(sessionId);
+    if (ids.size > SESSION_MEMORY_MAX) ids.delete(ids.values().next().value as string);
+  };
   const join2 = (
     sessionId: string,
     half: { key?: BaseKey; baseTokens?: number; briefBytes?: number },
   ): void => {
-    if (firstSeen.has(sessionId)) return;
+    if (firstSeen.has(sessionId) || unsentIds.has(sessionId)) return;
     const got = { ...halves.get(sessionId), ...half };
     if (got.key && got.baseTokens !== undefined && got.briefBytes !== undefined) {
       halves.delete(sessionId);
@@ -152,13 +187,12 @@ export function createContextWiring(deps: ContextWiringDeps): ContextWiring {
         const delta = deltaOf(sent, parts, stepKind, known);
         opening = delta ? { form: 'delta', text: delta.text, sections: delta.sections } : null;
       }
-      if (opening && opening.sections.length > 0) journalSent(task, sessionId, opening);
       return opening;
     },
 
-    refusal(parts, stepKind) {
+    refusal(parts, stepKind, known = []) {
       try {
-        buildBrief(parts, stepKind);
+        buildBrief(parts, stepKind, known);
         return null;
       } catch (error) {
         if (error instanceof BriefOverBudget) return error.message;
@@ -173,13 +207,25 @@ export function createContextWiring(deps: ContextWiringDeps): ContextWiring {
         .map((b, i) => ({ block: b, section: built.sections[i]! }))
         .filter(({ section }) => sent[section.id] !== section.sha256);
       if (fresh.length === 0) return null;
-      const opening: Opening = {
+      return {
         form: 'review-pack',
         text: fresh.map((f) => f.block.text).join('\n\n'),
         sections: fresh.map((f) => f.section),
       };
+    },
+
+    delivered(task, sessionId, opening) {
+      if (opening.sections.length === 0) return;
+      // Повторный вызов с теми же секциями строки не множит: журнал уже называет их отосланными (F-37).
+      const sent = sentOf(task, sessionId);
+      if (opening.sections.every((s) => sent[s.id] === s.sha256)) return;
       journalSent(task, sessionId, opening);
-      return opening;
+    },
+
+    unsent(sessionId) {
+      remember(unsentIds, sessionId);
+      halves.delete(sessionId);
+      expected.delete(sessionId);
     },
 
     async base(task, key, probe) {
@@ -213,7 +259,7 @@ export function createContextWiring(deps: ContextWiringDeps): ContextWiring {
       if (event.type !== 'usage') return;
       const want = expected.get(binding.sessionId);
       if (!want) {
-        firstSeen.add(binding.sessionId);
+        remember(firstSeen, binding.sessionId);
         halves.delete(binding.sessionId);
         return;
       }

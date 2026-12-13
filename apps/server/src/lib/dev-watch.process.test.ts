@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { seedFsRepair } from './fs-repair/mini-root.fixture.ts';
 
 /**
  * Dev-сторож как процесс: настоящий `dev-watch.mjs` над крошечным «сервером» во
@@ -98,6 +99,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));
@@ -143,7 +145,12 @@ describe('dev-сторож как процесс', () => {
     const [second, secondGrand] = await launch(2);
     const secondPid = Number(second);
     expect(secondPid).not.toBe(firstPid);
-    expect(log).toMatch(/сервер вышел .*поднимаю снова через 1 с/);
+    // Новый запуск виден по файлу номеров, строка о выходе доходит по каналу позже (F-97).
+    await until(
+      () => (/сервер вышел .*поднимаю снова через 1 с/.test(log) ? true : undefined),
+      30_000,
+      `строка о выходе сервера\n${log}`,
+    );
 
     // 2. Сломанная правка модуля из графа — прежний сервер работает дальше.
     writeFileSync(join(lib, 'part.ts'), 'export const part = ;\n');
@@ -187,6 +194,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(gate, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));
@@ -248,6 +256,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));
@@ -306,6 +315,13 @@ describe('dev-сторож как процесс', () => {
     });
     // Живой ход ждут без срока (24.10): срока перезапуска в состоянии нет.
     expect(state.capAt).toBeUndefined();
+    // Строка журнала уходит в канал раньше файла состояния, но родитель читает канал асинхронно:
+    // ждём саму строку, а не считаем, что она уже дошла (F-97).
+    await until(
+      () => (/без предела; нечитаемый журнал ходов — до 30 мин/.test(log) ? true : undefined),
+      30_000,
+      `строка об ожидании без предела\n${log}`,
+    );
     expect(log).toMatch(/без предела; нечитаемый журнал ходов — до 30 мин/);
     // Десятки сверок подряд — сервер тот же: ход не рвётся.
     await pause(3_000);
@@ -314,7 +330,11 @@ describe('dev-сторож как процесс', () => {
     writeFileSync(join(appData, 'dev-restart.request'), new Date().toISOString());
     const second = await until(() => launches()[1], 60_000, `перезапуск по запросу\n${log}`);
     expect(second.split(' ')[1]).toBe('v2');
-    expect(log).toMatch(/по просьбе из панели/);
+    await until(
+      () => (/по просьбе из панели/.test(log) ? true : undefined),
+      30_000,
+      `строка о перезапуске по просьбе\n${log}`,
+    );
     expect(existsSync(stateFile)).toBe(false);
     expect(existsSync(join(appData, 'dev-restart.request'))).toBe(false);
     // L6.1: под keepalive stdout сторожа выброшен — решения остаются в файле.
@@ -334,6 +354,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));
@@ -409,6 +430,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));
@@ -487,6 +509,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));
@@ -554,6 +577,7 @@ describe('dev-сторож как процесс', () => {
     mkdirSync(lib, { recursive: true });
     mkdirSync(join(root, 'packages', 'contracts', 'src'), { recursive: true });
     copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
+    seedFsRepair(join(lib, '..', '..', '..', '..'));
     copyFileSync(PROBE, join(lib, 'dev-boot-probe.mjs'));
     copyFileSync(BRAND, join(lib, 'brand.mjs'));
     copyFileSync(RESTART, join(lib, 'dev-restart.mjs'));

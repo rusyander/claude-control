@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро задач: агент может отдать кусок своей работы делегату",
+    "en": "Core tasks: an agent can hand a piece of its work to a delegate"
+  },
+  "summary": {
+    "ru": "Раньше кусок уходил делегату только по плану задачи. Теперь сессия шага сама называет кусок своей единицы — что сделать, какие файлы и какой проверкой это подтвердить, — и ядро решает, кто его сделает, тем же судом, что и куски плана.",
+    "en": "A piece used to reach a delegate only through the task plan. Now a step session names a piece of its own unit itself, saying what to do, which files and which check confirms it, and the core decides who does it with the same judge as for plan pieces."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Новый инструмент модели hand_off у шагов, которые правят код. Кусок идёт отдельным шагом той же единицы: делегат, если суд разрешил, иначе ведущий CLI. Красная проверка правки делегата возвращает кусок ведущему CLI, исход сессия читает через core_state.",
+        "en": "A new model tool, hand_off, for steps that edit code. The piece runs as its own step of the same unit: on a delegate when the judge allows it, otherwise on the lead CLI. A red check of the delegate edit returns the piece to the lead CLI, and the session reads the outcome through core_state."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Передача отказана остановленному шагу и после предела числа передач у шага; маска вместо пути отказана своим кодом, а файл, в имени которого есть скобки (`app/[id]/page.tsx`) и который есть в копии, принимается; «./», «/./» и двойные слэши приводятся к одному виду, и в журнал путь идёт уже в нём. Если шаг сказал «упёрся», а кусок ещё не начат, передача закрывается как отменённая. Шаг передачи, прерванный сменой сессии или растяжкой, начинается заново в следующем раунде и не роняет единицу; обрыв по бюджету его закрывает. Повтор куска у единицы с масками путей (`**`) судится по файлам самого куска. Предел поднят до 100 передач на задачу и 10 на шаг, длинные законные цепочки больше не обрываются.",
+        "en": "A hand-off is refused for a stopped step and past the per-step cap; a mask instead of a path is refused with its own code, while a file whose name has brackets (`app/[id]/page.tsx`) and which exists in the copy is accepted; «./», «/./» and double slashes are normalised, and the journal gets the path in that form. When the step reports it is stuck and the piece has not started yet, the hand-off is closed as cancelled. A hand-off step interrupted by a session switch or the tripwire starts again in the next round and does not fail the unit; a budget cut-off closes it. A piece retry for a unit with path masks (`**`) is judged by the piece's own files. The cap is raised to 100 hand-offs per task and 10 per step, so long legitimate chains are no longer cut off."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Передача держится в границах: только файлы своей единицы, одна открытая передача на единицу, передавать дальше нельзя, а «готово» шага не принимается, пока передача не закрыта; сообщить, что дальше идти не может, шаг может и при открытой передаче. Журнал задачи хранит запрос передачи и её исход.",
+        "en": "A hand-off stays within bounds: only files of its own unit, one open hand-off per unit, no handing on further, and a step's \"done\" is refused while its hand-off is open; a step can still report that it cannot go on. The task journal keeps the hand-off request and its outcome."
+      }
+    }
+  ]
+}

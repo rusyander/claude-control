@@ -1,5 +1,18 @@
 import type { ParsedCommand, ParsedScript, Stdin } from './exec-argv.types.ts';
-import { hole, variable } from './marks.ts';
+import { hole, parameter, variable } from './marks.ts';
+
+/** Имя в `${…}` вида `C:\…` / `c:/…`: путь на диске, а не имя переменной (см. `psDollar`). */
+const DRIVE_PATH = /^[a-z]:[\\/]/i;
+
+/**
+ * Имя в `${…}` / `%…%` с `/` или `\` (`${TMPDIR:-/tmp}`, `%PATH:/=\%`) — не имя переменной: тег с разделителем
+ * путь разрезал бы по `/` внутри дыры, и слово отказывалось бы как путь платформы. Это значение, неизвестное
+ * разбору, как `${…}` у bash: тег `{` без имени, не маска текущего каталога. Путь на диске в `${C:\…}` сюда
+ * не попадает: PowerShell читает файл, и слово судится как этот путь.
+ */
+function variableOrValue(name: string): string {
+  return /[\\/]/.test(name) ? parameter('') : variable(name);
+}
 
 /**
  * Строки cmd.exe и PowerShell (core-s2 F-03). На Windows команду исполняет не bash: Qwen
@@ -35,6 +48,7 @@ class Builder {
     const c = this.current;
     if (c.words.length || c.redirects.length) {
       if (this.nextStdin) c.stdin = this.nextStdin;
+      if (pipe) c.pipeOut = true;
       this.commands.push(c);
       this.nextStdin = undefined;
     }
@@ -69,8 +83,12 @@ export function parseCmd(text: string): ParsedScript {
     if (ch === '%') {
       const end = text.indexOf('%', i + 1);
       const name = end > i ? text.slice(i + 1, end) : '';
-      if (name && !/[\r\n]/.test(name)) {
-        b.add(/^[~\w]/.test(name) && !/^\d/.test(name) ? variable(name.toUpperCase()) : hole());
+      // Переменная cmd — имя без пробелов, кавычек и скобок; пара `%` вокруг текста с ними — это
+      // переменная цикла `for %i in (…) do … %i`: два `%i` не должны съесть команды между собой.
+      if (name && !/[\s'"()&|<>^]/.test(name)) {
+        b.add(
+          /^[~\w]/.test(name) && !/^\d/.test(name) ? variableOrValue(name.toUpperCase()) : hole(),
+        );
         i = end;
         continue;
       }
@@ -162,7 +180,11 @@ function psDollar(b: Builder, text: string, i: number): number {
   if (next === '{') {
     const end = text.indexOf('}', i + 2);
     const stop = end < 0 ? text.length : end;
-    b.add(variable(text.slice(i + 2, stop).toLowerCase()));
+    const raw = text.slice(i + 2, stop);
+    // `${C:\путь\файл}` — переменная файловой системы: PowerShell ЧИТАЕТ содержимое файла. Слово
+    // называет этот файл — его судят проверки путей платформы, учётных данных и чтения как буквальный
+    // путь, а не как неизвестное значение (иначе `Get-Content ${C:\…\token}` прошёл бы).
+    b.add(DRIVE_PATH.test(raw) ? raw : variableOrValue(raw.toLowerCase()));
     return stop;
   }
   const named = PS_VAR.exec(text.slice(i + 1));

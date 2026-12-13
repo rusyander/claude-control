@@ -73,7 +73,7 @@ const use = (name: string, input: object) => ({
 const BOUNDARY = { type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted' };
 
 const RULE_FILE = join(KIT, 'skills', 'situational-rules', 'references', 'visible-fix-shots.md');
-const UI = join(copy, 'inst-admin-ui/src/pages/users/CreateRolePage/index.tsx');
+const UI = join(copy, 'admin-ui/src/pages/users/CreateRolePage/index.tsx');
 const uiEdit = { file_path: UI, old_string: 'a', new_string: 'b' };
 const testEdit = { file_path: join(copy, 'src/x.test.ts'), old_string: 'a', new_string: 'b' };
 const DOCKER = 'docker run --rm alpine';
@@ -330,7 +330,7 @@ describe('rule-injector: окно чтения в карточке и отказ
 
 /**
  * Скрипт node вне src/ — только раздел о коде. Звено g8 (26.10 02:42): две правки
- * `inst-docs-ui/scripts/check_content.mjs` отказаны, и модель прочла «Code standards», «UI imports»
+ * `docs-ui/scripts/check_content.mjs` отказаны, и модель прочла «Code standards», «UI imports»
  * и «State (Zustand)» — 8,8 тыс. знаков, где снимает запрет один: строка `.js` в таблице видов
  * (import|state|types) называет разделы только о React. Отказ с несколькими окнами говорит, что
  * хватит ОДНОГО, и первое — лучшее.
@@ -353,10 +353,10 @@ describe('rule-injector: правка скрипта node вне src/ требу
   it('scripts/**, tools/**, .mjs/.cjs вне src/ → только «Code standards»; модуль в src/ — как был', async () => {
     const { needOf } = await libOf();
     for (const p of [
-      'inst-docs-ui/scripts/check_content.mjs',
+      'docs-ui/scripts/check_content.mjs',
       'd:/w/repo/tools/sync.ts',
       'cp-admin-ui/vite-plugin.cjs',
-      'C:\\w\\inst-docs-ui\\scripts\\x.js',
+      'C:\\w\\docs-ui\\scripts\\x.js',
     ])
       expect(needOf(rule, editOf(p)), p).toEqual([CODE]);
     expect(needOf(rule, editOf('cp-admin-ui/src/api/client.mjs'))).toEqual([CODE, [5, 6], [7, 8]]);

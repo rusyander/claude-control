@@ -22,7 +22,7 @@ import { bypassOnboarding } from './bypass-onboarding.mjs';
 
 const BASE = process.env.APP_URL ?? 'http://localhost:8888';
 const PROJECT = { name: 'QA индикатор групп', path: 'C:/qa-hub-progress-project' };
-const CEILING = { chatModel: 'claude-opus-5', chatEffort: 'high' };
+const CEILING = { chatModel: 'claude-opus-5-5', chatEffort: 'high' };
 const PARENT = 'qa-progress-parent';
 const now = Date.now();
 const ago = (ms) => new Date(now - ms).toISOString();

@@ -49,7 +49,8 @@ export function diffUnit(
  * Тело диффа одного файла копии против базы (инструмент модели `unit_diff`), тем же классом
  * `git.diff-unit`. Пустой вывод — у git тела нет (новый неотслеживаемый файл): `absent`, а не
  * пустая строка, иначе ревьюер принял бы его за «без изменений». Внешний дифф и textconv
- * выключены: тело — то, что лежит в копии, а не вывод чужой программы.
+ * выключены: тело — то, что лежит в копии, а не вывод чужой программы. Имя файла — буквальный путь
+ * (`--literal-pathspecs`): `src/[id].tsx` не совпадает с `src/i.tsx` и `src/d.tsx`, имя с `:` не магия.
  */
 export function diffFileOf(
   dir: string,
@@ -60,7 +61,17 @@ export function diffFileOf(
   return readFact('git.diff-unit', async () => {
     const out = await git(
       dir,
-      ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', base, '--', file],
+      [
+        '--literal-pathspecs',
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-renames',
+        base,
+        '--',
+        file,
+      ],
       { ...options, timeoutMs: 30_000 },
     );
     return out.stdout === '' ? ABSENT : out.stdout;

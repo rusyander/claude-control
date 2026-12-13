@@ -139,7 +139,7 @@ describe('coreContourRoutes', () => {
     expect(mapped?.[0]?.modelPattern).toBe('corp-xl');
     expect(contourModelOf(mapped)).toBe('corp-xl');
     // Имя, которого контур не знает, в шаблон не попадает — модель контура.
-    expect(coreContourRoutes(store, 'chat', 'claude', 'claude-sonnet-5')?.[0]?.modelPattern).toBe(
+    expect(coreContourRoutes(store, 'chat', 'claude', 'claude-sonnet-5-5')?.[0]?.modelPattern).toBe(
       'corp-large',
     );
   });

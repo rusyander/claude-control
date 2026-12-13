@@ -1,0 +1,117 @@
+{
+  "title": {
+    "ru": "Защита бэкенда снова останавливает узнанную команду в чате панели",
+    "en": "The backend guard again stops a recognised command in panel chat"
+  },
+  "summary": {
+    "ru": "Защита бэкенда проекта узнаёт команды, которые могут задеть прод или данные: обращение к адресу с меткой прода, снос таблицы, откат миграций, изменение инфраструктуры. В терминале её хук спрашивает человека перед такой командой. С переходом чата панели на ядро задач вопрос хука уходил судье ядра, а тот разрешал команду по своим правилам: в чате узнанная команда исполнялась без карточки. Теперь ядро само сверяет команду или вызов MCP с теми же настройками защиты до исполнения. Узнанный вызов ждёт человека: карточка показывает каждое попадание, папку запуска и вызов целиком, автоподтверждение её не закрывает, а «Разрешить» открывает один запуск ровно этого вызова. Повтор той же команды и изменённая команда спрашивают заново. Правило, убранное из настроек мимо вкладки «Защита», или удалённый файл защиты не отключают проверку ни в этом чате, ни в следующих.",
+    "en": "The project backend guard recognises commands that may touch production or data: a call to an address with a production marker, dropping a table, rolling back migrations, changing infrastructure. In the terminal its hook asks the human before such a command. Once panel chat moved onto the task core, the hook's question went to the core judge, which allowed the command by its own rules: in chat a recognised command ran without a card. Now the core itself checks the command or MCP call against the same guard settings before it runs. A recognised call waits for the human: the card shows every hit, the working folder and the whole call, auto-approve does not close it, and «Разрешить» opens one run of exactly this call. Repeating the same command and a changed command both ask again. A rule removed from the settings outside the «Защита» tab, or a deleted guard file, does not switch the check off in this chat or in the next ones."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": {
+        "ru": "Чат",
+        "en": "Chat"
+      },
+      "text": {
+        "ru": "Команда или вызов MCP, который узнаёт установленная в проект защита бэкенда, в чате панели не исполняется, пока человек не ответит на карточку прав с причиной защиты; «Запретить» возвращает модели отказ.",
+        "en": "A command or MCP call that the project's installed backend guard recognises does not run in panel chat until the human answers the permission card with the guard reason; «Запретить» returns a refusal to the model."
+      },
+      "how": {
+        "ru": "Ядро читает настройки защиты при каждом вызове тем же классификатором, что и хук в терминале: файлы рабочей копии и исходного репозитория вместе, поиск вверх идёт и мимо подмодуля. Узнанный вызов держится вопросом, на который отвечает только человек. Ответ привязан к хешу всего вызова — инструмента, всех аргументов без обрезки и папки запуска — и тратится одним запуском — тот же вызов на второй дороге проверки проходит по своему номеру и хешу, а другой вызов с тем же номером ждёт нового ответа: разрешённый `psql … \"select 1\"` не открывает `psql … \"drop …\"` и не открывает себя же второй раз. Правила, увиденные чатом, ядро запоминает в журнале, а увиденные у репозитория — в своём каталоге вне проекта; новый чат начинает с них. Сужает их только сохранение настроек на вкладке «Защита», снятие защиты их убирает. Вызов, который трогает сам файл настроек защиты или эти правила ядра, тоже ждёт человека.",
+        "en": "The core reads the guard settings on every call with the same classifier as the terminal hook: the working copy's and the source repository's files together, and the upward search goes past a submodule. A recognised call is held as a question only the human answers. The answer is bound to a hash of the whole call — the tool, every argument without truncation and the working folder — and is spent by one run — the same call on the second check road passes by its own id and hash, while another call reusing that id waits for a new answer: an allowed `psql … \"select 1\"` does not open `psql … \"drop …\"` and does not open itself a second time. The core keeps the rules a chat has seen in its journal and the rules seen for the repository in its own folder outside the project; a new chat starts from them. Only saving the settings on the «Защита» tab narrows them, and removing the guard drops them. A call that touches the guard settings file itself or these core rules also waits for the human."
+      },
+      "images": ["guard-chat-before.png", "guard-chat-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "area": {
+        "ru": "Чат",
+        "en": "Chat"
+      },
+      "text": {
+        "ru": "Файл защиты бэкенда, удалённый командой агента в обход вопроса (удаление каталога `.claude`, копирование по маске, путь в переменной, удаление через MCP), больше не оставляет следующий чат или задачу группы без защиты. Если файлы удалены, а правила ещё действуют, вкладка «Защита» пишет «Частично».",
+        "en": "A backend guard file deleted by an agent command that dodges the question (deleting the `.claude` folder, copying by a mask, a path in a variable, deleting through MCP) no longer leaves the next chat or group task unguarded. When the files are gone but the rules still apply, the «Защита» tab says «Частично»."
+      },
+      "how": {
+        "ru": "Ядро хранит правила, увиденные у репозитория, в своём каталоге по настоящему пути репозитория и только дописывает их; сервер панели перезаписывает их при сохранении настроек и удаляет при снятии защиты. Команда или вызов MCP со словом backend-guard — файл настроек, правила в ядре, адрес вкладки в API панели — тоже ждёт человека, поэтому сузить или снять защиту запросом к панели модель без вопроса не может.",
+        "en": "The core stores the rules seen for a repository in its own folder, keyed by the repository real path, and only adds to them; the panel server rewrites them when the settings are saved and deletes them when the guard is removed. A command or MCP call containing the word backend-guard — the settings file, the rules in the core, the address of the tab in the panel API — also waits for the human, so the model cannot narrow or remove the guard through a panel request without being asked."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": {
+        "ru": "Чат",
+        "en": "Chat"
+      },
+      "text": {
+        "ru": "Знаки смены направления, невидимые, пустые на вид (мягкий перенос, заполнители хангыля, селекторы вариантов, знаки Tag, одиночные суррогаты) и управляющие знаки в вызове на карточке прав панели и в вопросе ядра на телефоне показаны метками вида ⟨U+202E⟩: они больше не переставляют показанную команду.",
+        "en": "Direction-change, invisible, blank-looking (soft hyphen, Hangul fillers, variation selectors, Tag characters, lone surrogates) and control characters in the call on the panel permission card and in the core question on the phone are shown as marks like ⟨U+202E⟩: they no longer reorder the shown command."
+      },
+      "how": {
+        "ru": "Метки только в показе: ответ человека по-прежнему привязан к хешу исходного вызова.",
+        "en": "The marks are display only: the human answer is still bound to the hash of the original call."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": {
+        "ru": "Чат",
+        "en": "Chat"
+      },
+      "text": {
+        "ru": "Пока человек не ответил на карточку прав ядра, повтор того же вызова моделью больше не добавляет новую карточку, а ответ на вопрос находится при следующем вызове.",
+        "en": "While the human has not answered a core permission card, the model repeating the same call no longer adds another card, and the answer is found on the next call."
+      },
+      "how": {
+        "ru": "Ключ вопроса хранится полным хешом цели, который журнал ядра не прячет как секрет.",
+        "en": "The question key is stored as the full hash of the target, which the core journal does not hide as a secret."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": {
+        "ru": "Интерфейс",
+        "en": "Interface"
+      },
+      "text": {
+        "ru": "Скринридер снова читает стопку уведомлений как список: каждое уведомление — пункт списка, а срочность («сразу» для ошибок и предупреждений, «не перебивая» для остальных) осталась прежней, и внутри открытого окна тоже.",
+        "en": "A screen reader again reads the notification stack as a list: each notification is a list item, and the urgency («at once» for errors and warnings, «without interrupting» for the rest) stays the same, inside an open dialog too."
+      },
+      "how": {
+        "ru": "Роль и живая область перенесены с пункта списка на обёртку внутри него: пункт с ролью из списка выпадал.",
+        "en": "The role and live region moved from the list item to a wrapper inside it: an item with a role dropped out of the list."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": {
+        "ru": "Справка",
+        "en": "Help"
+      },
+      "text": {
+        "ru": "Раздел «Защита бэкенда» в справке чата описывает, как ядро проверяет команду в чате панели, что показывает карточка, что «Разрешить» открывает один запуск, из какой папки идёт команда после cd что правила сужаются только на вкладке «Защита» и чего защита не сдерживает: имя, собранное по частям, она не узнаёт, отгородить модель может только песочница.",
+        "en": "The «Backend guard» section of the chat help describes how the core checks a command in panel chat, what the card shows, that «Разрешить» opens one run, which folder a command runs from after cd, that rules shrink only on the «Защита» tab, and what the guard does not contain: a name assembled from parts goes unseen, and only the sandbox can wall the model off."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "guard-chat-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: команда с меткой прода исполнилась в чате без карточки",
+        "en": "Before: a command with a production marker ran in chat without a card"
+      }
+    },
+    {
+      "file": "guard-chat-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: карточка прав показывает каждое попадание защиты и вызов целиком",
+        "en": "After: the permission card shows every guard hit and the whole call"
+      }
+    }
+  ]
+}

@@ -87,7 +87,10 @@ export const PANEL_SECTIONS: readonly PanelSection[] = [
     description:
       'Tasks of the execution core. Default view = board: columns inbox, queue, work, waiting, review, MR, ' +
       '«waiting for you» count, card window with only the allowed moves, closed tasks folded below; ' +
-      '?view=list = task list; ?id=<taskId> = one task: step feed with reasons, journal, questions to the human',
+      '?view=list = task list; ?id=<taskId> = one task: step feed with reasons, journal, questions to the human. ' +
+      'Inbox filter keys: inq, insource, inproject, intype, inlabel, inarea, inassignee, inauthor. ' +
+      'Read the board with core_board; to move cards, core_board_prepare opens the board with the ' +
+      'cards selected and the button armed (sel, prep) — the human presses it, you never move cards',
   },
   {
     route: '/core/launch',

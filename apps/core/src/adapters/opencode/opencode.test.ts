@@ -110,9 +110,25 @@ describe('opencode session files and refusals', () => {
       OPENCODE_PURE: 'false',
     });
     expect(Object.keys(plan.files).sort()).toEqual(
-      [OPENCODE_FILES.config, OPENCODE_FILES.plugin].sort(),
+      [
+        OPENCODE_FILES.config,
+        OPENCODE_FILES.plugin,
+        OPENCODE_FILES.depsLock,
+        OPENCODE_FILES.depsDir,
+      ].sort(),
     );
     for (const file of Object.keys(plan.files)) expect(inside(s.dir, join(s.dir, file))).toBe(true);
+    // Установку пакета при старте opencode пропускает, только если node_modules есть рядом с
+    // замком, а замок называет пакет в packages[""] — иначе каждый сеанс ждёт npm.
+    expect(
+      OPENCODE_FILES.depsDir.startsWith(
+        `${OPENCODE_FILES.depsLock.replace(/package-lock\.json$/, '')}node_modules/`,
+      ),
+    ).toBe(true);
+    const lock = JSON.parse(plan.files[OPENCODE_FILES.depsLock]!) as {
+      packages: Record<string, { dependencies?: Record<string, string> }>;
+    };
+    expect(lock.packages['']?.dependencies).toHaveProperty('@opencode-ai/plugin');
     const config = JSON.parse(plan.files[OPENCODE_FILES.config]!) as {
       plugin: string[];
       permission: Record<string, string>;

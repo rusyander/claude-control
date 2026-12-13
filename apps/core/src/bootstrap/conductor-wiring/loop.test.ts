@@ -123,6 +123,52 @@ describe('roadSessionPort (zone B session port over the core road)', () => {
     ]);
   });
 
+  it('an API-error turn reports routeFailed only for the route class (transport, 5xx, 400 «model not loaded»); 401, 429, context overflow keep the plain error path', async () => {
+    const r = road();
+    const port = roadSessionPort(r.deps);
+    const seen: string[] = [];
+    await port.open(STEP, [], {
+      turnEnded: () => seen.push('turn'),
+      tool: () => undefined,
+      ended: () => undefined,
+      turnError: () => seen.push('error'),
+      routeFailed: (t) => seen.push(`route:${t}`),
+    });
+    const end = (status: number | null, text: string) =>
+      r.emit({
+        type: 'turn.ended',
+        attribution: 'a',
+        origin: 'user' as never,
+        isError: true,
+        numTurns: 1,
+        text,
+        apiError: { status },
+      });
+    end(400, 'API Error: 400 model is not running');
+    end(null, 'API Error: Connection error.');
+    end(503, 'API Error: 503 Service Unavailable');
+    end(429, 'API Error: 429 rate limit');
+    end(401, 'API Error: 401 invalid x-api-key');
+    end(400, 'API Error: 400 prompt is too long: 210000 tokens > 200000 maximum');
+    expect(seen).toEqual([
+      'error',
+      'route:API Error: 400 model is not running',
+      'turn',
+      'error',
+      'route:API Error: Connection error.',
+      'turn',
+      'error',
+      'route:API Error: 503 Service Unavailable',
+      'turn',
+      'error',
+      'turn',
+      'error',
+      'turn',
+      'error',
+      'turn',
+    ]);
+  });
+
   it('G9 a new session is measured right after it is journaled; a resumed one is not', async () => {
     const r = road();
     const fresh = roadSessionPort({
@@ -189,6 +235,38 @@ describe('roadSessionPort (zone B session port over the core road)', () => {
     expect(r.calls).toEqual(['attach:old:true']);
   });
 
+  it('stage 8 mute start: a mute-start line ends the open session for the step once (a tree that outlived the stop keeps no pump open); a plain exited line does not', async () => {
+    const r = road('old');
+    let listener: (line: unknown) => void = () => undefined;
+    r.deps.task = {
+      subscribe: (fn: (line: unknown) => void) => {
+        listener = fn;
+        return () => undefined;
+      },
+    } as unknown as LiveTask;
+    const notes: string[] = [];
+    r.deps.note = (event) => void notes.push(event);
+    const port = roadSessionPort(r.deps);
+    const ended: string[] = [];
+    const on = {
+      turnEnded: () => undefined,
+      tool: () => undefined,
+      ended: () => void ended.push('ended'),
+    };
+    await port.open(STEP, [], on);
+    const line = (event: string) => ({
+      kind: 'session.transition',
+      sessionId: 'old',
+      data: { sessionId: 'old', event, from: 'live', to: 'ended' },
+    });
+    listener(line('exited'));
+    expect(ended).toEqual([]);
+    listener(line('mute-start'));
+    listener(line('mute-start'));
+    expect(ended).toEqual(['ended']);
+    expect(notes).toEqual(['session.mute-start']);
+  });
+
   it('journal refuses session.started after launch: the process tree is stopped, the step gets a refusal', async () => {
     const r = road();
     const stops: string[] = [];
@@ -206,5 +284,64 @@ describe('roadSessionPort (zone B session port over the core road)', () => {
     expect(got.ok === false && got.reason).toMatch(/^session not journaled: .*modelAsked rejected/);
     expect(stops).toEqual(['new:tree']);
     expect(r.calls).toEqual([]);
+  });
+
+  it('phase N setModel: a session not open here and an adapter without the method are refused; the answer and a throw are noted', async () => {
+    const r = road();
+    const notes: Array<[string, Record<string, unknown>]> = [];
+    r.deps.note = (event, data) => void notes.push([event, data]);
+    const answers: Array<() => Promise<unknown>> = [];
+    const asked: string[] = [];
+    let withMethod = true;
+    const base = r.deps.adapterOf;
+    r.deps.adapterOf = (...a: Parameters<typeof base>) => {
+      const adapter = base(...a) as unknown as Record<string, unknown>;
+      if (withMethod)
+        adapter.setModel = (h: SessionHandle, model: string, requestId: string) => {
+          asked.push(`${h.sessionId}:${model}:${requestId}`);
+          return answers.shift()!();
+        };
+      return adapter as unknown as CliAdapter;
+    };
+    const port = roadSessionPort(r.deps);
+    const on = { turnEnded: () => undefined, tool: () => undefined, ended: () => undefined };
+    expect(await port.setModel!('nope', 'opus', 'rq-0')).toEqual({
+      ok: false,
+      reason: 'session is not open in this core',
+    });
+    await port.open(STEP, [], on);
+    answers.push(async () => ({ ok: true, model: 'claude-opus-5-5' }));
+    answers.push(async () => {
+      throw new Error('pipe closed');
+    });
+    expect(await port.setModel!('new', 'opus', 'rq-1')).toEqual({
+      ok: true,
+      model: 'claude-opus-5-5',
+    });
+    expect(await port.setModel!('new', 'sonnet', 'rq-2')).toEqual({
+      ok: false,
+      reason: 'Error: pipe closed',
+    });
+    expect(asked).toEqual(['new:opus:rq-1', 'new:sonnet:rq-2']);
+    expect(notes.filter(([e]) => e === 'session.set-model')).toEqual([
+      [
+        'session.set-model',
+        { sessionId: 'new', model: 'opus', ok: true, named: 'claude-opus-5-5' },
+      ],
+      [
+        'session.set-model',
+        { sessionId: 'new', model: 'sonnet', ok: false, reason: 'Error: pipe closed' },
+      ],
+    ]);
+    // Переходник без метода (не Claude): отказ называет переходник, CLI не спрошен.
+    const r2 = road();
+    withMethod = false;
+    r2.deps.adapterOf = r.deps.adapterOf;
+    const bare = roadSessionPort(r2.deps);
+    await bare.open(STEP, [], on);
+    const refused = await bare.setModel!('new', 'opus', 'rq-3');
+    expect(refused.ok).toBe(false);
+    expect(refused.ok === false && refused.reason).toMatch(/cannot switch the model/);
+    expect(asked).toHaveLength(2);
   });
 });

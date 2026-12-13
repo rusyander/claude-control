@@ -33,7 +33,7 @@ const health = (overrides: Partial<PlatformHealthRecord> = {}): PlatformHealthRe
   reachable: true,
   url: 'https://api.example.ru/v1/models',
   detail: '',
-  models: [{ id: 'gpt-4o' }],
+  models: [{ id: 'gpt-6.1-sol' }],
   capabilities: [],
   limits: {},
   notes: [],
@@ -167,7 +167,7 @@ describe('platformModels: ответ контура в общем виде ка�
     // Вывести семейство из имени модели значило бы дать панели переставлять
     // дефолт по выдуманному родству (инвариант 13).
     const models = platformModels(
-      health({ models: [{ id: 'claude-opus-4-8' }] }),
+      health({ models: [{ id: 'claude-opus-5-5' }] }),
       'enterprise-platform',
     );
 

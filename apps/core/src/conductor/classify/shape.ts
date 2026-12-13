@@ -11,9 +11,12 @@ import type { ProposedUnit } from '../split/split.types.ts';
  * деления, будет пропущено».
  */
 
-const SETTLED = new Set(['done', 'skipped']);
-
-/** Остаток оценки после шага `currentDefId` пропускается весь (и он не пуст) — нужно соло. */
+/**
+ * Остаток оценки после шага `currentDefId` пропускается весь (и он не пуст) — нужно соло. Шаг,
+ * который цикл уже пропустил, — тоже остаток: ответ человека ждёт сценарий, строка карточки будит
+ * цикл, и тот успевает пропустить план раньше этой проверки (D6) — крючок шага у пропуска не зовётся,
+ * и, сочти мы план пройденным, деления не предложил бы никто.
+ */
 export function soloSplitDue(
   state: TaskFoldState,
   scenario: Scenario,
@@ -27,7 +30,7 @@ export function soloSplitDue(
   if (!scope) return false;
   const settled = new Set(
     Object.values(state.steps)
-      .filter((s) => SETTLED.has(s.state))
+      .filter((s) => s.state === 'done')
       .map((s) => s.stepDefId),
   );
   const remaining = scope.steps.filter((d) => d.id !== currentDefId && !settled.has(d.id));

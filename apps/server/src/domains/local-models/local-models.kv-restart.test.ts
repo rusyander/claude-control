@@ -14,7 +14,7 @@ import {
 } from './server.ts';
 import { fakeCoreHold, refuse } from './__fixtures__/fake-core-hold.ts';
 import { modelFilePath } from './hf.ts';
-import { loadRelease } from './runtime.ts';
+import { loadRelease, MTP_SAFE_BUILD } from './runtime.ts';
 import type { FetchLike } from './download.ts';
 
 /**
@@ -122,7 +122,8 @@ beforeEach(() => {
   killed = [];
   coreHeld = 999_999_999;
   const paths = localPaths(root, ENV());
-  const runtimeDir = join(paths.runtime, 'llama-b11583');
+  // Сборка, где черновик MTP не роняет сервер: эти проверки — о кеше, MTP в них из заголовка.
+  const runtimeDir = join(paths.runtime, `llama-b${MTP_SAFE_BUILD}`);
   // Окно 65536 — выбор человека (как у владельца): умолчание каталога выросло до 131072 (L6),
   // а эти проверки — о перезапуске и присмотре, не о подборе окна.
   updateState(paths, (state) => {

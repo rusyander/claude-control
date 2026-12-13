@@ -1,0 +1,46 @@
+package ledger
+
+import (
+	"reflect"
+	"testing"
+)
+
+func entry(id, account string, minor int64, currency string) Entry {
+	return Entry{ID: id, AccountID: account, Amount: Money{AmountMinor: minor, Currency: currency}, BookedOn: "2026-03-01"}
+}
+
+func TestBalancesSumsPerAccountSorted(t *testing.T) {
+	got, err := Balances([]Entry{
+		entry("1", "card", 2500, "EUR"),
+		entry("2", "cash", -2500, "EUR"),
+		entry("3", "card", -400, "EUR"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Balance{
+		{AccountID: "card", Money: Money{AmountMinor: 2100, Currency: "EUR"}},
+		{AccountID: "cash", Money: Money{AmountMinor: -2500, Currency: "EUR"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestBalancesRefusesMixedCurrency(t *testing.T) {
+	_, err := Balances([]Entry{entry("1", "cash", 1, "EUR"), entry("2", "cash", 1, "USD")})
+	if err == nil || err.Error() != "account cash mixes EUR and USD" {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestOverdrawn(t *testing.T) {
+	got := Overdrawn([]Balance{
+		{AccountID: "a", Money: Money{AmountMinor: -1}},
+		{AccountID: "b", Money: Money{AmountMinor: 0}},
+		{AccountID: "c", Money: Money{AmountMinor: -900}},
+	})
+	if !reflect.DeepEqual(got, []string{"a", "c"}) {
+		t.Fatalf("got %v", got)
+	}
+}

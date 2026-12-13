@@ -1,4 +1,9 @@
-import type { JournalDataV1, JournalKind, JournalLine } from '@agentdeck/contracts/core/journal';
+import type {
+  JournalDataV1,
+  JournalKeyFields,
+  JournalKind,
+  JournalLine,
+} from '@agentdeck/contracts/core/journal';
 import { newId } from '../lib/ids/uuidv7.ts';
 import { cutTornTail } from '../platform/safe-io/append-log.ts';
 import { ensureDir } from '../platform/safe-io/files.ts';
@@ -32,6 +37,8 @@ export interface ResumeDeps {
   me: CoreIdentity;
   clock: JournalClock;
   mask: MaskFn;
+  /** Поля-ключи свёртки, проходящие маску как есть (`WriterOptions.keyFields`); по умолчанию — `JOURNAL_KEY_FIELDS`. */
+  keyFields?: JournalKeyFields;
   isAlive: IsAlive;
   now: () => number;
   /** Удары аренды по таймеру; тесты выключают и бьют сами. */
@@ -105,6 +112,7 @@ export async function resume(
       taskId,
       clock: deps.clock,
       mask: deps.mask,
+      ...(deps.keyFields ? { keyFields: deps.keyFields } : {}),
       nextSeq: folded.read.lines.length + 1,
       lastHash: folded.read.lastHash,
       holdsLease: () => lease.holds(),

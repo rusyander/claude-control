@@ -144,7 +144,7 @@ describe('метки', () => {
 
 describe('тело запроса: Anthropic', () => {
   const body = JSON.stringify({
-    model: 'claude-opus-5',
+    model: 'claude-opus-5-5',
     max_tokens: 1024,
     system: 'Ты помощник Рустама Урманова',
     messages: [
@@ -183,7 +183,7 @@ describe('тело запроса: Anthropic', () => {
     const sent = JSON.parse(maskRequestBody(body, 'anthropic', [people], vault)?.body ?? '');
     // Правка текста размышлений сделала бы недействительной его подпись.
     expect(sent.messages[1].content[0].thinking).toBe('Рустам Урманов просит…');
-    expect(sent.model).toBe('claude-opus-5');
+    expect(sent.model).toBe('claude-opus-5-5');
     expect(sent.max_tokens).toBe(1024);
   });
 

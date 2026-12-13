@@ -153,6 +153,46 @@ describe('agentdeck-permit', () => {
     s.task.close();
   });
 
+  it('a guarded exec on the permit road is held as point 3 with the guard in the decision line', async () => {
+    const s = await setup();
+    const deps: PermitCallDeps = {
+      ...s.permitDeps,
+      context: {
+        ...s.permitDeps.context,
+        backendGuard: () => ({ prodMarkers: ['db.prod.internal'] }),
+      },
+    };
+    const command = 'psql -h db.prod.internal -c "select 1"';
+    s.requested('toolu_g', 'Bash');
+    const got = await answerPermitCall(s.task, s.b, raw('Bash', 'toolu_g', { command }), deps);
+    expect(got).toMatchObject({ kind: 'decided', allow: false, reply: { behavior: 'deny' } });
+    const lines = readJournalLines(s.task.dir, s.task.taskId).lines;
+    const decision = lines.find(
+      (l) => l.kind === 'decision' && (l.data as { class: string }).class === 'permit',
+    );
+    expect((decision?.data as { output: unknown }).output).toMatchObject({
+      allow: false,
+      code: 'backend-guard',
+      humanPoint: 3,
+      guard: { rule: 'prod-target', match: 'db.prod.internal' },
+      toolUseId: 'toolu_g',
+    });
+    const asked = lines.find((l) => l.kind === 'human.asked')?.data as
+      | { point: number; source: string; dedupe: string; question: string; options: string[] }
+      | undefined;
+    expect(asked).toMatchObject({ point: 3, source: 'permit', options: ['allow', 'refuse'] });
+    expect(asked?.dedupe).toMatch(/:3:exec:guard:[0-9a-f]{64}$/);
+    expect(asked?.question).toBe(
+      `Backend guard — prod-target: db.prod.internal. Allow ONE run of exactly this call? Bash:\n${command}`,
+    );
+    // Без защиты тот же вызов проходит: держит именно защита.
+    s.requested('toolu_free', 'Bash');
+    expect(
+      await answerPermitCall(s.task, s.b, raw('Bash', 'toolu_free', { command }), s.permitDeps),
+    ).toMatchObject({ kind: 'decided', allow: true });
+    s.task.close();
+  });
+
   it('a permit call that arrives before the stream shows the request waits for it', async () => {
     const s = await setup();
     const pending = answerPermitCall(s.task, s.b, raw('Read', 'toolu_late'), {

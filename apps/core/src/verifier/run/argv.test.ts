@@ -1,6 +1,6 @@
 import type { CheckEntry } from '@agentdeck/contracts/core/records';
 import { describe, expect, it } from 'vitest';
-import { argvFor, expandTemplate, selectionArgs } from './argv.ts';
+import { argvFor, expandTemplate, fixFilesArgv, selectionArgs } from './argv.ts';
 import { parseFailing } from './failing.ts';
 
 /**
@@ -144,5 +144,71 @@ describe('narrow rerun argv (A1r3-F05, A1r3-F06, B1r3-F04)', () => {
       argv: ['pnpm', '--filter', 'a', 'exec', 'vitest', 'run', '-t', 'm(?: > | )t'],
       narrowed: true,
     });
+  });
+
+  it('red-before fix files: unittest runs the fix modules by the narrow step path (-v), other runners keep the {files} template', () => {
+    const unittest: CheckEntry = {
+      ...BASE,
+      argv: ['python', '-m', 'unittest', 'discover'],
+      cwd: 'tools/report',
+      filter: { kind: 'unittest', argv: ['python', '-m', 'unittest', '-v', '{tests}'] },
+    };
+    const files = [
+      'tools/report/tests/test_calc.py',
+      'tools/report/tests/helpers.py',
+      'tools/report/tests/__init__.py',
+      'tools/report/test_top.py',
+      'other/tests/test_x.py',
+    ];
+    expect(fixFilesArgv(unittest, { unit: '.', selection: [], base: null, files })).toEqual({
+      argv: ['python', '-m', 'unittest', '-v', 'tests.test_calc', 'test_top'],
+      narrowed: true,
+    });
+    // Ни одного модуля штатного шаблона — зарегистрированная команда как есть (прошедших не будет).
+    expect(
+      fixFilesArgv(unittest, {
+        unit: '.',
+        selection: [],
+        base: null,
+        files: ['tools/report/tests/helpers.py'],
+      }),
+    ).toEqual({ argv: ['python', '-m', 'unittest', 'discover'], narrowed: false });
+    const vitest: CheckEntry = {
+      ...BASE,
+      argv: ['vitest', 'run', '{files}', '--reporter=verbose'],
+      filter: { kind: 'vitest', argv: ['vitest', 'run', '{files}', '-t', '{tests}'] },
+    };
+    expect(
+      fixFilesArgv(vitest, { unit: '.', selection: [], base: null, files: ['a.test.ts'] }),
+    ).toEqual({ argv: ['vitest', 'run', 'a.test.ts', '--reporter=verbose'], narrowed: false });
+  });
+
+  it('red-before fix files: unittest declared filesFrom unit without a unit dir still narrows by module from the entry cwd (-v)', () => {
+    // Объявление проекта (`filesFrom: 'unit'`), файл вне единиц — каталога единицы нет.
+    const declared: CheckEntry = {
+      ...BASE,
+      argv: ['python', '-m', 'unittest', 'discover'],
+      cwd: 'svc',
+      filter: {
+        kind: 'unittest',
+        argv: ['python', '-m', 'unittest', '-v', '{tests}'],
+        filesFrom: 'unit',
+      },
+    };
+    const files = ['svc/tests/test_calc.py', 'svc/tests/helpers.py'];
+    expect(fixFilesArgv(declared, { unit: '.', selection: [], base: null, files })).toEqual({
+      argv: ['python', '-m', 'unittest', '-v', 'tests.test_calc'],
+      narrowed: true,
+    });
+    // Каталог единицы назван — модули от него, как и прежде.
+    expect(
+      fixFilesArgv(declared, {
+        unit: 'core',
+        unitDir: 'svc/core',
+        selection: [],
+        base: null,
+        files: ['svc/core/tests/test_a.py'],
+      }).argv,
+    ).toEqual(['python', '-m', 'unittest', '-v', 'tests.test_a']);
   });
 });

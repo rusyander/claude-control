@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { boardRelatedSchema } from './board.ts';
+import { BOARD_STATUS_CATEGORIES, boardRelatedSchema } from './board.ts';
 import { commandProofSchema } from './commands.ts';
 import { uuidv7 } from './ids.ts';
 
@@ -37,7 +37,26 @@ const sourceShape = {
   bugLabels: labels.optional(),
   /** Нет — `false` (D28): запись ждёт во «Входящих», в очередь её кладёт человек. */
   autoQueue: z.boolean().optional(),
+  /**
+   * Подключение системы в панели (P207, P209): нет — основное. Названное и не найденное — источник
+   * `unknown`, записи не тронуты; соседнее подключение не подставляется.
+   */
+  connection: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'connection id')
+    .optional(),
 };
+
+/** Ключ проекта Jira (`PROJ`) — как его пишет сам трекер. */
+const jiraProjectKey = z.string().regex(/^[A-Z][A-Z0-9_]{0,49}$/, 'jira project key');
+/** Id доски Jira Software. */
+const jiraBoardId = z.string().regex(/^\d{1,18}$/, 'board id');
+/** Путь проекта GitLab (`group/sub/app`). */
+const gitlabProjectPath = z
+  .string()
+  .min(1)
+  .max(500)
+  .regex(/^[\w.-]+(\/[\w.-]+)+$/, 'project path');
 
 export const inboxSourceSchema = z.discriminatedUnion('system', [
   z.strictObject({
@@ -46,14 +65,20 @@ export const inboxSourceSchema = z.discriminatedUnion('system', [
     jira: z.strictObject({
       labels,
       assignedToMe: z.boolean(),
-      /** Сохранённый запрос вместо меток; судит сам трекер. */
+      /** Сохранённый запрос вместо меток; судит сам трекер. Задан — проекты и доски не читаются. */
       jql: z.string().min(1).max(4000).optional(),
+      /** Область: проекты (≤50); нет — весь сайт (P209). */
+      projects: z.array(jiraProjectKey).max(50).optional(),
+      /** Область: доски (≤20) — фильтр доски (`filter = <id>`), ИЛИ с проектами. */
+      boards: z.array(jiraBoardId).max(20).optional(),
     }),
   }),
   z.strictObject({
     ...sourceShape,
     system: z.literal('gitlab'),
     gitlab: z.strictObject({
+      /** Область: пути проектов (≤100); нет — весь сайт (P209). */
+      projects: z.array(gitlabProjectPath).max(100).optional(),
       issues: z.strictObject({ labels, assignedToMe: z.boolean() }),
       reviewerMrs: z.boolean(),
       ownMrsWithThreads: z.boolean(),
@@ -86,6 +111,15 @@ export const INBOX_DEFAULTS = {
  */
 export const inboxRelatedSchema = boardRelatedSchema;
 
+/**
+ * Начала причин записи, которые пишет ядро (английской прозой, как все причины доски); панель
+ * узнаёт их по этим же строкам и показывает русской пометкой, а прозу — подсказкой.
+ */
+export const INBOX_NO_REPO_PREFIX = 'no local repository for ';
+export const INBOX_CHANGED_REASON = 'ticket changed at the source: snapshot refreshed';
+export const INBOX_CHANGED_QUEUED_REASON =
+  'ticket changed at the source after it was queued: the queued snapshot is kept';
+
 /** Один тикет из источника — строка поиска и основа записи доски. */
 export const inboxItemSchema = z.strictObject({
   sourceId: sourceShape.id,
@@ -98,6 +132,18 @@ export const inboxItemSchema = z.strictObject({
   labels,
   /** Тип задачи трекера (`Bug`, `Story`), если трекер его отдаёт. */
   type: z.string().min(1).max(100).optional(),
+  /**
+   * Люди и состояние тикета — для карточки и фильтра «Входящих», в отпечаток НЕ входят: смена
+   * исполнителя или статуса — не «тикет изменён». Нет — источник их не отдал.
+   */
+  assignees: z.array(label).max(10).optional(),
+  author: label.optional(),
+  components: labels.optional(),
+  status: label.optional(),
+  priority: label.optional(),
+  /** Категория статуса и время правки у источника — для карточки, в отпечаток не входят. */
+  statusCategory: z.enum(BOARD_STATUS_CATEGORIES).optional(),
+  updatedAt: z.iso.datetime().optional(),
   /** sha256 значимых полей: изменился — запись помечается «тикет изменён». */
   digest: z.string().regex(/^[0-9a-f]{64}$/, 'sha256'),
   related: inboxRelatedSchema,

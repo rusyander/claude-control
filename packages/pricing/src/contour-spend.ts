@@ -141,6 +141,7 @@ function emptyDay(day: string): PlatformSpendDay {
  * Полей нет — вход целиком по ставке входа, ровно как раньше.
  */
 function moneyOf(delta: SpendDelta, lookup: PricingLookup): number | undefined {
+  // Разница счётчиков — сумма многих запросов, размер одного неизвестен: базовая ступень цены.
   const price = delta.model ? findPricing(delta.model, lookup) : undefined;
   if (!price) return undefined;
   const prompt = Math.max(delta.promptTokens, 0);

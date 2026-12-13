@@ -12,6 +12,7 @@ import { resolveExecutable } from '../../platform/exec-resolve.ts';
 import { COMPOSE_PROJECT_LABEL } from '../../platform/resource-scan.ts';
 import { runTool } from '../../platform/run-tool.ts';
 import { REAL_READERS, releaseTaskResources, scanAfterStop, takeBaseline } from './resources.ts';
+import { expectNoLeaks } from '../../routes/__fixtures__/no-leaks.ts';
 
 /**
  * P90 живьём на настоящем Docker (G18): проект compose, названный САМИМ вызовом (`-p`), обёртка
@@ -142,7 +143,7 @@ describe.runIf(ready)('P90: a compose project named by the call itself, real doc
     expect(pre.startsWith(createdId)).toBe(false);
 
     const released = await releaseTaskResources(task);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(released.verified).toHaveLength(1);
     expect(await dk(['ps', '-a', '-q', '--filter', `id=${createdId}`])).toBe('');
     expect(await dk(['ps', '-a', '-q', '--filter', `id=${pre}`])).not.toBe('');

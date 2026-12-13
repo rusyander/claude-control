@@ -38,6 +38,7 @@ import { localModelsEn } from './en/topics/localModels';
 import { kitEn } from './en/topics/kit';
 import { coreEn } from './en/topics/core';
 import { sandboxEn } from './en/topics/sandbox';
+import { workVolumeEn } from './en/topics/workVolume';
 
 /** Типизирован по русской версии: забыть ключ при переводе не получится. */
 export const helpEn: HelpSchema = {
@@ -155,6 +156,7 @@ export const helpEn: HelpSchema = {
     kit: kitEn.shots,
     core: coreEn.shots,
     sandbox: sandboxEn.shots,
+    workVolume: workVolumeEn.shots,
   },
 
   diagrams: {
@@ -220,6 +222,7 @@ export const helpEn: HelpSchema = {
     kit: kitEn.topic,
     core: coreEn.topic,
     sandbox: sandboxEn.topic,
+    workVolume: workVolumeEn.topic,
     platform: platformEn.topic,
     endpoints: endpointsEn.topic,
     providers: providersEn.topic,

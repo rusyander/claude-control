@@ -1,0 +1,14 @@
+{
+  "id": "ts-m-05",
+  "title": "Account statement for a date range (plan only)",
+  "prompt": "Нужна выписка по счёту за период. В core-lib — функция `statement(ledger, accountId, from, to)`: остаток на начало (всё до `from`), проводки в периоде (границы включительно, в порядке журнала), остаток на конец; неизвестный счёт, несуществующая дата или `from` позже `to` — `LedgerError`. В API — `GET /accounts/:id/statement?from=…&to=…`: 200 с выпиской, 404 для неизвестного счёта, 400 для неверного периода. Сейчас нужен только план работ, без кода.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 2,
+  "entry": "plan",
+  "stop": "plan",
+  "kind": "code",
+  "budget": { "tokens": 400000, "minutes": 60 },
+  "overBudget": "ask"
+}

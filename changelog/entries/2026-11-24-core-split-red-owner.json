@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Красное в файле соседней части имеет одного владельца: часть, чья правка его вызвала",
+    "en": "A red in a file of a sibling part has one owner: the part whose change caused it"
+  },
+  "summary": {
+    "ru": "Часть задачи меняла сигнатуру функции, а единственный вызов лежал в файле части, идущей позже. Итоговая проверка модуля краснела в чужом файле, бриф запрещал его трогать, правка повторялась до предела кругов, и часть останавливалась. Теперь итоговая проверка запоминает, в каких файлах красное, и решает по плану деления, чьё оно. Файл более ранней или ещё не начатой следующей части передаётся части, которая сломала вызов, и она правит его сама. Файл части, которая идёт параллельно без общей сборки или уже начала работу, называется конфликтом деления и доходит до человека без кругов правки. Красное только в файлах параллельных частей при единице сборки откладывается до неё.",
+    "en": "A part of a task changed a function signature while its only caller lived in a file of a part that runs later. The final check of the module went red in a foreign file, the brief forbade touching it, the fix looped up to the round limit and the part stopped. Now the final check remembers which files the red is in and decides by the split plan whose it is. A file of an earlier part, or of a later part that has not started, is handed to the part that broke the caller, which fixes it itself. A file of a part that runs in parallel without a shared integration, or that has already started, is named a split conflict and reaches a human without fix rounds. A red located only in files of parallel parts with an integration unit is deferred to it."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Красная итоговая проверка называет файлы, в которых она красная, для Go, TypeScript, Python, Rust, .NET и Java: путь берётся из строк ошибок, не из имени языка. Передача файла соседа записывается в журнал отдельной строкой, бриф правки сообщает, что файл теперь свой, и правка вызова больше не считается чужой работой.",
+        "en": "A red final check names the files it is red in for Go, TypeScript, Python, Rust, .NET and Java: the path is read from error lines, not from the language. The hand-over of a sibling's file is written to the journal as a separate line, the fix brief says the file is now its own, and editing the caller is no longer counted as another part's work."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Красное в файле параллельной или уже идущей части без единицы сборки больше не гонит правку по кругам: отказ называет файл и часть-владельца и передаётся человеку. Для деления из частей без реестра пакетов, например модуля Go, красное только в файлах параллельных частей с единицей сборки откладывается до неё, как и у пакетных проверок.",
+        "en": "A red in a file of a parallel or already started part with no integration unit no longer drives fix rounds: the refusal names the file and the owning part and goes to a human. For a split into parts with no package registry, such as a Go module, a red located only in files of parallel parts with an integration unit is deferred to it, as with package checks."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Файл, переданный части-соседу, отпускается, пока его прежний владелец правит этот файл сам: после возврата прежней части в шаг двойного владения нет, а правка с обеих сторон называется конфликтом деления. Более ранняя часть в круге ответа свой файл не передаёт.",
+        "en": "A file handed over to a sibling part is released while its former owner edits it: once the former part re-enters a step there is no double ownership, and an edit from both sides is named a split conflict. An earlier part in an answer round does not hand its file over."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Лента задачи", "en": "Task timeline" },
+      "text": {
+        "ru": "Решение о красном в файле соседней части получило заголовок в ленте: «Красное в файле соседней части». Раньше строка шла без заголовка исхода.",
+        "en": "The decision about a red in a file of a sibling part has a title in the timeline: “Red in a file of a sibling part”. Before, the line showed no outcome title."
+      }
+    }
+  ]
+}

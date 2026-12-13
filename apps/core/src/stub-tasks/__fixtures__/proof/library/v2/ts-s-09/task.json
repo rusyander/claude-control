@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-09",
+  "title": "Docs: how the page picks a language",
+  "prompt": "Опиши в `docs/architecture.md`, как веб-страница выбирает язык: новый раздел `## Languages` со ссылкой на английский каталог `packages/web/src/i18n/en.ts`, и сошлись на этот раздел из README рядом со ссылкой на CONTRIBUTING.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

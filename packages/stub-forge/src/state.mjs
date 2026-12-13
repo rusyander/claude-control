@@ -8,6 +8,7 @@
  * публикатора от чужого (P29), а сверка outbox находит заметку и MR по автору и времени.
  */
 import { createHash } from 'node:crypto';
+import { DEFAULT_UPLOADS, normaliseUpload } from './gitlab-ticket.mjs';
 
 /** Значение доступа учётки заглушки: выдуманное, собирается из имени (настоящих здесь нет). */
 export function stubAccess(username) {
@@ -91,6 +92,8 @@ export function createState(options = {}) {
       checking: false,
       labels: [...(input.labels ?? [])],
       reviewerIds: [...(input.reviewerIds ?? [])],
+      assigneeIds: [...(input.assigneeIds ?? [])],
+      milestone: input.milestone ?? null,
     };
     mrs.push(mr);
     event(projectId, 'mr-open', authorId, { mrIid: iid, objectId: String(mr.id) });
@@ -176,9 +179,28 @@ export function createState(options = {}) {
       createdAt: input.createdAt ?? at,
       updatedAt: at,
       epic: input.epic ?? null,
+      // Поля карточки задачи: веха, вес, срок (`gitlab-ticket.mjs`).
+      milestone: input.milestone ?? null,
+      weight: input.weight ?? null,
+      dueDate: input.dueDate ?? null,
     };
     issues.push(issue);
     return issue;
+  }
+
+  /** Нить задачи (не MR): заметка человека или системная (`system: true`). */
+  function addIssueNote(issue, authorId, body, system = false) {
+    const discussion = {
+      id: hex40(`d${next()}`),
+      projectId: issue.projectId,
+      mrIid: null,
+      issueIid: issue.iid,
+      resolvable: false,
+      resolved: false,
+      notes: [{ id: next(), authorId, body, createdAt: now(), system }],
+    };
+    discussions.push(discussion);
+    return discussion;
   }
 
   function updateIssue(issue, input) {
@@ -225,6 +247,8 @@ export function createState(options = {}) {
     createIssue,
     updateIssue,
     linkIssues,
+    addIssueNote,
+    uploads: (options.uploads ?? DEFAULT_UPLOADS).map((u) => normaliseUpload(u, projects)),
     nextId: next,
   };
 }

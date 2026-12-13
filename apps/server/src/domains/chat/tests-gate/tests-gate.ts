@@ -8,6 +8,7 @@ import { serverText } from '../../../lib/server-texts/server-texts.ts';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  automationFileOf,
   casesTouching,
   readBaseRuns,
   readGroups,
@@ -309,13 +310,23 @@ function sameTreeGreens(
 function coveredFiles(
   code: readonly string[],
   keys: readonly string[],
-  byKey: ReadonlyMap<string, { testCase: { codePaths?: string[] } }>,
+  byKey: ReadonlyMap<
+    string,
+    { testCase: { codePaths?: string[]; automation?: { file?: string } } }
+  >,
 ): string[] {
   const roots = keys
     .flatMap((key) => byKey.get(key)?.testCase.codePaths ?? [])
     .map((path) => path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''));
-  const hit = code.filter((file) =>
-    roots.some((root) => file === root || file.startsWith(`${root}/`)),
+  // Кейс, задетый правкой своего автотеста, даёт этот файл (`automationFileOf`).
+  const scripts = keys.flatMap((key) => {
+    const testCase = byKey.get(key)?.testCase;
+    const script = testCase ? automationFileOf(testCase) : undefined;
+    return script ? [script] : [];
+  });
+  const hit = code.filter(
+    (file) =>
+      scripts.includes(file) || roots.some((root) => file === root || file.startsWith(`${root}/`)),
   );
   return hit.length > 0 ? hit : [...code];
 }

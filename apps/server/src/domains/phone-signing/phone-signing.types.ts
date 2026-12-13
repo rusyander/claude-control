@@ -53,4 +53,5 @@ export interface VerifyContext {
 }
 
 export type VerifyOutcome =
-  { ok: true; deviceId: string; nonce: string } | { ok: false; refusal: SignatureRefusal };
+  | { ok: true; deviceId: string; nonce: string }
+  | { ok: false; refusal: SignatureRefusal };

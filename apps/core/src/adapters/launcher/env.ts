@@ -103,11 +103,21 @@ export function composeEnv(
   );
   const withNode = nodeOptions ? { ...withoutNode, [NODE_OPTIONS]: nodeOptions } : withoutNode;
   const git = gitConfigEnv({ ...pin, ...session }, [...gitBaseArgs(), ...SESSION_GIT_ARGS]);
-  return pinEnv({ ...withNode, ...git, ...pushClosureEnv(merged) });
+  return pinEnv({ ...withNode, ...git, ...pushClosureEnv(merged), ...SESSION_GIT_LOCKS });
 }
 
 /** Сброс списка помощников учётных данных: у сессии нет пароля к удалённому (спека 05). */
 const SESSION_GIT_ARGS = ['-c', 'credential.helper='] as const;
+
+/**
+ * Читающий git сессии — модели и хуков пользовательского слоя (session-brief: `git status`,
+ * срок 4 с) — не берёт необязательный index.lock копии. Без этого `git status` держит замок,
+ * пока собирает статус; убитый в это окно (срок хука под нагрузкой, на Windows без очистки)
+ * оставляет замок навсегда, и `git add` модели и сборки ядра падает «File exists» (P7
+ * extras-noise ts-m-04, 29.11). Верхний слой: пин и сессия не включат замки обратно. Запись
+ * (add/commit) берёт замок как обычно; `git diff` переписывает индекс и при `0` — не закрыто.
+ */
+const SESSION_GIT_LOCKS = { GIT_OPTIONAL_LOCKS: '0' } as const;
 
 /** Слово в одинарных кавычках sh. */
 function shQuote(word: string): string {

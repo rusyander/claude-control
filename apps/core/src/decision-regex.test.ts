@@ -20,8 +20,16 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 
 const ALLOWED: Record<string, string> = {
   'conductor/copy/decide.ts': 'git stderr: the first `fatal:` line of a failed worktree add',
+  'conductor/next/final-gate-red.ts':
+    "the core's own step-end reason `gate-red: <hook code>: a; b; +N more`, written by gateRedReason beside it",
+  'conductor/next/answers.ts':
+    'display cleanup of a requirement quoted in the point-6 question (quote marks, format characters, whitespace); no decision reads the result',
   'routes/compat/compat.ts': 'route-id glob (`*` wildcard), not prose',
   'policy/human-point/human-point.ts': 'path normalisation: separators, drive letter, ./ ../',
+  'policy/ownership/part-units.ts':
+    'ownership glob syntax: literal prefix before the first wildcard, leading and trailing slashes of a path',
+  'policy/ownership/clean-glob.ts':
+    'ownership glob syntax: leading slashes and ./ links, the first wildcard character',
   'policy/resolve/resolve.ts': 'route-id glob of an allowed set (`*` wildcard), not prose',
   'policy/permit/target-path.ts': 'Windows path syntax: device, UNC, drive, trailing dots',
   'policy/permit/exec-paths.ts': 'argv path operands: --opt=, VAR=, file://, ~, cygwin/WSL drives',

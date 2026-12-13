@@ -5,26 +5,28 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { guardRulesFile, parseGuardRules } from '@agentdeck/contracts/backend-guard-store';
 import { AppStore } from '../../lib/app-store/app-store.ts';
 import {
-  cachedMainOf,
   GUARD_COMMAND,
   GUARD_HOOK_ID,
   GUARD_MATCHER,
   GUARD_RULE_TEXT,
-  guardConfigFor,
-  guardHitFor,
   guardStatus,
   installGuard,
   removeGuard,
   saveGuardSettings,
 } from './backend-guard.ts';
+
+/** Скрипт защиты, который ставится в проект, — файл пакета контрактов. */
+const SCRIPT = createRequire(import.meta.url).resolve('@agentdeck/contracts/backend-guard-script');
 
 /**
  * Защита в `.claude/` проекта: что ставится, что остаётся от файлов человека и
@@ -72,9 +74,7 @@ describe('установка', () => {
 
     expect(status.state).toBe('installed');
     expect(status.parts).toEqual({ script: 'ok', hook: 'ok', rule: 'ok' });
-    expect(read('.claude/hooks/backend-guard.mjs')).toBe(
-      readFileSync(fileURLToPath(new URL('./guard-script.mjs', import.meta.url)), 'utf8'),
-    );
+    expect(read('.claude/hooks/backend-guard.mjs')).toBe(readFileSync(SCRIPT, 'utf8'));
     expect(read('.claude/rules/backend-safety.md')).toBe(GUARD_RULE_TEXT);
 
     const settings = JSON.parse(read('.claude/settings.json'));
@@ -186,7 +186,7 @@ describe('снятие', () => {
   });
 });
 
-describe('настройки и брокер', () => {
+describe('настройки', () => {
   it('настройки меняют только файл настроек', () => {
     installGuard(deps(), project, SETTINGS);
     const script = read('.claude/hooks/backend-guard.mjs');
@@ -199,49 +199,49 @@ describe('настройки и брокер', () => {
     });
     expect(read('.claude/hooks/backend-guard.mjs')).toBe(script);
   });
+});
 
-  it('прогон в подкаталоге находит настройки проекта; без защиты — ничего', () => {
-    const sub = join(project, 'services', 'api');
-    mkdirSync(sub, { recursive: true });
-    expect(guardHitFor(sub, 'Bash', { command: 'terraform destroy' })).toBeUndefined();
-    installGuard(deps(), project, SETTINGS);
-    expect(guardHitFor(sub, 'Bash', { command: 'terraform destroy' })?.rule).toBe('infra-change');
-    expect(guardHitFor(sub, 'Edit', { file_path: 'drop table.sql' })).toBeUndefined();
-  });
+/**
+ * Правила, которые помнит ядро (N2 ревью защиты): ядро дописывает их в своём доме, чтобы файл,
+ * снесённый обходом, не снимал защиту в следующем чате. Сужает их только эта дорога — настройки
+ * защиты в панели: сохранение перезаписывает запись, снятие её убирает.
+ */
+describe('правила, которые помнит ядро', () => {
+  const kept = (home: string) => guardRulesFile(home, realpathSync.native(project));
+  const withHome = () => ({ ...deps(), rulesHome: join(root, 'core') });
 
-  /** R4: инструмент PowerShell (и оболочка чужого CLI) — те же слова защиты, что у Bash. */
-  it('инструмент PowerShell судится как Bash', () => {
-    installGuard(deps(), project, SETTINGS);
-    expect(guardHitFor(project, 'PowerShell', { command: 'terraform destroy' })?.rule).toBe(
-      'infra-change',
+  it('установка и сохранение перезаписывают запись ровно настройками, снятие её убирает', () => {
+    const home = join(root, 'core');
+    installGuard(withHome(), project, SETTINGS);
+    expect(parseGuardRules(readFileSync(kept(home), 'utf8'))).toEqual({
+      lang: 'ru',
+      prodMarkers: ['db.prod.internal'],
+      disabled: [],
+    });
+    // Ядро успело дописать метку — сохранение человека её снимает: запись = настройки.
+    writeFileSync(
+      kept(home),
+      JSON.stringify({ version: 1, rules: { prodMarkers: ['db.prod.internal', 'x.prod'] } }),
     );
-    expect(guardHitFor(project, 'PowerShell', { command: 'Get-ChildItem' })).toBeUndefined();
+    saveGuardSettings(withHome(), project, { prodMarkers: [], disabled: ['sql-drop'] });
+    expect(parseGuardRules(readFileSync(kept(home), 'utf8'))).toEqual({
+      lang: 'ru',
+      prodMarkers: [],
+      disabled: ['sql-drop'],
+    });
+    removeGuard(withHome(), project);
+    expect(existsSync(kept(home))).toBe(false);
   });
 
-  it('копия ветки без .claude — настройки основной копии', () => {
-    installGuard(deps(), project, SETTINGS);
-    const copy = join(root, 'shop-worktrees', 'feature');
-    mkdirSync(copy, { recursive: true });
-    expect(guardConfigFor(copy)).toBeUndefined();
-    expect(guardConfigFor(copy, () => project)?.prodMarkers).toEqual(['db.prod.internal']);
-  });
-
-  it('основная копия запоминается на пять минут, потом спрашивается заново', () => {
-    let calls = 0;
-    let now = 1_000;
-    const mainOf = cachedMainOf(
-      () => {
-        calls += 1;
-        return project;
-      },
-      () => now,
-    );
-    const dir = join(root, 'cache-probe');
-    mainOf(dir);
-    mainOf(dir);
-    expect(calls).toBe(1);
-    now += 5 * 60_000 + 1;
-    mainOf(dir);
-    expect(calls).toBe(2);
+  it('файлы снесены мимо панели, а ядро помнит правила — «частично», а не «нет»', () => {
+    const home = join(root, 'core');
+    expect(guardStatus(withHome(), project).state).toBe('none');
+    installGuard(withHome(), project, SETTINGS);
+    rmSync(join(project, '.claude'), { recursive: true, force: true });
+    expect(guardStatus(withHome(), project).state).toBe('partial');
+    expect(guardStatus(deps(), project).state).toBe('none');
+    removeGuard(withHome(), project);
+    expect(existsSync(kept(home))).toBe(false);
+    expect(guardStatus(withHome(), project).state).toBe('none');
   });
 });

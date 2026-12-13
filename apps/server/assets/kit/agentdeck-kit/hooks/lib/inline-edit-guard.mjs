@@ -130,7 +130,7 @@ function resolveIn(dir, word) {
 }
 
 /**
- * The directory a `cd` enters, a variable the command assigned before it expanded (`cd $S/inst-auth` after
+ * The directory a `cd` enters, a variable the command assigned before it expanded (`cd $S/auth-svc` after
  * `S=$W/.agent/tmp/…` stayed `$S/…`, so the scratch copy's file read as a project file). Several values
  * (a `for` list) keep the word as is — the judge stays on the safe side.
  */

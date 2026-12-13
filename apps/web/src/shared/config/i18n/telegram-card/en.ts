@@ -60,6 +60,28 @@ export const telegramCardEn: typeof telegramCardRu = {
     notify: 'Not saved: {{error}}',
     answers: 'Notifications are saved, answers with buttons are not: {{error}}',
   },
+  guide: {
+    why: 'Why this',
+    whyText:
+      'Questions and permission asks from panel chats, the terminal and VS Code arrive here with buttons — answer from the phone, the first answer wins. The end of a long turn, or of a turn where the agent waits for you, and failures arrive here too.',
+    howTo: 'Step-by-step setup',
+    step1: 'Open @BotFather, send /newbot, paste the token into «Bot token» and press «Check».',
+    step2:
+      'Press «Connect», then Start in the bot: your chat is found by itself — confirm «is this you?».',
+    step3: 'Press «Send a test message» — it arrives in Telegram.',
+    step4: 'Sessions in the terminal and VS Code: Settings → Phone → «The agent on the computer».',
+    step5:
+      'If your agent already listens to this bot (its own Telegram channel or MCP), create a second bot and paste its token into «Advanced» → «Dedicated bot token».',
+    step6:
+      '«When to call» below: the minutes apply to panel chats, while questions from terminal and VS Code sessions arrive at once.',
+    examples: 'What it looks like in Telegram',
+    exampleQuestion: 'An agent question: the options are buttons',
+    examplePermission: 'A permission ask: ✅, ⛔ and «✍️ Own answer»',
+    exampleTurnEnd: 'The end of a turn where the agent waits for you',
+    relayOn: 'Sessions in the terminal and VS Code write here too.',
+    relayOff: 'Sessions in the terminal and VS Code do not write here.',
+    relayEnable: 'Turn on',
+  },
   advanced: {
     title: 'Advanced',
     chatId: 'You — where to write',

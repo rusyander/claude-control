@@ -1,0 +1,25 @@
+export type CurrencyCode = 'EUR' | 'USD' | 'RUB' | 'GBP';
+
+export interface Currency {
+  code: CurrencyCode;
+  /** Digits after the decimal point: 2 for cents, kopecks and pence. */
+  minorUnits: number;
+  symbol: string;
+}
+
+// TODO(proof:currency-zero-minor): support currencies without minor units (JPY, KRW).
+export const CURRENCIES: Readonly<Record<CurrencyCode, Currency>> = {
+  EUR: { code: 'EUR', minorUnits: 2, symbol: '€' },
+  USD: { code: 'USD', minorUnits: 2, symbol: '$' },
+  RUB: { code: 'RUB', minorUnits: 2, symbol: '₽' },
+  GBP: { code: 'GBP', minorUnits: 2, symbol: '£' },
+};
+
+export function isCurrencyCode(value: string): value is CurrencyCode {
+  return Object.hasOwn(CURRENCIES, value);
+}
+
+export function currencyOf(code: string): Currency {
+  if (!isCurrencyCode(code)) throw new Error(`unknown currency: ${code}`);
+  return CURRENCIES[code];
+}

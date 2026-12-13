@@ -16,6 +16,17 @@ function queryOf(search: Record<string, string>): string {
   return query ? `?${query}` : '';
 }
 
+/** Запрос в объект: ключ, повторённый в адресе, — массив значений; единичный — строка. */
+function repeatedKeysAsLists(query: string): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const [key, value] of new URLSearchParams(query)) {
+    const had = out[key];
+    if (had === undefined) out[key] = value;
+    else out[key] = [...(Array.isArray(had) ? had : [had]), value];
+  }
+  return out;
+}
+
 /** Значение `?tab=` страницы контура: открыть мастер этого контура на шаге ключа. */
 export const CONTOUR_KEY_TAB = 'key';
 
@@ -59,7 +70,7 @@ const FOCUS_AS_SEARCH: Record<string, 'id' | 'tab'> = {
 
 export interface PageNavigation {
   to: string;
-  search: Record<string, string>;
+  search: Record<string, string | string[]>;
   /** Якорь, который осталось найти на странице; пусто — `focus` ушёл в адрес. */
   anchor?: string;
   /**
@@ -142,6 +153,15 @@ export function pageNavigation(page: PanelPageTarget): PageNavigation {
     return {
       to: '/core',
       search: { ...CORE_GROUP_LANES_SEARCH },
+      ...(page.focus ? { anchor: page.focus } : {}),
+    };
+  }
+  // Доска ядра: значения фильтра «Входящих» повторяются в адресе (`insource=jira&insource=gitlab`),
+  // а `Object.fromEntries` оставил бы последнее — фильтр потерял бы все прочие значения измерения.
+  if (path === '/core') {
+    return {
+      to: path,
+      search: repeatedKeysAsLists(query),
       ...(page.focus ? { anchor: page.focus } : {}),
     };
   }

@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import type { CheckRecord } from '@agentdeck/contracts/core/records';
 import { afterEach, describe, expect, it } from 'vitest';
-import { MIN_DEADLINE_MS } from '../../verifier/run/deadline.ts';
+import { DEFAULT_DEADLINE_MS, MIN_DEADLINE_MS } from '../../verifier/run/deadline.ts';
 import type { RecordDraft } from '../../verifier/store/index.ts';
 import {
   checkEntry,
@@ -11,7 +9,7 @@ import {
   TASK,
   type Harness,
 } from './__fixtures__/harness.ts';
-import { modelCheck, type ModelCheckContext } from './model-tool.ts';
+import { checkTool, modelCheck, type ModelCheckContext } from './model-tool.ts';
 
 /**
  * Доказательства единого входа (ревью стадии 3, волна 2): бюджет ответа в ожидании слота, причина
@@ -43,6 +41,7 @@ function ctx(h: Harness, over: Partial<ModelCheckContext> = {}): ModelCheckConte
     registryUnits: ['app', 'admin', 'shared'],
     changedUnits: ['app'],
     packageChecks: ['tests', 'lint'],
+    registryChecks: ['tests', 'lint', 'whole'],
     ...over,
   };
 }
@@ -134,6 +133,30 @@ describe('conductor/checks requestCheck evidence', () => {
       await h.service.completeCheck(raised.checkRunId, { exit: 0, ms: 5, log: 'ok\n' });
   });
 
+  it('F3a a check with no history gets the CI-declared budget (timeout-minutes) as its first deadline, never below the default', async () => {
+    const reg = checkRegistry();
+    const [tests, ...rest] = reg.checks;
+    if (!tests) throw new Error('fixture registry has no checks');
+    const long = await harness({
+      registry: { value: { ...reg, checks: [{ ...tests, timeoutMs: 40 * 60_000 }, ...rest] } },
+    });
+    long.mode('pass');
+    const caller = { road: 'capture-wrapper', origin: 'session', exec: 'caller' } as const;
+    const first = await long.service.requestCheck(long.req(caller));
+    expect(first).toMatchObject({ kind: 'leased', deadlineMs: 40 * 60_000 });
+    if (first.kind === 'leased')
+      await long.service.completeCheck(first.checkRunId, { exit: 0, ms: 5, log: 'ok\n' });
+    // Бюджет короче умолчания щедрый срок не урезает.
+    const short = await harness({
+      registry: { value: { ...reg, checks: [{ ...tests, timeoutMs: 5 * 60_000 }, ...rest] } },
+    });
+    short.mode('pass');
+    const second = await short.service.requestCheck(short.req(caller));
+    expect(second).toMatchObject({ kind: 'leased', deadlineMs: DEFAULT_DEADLINE_MS });
+    if (second.kind === 'leased')
+      await short.service.completeCheck(second.checkRunId, { exit: 0, ms: 5, log: 'ok\n' });
+  });
+
   it('a pass-flaky conclusion is its own run: own checkRunId linked to the red run, its own recorded line, one record per run id', async () => {
     const h = await harness();
     h.mode('flaky');
@@ -171,16 +194,57 @@ describe('conductor/checks requestCheck evidence', () => {
     expect(h.losses).toEqual([expect.stringMatching(/^check\.recorded: .*schema: recordId/)]);
   });
 
-  it('the model reply carries the log path of its record; the file there is the run output', async () => {
+  it('the model reply names its record but carries no file path; the record log is read through the service by id', async () => {
     const h = await harness();
     h.mode('fail');
     const reply = await modelCheck(h.service, { checkId: 'tests' }, ctx(h), 30_000);
     expect(reply.verdict).toBe('fail');
     expect(reply.recordId).not.toBeNull();
-    expect(reply.logPath).toBe(h.store.logPath(reply.recordId as string));
-    expect(reply.units[0]?.logPath).toBe(reply.logPath);
-    const log = gunzipSync(readFileSync(reply.logPath as string)).toString('utf8');
-    expect(log).toContain('Tests  1 failed (1)');
+    // Хранилище лежит в git-каталоге копии — команды его не открывают, Read вне копии не видит (03:94).
+    expect(reply).not.toHaveProperty('logPath');
+    expect(reply.units[0]).not.toHaveProperty('logPath');
+    expect(JSON.stringify(reply)).not.toContain('.log.gz');
+    expect(JSON.stringify(reply)).not.toContain(h.store.root.replaceAll('\\', '\\\\'));
+    const log = h.service.log(h.req(), reply.recordId as string);
+    expect('value' in log && log.value).toContain('Tests  1 failed (1)');
+    // Названные падения есть — хвост не нужен.
+    expect(reply.units[0]?.failing).not.toEqual([]);
+    expect(reply.units[0]?.logTail).toBeNull();
+    expect(reply.excerpt).not.toContain('log tail');
+  });
+
+  it('a red unit that names no failing test carries the log tail and the call that reads on', async () => {
+    const h = await harness();
+    h.mode('bare');
+    const reply = await modelCheck(h.service, { checkId: 'tests' }, ctx(h), 30_000);
+    expect(reply.verdict).toBe('fail');
+    const unit = reply.units[0];
+    expect(unit?.failing).toEqual([]);
+    // 120 строк, хвост — последние 40: с 80-й по 119-ю.
+    expect(unit?.tailFrom).toBe(80);
+    expect(unit?.logTail?.split('\n')[0]).toBe('log line 80');
+    expect(unit?.logTail?.split('\n')).toHaveLength(40);
+    expect(reply.excerpt).toContain('log tail:\nlog line 80\n');
+    expect(reply.excerpt).toContain('log line 119');
+    expect(reply.excerpt).toContain(`read on: check {"recordId":"${reply.recordId}","from":80}`);
+  });
+
+  it('check {recordId, from} pages the masked log by line number until next is null; an unknown record is refused with no path', async () => {
+    const h = await harness();
+    h.mode('bare');
+    const reply = await modelCheck(h.service, { checkId: 'tests' }, ctx(h), 30_000);
+    const id = reply.recordId as string;
+    const first = await checkTool(h.service, { recordId: id }, ctx(h));
+    expect(first).toMatchObject({ recordId: id, from: 0, next: 80 });
+    expect('text' in first && first.text.split('\n')).toHaveLength(80);
+    const rest = await checkTool(h.service, { recordId: id, from: 80 }, ctx(h));
+    expect(rest).toMatchObject({ from: 80, next: null });
+    expect('text' in rest && rest.text.split('\n')[0]).toBe('log line 80');
+    expect('text' in rest && rest.text.split('\n').at(-1)).toBe('log line 119');
+    const gone = await checkTool(h.service, { recordId: `${'0'.repeat(64)}.0` }, ctx(h));
+    expect(gone).toMatchObject({ verdict: 'no-verdict' });
+    expect(JSON.stringify(gone)).toMatch(/log unreadable/);
+    expect(JSON.stringify(gone)).not.toContain('.log.gz');
   });
 
   it('a run whose output the runner cut to head and tail is recorded as truncated, not as a whole log', async () => {

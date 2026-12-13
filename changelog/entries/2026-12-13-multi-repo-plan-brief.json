@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро: задача ведущего на нескольких репозиториях выходит из оценки",
+    "en": "Core: a lead task over several repositories gets past estimating"
+  },
+  "summary": {
+    "ru": "Бриф шага плана у задачи на нескольких репозиториях больше не выходит за свой предел: что не помещается, называется числом, и план собирается.",
+    "en": "The plan step brief of a task over several repositories no longer exceeds its limit: what does not fit is named by a count, and the plan is built."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Подсказка по истории репозиториев и реестр проверок в брифе плана занимали место без предела: от пяти репозиториев, а при некоторых длинах идентификаторов и от трёх, сборка брифа отказывала на каждом круге, и задача не выходила из оценки. Теперь перечень репозиториев, области истории и реестры проверок делят свои части брифа, а репозитории и области сверх места названы числом. Счёт байт в строке «also» совпадает с записанным.",
+        "en": "The repository history hint and the check registry in the plan brief took space without a limit: from five repositories, and with some identifier lengths from three, brief assembly was refused on every round and the task never left estimating. Now the list of repositories, the history areas and the check registries share their parts of the brief, and repositories and areas beyond the room are named by a count. The byte count of the «also» line matches what is written."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Бриф плана на многих репозиториях сохраняет идентификаторы проверок и счётчик скрытого, даже когда ключ репозитория очень длинный: при нехватке места заголовок реестра сокращается, а не обрезается счётчик. Нечитаемый или пустой реестр тоже укладывается в предел, а строка репозиториев не обрывается на середине записи и не останавливается на слишком длинной записи.",
+        "en": "The plan brief for many repositories keeps the check identifiers and the hidden count even when a repository key is very long: when space runs out the registry header is shortened, and the count is never clipped. An unreadable or empty registry also fits the limit, and the repository line is not cut in the middle of an entry and does not stop at an over-long entry."
+      }
+    }
+  ]
+}

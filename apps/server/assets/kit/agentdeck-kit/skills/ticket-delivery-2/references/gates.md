@@ -9,8 +9,10 @@ edit; an edit made after the MR — a reviewer thread, a §11 conflict — re-ru
 packages' checks, unless the edit reaches a shared config, lockfile or contract, which takes the full
 gate again. Two full runs with no edit between them is a red flag (stages.md).
 
-**Scope is computed, not chosen** — locally the touched zones, CI everything. `gate-run --affected`
-asks `<kit>/tools/affected.mjs`: zones = dirs with a manifest, edges = one manifest naming another,
+**Scope is computed, not chosen** — the MR pipeline's own: what changed against the target branch plus
+every dependent, never wider unless the user asks. Every red is fixed before the one push, the change's
+own or not (a red the branch did not cause gets its own commit in the same MR and a line in the
+report). `gate-run --affected` asks `<kit>/tools/affected.mjs`: zones = dirs with a manifest, edges = one manifest naming another,
 dependents transitive; SCOPED runs each reached zone's own commands (a check only the workspace root
 has — root-only lint — is inherited once). FULL whenever the scope cannot be proved, reason printed.
 The map (`.agent/affected.map.json`) is generated on first use and rebuilt when manifests, lockfiles

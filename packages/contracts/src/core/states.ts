@@ -80,6 +80,10 @@ export const TASK_MACHINE: MachineDef<TaskState, TaskEvent> = {
     { on: 'resume', from: ['paused'], to: 'running' },
     { on: 'window-wait', from: ['running'], to: 'waiting-window' },
     { on: 'window-reset', from: ['waiting-window'], to: 'running' },
+    // Оценка ждёт окна, оставаясь оценкой: `waiting-window` выходит только в `running` и потерял бы
+    // точку деления. Ожидание — флаг свёртки (`estimateWindow`), рабочее время его не считает.
+    { on: 'window-wait', from: ['estimating'], to: 'same' },
+    { on: 'window-reset', from: ['estimating'], to: 'same' },
     { on: 'publish', from: ['running'], to: 'publishing' },
     { on: 'published', from: ['publishing'], to: 'done' },
     // Сценарий без публикации (только ревью, G8): все единицы в конце — задача готова без публикатора.
@@ -255,7 +259,15 @@ export const STEP_MACHINE: MachineDef<StepState, StepEvent> = {
 };
 
 export const SESSION_STATES = ['starting', 'live', 'quiet', 'ended', 'lost'] as const;
-const SESSION_EVENTS = ['spawned', 'output', 'silent', 'exited', 'host-dead', 'deadline'] as const;
+const SESSION_EVENTS = [
+  'spawned',
+  'output',
+  'silent',
+  'exited',
+  'host-dead',
+  'deadline',
+  'mute-start',
+] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
 export type SessionEvent = (typeof SESSION_EVENTS)[number];
 
@@ -274,11 +286,22 @@ export const SESSION_MACHINE: MachineDef<SessionState, SessionEvent> = {
     { on: 'host-dead', from: ['starting', 'live', 'quiet'], to: 'lost' },
     // Старт дольше 60 с — сессия кончилась неудачей старта.
     { on: 'deadline', from: ['starting'], to: 'ended' },
+    // Немой старт: CLI с эхом отправки не сказал ни слова за срок старта после вводной — вводную
+    // не прочёл; сессия кончается неудачей старта, повтор шага берёт новая. «Тишина ≠ провал» —
+    // для сессии, которая уже говорила. Из `quiet` — тоже: хуки старта дольше порога тишины уводят
+    // немую сессию в тишину раньше, чем немота видна; ни разу не сказавшая слова — не тишина (D4).
+    { on: 'mute-start', from: ['live', 'quiet'], to: 'ended' },
     // Тишина дольше порога — проба жизни; живой и молчит — показан, не убит (06 §Observer).
     { on: 'deadline', from: ['quiet'], to: 'same' },
   ],
   deadlines: {
     starting: { measure: '60 s', event: 'deadline' },
+    live: {
+      measure: '60 s after the brief while a CLI that echoes it has not spoken',
+      event: 'mute-start',
+    },
+    // Немой старт в тишине (mute-start quiet → ended) — тот же срок, что у live; здесь один таймер
+    // на состояние, его ведёт порог тишины.
     quiet: { measure: 'stall threshold per tool class', event: 'deadline' },
   },
   exitOwner: { live: 'session output / host' },

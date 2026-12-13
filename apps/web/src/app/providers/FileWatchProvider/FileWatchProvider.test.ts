@@ -1,5 +1,19 @@
 import { describe, it, expect } from 'vitest';
+import { integrationKeys } from '@entities/Integration';
+import { DOMAIN_KEYS } from '@shared/api/query-keys';
+import { keysForDomain } from './keysForDomain';
 import { shouldReconnectOnWake } from './shouldReconnectOnWake';
+
+describe('keysForDomain — what a change-stream domain resets', () => {
+  it('settings resets the connections list (P207): a connection removed in another tab leaves the inbox strip', () => {
+    expect(keysForDomain('settings')).toContainEqual(integrationKeys.connections);
+  });
+
+  it('file domains keep their own keys; an unknown domain resets nothing', () => {
+    expect(keysForDomain('rules')).toBe(DOMAIN_KEYS.rules);
+    expect(keysForDomain('nope')).toEqual([]);
+  });
+});
 
 /**
  * Возвращение к вкладке.

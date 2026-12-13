@@ -4,6 +4,7 @@ import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
 import { Card } from '@shared/ui/card';
 import { Button } from '@shared/ui/button';
+import { FieldAction } from '@shared/ui/field-action';
 import { TextField } from '@shared/ui/text-field';
 import { useSettings, useUpdateSettings } from '@entities/AppConfig';
 import { useEditors } from '@entities/Project';
@@ -60,7 +61,7 @@ export function EditorCard() {
           ))}
         </Stack>
 
-        <Stack direction="row" align="end" gap="var(--spacing-xs)">
+        <Stack direction="row" align="start" gap="var(--spacing-xs)">
           <Stack flex={1}>
             <TextField
               label={t('settings.editorCustom')}
@@ -71,16 +72,18 @@ export function EditorCard() {
               hint={t('settings.editorCustomHint')}
             />
           </Stack>
-          {!isCustom && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!custom.trim()}
-              onClick={() => choose(custom.trim())}
-            >
-              {t('common.save')}
-            </Button>
-          )}
+          <FieldAction>
+            {!isCustom && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!custom.trim()}
+                onClick={() => choose(custom.trim())}
+              >
+                {t('common.save')}
+              </Button>
+            )}
+          </FieldAction>
         </Stack>
       </Stack>
     </Card>

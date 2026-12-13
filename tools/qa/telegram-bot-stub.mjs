@@ -5,9 +5,14 @@
  *
  * Что умеет: getMe, getWebhookInfo, getUpdates (очередь своя у каждого токена; `offset`
  * подтверждает, как у Telegram, `-1` оставляет только последнее; 409 по `bot.conflict`),
- * sendMessage, editMessageText, editMessageReplyMarkup, answerCallbackQuery, setMyCommands,
- * deleteWebhook, deleteMessage(s). Каждый вызов — в `bot.calls` (`tokenOk` — токен из списка
- * известных; у sendMessage ещё `messageId` выданного сообщения).
+ * sendMessage, sendChatAction, editMessageText, editMessageReplyMarkup, answerCallbackQuery,
+ * setMyCommands, deleteWebhook, deleteMessage(s). Каждый вызов — в `bot.calls` (`token` — чей бот звал,
+ * `tokenOk` — токен из списка известных; у sendMessage ещё `messageId` выданного сообщения).
+ *
+ * Сбои Telegram — `fault({ method, token?, status, times?, until?, retryAfter? })`: вызов метода
+ * (этого бота, если `token` задан) получает отказ `status` — `times` раз или до момента `until`
+ * (мс эпохи); `retryAfter` кладётся в `parameters.retry_after`. Отказанный вызов помечен
+ * `call.faulted = status`. `clearFaults()` снимает все.
  */
 import { createServer } from 'node:http';
 import { freePort, wait } from './throwaway-stand.mjs';
@@ -24,6 +29,20 @@ export async function startBotStub({ botId, username, tokens, owner, firstMessag
     conflict: false,
     nextMessageId: firstMessageId,
     nextUpdateId: 1,
+    /** Назначенные сбои — `fault()`. */
+    faults: [],
+  };
+  /** Сбой для вызова, если назначен и ещё действует; разовый счётчик тратится. */
+  const faultFor = (method, token) => {
+    const now = Date.now();
+    const found = bot.faults.find(
+      (f) =>
+        f.method === method &&
+        (!f.token || f.token === token) &&
+        (f.times !== undefined ? f.times > 0 : now < (f.until ?? 0)),
+    );
+    if (found?.times !== undefined) found.times -= 1;
+    return found;
   };
   const port = await freePort();
   const server = createServer((req, res) => {
@@ -39,13 +58,32 @@ export async function startBotStub({ botId, username, tokens, owner, firstMessag
       const match = /^\/bot([^/]+)\/(\w+)/.exec(req.url ?? '');
       const method = match?.[2] ?? '';
       const tokenSeen = match?.[1] ?? '';
-      const call = { method, body, tokenOk: tokens.includes(tokenSeen), at: Date.now() };
+      // `token` — чей бот звал: проверка двух мостов считает сообщения на каждый токен отдельно.
+      const call = {
+        method,
+        body,
+        token: tokenSeen,
+        tokenOk: tokens.includes(tokenSeen),
+        at: Date.now(),
+      };
       bot.calls.push(call);
       const send = (status, payload) => {
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(payload));
       };
       const ok = (result) => send(200, { ok: true, result });
+      const fault = faultFor(method, tokenSeen);
+      if (fault) {
+        call.faulted = fault.status;
+        return send(fault.status, {
+          ok: false,
+          error_code: fault.status,
+          description: fault.description ?? `stub fault ${fault.status}`,
+          ...(fault.retryAfter !== undefined
+            ? { parameters: { retry_after: fault.retryAfter } }
+            : {}),
+        });
+      }
       switch (method) {
         case 'getMe':
           return ok({ id: botId, is_bot: true, username, first_name: 'QA' });
@@ -91,6 +129,7 @@ export async function startBotStub({ botId, username, tokens, owner, firstMessag
         case 'setMyCommands':
         case 'deleteMessage':
         case 'deleteMessages':
+        case 'sendChatAction':
           return ok(true);
         default:
           return send(404, { ok: false, error_code: 404, description: 'Not Found' });
@@ -107,6 +146,8 @@ export async function startBotStub({ botId, username, tokens, owner, firstMessag
     url: `http://127.0.0.1:${port}`,
     callsOf: (method) => bot.calls.filter((call) => call.method === method),
     push,
+    fault: (spec) => bot.faults.push({ ...spec }),
+    clearFaults: () => void bot.faults.splice(0),
     /** Сообщение в чат бота: `/start`, `/status`, reply (`replyTo`)… */
     say(text, { from = owner, chat = from, type = 'private', token = tokens[0], replyTo } = {}) {
       push(

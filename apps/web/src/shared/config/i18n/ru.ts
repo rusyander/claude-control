@@ -20,8 +20,10 @@ import { kitRu } from './kit/ru.ts';
 import { sandboxPromptsRu } from './sandbox-prompts/ru.ts';
 import { telegramAnswersRu } from './telegram-answers/ru.ts';
 import { telegramCardRu } from './telegram-card/ru.ts';
+import { extraConnectionsRu } from './extra-connections/ru.ts';
 import { deferredAsksRu } from './deferred-asks/ru.ts';
 import { phoneSigningRu } from './phone-signing/ru.ts';
+import { workVolumeRu } from './work-volume/ru.ts';
 import { turnTrailRu } from './turn-trail/ru.ts';
 import { agentTreeRu } from './agent-tree/ru.ts';
 import { coreTimelineRu } from './core-timeline/ru.ts';
@@ -65,6 +67,8 @@ export const ru = {
   /** Ответы из Telegram на карточке Telegram — `telegram-answers/ru.ts`. */
   telegramAnswers: telegramAnswersRu,
   telegramCard: telegramCardRu,
+  /** «Другие подключения» в карточках Jira / Confluence / GitLab / GitHub — `extra-connections/ru.ts`. */
+  extraConnections: extraConnectionsRu,
   /** Лимиты подписки Claude в боковой панели — `usage-limits/ru.ts`. */
   usageLimits: usageLimitsRu,
   /** Плашка «правки сервера ждут перезапуска» — `dev-restart/ru.ts`. */
@@ -73,6 +77,8 @@ export const ru = {
   deferredAsks: deferredAsksRu,
   /** Подпись решений телефоном: карточка в «Доступе» — `phone-signing/ru.ts`. */
   phoneSigning: phoneSigningRu,
+  /** Рабочий том: карточка в «Общих» — `work-volume/ru.ts`. */
+  workVolume: workVolumeRu,
   /** След хода под ответом в ленте чата — `turn-trail/ru.ts`. */
   turnTrail: turnTrailRu,
   /** Дерево агентов: узлы, ход субагента справа, счётчик в карточке группы — `agent-tree/ru.ts`. */
@@ -1465,9 +1471,13 @@ export const ru = {
     answerRefusedForChild: 'Ответ для «{{title}}» не принят: {{message}}',
     pickOption: 'Ответить этим вариантом',
     permissionTitle: 'Агент просит разрешение',
-    permissionGuard: 'Защита бэкенда: {{reason}}',
-    permissionGuardMatch: 'Узнала: {{match}}',
+    permissionGuardTitle: 'Защита бэкенда узнала в вызове:',
+    permissionGuardCwd: 'Папка:',
+    permissionGuardOneRun:
+      '«Разрешить» откроет один запуск именно этого вызова — следующий такой же вызов спросит снова.',
+    permissionGuardCall: 'Вызов целиком',
     permissionGuardRules: {
+      'guard-config': 'вызов трогает настройки самой защиты',
       'prod-target': 'команда обращается к проду',
       'sql-drop': 'снос таблицы, базы или схемы',
       'sql-truncate': 'очистка таблицы',
@@ -1492,7 +1502,7 @@ export const ru = {
     deny: 'Запретить',
     model: 'Модель',
     modelHint: 'Модель для этого разговора. Пусто — как в настройках.',
-    modelClaudeDefault: 'Opus 4.8 (1M)',
+    modelClaudeDefault: 'Модель по умолчанию',
     modelCliDefault: 'как выберет CLI',
     effort: 'Глубина продумывания',
     effortAuto: 'по умолчанию',
@@ -3259,7 +3269,7 @@ export const ru = {
       'best-effort': 'Предупредить и оставить решение вам.',
     },
     modeRequiredWarning:
-      'Ядро AgentDeck выключено — шлюз закрыт, и CLI, направленный на него, останется без модели: он получит отказ соединения, а не тихо уйдёт в облако.',
+      'Если ядро AgentDeck выключено, шлюз закрыт, и CLI, направленный на него, останется без модели: он получит отказ соединения, а не тихо уйдёт в облако.',
     budgetLabel: 'Бюджет ключа, $',
     budgetHint: 'Введите цифру из админки. Ноль — не следить.',
     budgetManual: 'Маршрута для остатка у контура нет — цифра вводится руками.',
@@ -3373,7 +3383,7 @@ export const ru = {
     // Число подставляется обычной переменной, а не через `count`: это счёт, а не
     // выбор формы множественного числа.
     toolShimTurns: 'ходов с инструментами: {{turns}}',
-    toolShimCalls: 'вызовов {{calls}} в {{requests}} запросах с инструментами',
+    toolShimCalls: 'вызовов: {{calls}}, запросов с инструментами: {{requests}}',
     // Склоняется по числу (суффиксы Intl.PluralRules); `_other` нужен английскому.
     toolShimClaimed_one:
       'В {{count}} ходе модель описала действие и не вызвала ничего: ответ удачный, сделанного — нет.',
@@ -4323,7 +4333,7 @@ export const ru = {
     tabsLabel: 'Разделы настроек',
     tab_general: 'Общие',
     tabHint_general:
-      'Тема, акцент, язык, доступность, панель как приложение и редактор, в котором открываются файлы проекта.',
+      'Тема, акцент, язык, доступность, панель как приложение, редактор, в котором открываются файлы проекта, и рабочий том для копий и временных файлов.',
     tab_access: 'Доступ',
     tabHint_access:
       'Аккаунт Claude Code, откуда панель берёт доступ, какой каталог конфигурации читает и кого пускает к себе снаружи.',
@@ -4724,7 +4734,7 @@ export const ru = {
       'Применяются ко всем чатам. В конкретном чате можно переопределить локально — глобальные настройки при этом не меняются.',
     chatModel: 'Модель по умолчанию',
     chatModelHint: 'Какую модель брать для новых разговоров.',
-    chatModelAuto: 'Как выбирает Claude (Opus 4.8, 1M)',
+    chatModelAuto: 'Как выбирает Claude',
     chatEffort: 'Глубина продумывания по умолчанию',
     chatEffortHint: 'Насколько глубоко агент обдумывает ответ.',
     deliverToMr: 'Доводить задачи до готового MR',
@@ -4856,6 +4866,8 @@ export const ru = {
     pricingActions: 'Своя цена',
     pricingOwn: 'своя цена',
     pricingUntil: 'по {{date}}',
+    pricingPromptUpTo: 'запрос до {{tokens}} токенов',
+    pricingPromptAbove: 'запрос больше {{tokens}} токенов',
     pricing_input: 'Ввод',
     pricing_output: 'Вывод',
     pricing_cacheRead: 'Чтение кэша',
@@ -6573,6 +6585,14 @@ export const ru = {
       jiraProjectHint: 'Куда заводить новые дефекты по проваленным кейсам.',
       forgeRepo: 'Репозиторий форджа',
       forgeRepoHint: 'Заполните, если он не выводится из origin проверяемого проекта.',
+      pin: {
+        jiraConnection: 'Подключение Jira',
+        confluenceConnection: 'Подключение Confluence',
+        forgeConnection: 'Подключение форджа',
+        auto: 'По ссылке, иначе первое подключённое',
+        hint: 'С какого сайта брать задачи и страницы этой привязки и куда заводить дефекты. Смена снимает выбранное на прежнем сайте.',
+        missing: '{{id}} — нет в Настройках',
+      },
       note: 'Пояснение',
       noteHint: 'Своими словами: что именно тут лежит. Уйдёт агенту как есть.',
       detach: 'Убрать привязку',

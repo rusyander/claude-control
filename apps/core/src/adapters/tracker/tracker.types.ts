@@ -25,8 +25,15 @@ export interface TrackerAccess {
   sleep?: (ms: number) => Promise<void>;
 }
 
-/** «Неизвестно» поиска с `Retry-After` трекера (429/503): опрос не стучится раньше этого срока. */
-export type TrackerSearchFact = Fact<TrackerFound> | { unknown: string; retryAfterMs: number };
+/**
+ * «Неизвестно» поиска с `Retry-After` трекера (429/503): опрос не стучится раньше этого срока.
+ * С `status: 400` — трекер отказал самому запросу (своя Jira так отвечает на `key in (…)` с
+ * несуществующим ключом): дочитка входящих делит такую пачку пополам, а не ждёт.
+ */
+export type TrackerSearchFact =
+  | Fact<TrackerFound>
+  | { unknown: string; retryAfterMs: number }
+  | { unknown: string; status: 400 };
 
 export interface TrackerFound {
   issues: TrackerIssue[];
@@ -39,11 +46,20 @@ export interface TrackerFound {
  * «неизвестно» (сеть, срок, 5xx — записал ли трекер, не узнать, решает сверка).
  */
 export type TrackerWrite =
-  { value: true } | { refused: string; status: number } | { unknown: string };
+  | { value: true }
+  | { refused: string; status: number }
+  | { unknown: string };
 
 export interface CoreTracker {
   readonly system: 'jira';
   /** Поиск по JQL с метками, родителем и связями; пустой JQL — ошибка программы. */
   search(q: { jql: string; limit?: number }): Promise<TrackerSearchFact>;
+  /**
+   * Фильтр доски (agile `board/{id}/configuration`) — то, во что доска входит в JQL опроса
+   * (`filter = <id>`, P209). Доски нет (404), у неё нет фильтра, agile API нет — `unknown`.
+   */
+  boardFilter(
+    boardId: string,
+  ): Promise<{ value: string } | { unknown: string; retryAfterMs?: number }>;
   comment(key: string, body: string): Promise<TrackerWrite>;
 }

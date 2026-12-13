@@ -1,0 +1,92 @@
+{
+  "title": {
+    "ru": "Задача ядра на своей модели перезагружает упавшую модель, а не шлёт сеансы к мёртвой",
+    "en": "A core task on an own model reloads a crashed model instead of sending sessions to a dead one"
+  },
+  "summary": {
+    "ru": "Модель могла упасть под живым маршрутизатором llama-server: маршрутизатор отвечал, а модель в его списке стояла упавшей. Аренда своей модели берётся раз на задачу, поэтому каждый следующий сеанс получал адрес к мёртвой модели, все его ходы — отказ «модель не загружена», а шаги кончались без ответа. Теперь сеанс перед выдачей адреса видит упавшую модель и перезагружает её на той же аренде; конец задачи больше не пишет ложных утечек по такой модели и по каталогу аренды.",
+    "en": "A model could crash under a live llama-server router: the router answered, while its list showed the model as failed. An own-model lease is taken once per task, so every next session got an address to the dead model, all its turns were refused with «model is not loaded», and the steps ended with no answer. Now a session sees the crashed model before it gets the address and reloads it on the same lease; the task end no longer reports false leaks for such a model or for the lease directory."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Модель аренды упала или выгружена не арендой, а другой модели в памяти нет — следующий сеанс задачи перезагружает её на той же аренде и том же слоте в сроке загрузки маршрута, сеансы одной аренды ждут одну перезагрузку — и тот, чей список моделей не ответил вовремя. Модель ещё грузится, а перезагрузки этого ядра нет (ядро перезапускалось посреди неё) — сеанс ждёт окончания загрузки, а не получает адрес к незагруженной модели; загрузку сняли — ожидание кончается сразу, и модель перезагружается обычным путём, а не ждёт весь срок загрузки. Первая загрузка модели, снятая на ходу, тоже кончается сразу отказом с названной причиной, а не по сроку загрузки. В журнал задачи ложатся решение о перезагрузке и предупреждение «модель упала» с исходом. Не загрузилась — сеанс получает отказ среды «маршрут недоступен» с названной причиной, а не адрес к мёртвой модели; отмена задачи снимает ожидание сразу.",
+        "en": "When the lease model crashed or was unloaded outside the lease, and no other model holds the memory, the next task session reloads it on the same lease and slot within the route's load timeout; sessions of one lease wait for one reload, including a session whose model list read timed out. When the model is still loading with no reload of this core (the core restarted in the middle of one), the session waits for the load to finish instead of getting an address to a model not loaded yet; when that load is cancelled, the wait ends at once and the model is reloaded the usual way instead of waiting out the whole load timeout. A first model load cancelled midway also ends at once with a refusal naming the reason, not at the load timeout. The task journal gets the reload decision and a «model crashed» warning with the outcome. When the load fails, the session gets the environment refusal «route unavailable» with the reason named, never an address to the dead model; cancelling the task ends the wait at once."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Выгрузка упавшей модели в конце задачи: ответ маршрутизатора «модель не запущена» засчитывается, только когда список моделей, прочитанный после, не называет ни одной загруженной; освобождение так и называет причину. Любой другой отказ по-прежнему — утечка.",
+        "en": "Unloading a crashed model at task end: the router's «model is not running» answer counts only when the model list read afterwards names no loaded model; the release names that reason. Any other refusal is still a leak."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Уборка конца задачи не удаляет каталог аренды своей модели, пока в нём работает сервер маршрута: каталог снимает сам маршрут, освобождая аренду. Раньше уборка шла раньше аренд и писала ложную утечку «каталог занят». Команда «снять ресурс» по такому каталогу теперь отказывает с названной причиной — аренда ещё не освобождена или её сервер жив — и ничего не трогает. Освобождение аренды кончилось утечкой (ядро перезапускалось, остановка сервера не доказана), а ни сервер, ни запущенные им процессы не живы — уборка и команда снимают каталог сами, а не оставляют его навсегда; непрочитанная проверка жизни держит каталог.",
+        "en": "Task-end cleanup no longer removes the own-model lease directory while the route's server runs in it: the route removes it when it releases the lease. Before, cleanup ran ahead of the leases and reported a false «directory busy» leak. The «release resource» command on such a directory now refuses with the reason named — the lease is not released yet or its server is alive — and touches nothing. When the lease release ended in a leak (the core restarted, the server stop was not proven) and neither the server nor any process it started is alive, cleanup and the command remove the directory themselves instead of keeping it forever; a liveness check that could not be read keeps the directory."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Маршрут своей модели трижды подряд отказал «маршрут недоступен» (модель упала и не загрузилась, не хватает памяти) — шаг кончается сбоем среды «нет маршрута», а не «модель не дала исхода»: без свежей попытки той же модели и без вопроса человеку о ней, и такой шаг не считается провалом модели в обучении ступеней. Хоть один другой отказ среди трёх — по-прежнему «модель не дала исхода». Раньше отказ, брошенный при взятии аренды, оставлял шаг висеть «в работе» без строки в журнале.",
+        "en": "When the own-model route refuses «route unavailable» three times in a row (the model crashed and did not load, memory is short), the step ends with the environment failure «no route» instead of «the model gave no outcome»: no fresh attempt on the same model and no question to the human about it, and such a step does not count as the model failing in rung learning. Any other refusal among the three still ends it «the model gave no outcome». Before, a refusal thrown while taking the lease left the step hanging «running» with no journal line."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Отмена задачи и остановка ядра снимают подготовку сеанса, пока тот ждёт свою модель — свободный слот, запуск сервера или перезагрузку упавшей модели: отказ не считается, аренда после конца задачи не берётся, ядро выходит, не дожидаясь маршрута. Общую перезагрузку снятый сеанс покидает сразу, а для остальных сеансов той же аренды она идёт дальше. Задача, ждавшая слот при остановке ядра, сохраняет место в очереди: перезапущенное ядро ставит её на прежнее место, а отмена задачи место снимает.",
+        "en": "Cancelling a task and stopping the core abort a session's preparation while it waits for the own model — a free slot, the server start or a crashed model's reload: the refusal is not counted, no lease is taken after the task ended, and the core exits without waiting for the route. An aborted session leaves a shared reload at once, while the reload goes on for the other sessions of the same lease. A task that waited for the slot when the core stopped keeps its queue place: the restarted core puts it back in the same place, while cancelling the task removes the place."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Лента задачи показывает предупреждение «Своя модель упала — перезагрузка» с именем модели и исходом.",
+        "en": "The task timeline shows the «Own model crashed — reload» warning with the model name and the outcome."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Служебный процесс, который держит сервер своей модели, мог под нагрузкой уйти на старте, не оставив причины, — задача сразу получала отказ «сервер модели не запустился». Теперь такой запуск повторяется один раз, а второй уход по-прежнему кончается отказом. Служебный процесс, который не смог прочитать или разобрать описание запуска, называет эту причину в отказе.",
+        "en": "The helper process that keeps an own-model server could exit at start under load without leaving a reason, and the task got the «model server failed to start» refusal at once. Now such a start is retried once, and a second such exit still ends in a refusal. A helper process that could not read or parse its launch description names that cause in the refusal."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ход Claude Code в шаге задачи, оборванный ошибкой маршрута — обрывом связи, ошибкой сервера 5xx или ответом 400 «модель не загружена / не запущена / недоступна / грузится» (например, «API Error: 400 model is not loaded», когда своя модель упала посреди сеанса), — считается сбоем маршрута, а не ответом модели: напоминание «заверши шаг» в такой ход не уходит. Ядро заново спрашивает маршрут сеанса — упавшая своя модель перезагружается на той же аренде, в том числе у сеанса, прикреплённого заново после перезапуска ядра, — и продолжает ту же сессию. Маршрут отказал, сеанс CLI уже закрылся или ход обрывается так трижды подряд (счёт переживает перезапуск ядра) — шаг кончается сбоем среды «нет маршрута» с текстом ошибки; круг шага на это не тратится, обычный ход между сбоями обнуляет счёт. Прочие ошибки API — переполнение окна, неверный ключ, превышение лимита запросов — идут прежним путём. Чат такой ход не повторяет: следующее слово человека уходит модели, как после любой ошибки хода. Раньше в оборванный ход уходили напоминания, а шаг кончался «модель не дала исхода».",
+        "en": "A Claude Code turn in a task step cut by a route error — a lost connection, a 5xx server error or a 400 «model not loaded / not running / unavailable / loading» answer (for example «API Error: 400 model is not loaded» when the own model crashed mid-session) — counts as a route failure, not as the model's answer: no «finish the step» reminder goes into such a turn. The core asks the session's route again — a crashed own model is reloaded on the same lease, also for a session attached again after a core restart — and goes on with the same session. When the route refuses, the CLI session has already closed, or the turn is cut this way three times in a row (the count survives a core restart), the step ends with the environment failure «no route» carrying the error text; the step round is not spent, and an ordinary turn between failures resets the count. Other API errors — context overflow, a bad key, a rate limit — take the old path. A chat does not retry such a turn: the human's next message goes to the model, as after any failed turn. Before, reminders went into the cut turn and the step ended «the model gave no outcome»."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Лента задачи показывает предупреждение «Ход оборвала ошибка маршрута — модель не ответила» с номером попытки и текстом ошибки.",
+        "en": "The task timeline shows the «A route error cut the turn — the model did not answer» warning with the attempt number and the error text."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Конец задачи на своей модели больше не пишет ложную утечку слота модели «vram not back» (видеопамять не вернулась), когда за долгую задачу выросла память других программ рабочего стола. Сервер модели доказанно остановлен, а излишек над памятью до загрузки меньше половины того, что заняла сама модель, — слот подтверждается, а лента показывает факт «vram back (drift not attributable)» с числами и пометкой «not attributable: server tree proven stopped» (излишек не приписан аренде: дерево сервера доказанно остановлено). Излишек от половины модели и выше (так выглядит сбежавший процесс сервера, держащий модель) — по-прежнему утечка с этими числами. Занятое моделью считается не больше её оценки при подборе памяти: чужой рост в момент загрузки не ослабляет правило. Замер после загрузки хранится вместе с арендой и переживает перезапуск ядра; правило прежнее только для аренды без такого замера.",
+        "en": "A task on an own model no longer reports a false model-slot leak «vram not back» when other desktop programs grew their memory during a long task. When the model server is proven stopped and the excess over the memory before the load is below half of what the model itself took, the slot is confirmed and the timeline shows the fact «vram back (drift not attributable)» with the numbers and the note «not attributable: server tree proven stopped». An excess of half the model or more (what an escaped server process holding the model looks like) is still a leak carrying those numbers. What the model took is counted at most at its estimate from the memory fit, so foreign growth during the load does not loosen the rule. The reading after the load is stored with the lease and survives a core restart; the old rule stays only for a lease with no such reading."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ]
+}

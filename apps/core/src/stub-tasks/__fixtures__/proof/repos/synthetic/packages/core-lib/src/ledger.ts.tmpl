@@ -1,0 +1,64 @@
+import type { Account } from './account.ts';
+import { LedgerError } from './errors.ts';
+import { addMoney, money, type Money } from './money.ts';
+import { validateTransfer } from './validation.ts';
+
+/** One side of a double-entry posting: negative = money leaves the account. */
+export interface Entry {
+  id: string;
+  accountId: string;
+  amount: Money;
+  bookedOn: string;
+  memo: string;
+}
+
+export interface Transfer {
+  from: string;
+  to: string;
+  amount: Money;
+  bookedOn: string;
+  memo: string;
+}
+
+export interface Ledger {
+  accounts: ReadonlyMap<string, Account>;
+  entries: readonly Entry[];
+}
+
+export function emptyLedger(accounts: readonly Account[]): Ledger {
+  return { accounts: new Map(accounts.map((a) => [a.id, a])), entries: [] };
+}
+
+/**
+ * Posts a transfer as two entries that sum to zero. The ledger is immutable: the caller gets
+ * a new ledger, the old one stays valid for undo and for concurrent readers.
+ */
+export function postTransfer(ledger: Ledger, transfer: Transfer, nextId: () => string): Ledger {
+  const issues = validateTransfer(ledger, transfer);
+  if (issues.length > 0) {
+    throw new LedgerError('invalid-transfer', issues.map((i) => i.message).join('; '));
+  }
+  const debit: Entry = {
+    id: nextId(),
+    accountId: transfer.from,
+    amount: money(-transfer.amount.amountMinor, transfer.amount.currency),
+    bookedOn: transfer.bookedOn,
+    memo: transfer.memo,
+  };
+  const credit: Entry = {
+    id: nextId(),
+    accountId: transfer.to,
+    amount: transfer.amount,
+    bookedOn: transfer.bookedOn,
+    memo: transfer.memo,
+  };
+  return { accounts: ledger.accounts, entries: [...ledger.entries, debit, credit] };
+}
+
+export function balanceOf(ledger: Ledger, accountId: string): Money {
+  const account = ledger.accounts.get(accountId);
+  if (!account) throw new LedgerError('unknown-account', `no account ${accountId}`);
+  return ledger.entries
+    .filter((e) => e.accountId === accountId)
+    .reduce((sum, e) => addMoney(sum, e.amount), money(0, account.currency));
+}

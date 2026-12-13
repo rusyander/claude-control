@@ -105,16 +105,29 @@ describe('core-s2 session host — no orphan CLI, no false ack, no empty key', (
 
   it('F-22 input after `end` and after the CLI exited is refused, never acked as written; a repeat of a written cmdId is dup', async () => {
     // CLI, который конец stdin переживает: канал после `end` остаётся, и ответ на ввод виден.
+    // Живёт, пока тест не положит `release`, а не фиксированные 2,5 с от своего старта: под
+    // нагрузкой процесс стартует и хост читает его личность дольше, и CLI выходил раньше ввода —
+    // красное без дефекта (тот же разбор, что у следующего случая). Страховочный выход — 20 с.
     const { dir, channel } = plant(
       'ack',
       [
         '-e',
-        "process.stdin.resume(); process.stdin.on('end', () => {}); setTimeout(() => process.exit(0), 2500);",
+        [
+          "const fs = require('node:fs');",
+          'process.stdin.resume();',
+          "process.stdin.on('end', () => {});",
+          "setInterval(() => { if (fs.existsSync('release')) process.exit(0); }, 50);",
+          'setTimeout(() => process.exit(0), 20000);',
+        ].join(' '),
       ],
       {},
     );
     const running = runHost(dir);
-    await waitFor(() => (existsSync(sessionFile(dir, 'host')) ? true : undefined));
+    await waitFor(
+      () => (existsSync(sessionFile(dir, 'host')) ? true : undefined),
+      10_000,
+      'host record',
+    );
     const raw = client(channel);
     raw.socket.write(encode({ t: 'hello', token: TOKEN }));
     raw.socket.write(encode({ t: 'input', cmdId: 'c1', data: 'one\n' }));
@@ -135,6 +148,7 @@ describe('core-s2 session host — no orphan CLI, no false ack, no empty key', (
       dup: true,
     });
     raw.socket.destroy();
+    writeFileSync(join(dir, 'release'), '');
     await running;
 
     // После выхода CLI: новый cmdId — отказ через клиента, а не «записано».

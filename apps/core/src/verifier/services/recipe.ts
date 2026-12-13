@@ -1,4 +1,5 @@
 import type { ServiceEndpoint, ServiceRecipe } from '@agentdeck/contracts/core/records';
+import { own } from '../../lib/own.ts';
 
 /**
  * Рецепт → контейнер (04:124): окружение запуска, главный порт, адрес для копии, проба
@@ -18,7 +19,7 @@ const DEFAULT_PORT: Record<string, number> = {
 /** Главный порт: первый порт рецепта, иначе порт схемы по умолчанию. */
 export function mainPort(recipe: ServiceRecipe): number | null {
   if (recipe.ports.length > 0) return recipe.ports[0] as number;
-  return recipe.scheme ? (DEFAULT_PORT[recipe.scheme] ?? null) : null;
+  return recipe.scheme ? (own(DEFAULT_PORT, recipe.scheme) ?? null) : null;
 }
 
 /** Порты для публикации (главный — первым). */

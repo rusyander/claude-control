@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import type { Account } from '../src/account.ts';
+import { LedgerError } from '../src/errors.ts';
+import { emptyLedger, postTransfer } from '../src/ledger.ts';
+import { money } from '../src/money.ts';
+import { validateTransfer } from '../src/validation.ts';
+
+const wallet: Account = { id: 'w', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false };
+const card: Account = { id: 'c', name: 'Card', kind: 'card', currency: 'EUR', archived: false };
+const ledger = emptyLedger([wallet, card]);
+const same = { from: 'w', to: 'w', amount: money(500, 'EUR'), bookedOn: '2026-05-04', memo: '' };
+
+describe('transfer to the same account', () => {
+  it('is one issue on the target field', () => {
+    expect(validateTransfer(ledger, same)).toEqual([
+      { field: 'to', message: 'source and target are the same account' },
+    ]);
+  });
+
+  it('is reported beside the other issues, not instead of them', () => {
+    const issues = validateTransfer(ledger, { ...same, amount: money(0, 'EUR') });
+    expect(issues).toContainEqual({ field: 'to', message: 'source and target are the same account' });
+    expect(issues).toContainEqual({ field: 'amount', message: 'amount must be positive' });
+  });
+
+  it('is refused by postTransfer and leaves different accounts alone', () => {
+    expect(() => postTransfer(ledger, same, () => 'x')).toThrow(LedgerError);
+    expect(validateTransfer(ledger, { ...same, to: 'c' })).toEqual([]);
+  });
+});

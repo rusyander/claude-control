@@ -14,6 +14,7 @@ import {
   ESTIMATE_HISTORY_SIGNAL,
   estimateTask,
   replayEstimate,
+  unitZeroOf,
 } from './estimate.ts';
 
 /**
@@ -48,6 +49,22 @@ const sample = (tokens: number, minutes: number, outcome: TaskSample['outcome'] 
   }) satisfies TaskSample;
 
 const table = (tasks: TaskSample[]): LearnedTable => ({ byKey: {}, byKind: {}, tasks, skipped: 0 });
+
+describe('unit 0 owned paths (XL child part)', () => {
+  it('named paths are owned instead of `**`; none or an empty list own the whole repository', () => {
+    expect(unitZeroOf('r', undefined, ['a/**']).ownedPaths).toEqual(['a/**']);
+    expect(unitZeroOf('r', undefined, []).ownedPaths).toEqual(['**']);
+    expect(unitZeroOf('r').ownedPaths).toEqual(['**']);
+  });
+
+  it('the paths are copied, not shared with the caller list', () => {
+    const named = ['a/**'];
+    const zero = unitZeroOf('r', 'agentdeck/x', named);
+    named.push('b/**');
+    expect(zero.ownedPaths).toEqual(['a/**']);
+    expect(zero.branch).toBe('agentdeck/x');
+  });
+});
 
 describe('estimate numbers from history (03:157)', () => {
   it('no finished task of the scenario → no-history with nulls, never invented numbers', async () => {
@@ -116,5 +133,35 @@ describe('estimate refuses the answer-reviewers preset (05:77)', () => {
     const repo = gitRepo(root, 'answer-control');
     const out = await estimateTask(estimateBody([repo]), registry, env);
     expect(out.status).toBe(202);
+  });
+});
+
+describe('the default provider of the launch set is the default provider of the estimated task', () => {
+  it('it is written into task.created and handed to the seed of the creating side next to the set', async () => {
+    const repo = gitRepo(root, 'default-adapter');
+    const seen: unknown[] = [];
+    const withDefault: TestEnv = {
+      ...env,
+      allowedRoutes: () => ({ routes: [], level: 2, defaultAdapter: 'claude' }),
+    };
+    const out = await estimateTask(estimateBody([repo]), registry, withDefault, {
+      created: (_pinned, routes) => {
+        seen.push(routes);
+        return {};
+      },
+    });
+    if (out.status === 422) throw new Error(out.problems.join('; '));
+    expect(registry.live(out.reply.taskId)?.state.created?.defaultAdapter).toBe('claude');
+    expect(seen).toEqual([{ routes: [], defaultAdapter: 'claude' }]);
+    // Набор запуска без D: ни задача, ни приём ведущего его не получают.
+    const other = await estimateTask(estimateBody([gitRepo(root, 'no-default')]), registry, env, {
+      created: (_pinned, routes) => {
+        seen.push(routes);
+        return {};
+      },
+    });
+    if (other.status === 422) throw new Error(other.problems.join('; '));
+    expect(registry.live(other.reply.taskId)?.state.created?.defaultAdapter).toBeUndefined();
+    expect(seen[1]).toEqual({ routes: [] });
   });
 });

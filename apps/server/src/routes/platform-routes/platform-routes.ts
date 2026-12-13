@@ -371,7 +371,8 @@ export function registerPlatformRoutes(
     '/api/platforms/:id/apply',
     (request, reply) => {
       const body = request.body as
-        { targets?: unknown; overwrite?: unknown; model?: unknown } | undefined;
+        | { targets?: unknown; overwrite?: unknown; model?: unknown }
+        | undefined;
       try {
         const platform = requirePlatform(ctx.store, request.params.id);
         const targets = stringList(body?.targets, 'targets');
@@ -494,7 +495,8 @@ export function registerPlatformRoutes(
     '/api/platforms/:id/agents/ask',
     async (request, reply) => {
       const body = request.body as
-        { agent?: unknown; message?: unknown; messages?: unknown; session?: unknown } | undefined;
+        | { agent?: unknown; message?: unknown; messages?: unknown; session?: unknown }
+        | undefined;
       try {
         const platform = requirePlatform(ctx.store, request.params.id);
         const token = requireConnected(ctx.store, appData(), platform.id);

@@ -8,7 +8,10 @@ import type { CommandEnvelope } from '@agentdeck/contracts/core/commands';
  */
 export function newUuidv7(
   now: number = Date.now(),
-  random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes),
+  // Буфер именно `ArrayBuffer`: `getRandomValues` в новой DOM-библиотеке не берёт
+  // массив поверх `SharedArrayBuffer`, а `Uint8Array` без параметра допускает и его.
+  random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> = (bytes) =>
+    crypto.getRandomValues(bytes),
 ): string {
   const bytes = random(new Uint8Array(16));
   let ms = now;

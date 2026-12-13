@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
-import { createServer } from 'node:net';
 import { rulesPath } from '@agentdeck/dlp/rules-file';
 import type { RouteReply, RouteRequest } from '@agentdeck/stub-model';
 import { afterEach, describe, expect, it } from 'vitest';
+import { deadPort } from '../__fixtures__/dead-port.ts';
 import { hopStand } from './__fixtures__/hop-stand.ts';
 import { userGatewayStand, type UserGatewayStand } from './__fixtures__/user-gateway-stand.ts';
 
@@ -73,15 +73,6 @@ async function ask(
     json = undefined;
   }
   return { status: response.status, text, json };
-}
-
-async function deadPort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
-  await new Promise<void>((done) => server.close(() => done()));
-  return port;
 }
 
 /**

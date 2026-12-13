@@ -6,19 +6,25 @@ import {
   LEAD_PROFILE_DEFAULTS,
   LEAD_ROLES,
   leadSettingsPatchSchema,
+  type Delegation,
+  type DelegationAllow,
   type LeadAlwaysAsk,
   type LeadProfile,
   type LeadRole,
   type LeadSection,
   type LeadSettingsPatch,
+  type PlanFloor,
   type Promotion,
   type RoleRow,
 } from '@agentdeck/contracts/core/lead';
 import {
+  delegationOf,
   resolveLeadSettings,
+  type EffectiveDelegation,
   type EffectiveLeadSettings,
 } from '@agentdeck/contracts/core/lead-resolve';
 import { SESSION_SLOTS_DEFAULT } from '@agentdeck/contracts/core/records';
+import type { ReviewMode } from '@agentdeck/contracts/review-mode';
 import { MODEL_TIERS } from '@agentdeck/contracts/core/scenario';
 import { EFFORT_LEVELS, MODEL_OPTIONS } from '@shared/lib/chat-model';
 
@@ -85,6 +91,43 @@ export function effectiveWith(
     repoKey: scope === MACHINE_SCOPE ? null : scope,
     machine: { sessionSlots: sessionSlotsOf(view) },
   });
+}
+
+/** Действующее делегирование с черновиком уровня (этап 18): «Максимум качества» держит его выключенным. */
+export function delegationWith(
+  view: ConfigView | undefined,
+  scope: LeadScope,
+  patch: LeadSettingsPatch,
+): EffectiveDelegation {
+  return delegationOf({
+    section: sectionWith(view?.doc.lead, scope, patch),
+    repoKey: scope === MACHINE_SCOPE ? null : scope,
+  });
+}
+
+/** Разрешение пилота (этап 18, P1): механика — своей модели через переходник Claude. */
+export const PILOT_ALLOW: DelegationAllow = {
+  adapter: 'claude',
+  route: 'local:own',
+  roles: ['mechanical'],
+};
+
+/**
+ * Выключатель делегирования уровня: раздел пишется целиком (так его читает ядро) из действующего
+ * плюс `enabled`. Включение без разрешений кладёт разрешение пилота — иначе включённое
+ * делегирование не нашло бы ни одного делегата. Выключение разрешения не стирает.
+ */
+export function withDelegation(
+  patch: LeadSettingsPatch,
+  current: Delegation,
+  on: boolean,
+): LeadSettingsPatch {
+  // Копия, не ссылка: патч правят на месте дальше по цепочке, константа модуля от этого не меняется.
+  const allow =
+    on && current.allow.length === 0
+      ? [{ ...PILOT_ALLOW, roles: [...PILOT_ALLOW.roles] }]
+      : current.allow;
+  return { ...patch, delegation: { ...current, enabled: on, allow } };
 }
 
 /** Действующие настройки задачи проекта по записанной настройке (ступени ролей на оценке). */
@@ -185,6 +228,16 @@ export function withAlwaysAsk(
   if (on) set.add(ask);
   else set.delete(ask);
   return { ...patch, alwaysAsk: LEAD_ALWAYS_ASK.filter((a) => set.has(a)) };
+}
+
+/** Режим моделей ревью уровня: выбор — явное поле уровня, как «всегда спрашивать». */
+export function withReviewMode(patch: LeadSettingsPatch, mode: ReviewMode): LeadSettingsPatch {
+  return { ...patch, reviewMode: mode };
+}
+
+/** Пол модели шага плана уровня (P213): выбор — явное поле уровня, как режим ревью. */
+export function withPlanFloor(patch: LeadSettingsPatch, choice: PlanFloor): LeadSettingsPatch {
+  return { ...patch, planFloor: choice };
 }
 
 /** Правка уровня негодна схемой ядра — пути полей, которые назовёт экран. */

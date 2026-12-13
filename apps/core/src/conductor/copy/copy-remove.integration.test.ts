@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -60,6 +61,34 @@ describe('unit copy removal', () => {
     expect(existsSync(dir)).toBe(false);
     task.close();
   });
+
+  // Прогон этапа 13 (be-m-01): три копии из четырёх остались утечкой «dir-remains EBUSY» —
+  // снятие шло через 5–9 с после выхода CLI, а каталог ещё держали его уходящие потомки (cwd).
+  // Держатель здесь — настоящий процесс node с cwd в копии, без подмен ОС.
+  it.skipIf(process.platform !== 'win32')(
+    'a copy still held as cwd by a leaving process is removed once the holder exits, not reported as a leak',
+    async () => {
+      const { repo, task, unitId, branch, dir, w } = await placed();
+      const holder = spawn(
+        process.execPath,
+        ['-e', `process.stdout.write('ready\\n'); setTimeout(() => {}, 60000)`],
+        { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      try {
+        await new Promise<void>((done) => holder.stdout?.once('data', () => done()));
+        setTimeout(() => holder.kill(), 1_500);
+        const got = await w.remove(task.taskId, unitId, { repo, dir, branch });
+        expect(got).toMatchObject({ ok: true, verified: expect.stringContaining('not listed') });
+        expect(existsSync(dir)).toBe(false);
+        const copy = Object.values(task.state.resources).find((r) => r.kind === 'copy');
+        expect(copy?.status).toBe('verified');
+      } finally {
+        holder.kill();
+        task.close();
+      }
+    },
+    30_000,
+  );
 
   it('a copy whose dir is already gone is pruned from git and its resource closed by read-back', async () => {
     const { repo, task, unitId, branch, dir, w } = await placed();

@@ -88,6 +88,56 @@ describe('linkRows', () => {
     expect(rows[0]?.url).toBe('https://wiki.company.ru/pages/viewpage.action?pageId=77');
   });
 
+  it('a pinned connection builds links on its own site (P207); a pin to a removed connection gives no link', () => {
+    const jira: AtlassianSiteSettings = {
+      ...cloud,
+      extra: [
+        {
+          id: 'ops',
+          label: 'Ops',
+          enabled: true,
+          baseUrl: 'https://ops.example.com',
+          email: '',
+          deployment: 'server',
+        },
+      ],
+    };
+    const wiki: AtlassianSiteSettings = {
+      ...server,
+      extra: [
+        {
+          id: 'docs',
+          label: 'Docs',
+          enabled: true,
+          baseUrl: 'https://docs.example.com',
+          email: '',
+          deployment: 'server',
+        },
+      ],
+    };
+    const rows = linkRows(
+      {
+        jiraIssueKey: 'OPS-1',
+        jiraConnection: 'ops',
+        confluencePageId: '9',
+        confluenceConnection: 'docs',
+      },
+      { jira, confluence: wiki },
+    );
+    expect(rows.map((row) => row.url)).toEqual([
+      'https://ops.example.com/browse/OPS-1',
+      'https://docs.example.com/pages/viewpage.action?pageId=9',
+    ]);
+    expect(
+      linkRows({ jiraIssueKey: 'QA-1', jiraConnection: 'jira' }, { jira, confluence: wiki })[0]
+        ?.url,
+    ).toBe('https://site.atlassian.net/browse/QA-1');
+    expect(
+      linkRows({ jiraIssueKey: 'X-1', jiraConnection: 'ghost' }, { jira, confluence: wiki })[0]
+        ?.url,
+    ).toBe('');
+  });
+
   it('репозиторий и заметка показываются без ссылок', () => {
     const rows = linkRows({ forgeRepo: 'org/app', note: 'требования тут' }, sites);
     expect(rows.map((row) => row.kind)).toEqual(['forgeRepo', 'note']);

@@ -1,15 +1,19 @@
-import { join } from 'node:path';
-import { siteBaseUrl, type ForgeInbox } from '@agentdeck/contracts/core/forge';
-import { isKeysError } from '@agentdeck/keys/errors';
-import { integrationKeyId } from '@agentdeck/keys/integration-keys';
-import { readKeyStrict } from '@agentdeck/keys/provider-keys';
+import type { ForgeInbox } from '@agentdeck/contracts/core/forge';
+import {
+  connectionById,
+  sameHost,
+  type Connection,
+} from '@agentdeck/contracts/integration-connections';
 import { trimUrl } from '@agentdeck/trackers/client';
 import { createForgeInbox } from '../adapters/forge/index.ts';
 import { createJiraTracker, type CoreTracker } from '../adapters/tracker/index.ts';
 import { createCaFetch } from '../platform/net/ca-fetch.ts';
 import type { NetFetch } from '../platform/net/net.types.ts';
-import { readBytesSync } from '../platform/safe-io/files.ts';
-import { readPanelForge } from './panel-forge.ts';
+import {
+  connectionCredential,
+  readPanelIntegrations,
+  type PanelCredential,
+} from './panel-integrations.ts';
 import { INBOX_DEFAULTS } from '@agentdeck/contracts/core/inbox';
 import type { ConfigView } from '@agentdeck/contracts/core/config';
 import { boardFilePath, readBoardFile } from '../conductor/board/store.ts';
@@ -27,12 +31,13 @@ import type { TrackerCommentPort } from '../publisher/tracker-comment.ts';
 /**
  * Трекер и входящие форжа по настройкам панели — ТОЛЬКО чтение (этап 12, D15, P165): сайт Jira и
  * GitLab — в открытом `state.json` панели (`settings.integrations`), значение доступа — в её
- * зашифрованном хранилище под `int:<вид>` (`@agentdeck/keys`). Ядро в каталог панели не пишет;
+ * зашифрованном хранилище под `int:<вид>` (у дополнительного подключения `int:<вид>:<id>`, P207;
+ * `@agentdeck/keys`). Источник входящих называет подключение; нет — основное. Ядро в каталог панели не пишет;
  * значение доступа живёт в замыкании порта и в заголовке запроса, наружу — только вид учётки
  * (`credential`) и причина с кодом.
  */
 
-export type TrackerCredential = 'stored' | 'missing' | 'unreadable';
+export type TrackerCredential = PanelCredential;
 
 export interface PanelTrackerDeps {
   fetch?: NetFetch;
@@ -42,82 +47,50 @@ export interface PanelTrackerDeps {
 
 export type PanelPort<P> = { port: P; credential: TrackerCredential } | { unknown: string };
 
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** Раздел `settings.integrations.jira` панели; нет каталога, файла или раздела — причина. */
-export function readPanelJira(
+/**
+ * Подключение вида по id из каталога панели (P207, P209): нет id — основное (id = вид). Нет
+ * каталога, файла, раздела или названного подключения — причина; соседнее не подставляется.
+ */
+export function panelConnection(
   appData: string | null | undefined,
-):
-  | { value: { enabled: boolean; baseUrl: string; email: string; deployment: string } }
-  | { unknown: string } {
-  if (!appData) return { unknown: 'no panel data directory: tracker settings unread' };
-  const file = join(appData, 'state.json');
-  const bytes = readBytesSync(file);
-  if ('absent' in bytes) return { unknown: 'panel state.json absent: jira is not configured' };
-  if (!('value' in bytes)) return { unknown: `panel state.json unreadable: ${bytes.unknown}` };
-  let doc: unknown;
-  try {
-    doc = JSON.parse(bytes.value.toString('utf8'));
-  } catch {
-    return { unknown: 'panel state.json is not JSON' };
-  }
-  const settings = isObj(doc) && isObj(doc.settings) ? doc.settings : {};
-  const integrations = isObj(settings.integrations) ? settings.integrations : {};
-  const raw = integrations.jira;
-  if (!isObj(raw)) return { unknown: 'jira is not configured in the panel' };
-  return {
-    value: {
-      enabled: raw.enabled === true,
-      baseUrl: typeof raw.baseUrl === 'string' ? raw.baseUrl : '',
-      email: typeof raw.email === 'string' ? raw.email : '',
-      deployment: typeof raw.deployment === 'string' ? raw.deployment : '',
-    },
-  };
-}
-
-/** Значение доступа интеграции; непрочитанное хранилище — причина с кодом, не «ключа нет». */
-function credentialOf(
-  appData: string,
   kind: 'jira' | 'gitlab',
-): { token: string | null; credential: TrackerCredential; problem?: string } {
-  try {
-    const token = readKeyStrict(appData, integrationKeyId(kind)) ?? null;
-    if (token) return { token, credential: 'stored' };
+  connection: string | undefined,
+): { value: Connection } | { unknown: string } {
+  const id = connection ?? kind;
+  const label = id === kind ? `${kind} integration` : `${kind} connection ${id}`;
+  const got = readPanelIntegrations(appData);
+  if ('absent' in got) return { unknown: `${got.absent}: ${kind} is not configured` };
+  if ('unknown' in got) return { unknown: `panel state.json unreadable: ${got.unknown}` };
+  const found = connectionById(got.value, kind, id);
+  if (!found)
     return {
-      token: null,
-      credential: 'missing',
-      problem: `no ${kind} credential stored in the panel (missing)`,
+      unknown:
+        id === kind ? `${kind} is not configured in the panel` : `${label} not found in the panel`,
     };
-  } catch (error) {
-    const code = isKeysError(error) ? error.code : 'unreadable';
-    return {
-      token: null,
-      credential: 'unreadable',
-      problem: `${kind} key store unreadable (${code})`,
-    };
-  }
+  if (!found.enabled) return { unknown: `${label} is off in the panel` };
+  return { value: found };
 }
 
 /**
- * Jira панели для ядра. Не включена или без адреса — `unknown` (источник не читается, записи не
- * тронуты); ключа нет — порт есть, но каждое чтение называет `missing`.
+ * Jira панели для ядра — подключение `connection` (нет — основное). Не включена, без адреса или
+ * названное не найдено — `unknown` (источник не читается, записи не тронуты); ключа нет — порт
+ * есть, но каждое чтение называет `missing`. Адрес запросов — сайт ЭТОГО подключения, ключ — его
+ * собственный (P208).
  */
 export function jiraOfPanel(
   appData: string | null | undefined,
+  connection: string | undefined,
   deps: PanelTrackerDeps = {},
 ): PanelPort<CoreTracker> {
-  const got = readPanelJira(appData);
+  const got = panelConnection(appData, 'jira', connection);
   if ('unknown' in got) return got;
   const jira = got.value;
   const baseUrl = trimUrl(jira.baseUrl);
-  if (!jira.enabled) return { unknown: 'jira integration is off in the panel' };
   if (!baseUrl) return { unknown: 'jira integration has no site address in the panel' };
   // Пусто — как панель (`toAccess`): с почтой облако, без почты своя установка.
   const guessed = jira.email.trim() ? 'cloud' : 'server';
-  const deployment =
-    jira.deployment === 'cloud' || jira.deployment === 'server' ? jira.deployment : guessed;
-  const cred = credentialOf(appData!, 'jira');
+  const deployment = jira.deployment || guessed;
+  const cred = connectionCredential(appData!, jira);
   const port = createJiraTracker({
     site: { baseUrl, deployment },
     email: jira.email.trim(),
@@ -172,7 +145,15 @@ export function commentBackOf(
         if (!system || !key) return { skip: 'board entry has no ticket key' };
         const source = inbox.sources.find((s) => s.id === system);
         if (source?.system !== 'jira') return { skip: `inbox source ${system} is not jira` };
-        const jira = jiraOfPanel(deps.panelAppData, deps);
+        // Подключение источника (P207, нет — основное); комментарий — только на хост, откуда тикет
+        // прочитан (P208): источник, перенаправленный на другой экземпляр, тот же ключ там не тронет.
+        const conn = panelConnection(deps.panelAppData, 'jira', source.connection);
+        if ('unknown' in conn) return { skip: conn.unknown };
+        if (entry.source.url && !sameHost(entry.source.url, conn.value))
+          return {
+            skip: `ticket ${key} was read from another host than jira connection ${conn.value.id}`,
+          };
+        const jira = jiraOfPanel(deps.panelAppData, source.connection, deps);
         if ('unknown' in jira) return { skip: jira.unknown };
         return { target: { system, key, post: (body) => jira.port.comment(key, body) } };
       },
@@ -195,20 +176,23 @@ export function commentBackOf(
   };
 }
 
-/** Входящие GitLab по сайту панели (D16); не включён — `unknown`. */
+/**
+ * Входящие GitLab по подключению панели `connection` (нет — основное; D16, P209); не включено или
+ * не найдено — `unknown`. Ключ — собственный ключ подключения (P208).
+ */
 export function forgeInboxOfPanel(
   appData: string | null | undefined,
+  connection: string | undefined,
   deps: PanelTrackerDeps = {},
 ): PanelPort<ForgeInbox> {
   if (!appData) return { unknown: 'no panel data directory: forge settings unread' };
-  const { sites, problems } = readPanelForge(appData);
-  if (problems.length > 0) return { unknown: problems.join('; ') };
-  const site = sites.gitlab;
-  if (!site?.enabled) return { unknown: 'gitlab integration is off in the panel' };
-  const cred = credentialOf(appData, 'gitlab');
+  const got = panelConnection(appData, 'gitlab', connection);
+  if ('unknown' in got) return got;
+  const site = got.value;
+  const cred = connectionCredential(appData, site);
   const port = createForgeInbox({
     kind: 'gitlab',
-    baseUrl: siteBaseUrl('gitlab', site.baseUrl),
+    baseUrl: site.siteUrl,
     token: cred.token,
     ...(cred.problem ? { tokenProblem: cred.problem } : {}),
     ...(deps.fetch ? { fetch: deps.fetch } : {}),

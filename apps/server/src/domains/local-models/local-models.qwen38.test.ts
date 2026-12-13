@@ -8,6 +8,7 @@ import { createLocalModels, loadCatalog, templatePath } from './service.ts';
 import { localPaths } from './paths.ts';
 import { IDLE_SLEEP_SECONDS, readRecord, sameShape, serverArgs } from './server.ts';
 import { modelFilePath } from './hf.ts';
+import { MTP_SAFE_BUILD } from './runtime.ts';
 import type { FetchLike } from './download.ts';
 import { fakeCoreHold } from './__fixtures__/fake-core-hold.ts';
 
@@ -141,12 +142,40 @@ describe('Qwen3.8 27B в каталоге', () => {
     expect(recommendModel(without, RTX_4090, 95)?.model.tag).toBe(Q36);
   });
 
+  it('оценки каталога — с тем MTP, что поднимет сборка: 11583 — без черновика, безопасная — с ним', async () => {
+    const local = service();
+    const before = (await local.describe()).catalog.models.find((item) => item.tag === Q38);
+    expect(before?.mtp).toBe(false);
+    // b12366 тоже падала с черновиком (1 из 2 прогонов, 15.11): свежее 11583, но не безопасная.
+    const crashedDir = join(localPaths(root, ENV()).runtime, 'llama-b12366');
+    mkdirSync(crashedDir, { recursive: true });
+    writeFileSync(join(crashedDir, BINARY), '');
+    const crashed = (await local.describe()).catalog.models.find((item) => item.tag === Q38);
+    expect(crashed?.mtp).toBe(false);
+    const safeDir = join(localPaths(root, ENV()).runtime, `llama-b${MTP_SAFE_BUILD}`);
+    mkdirSync(safeDir, { recursive: true });
+    writeFileSync(join(safeDir, BINARY), '');
+    const after38 = (await local.describe()).catalog.models.find((item) => item.tag === Q38);
+    expect(after38?.mtp).toBe(true);
+  });
+
   it('запуск 3.8: --chat-template-kwargs с medium и MTP; у 3.6 флага нет', async () => {
     seed(Q38);
     seed(Q36);
     const local = service();
+    // Сборка 11583: черновик MTP ронял сервер на CUDA (P11, 14.11) — слой в файле есть, флага нет.
+    await local.startServer({ tag: Q38 });
+    const unsafe = spawned.at(-1) ?? [];
+    expect(after(unsafe, '--chat-template-kwargs')).toBe(KWARGS);
+    expect(after(unsafe, '--spec-type')).toBeUndefined();
+    expect(readRecord(localPaths(root, ENV()))?.mtp).toBe(false);
+    // Поставлена сборка, где черновик не роняет сервер: тот же запуск — уже другой, сервер с MTP.
+    const safeDir = join(localPaths(root, ENV()).runtime, `llama-b${MTP_SAFE_BUILD}`);
+    mkdirSync(safeDir, { recursive: true });
+    writeFileSync(join(safeDir, BINARY), '');
     await local.startServer({ tag: Q38 });
     const args38 = spawned.at(-1) ?? [];
+    expect(spawned).toHaveLength(2);
     expect(after(args38, '--chat-template-kwargs')).toBe(KWARGS);
     expect(after(args38, '--spec-type')).toBe('draft-mtp');
     expect(readRecord(localPaths(root, ENV()))?.templateKwargs).toBe(KWARGS);

@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createServer } from 'node:net';
-import type { AddressInfo } from 'node:net';
+import { deadPort } from '../../../lib/__fixtures__/dead-port.ts';
 import { IntegrationError } from '../errors.ts';
 import { describeFailure, ensureOk, parseJson, requestJson, sendRequest } from './http.ts';
 
@@ -186,10 +185,7 @@ describe('domains/integrations/http — настоящий отказ соеди
   it('«fetch failed» не приходит голым: причина называет, что именно не так с адресом', async () => {
     // Настоящий fetch и закрытый порт: undici прячет суть (ECONNREFUSED) в cause,
     // а человек видел одно «Нет связи с Вебхук: fetch failed».
-    const server = createServer();
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    const { port } = server.address() as AddressInfo;
-    await new Promise((done) => server.close(done));
+    const port = await deadPort();
 
     await expect(
       sendRequest({ url: `http://127.0.0.1:${port}/hook`, system: 'Вебхук' }),

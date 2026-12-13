@@ -1,5 +1,6 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
+import { crossStepsOf } from '../../economy/cross-steps.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { gateFactsOf, type CheckStanding, type GateFacts } from '../gates/index.ts';
 import type {
@@ -15,6 +16,9 @@ import type {
   RequirementsDecision,
   RequirementsInput,
 } from './requirements.types.ts';
+import { detectMoves } from './moves-detect.ts';
+import { moveReason, movesOf, type Move } from './moves.ts';
+import { unitRequirementScope, withinScope } from './unit-scope.ts';
 
 /**
  * Факты после шага (02:43-47): каждая запись, на которую опирается «покрыто», перечитывается —
@@ -71,6 +75,15 @@ async function checkStanding(
   };
 }
 
+/** Не второе ревью этой единицы уже подало заявление: её судит ревью, а не одна запись. */
+function hasOwnReview(task: LiveTask, lines: readonly JournalLine[], unitId: string): boolean {
+  const cross = crossStepsOf(lines);
+  return Object.entries(task.state.steps).some(
+    ([stepId, s]) =>
+      s.unitId === unitId && s.stepKind === 'review' && s.claim !== undefined && !cross.has(stepId),
+  );
+}
+
 export async function postStepFacts(
   task: LiveTask,
   b: SessionBinding,
@@ -80,13 +93,58 @@ export async function postStepFacts(
 ): Promise<Fact<PostStepFacts>> {
   const changed = await deps.evidence.changed(task, b);
   if (!('value' in changed)) return { unknown: `unit diff: ${why(changed)}` };
-  const judged = requirementsInputOf(lines);
+  // Единица деления судит только свои требования: чужие доказательства против своего диффа
+  // перечитывать нельзя — они «устаревают» и возвращают соседям `open` (`unit-scope.ts`).
+  const splitId = task.state.units[b.unitId]?.splitId ?? null;
+  // Переходы (G1): правка этого шага могла изменить код, на который опирался чужой вердикт.
+  // Требование, перешедшее к этой единице, она судит уже сейчас; ничьё (`to: null`) судит интеграция.
+  const fresh = detectMoves(task.state, lines, b.unitId, changed.value);
+  const mine = fresh.filter((m) => m.to === b.unitId);
+  const held = unitRequirementScope(task.state, lines, b.unitId);
+  const scope = held && mine.length > 0 ? new Set([...held, ...mine.map((m) => m.id)]) : held;
+  const own = withinScope(requirementsInputOf(lines), scope);
+  const movedIn = new Map<string, Move>();
+  for (const m of movesOf(task.state, lines).values()) if (scope?.has(m.id)) movedIn.set(m.id, m);
+  for (const m of mine) movedIn.set(m.id, m);
+  // Заявления шагов ДРУГИХ единиц того же деления помечены чужими (P216): ревью соседа n/a
+  // этой единицы не подтверждает — отпуск соседа оставляет требование открытым у держателя.
+  const judged =
+    scope && splitId !== null
+      ? {
+          ...own,
+          claims: own.claims.map((c) => {
+            const by = task.state.steps[c.stepId]?.unitId;
+            return by !== undefined && by !== b.unitId && task.state.units[by]?.splitId === splitId
+              ? { ...c, foreign: true as const }
+              : c;
+          }),
+        }
+      : own;
   const evidence: Record<string, EvidenceStanding> = {};
   for (const id of citedEvidence(judged))
     evidence[id] = await standingOf(task, b, id, changed, deps);
-  const input: RequirementsInput = { ...judged, evidence };
-  const decision = decideRequirements(input);
-  const view = gateFactsOf(lines, stepDefId);
+  // Строки запроса единицы деления закрывает подтверждение ревью (G2b): шаг ревью или единица,
+  // чьё ревью уже заявлено (рабочий шаг после него — круг ответа), не принимает одной записи.
+  const reviewing = b.stepKind === 'review' || hasOwnReview(task, lines, b.unitId);
+  const input: RequirementsInput = {
+    ...judged,
+    evidence,
+    ...(movedIn.size > 0
+      ? {
+          moved: [...movedIn.values()].map((m) => ({
+            id: m.id,
+            at: m.at,
+            reason: moveReason(m, task.state),
+          })),
+        }
+      : {}),
+    ...(scope !== null && splitId !== null && reviewing ? { reviewSettles: true } : {}),
+  };
+  const decision = {
+    ...decideRequirements(input),
+    ...(fresh.length > 0 ? { moved: fresh } : {}),
+  };
+  const view = gateFactsOf(lines, stepDefId, task.state.units, b.unitId);
   const checks: Record<string, Fact<CheckStanding>> = {};
   for (const [checkId, recordId] of Object.entries(view.latestRecords))
     checks[checkId] = await checkStanding(task, b, recordId, deps);

@@ -1,0 +1,135 @@
+// Чипы выбранного и кнопка «Выбрать» в одном ряду: длинный список переносится, кнопка — следом.
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2xs);
+}
+
+.chips {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-3xs);
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 var(--spacing-3xs) 0 var(--spacing-xs);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-fg);
+  font-size: var(--font-size-body-sm);
+}
+
+.chipText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Крестик чипа — та же кнопка приложения, только ниже ростом: чип не толще строки текста.
+.chipRemove {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.popover {
+  // Поверх модалки (100/101), под уведомлением (200): выбор живёт и внутри окна, иначе его пункты
+  // перекрыты содержимым окна и не нажимаются.
+  z-index: 110;
+  width: min(360px, calc(100vw - 24px));
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-lg);
+}
+
+.search {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--spacing-xs);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-family: inherit;
+  font-size: var(--font-size-body-sm);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+.list {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-height: 32px;
+  padding: 0 var(--spacing-xs);
+  border-radius: 8px;
+  color: var(--color-fg);
+  font-size: var(--font-size-body-sm);
+  cursor: pointer;
+
+  // Пункт под стрелками и под курсором — один и тот же: подсветка = aria-activedescendant.
+  &[data-active='true'] {
+    background: var(--color-surface-sunken);
+    outline: 1px solid var(--color-accent);
+  }
+
+  &[aria-disabled='true'] {
+    color: var(--color-fg-subtle);
+    cursor: not-allowed;
+  }
+}
+
+.check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  color: var(--color-accent);
+
+  [aria-selected='true'] > & {
+    border-color: var(--color-accent);
+  }
+}
+
+.optionText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint {
+  max-width: var(--text-measure);
+}
+
+// Выбор, который сейчас заменяет другое поле (свой JQL): виден, правится, но приглушён.
+.dimmed {
+  opacity: 0.6;
+}

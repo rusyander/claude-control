@@ -148,7 +148,7 @@ describe('tests-cli case / record', () => {
   });
 
   it('--project из подкаталога — ближайший вверх с .agent/tests, но не выше корня git', () => {
-    // g0 26.10: после `cd inst-api` `--project .` искал файлы в `inst-api/.agent/tmp`.
+    // g0 26.10: после `cd svc-api` `--project .` искал файлы в `svc-api/.agent/tmp`.
     const sub = join(project, 'pkg', 'src');
     mkdirSync(sub, { recursive: true });
     expect(cli(sub, 'show', 'gui:gui-001').out).toContain('Группа: gui');

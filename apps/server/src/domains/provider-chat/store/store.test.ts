@@ -114,15 +114,15 @@ describe('provider-chat store', () => {
     // где шапка переписывается целиком, — при названии по первому вопросу и при
     // переименовании. Потеря значила бы, что вторая реплика уехала на настройке
     // CLI, а не на подобранной модели.
-    createChat(dir, 'codex', { id: 'plan', model: 'gpt-5.3-codex-spark', effort: 'medium' });
+    createChat(dir, 'codex', { id: 'plan', model: 'gpt-6-luna', effort: 'medium' });
     appendMessage(dir, 'codex', 'plan', { role: 'user', content: 'Переименования' });
 
     expect(readChat(dir, 'codex', 'plan')).toMatchObject({
       title: 'Переименования',
-      model: 'gpt-5.3-codex-spark',
+      model: 'gpt-6-luna',
       effort: 'medium',
     });
-    expect(patchChat(dir, 'codex', 'plan', { title: 'Другое' })?.model).toBe('gpt-5.3-codex-spark');
+    expect(patchChat(dir, 'codex', 'plan', { title: 'Другое' })?.model).toBe('gpt-6-luna');
 
     // Обычный разговор ничего не назначает: подбор — только у разделения.
     createChat(dir, 'codex', { id: 'plain' });

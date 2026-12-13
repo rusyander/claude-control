@@ -71,6 +71,14 @@ export interface OwnRouteOptions {
   recheckMs?: number;
   /** Живость по личности; тесты подставляют «неизвестно». */
   probe?: LivenessProbe;
+  /**
+   * Адрес несёт имя модели из списка маршрутизатора (`RouteEndpoint.model`), по умолчанию да: сеанс
+   * задачи говорит с маршрутизатором напрямую. Удержание панели — нет: его фронт ищет имя сам
+   * (`front.ts`), а лишний `GET /models` задерживал бы вид удержания.
+   */
+  wireName?: boolean;
+  /** Срок чтения списка для имени на проводе; молчит дольше — имя запроса. */
+  wireNameTimeoutMs?: number;
 }
 
 /** Маршрут своей модели: обычный маршрут + чистая остановка вместе с ядром. */
@@ -107,7 +115,18 @@ export interface Held {
   hold: SlotHold;
   router?: RunningRouter;
   /** Есть — подбор сказал «влезает», загрузка была: сверять память карты с этой базой. */
-  vram?: { baselineUsedBytes: number | undefined; baselineDevices?: Record<string, number> };
+  vram?: {
+    baselineUsedBytes: number | undefined;
+    baselineDevices?: Record<string, number>;
+    /**
+     * Чтение сразу после подтверждённой загрузки: след модели = загружено − база. Нет его
+     * (возвращённая аренда, старая запись) — сверка по-старому, любой излишек сверх допуска.
+     */
+    loadedUsedBytes?: number;
+    loadedDevices?: Record<string, number>;
+    /** Оценка модели по подбору — потолок следа (`driftVerdict`). */
+    footprintCapBytes?: number;
+  };
   dialect: Dialect;
   workDir: string;
   /**

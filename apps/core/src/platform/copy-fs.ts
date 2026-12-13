@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   statSync,
   symlinkSync,
@@ -11,7 +12,7 @@ import {
   utimesSync,
   type Stats,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import { currentOs, reasonOf, type OsKind } from './os-kind.ts';
 import { longForm } from './paths.ts';
@@ -50,7 +51,10 @@ export function listFilesUnder(root: string, dir: string, never: ReadonlySet<str
 }
 
 export type SourceKind =
-  { kind: 'file'; size: number } | { kind: 'link' } | { kind: 'other' } | { kind: 'absent' };
+  | { kind: 'file'; size: number }
+  | { kind: 'link' }
+  | { kind: 'other' }
+  | { kind: 'absent' };
 
 export function sourceKind(path: string): SourceKind {
   const info = lstatSync(longForm(path), { throwIfNoEntry: false });
@@ -159,6 +163,22 @@ export function readCopyText(path: string): string | undefined {
 }
 
 /**
+ * Цель ссылки (файловой или каталожной) по самому пути ссылки, без захода в цель: у ссылки git хранит
+ * путь цели, и дифф для судьи несёт его, а не текст файла, что лежит там, куда она ведёт (F-367).
+ * Не ссылка, нет пути или не читается — `undefined`.
+ */
+export function readCopyLinkTarget(path: string): string | undefined {
+  try {
+    const at = linkSpelling(path, currentOs());
+    return lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()
+      ? readlinkSync(at)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Каталог окружения сборки копии (`node_modules`, `.venv`) — ссылкой в папку базы (прогон базы
  * итога и «красный до»): база выложена `worktree add` без установки, и её тесты иначе падали бы на
  * импорте, а не на своём утверждении. Ссылка, не копия: гигабайты зависимостей не дублируются, а
@@ -177,11 +197,91 @@ export function linkDir(target: string, at: string, os: OsKind = currentOs()): F
   }
 }
 
+/**
+ * Каталог окружения копии — настоящим каталогом базы, в нём ссылка на каждую запись (F6). pnpm 12
+ * пишет состояние задач в `<корень>/node_modules/.pnpm-task-run-state-v1` и отказывается запускать
+ * `pnpm -r` (`ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`), когда сам `node_modules` — ссылка. Каталог-
+ * запись (`.pnpm`, пакет, `@scope`, `.bin`) — ссылкой, файл (`.modules.yaml`) — копией; `skip` —
+ * записи, которые прогон базы пишет сам (состояние pnpm копии): по ссылке они ушли бы в копию.
+ * Запись, что ведёт в само дерево копии вне `node_modules` (член воркспейса: `b → packages/b`),
+ * ведёт в тот же каталог `trees.base`: иначе тест базы импортировал бы код соседнего пакета с
+ * финала. `links` — снять `unlinkDirLink` и при сбое на середине; `why` — почему каталог не собран.
+ */
+export function linkDirEntries(
+  target: string,
+  at: string,
+  skip: (name: string) => boolean,
+  trees?: { copy: string; base: string },
+  os: OsKind = currentOs(),
+): { links: string[]; absent?: true; why?: string } {
+  const links: string[] = [];
+  const copyReal = trees ? longForm(trees.copy, os) : undefined;
+  /** Цель ссылки: член воркспейса копии → тот же путь базы, если он там есть; иначе как у копии. */
+  const destination = (from: string): string => {
+    const real = longForm(from, os);
+    if (!trees || copyReal === undefined) return real;
+    const rel = relative(copyReal, real);
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return real;
+    if (rel.split(/[\\/]/).includes('node_modules')) return real;
+    const own = join(trees.base, rel);
+    return statSync(longForm(own, os), { throwIfNoEntry: false })?.isDirectory()
+      ? longForm(own, os)
+      : real;
+  };
+  try {
+    if (!statSync(longForm(target, os), { throwIfNoEntry: false })?.isDirectory())
+      return { links, absent: true };
+    if (lstatSync(longForm(at, os), { throwIfNoEntry: false }))
+      return { links, why: `${at} exists` };
+    mkdirSync(longForm(at, os));
+    for (const name of readdirSync(longForm(target, os))) {
+      if (skip(name)) continue;
+      const from = join(target, name);
+      const to = join(at, name);
+      // Ссылка-запись (пакет pnpm → `.pnpm/…`) — по своей цели: каталог ссылкой, файл копией;
+      // висячая ссылка у копии не работает и так — пропускается.
+      const kind = statSync(longForm(from, os), { throwIfNoEntry: false });
+      if (!kind) continue;
+      if (kind.isDirectory()) {
+        symlinkSync(destination(from), longForm(to, os), os === 'win32' ? 'junction' : 'dir');
+        links.push(to);
+      } else copyFileSync(longForm(from, os), longForm(to, os));
+    }
+    return { links };
+  } catch (error) {
+    return { links, why: reasonOf(error) };
+  }
+}
+
+/** Снять ссылки `linkDir` / `linkDirEntries`; `false` — хоть одна ссылка осталась на месте. */
+export function unlinkDirLinks(ats: readonly string[], os: OsKind = currentOs()): boolean {
+  let clean = true;
+  for (const at of ats) {
+    unlinkDirLink(at, os);
+    try {
+      if (lstatSync(linkSpelling(at, os), { throwIfNoEntry: false })?.isSymbolicLink())
+        clean = false;
+    } catch {
+      clean = false;
+    }
+  }
+  return clean;
+}
+
+/**
+ * Путь самой ссылки в длинной форме: `longForm` раскрывает realpath ВСЕГО пути, ссылку тоже, и
+ * `lstat` смотрел бы на её цель — «не ссылка», снятия нет. Раскрывается только родитель.
+ */
+function linkSpelling(at: string, os: OsKind): string {
+  return join(longForm(dirname(at), os), basename(at));
+}
+
 /** Снять ссылку `linkDir`, не заходя в цель; не ссылка — не трогается (`false`). */
 export function unlinkDirLink(at: string, os: OsKind = currentOs()): boolean {
   try {
-    if (!lstatSync(longForm(at, os), { throwIfNoEntry: false })?.isSymbolicLink()) return false;
-    unlinkSync(longForm(at, os));
+    const link = linkSpelling(at, os);
+    if (!lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+    unlinkSync(link);
     return true;
   } catch {
     return false;

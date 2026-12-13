@@ -1,3 +1,4 @@
+import { own } from '../../lib/own.ts';
 import { sdkTaskLine, type TaskLine, type TaskRule } from '../sdk-stream/task-lines.ts';
 
 /**
@@ -21,7 +22,7 @@ export const CLAUDE_TASKS: TaskRule = {
     if (line.type !== 'system') return null;
     return sdkTaskLine(line.subtype, line, (f) => {
       const type = typeof f.task_type === 'string' && f.task_type !== '' ? f.task_type : null;
-      return { kind: type ? (KINDS[type] ?? 'other') : null, typeName: type };
+      return { kind: type ? (own(KINDS, type) ?? 'other') : null, typeName: type };
     });
   },
   launched(text) {

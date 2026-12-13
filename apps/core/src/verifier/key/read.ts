@@ -29,7 +29,8 @@ export interface KeyReadInput {
 /** Все чтения ключа одной единицы через платформу, затем чистый `keyOf`. */
 export async function readKey(input: KeyReadInput): Promise<Fact<KeyOf>> {
   const [rows, baseRows, inputs] = await Promise.all([
-    treeRows(input.repo, input.rev, input.git),
+    // Дерево ключа — то, что читает проверка: и файлы под локальными исключениями (D7 a).
+    treeRows(input.repo, input.rev, input.git, true),
     input.entry.baseDependent
       ? input.baseRev === null
         ? Promise.resolve<Fact<never>>({ unknown: 'no base revision' })

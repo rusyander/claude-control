@@ -65,8 +65,8 @@ const PROBE = {
   // Каталог объектами, как его отдаёт сервер: вид модели решает, попадёт ли она
   // в выбор разговора (вложения не попадают), а строкой этого не сказать.
   models: [
-    { id: 'gpt-4o', kind: 'chat' },
-    { id: 'claude-sonnet-4-5', kind: 'chat' },
+    { id: 'gpt-6.1-sol', kind: 'chat' },
+    { id: 'claude-sonnet-5-5', kind: 'chat' },
     { id: 'bge-m3', kind: 'embedding' },
   ],
   capabilities: CAPABILITIES,
@@ -305,7 +305,7 @@ const budgetOf = (patch = {}) => ({
  */
 const SMOKE_OK = {
   ok: true,
-  model: 'gpt-4o',
+  model: 'gpt-6.1-sol',
   answer: 'готов',
   latencyMs: 1_240,
   at: new Date().toISOString(),
@@ -314,7 +314,7 @@ const SMOKE_OK = {
 /** Тот же путь, но шлюз погашен: активация состоялась, запрос — нет. */
 const SMOKE_FAILED = {
   ok: false,
-  model: 'gpt-4o',
+  model: 'gpt-6.1-sol',
   answer: '',
   latencyMs: 12,
   at: new Date().toISOString(),
@@ -560,10 +560,10 @@ let runPlan = {
   routed: true,
   title: 'Company · dev',
   rules: {
-    model: 'gpt-4o',
+    model: 'gpt-6.1-sol',
     source: 'default',
-    map: { sonnet: 'claude-sonnet-4-5' },
-    catalog: ['gpt-4o', 'claude-sonnet-4-5'],
+    map: { sonnet: 'claude-sonnet-5-5' },
+    catalog: ['gpt-6.1-sol', 'claude-sonnet-5-5'],
   },
   effort: false,
 };
@@ -1117,7 +1117,7 @@ const models = await page.locator('body').innerText();
 // уже выбрана за человека — и именно она уедет в CLI.
 check(models.includes('Модель по умолчанию'), 'карточка модели контура на экране');
 check(
-  models.includes('Первая из каталога: gpt-4o'),
+  models.includes('Первая из каталога: gpt-6.1-sol'),
   'подстановка названа вместе с моделью, которой она подставилась',
 );
 check(models.includes('Вы не выбирали'), 'сказано, что выбор сделала панель, а не человек');
@@ -1128,7 +1128,7 @@ const modelOptions = await page
   .locator('option')
   .allTextContents();
 check(
-  modelOptions.includes('gpt-4o') && modelOptions.includes('claude-sonnet-4-5'),
+  modelOptions.includes('gpt-6.1-sol') && modelOptions.includes('claude-sonnet-5-5'),
   `в выборе обе чатовые модели каталога: ${modelOptions.join(', ')}`,
 );
 check(!modelOptions.includes('bge-m3'), 'модель вложений в выбор разговора не попала');
@@ -1149,13 +1149,13 @@ check(
 // пережил бы ни F5, ни перенос окружения.
 const before = posted.filter((item) => item.kind === 'save').length;
 await page.getByLabel('Имя в панели').fill('sonnet');
-await page.getByLabel('Модель контура').selectOption('claude-sonnet-4-5');
+await page.getByLabel('Модель контура').selectOption('claude-sonnet-5-5');
 await page.getByRole('button', { name: 'Добавить' }).first().click();
 await page.waitForTimeout(600);
 const saved = posted.filter((item) => item.kind === 'save').at(-1);
 check(
   posted.filter((item) => item.kind === 'save').length > before &&
-    saved?.body?.settings?.modelMap?.sonnet === 'claude-sonnet-4-5',
+    saved?.body?.settings?.modelMap?.sonnet === 'claude-sonnet-5-5',
   `строка карты уехала на сервер: ${JSON.stringify(saved?.body?.settings?.modelMap ?? null)}`,
 );
 
@@ -1505,7 +1505,7 @@ check(
 const activeText = await page.locator('body').innerText();
 check(!activeText.includes('не активен'), 'контур помечен активным, а не наоборот');
 check(
-  activeText.includes('«готов»') && activeText.includes('gpt-4o'),
+  activeText.includes('«готов»') && activeText.includes('gpt-6.1-sol'),
   'ответ модели и её имя показаны на карточке',
 );
 check(activeText.includes('1.2 с'), 'задержка пробного запроса названа');
@@ -2228,7 +2228,7 @@ await goto(`${BASE}/chat`);
 await page.waitForTimeout(1800);
 const chatHeader = await page.locator('body').innerText();
 check(
-  chatHeader.includes('Company · dev') && chatHeader.includes('gpt-4o'),
+  chatHeader.includes('Company · dev') && chatHeader.includes('gpt-6.1-sol'),
   'шапка чата называет контур и модель, которой пойдёт прогон',
 );
 check(
@@ -2295,7 +2295,7 @@ if ((await modelPick.count()) > 0 && (await modelPick.isDisabled())) {
   await page.waitForTimeout(900);
   const replaced = await page.locator('body').innerText();
   check(
-    replaced.includes('имени «sonnet» там нет, запрос уйдёт с claude-sonnet-4-5'),
+    replaced.includes('имени «sonnet» там нет, запрос уйдёт с claude-sonnet-5-5'),
     'подмена имени названа в шапке словом, вместе с тем, что уедет',
   );
 } else {

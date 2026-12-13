@@ -9,13 +9,14 @@
     "dev": "node src/lib/dev-watch.mjs",
     "start": "node --experimental-strip-types src/index.ts",
     "build": "tsc --noEmit",
-    "type-check": "tsc --noEmit",
+    "type-check": "node ../../node_modules/typescript7/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
     "@agentdeck/contracts": "workspace:*",
     "@agentdeck/dlp": "workspace:*",
+    "@agentdeck/fs-repair": "workspace:*",
     "@agentdeck/keys": "workspace:*",
     "@agentdeck/pricing": "workspace:*",
     "@agentdeck/providers": "workspace:*",
@@ -37,8 +38,8 @@
     "@types/node": "^26.1.1",
     "@types/pg": "8.23.1",
     "@types/pg-cursor": "2.7.2",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^5.1.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.0"
   }
 }

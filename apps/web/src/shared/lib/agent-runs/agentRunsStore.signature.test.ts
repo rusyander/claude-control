@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
 vi.mock('@shared/api/client', () => ({
   apiClient: {
@@ -67,6 +67,13 @@ const CARD = {
 } as const;
 
 describe('signatureRefusalText', () => {
+  // Английский словарь грузится лениво при первой смене языка (160 КБ исходника): это подготовка,
+  // не проверяемое поведение. В изолированном воркере под нагрузкой всего набора холодная загрузка
+  // съедала все 5 с теста (19.11.2026), поэтому она здесь, а тест меряет только разбор отказа.
+  beforeAll(async () => {
+    await i18n.changeLanguage('en');
+  });
+
   it('names a signature refusal in the interface language, ignores every other refusal', async () => {
     await i18n.changeLanguage('en');
     expect(signatureRefusalText(refused())).toMatch(/phone/i);

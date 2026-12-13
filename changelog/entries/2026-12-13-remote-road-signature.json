@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Удалённая дорога: команды человека через прокси Tailscale требуют подписи телефона",
+    "en": "Remote road: human commands through the Tailscale proxy need the phone signature"
+  },
+  "summary": {
+    "ru": "Запрос, пришедший через прокси Tailscale, больше не считается запросом человека у этого компьютера: ответ, оценка и запуск без подписи ключа телефона получают отказ, даже если у вызывающего есть токен панели и число страницы.",
+    "en": "A request that arrives through the Tailscale proxy is no longer taken for a human at this computer: an answer, an estimate and a launch without the phone key signature are refused even if the caller holds the panel token and the page nonce."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Безопасность ядра", "en": "Core security" },
+      "text": {
+        "ru": "Прокси Tailscale подключается к панели с этого же компьютера, поэтому ядро видело в нём локальный процесс, а токен панели с числом страницы открывал команды человека без подписи телефона. Панель теперь узнаёт прокси по образу процесса, держащего соединение, и передаёт ядру отметку удалённой дороги вместо номера процесса; ядро принимает отметку только от записанного звена панели и для такой дороги требует подпись. Если образ процесса или его номер узнать не удалось, запрос судится как неизвестный и тоже требует подписи. Отметка и номер процесса, подложенные самим клиентом, до ядра не доходят. Звено панели, назвавшее источником самого себя, источника не назвало: такой запрос тоже требует подписи. Локальная дорога не изменилась: человек у компьютера отвечает как раньше. Имя процесса помнится десять секунд, чтобы серия команд не опрашивала систему на каждый запрос. Ядро загружает новую проверку при следующем перезапуске.",
+        "en": "The Tailscale proxy connects to the panel from this same computer, so the core saw it as a local process, and the panel token with the page nonce opened human commands without the phone signature. The panel now recognises the proxy by the image of the process holding the connection and passes the core a remote-road mark instead of a process number; the core accepts the mark only from the registered panel hop and demands a signature for that road. If the image or the number of the process cannot be learned, the request is judged unknown and also demands a signature. A mark and a process number planted by the client itself never reach the core. A panel hop that names itself as the source named no source: such a request also demands a signature. The local road is unchanged: a person at the computer answers as before. The process name is remembered for ten seconds so that a burst of commands does not query the system on every request. The core loads the new check on its next restart."
+      }
+    }
+  ]
+}

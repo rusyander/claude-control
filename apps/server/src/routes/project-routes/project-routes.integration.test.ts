@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
+  mkdirSync,
   mkdtempSync,
   realpathSync,
   rmSync,
@@ -15,8 +16,8 @@ import type { McpServer, PermissionRule, Project } from '@agentdeck/contracts';
 import { AppStore } from '../../lib/app-store/app-store.ts';
 import type { ServerContext } from '../../context.ts';
 import { registerProjectRoutes } from './project-routes.ts';
-import { spawnSync } from 'node:child_process';
 import { makeProject } from '../../domains/projects/projects.ts';
+import { shortNameRoot, shortPathOf } from '../../lib/__fixtures__/short-name-root.ts';
 
 /**
  * Проектный уровень конфигурации: реестр проектов и правка их файлов
@@ -128,22 +129,26 @@ describe('project-routes: реестр и конфиги проекта', () => 
    */
   it.runIf(process.platform === 'win32')(
     'старая запись реестра в коротком имени 8.3 — повтор длинным тоже 409',
-    async (ctx) => {
-      const short = spawnSync(
-        'cmd.exe',
-        ['/d', '/s', '/c', `for %I in ("${projectDir}") do @echo %~sI`],
-        { encoding: 'utf8', windowsVerbatimArguments: true },
-      ).stdout.trim();
-      if (!short || short.toLowerCase() === projectDir.toLowerCase()) return ctx.skip();
-      store.addProject({ ...makeProject({ path: projectDir }), path: short });
+    async () => {
+      // Свой каталог под корнем, где 8.3 заводят: temp на Dev Drive (ReFS) коротких имён не даёт.
+      const holder = realpathSync.native(mkdtempSync(join(shortNameRoot(), 'cc-project-')));
+      try {
+        const dir = join(holder, 'project with a long name');
+        mkdirSync(dir);
+        const short = shortPathOf(dir);
+        expect(short.toLowerCase(), `короткое имя 8.3 для ${dir}`).not.toBe(dir.toLowerCase());
+        store.addProject({ ...makeProject({ path: dir }), path: short });
 
-      const again = await app.inject({
-        method: 'POST',
-        url: '/api/projects',
-        payload: { path: projectDir },
-      });
-      expect(again.statusCode).toBe(409);
-      expect((await app.inject({ method: 'GET', url: '/api/projects' })).json()).toHaveLength(1);
+        const again = await app.inject({
+          method: 'POST',
+          url: '/api/projects',
+          payload: { path: dir },
+        });
+        expect(again.statusCode).toBe(409);
+        expect((await app.inject({ method: 'GET', url: '/api/projects' })).json()).toHaveLength(1);
+      } finally {
+        rmSync(holder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
     },
   );
 

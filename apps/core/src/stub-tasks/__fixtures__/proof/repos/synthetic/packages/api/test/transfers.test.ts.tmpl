@@ -1,0 +1,48 @@
+import type { Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+
+const accounts: Account[] = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function post(body: unknown): ApiRequest {
+  return { method: 'POST', path: '/transfers', query: new URLSearchParams(), body };
+}
+
+describe('transfers API', () => {
+  it('posts a transfer and moves the balances', () => {
+    const app = createApp(accounts);
+    const res = app.handle(
+      post({ from: 'a', to: 'b', amountMinor: 1999, currency: 'EUR', bookedOn: '2026-04-01' }),
+    );
+    expect(res.status).toBe(201);
+    const balance = (id: string) =>
+      app.handle({ method: 'GET', path: `/accounts/${id}/balance`, query: new URLSearchParams(), body: undefined })
+        .body as { formatted: string };
+    expect(balance('a').formatted).toBe('-€19.99');
+    expect(balance('b').formatted).toBe('€19.99');
+  });
+
+  it('rejects a malformed body with 400', () => {
+    const app = createApp(accounts);
+    expect(app.handle(post({ from: 'a' })).body).toEqual({ error: 'from and to are required' });
+    expect(app.handle(post({ from: 'a', to: 'b', amountMinor: 1.5, currency: 'EUR', bookedOn: '2026-04-01' })).status).toBe(
+      400,
+    );
+  });
+
+  it('returns every validation issue with 422', () => {
+    const app = createApp(accounts);
+    const res = app.handle(post({ from: 'a', to: 'zz', amountMinor: 0, currency: 'EUR', bookedOn: '2026-04-31' }));
+    expect(res.status).toBe(422);
+    expect((res.body as { details: { field: string }[] }).details.map((d) => d.field)).toEqual([
+      'to',
+      'amount',
+      'bookedOn',
+    ]);
+    expect(app.store.current.entries).toHaveLength(0);
+  });
+});

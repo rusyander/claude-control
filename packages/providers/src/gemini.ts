@@ -1,3 +1,4 @@
+import { family } from './model-family.ts';
 import type { CliRunFacts } from './types.ts';
 
 /**
@@ -39,4 +40,15 @@ export const geminiRunFacts: CliRunFacts = {
   // `flash-lite` и `flash` — младшие линейки, обе ниже `pro`, которой CLI работает по
   // умолчанию; верх у чужого CLI — его собственная настройка.
   modelLadder: ['gemini-flash-lite', 'gemini-flash'],
+  // Класс модели Gemini CLI по умолчанию (этап 18) — `pro`, старшая линейка: приор, человек правит
+  // его настройкой. Ступеней ядра нет по той же причине, что у Codex: `modelLadder` — семейства
+  // каталога для подбора панели, а не имена, которые CLI принимает в выборе модели. Класс
+  // семейства по имени — `modelClassNames` (F-111): `flash-lite` и `flash` ниже `strong`,
+  // выдуманное имя — `unknown`.
+  defaultCapability: 'strong',
+  modelClassNames: [
+    ...family('flash-lite', 'light'),
+    ...family('flash', 'standard'),
+    ...family('pro', 'strong'),
+  ],
 };

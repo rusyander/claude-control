@@ -57,6 +57,8 @@ import { queueWiring } from './queue.ts';
  * `.agentdeck/checks.json` в настоящем git-репозитории, проверка — настоящий vitest под настоящей
  * прокладкой `capture-preload.cjs` (`NODE_OPTIONS --require`), записи — настоящее хранилище зоны A.
  * Подмены: таблица процессов псевдозадач (граница ОС) — в отдельном блоке.
+ *
+ * @covers bootstrap/verifier-wiring/capture.ts
  */
 
 const VITEST = fileURLToPath(new URL('../../../node_modules/vitest/vitest.mjs', import.meta.url));
@@ -210,7 +212,8 @@ const shimDigest = (env: Record<string, string>): string =>
 
 /** id дерева рабочей копии — тот, что прокладка пишет в очередь и сверяет забор. */
 async function treeOf(repo: string): Promise<string> {
-  const tree = await scratchIndexTree(repo);
+  // Личность — дерево ключа: с файлами под локальными исключениями (как `queueSpoolSink`).
+  const tree = await scratchIndexTree(repo, {}, true);
   if (!('value' in tree)) throw new Error(`tree of ${repo}: ${JSON.stringify(tree)}`);
   return tree.value;
 }
@@ -561,6 +564,53 @@ describe('capture road reaches the check entry: booted core API, real registry r
       expect(recordsOf(storeOf(s.repo, s.home))).toHaveLength(before + 1);
     } finally {
       writeFileSync(file, kept);
+    }
+  }, 60_000);
+
+  it('the drain reads the tree as the key does, hidden files included: a run spooled beside an info/exclude file is taken, not rejected as moved', async () => {
+    mkdirSync(s.home.spool, { recursive: true });
+    const before = recordsOf(storeOf(s.repo, s.home)).length;
+    const exclude = join(commonOf(s.repo), 'info', 'exclude');
+    mkdirSync(join(exclude, '..'), { recursive: true });
+    const kept = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+    const hidden = join(s.repo, '.agent', 'tmp');
+    writeFileSync(exclude, `${kept}.agent/\n`);
+    mkdirSync(hidden, { recursive: true });
+    writeFileSync(join(hidden, 'gen.js'), 'bad();\n');
+    try {
+      const rec: SpoolRecord = {
+        v: 1,
+        spoolId: '8-8-1',
+        at: Date.now(),
+        road: 'node-preload',
+        argv: ARGV,
+        cwd: s.repo,
+        // Дерево с файлом под исключением — такое пишет прокладка и читает ключ.
+        tree: await treeOf(s.repo),
+        envDigest: shimDigest({}),
+        envNames: ['CI', 'NODE_ENV', 'TZ'],
+        exit: 1,
+        ms: 21,
+        log: 'red beside a hidden file\n',
+        truncated: false,
+        token: 'session',
+      };
+      writeFileSync(join(s.home.spool, '8-8-1.json'), JSON.stringify(rec));
+      const nowhere = mkdtempSync(join(tmpdir(), 'adk-capw2-hidden-'));
+      roots.push(nowhere);
+      await post(s.url, '/v1/session/capture', askBody(nowhere), s.sessionToken);
+      // Чистый забор заметки не пишет: о нём говорят запись в хранилище и пустая очередь.
+      const badNames = s.notes
+        .filter((n) => n.event === 'capture.spool')
+        .flatMap((n) => (n.data['bad'] as { file: string }[]).map((b) => basename(b.file)));
+      expect(badNames).not.toContain('8-8-1.json');
+      expect(existsSync(join(s.home.spool, '8-8-1.json'))).toBe(false);
+      const recs = recordsOf(storeOf(s.repo, s.home));
+      expect(recs).toHaveLength(before + 1);
+      expect(recs.find((r) => r.ms === 21)).toMatchObject({ origin: 'unattended', exit: 1 });
+    } finally {
+      writeFileSync(exclude, kept);
+      rmSync(join(s.repo, '.agent'), { recursive: true, force: true });
     }
   }, 60_000);
 });

@@ -19,7 +19,7 @@
   the report as the reduced review.
 
 Spawn `description` tags follow deep-review's own (`deep-review r<N> …`, `deep-review verify …`),
-all lane-high; the 40-per-session review cap counts them.
+all lane-high; the 100-per-session review cap counts them.
 
 ## Fallback without `deep-review` — reduced, named as such
 
@@ -108,15 +108,19 @@ added M.
 
 A real bug — from the review or from §10 — means a test that is red before the fix and green after,
 in the package's own idiom. Proved rather than asserted: the revert has to break it. `mustfail` runs
-ONCE, after the §9 fixes, batched over every bug-fixed file; T2 adds the change's behaviour-bearing
-files that carry a marker; T3 takes every behaviour-bearing file of the diff. A bug found later in
-§10 adds one call over its own file only. A verdict is memoised per tree — never proved twice.
+ONCE, after the §9 fixes, `--files` over every bug-fixed file; T2 and T3 add the default run — every
+critical changed file (logic kinds; markup, types, constants skipped), each judged ONLY by its
+`@covers` / sibling / own-folder tests, 10-min budget per package. A file the budget cuts is printed as
+«UNCHECKED (budget)» and reported as not checked, never as covered. `--all` (every behaviour-bearing
+file) only on the user's explicit ask. A bug found later in §10 adds one call over its own file only.
+A verdict is memoised per tree — never proved twice.
 
 ```bash
 node <kit>/tools/mustfail.mjs --cmd "<the project's test command>" --files <fixed1>,<fixed2>
+node <kit>/tools/mustfail.mjs --cmd "<the project's test command>"        # T2/T3: critical files
 ```
 
-GREEN there means the suite does not actually cover that file, and it may not be quoted as evidence.
+GREEN there means the picked tests do not cover that file, and they may not be quoted as evidence.
 Purely visual regressions are covered by the before/after shots instead, and that is recorded as such.
 
 Everything confirmed is fixed HERE, before the live run, with narrow checks; then a local commit —

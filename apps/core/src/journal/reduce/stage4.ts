@@ -1,5 +1,6 @@
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import type { AskRecord, SessionRecord, StepRecord, TaskFoldState } from './reduce.types.ts';
+import { own } from '../../lib/own.ts';
 
 /**
  * Свёртка видов журнала этапа 4 (CD§10, свёртка v6): требования, деления, сценарий, правки,
@@ -8,10 +9,6 @@ import type { AskRecord, SessionRecord, StepRecord, TaskFoldState } from './redu
  */
 
 type Anomaly = (reason: string) => TaskFoldState;
-
-function own<T>(map: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(map, key) ? map[key] : undefined;
-}
 
 const TERMINAL_OF = { done: 'done', failed: 'failed', skipped: 'skipped' } as const;
 
@@ -25,6 +22,26 @@ export const STEP_BUDGET_SCOPE = 'step:';
  * побеждает: подмена посреди сеанса — отдельный сигнал `route-mismatch`, не перезапись).
  */
 export const MODEL_SERVED_SIGNAL = 'model-served';
+
+/**
+ * Смена модели идущей сессии со следующего хода (фаза N, `conductor/run/model-switch.ts`): деталь —
+ * JSON `{overrideSeq, requested, model, ok, reason}`. Удачная смена (CLI ответил на `set_model`
+ * своим именем модели) — новое `modelServed` сеанса: со следующего хода отвечает она, и шапка
+ * разговора, расход без своего имени и суд слоя видят её, а не модель первого хода. Отказ — ничего.
+ */
+export const MODEL_SWITCH_SIGNAL = 'model-switch';
+
+/** Модель удачной смены из детали сигнала; отказ, иная форма или пустое имя — `null`. */
+export function switchedModelOf(detail: string | undefined): string | null {
+  if (!detail) return null;
+  try {
+    const parsed = JSON.parse(detail) as { ok?: unknown; model?: unknown } | null;
+    if (parsed?.ok !== true || typeof parsed.model !== 'string' || parsed.model === '') return null;
+    return parsed.model;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Утверждение человеком (02 §Split, точка 10) — второе решение по делению: оно идёт после
@@ -119,7 +136,7 @@ export function reduceStage4(
       const d = (line as JournalLine<'requirement.verdict'>).data;
       const req = own(next.requirements, d.requirementId);
       if (!req) return anomaly(`requirement.verdict: unknown ${d.requirementId}`);
-      const judged = { ...req, verdict: d.verdict, evidence: d.evidence };
+      const judged = { ...req, verdict: d.verdict, evidence: d.evidence, reason: d.reason };
       return { ...next, requirements: { ...next.requirements, [d.requirementId]: judged } };
     }
     case 'requirement.reviewed': {
@@ -202,6 +219,8 @@ export function reduceStage4(
         outcome: d.outcome,
         basis: d.basis,
         reason: d.reason,
+        // Только когда строка несёт признак: записи старых журналов остаются прежними.
+        ...(d.byHuman === undefined ? {} : { byHuman: d.byHuman }),
       });
     }
     case 'budget.state': {
@@ -228,6 +247,18 @@ export function reduceStage4(
           sessions: {
             ...next.sessions,
             [line.sessionId]: { ...session, modelServed: d.subject },
+          },
+        };
+      }
+      if (d.signal === MODEL_SWITCH_SIGNAL && line.sessionId) {
+        const switched = switchedModelOf(d.detail);
+        const session = own(next.sessions, line.sessionId);
+        if (!session || switched === null) return next;
+        return {
+          ...next,
+          sessions: {
+            ...next.sessions,
+            [line.sessionId]: { ...session, modelServed: switched },
           },
         };
       }

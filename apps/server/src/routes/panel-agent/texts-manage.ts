@@ -81,6 +81,13 @@ export const PANEL_MANAGE_TEXTS_RU = {
   'label-note': 'Заметка',
   'journal-remove-integration-link': 'Снятие привязки проекта',
   'summary-remove-integration-link': 'Снять привязку проекта «{{project}}»',
+  'journal-list-integration-connections': 'Подключения интеграций',
+  'journal-integration-catalog': 'Каталог подключения',
+  'journal-check-integration-connection': 'Проверка подключения',
+  'summary-check-integration-connection': 'Проверить связь подключения {{connection}}',
+  'journal-remove-integration-connection': 'Удаление подключения',
+  'summary-remove-integration-connection':
+    'Удалить подключение {{connection}}: запись, ключ и итог проверки',
   'journal-atlassian-mcp': 'MCP-сервер Atlassian в CLI',
   'summary-atlassian-mcp-disconnect': 'Отключить MCP-сервер Atlassian от CLI',
   'journal-portability-plan': 'План переноса среды',

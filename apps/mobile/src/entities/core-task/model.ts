@@ -1,6 +1,7 @@
 import type { CorePermitAsk } from '@agentdeck/contracts/chat-handoff';
 import type { HumanAskSource } from '@agentdeck/contracts/core/journal';
 import type { AskView } from '@agentdeck/contracts/core/task-view';
+import { visibleControls } from '@agentdeck/contracts/visible-controls';
 import type { UnsignedCoreCommand } from '../../shared/api/signing/coreCommand';
 
 /**
@@ -116,7 +117,8 @@ export function openAskCards(
 }
 
 export type CoreAskChoice =
-  { type: 'option'; option: string; cancelReason: string } | { type: 'text'; text: string };
+  | { type: 'option'; option: string; cancelReason: string }
+  | { type: 'text'; text: string };
 
 /** Команда без `cmdId` и подписи: их ставит отправка (`api.ts`). */
 export type CoreCommandDraft = Omit<UnsignedCoreCommand, 'cmdId'>;
@@ -178,11 +180,15 @@ export function corePermitDrafts(
   ];
 }
 
-/** Текст вопроса права ядра из тела карточки (`input.question`) — простым текстом, не JSON. */
+/**
+ * Текст вопроса права ядра из тела карточки (`input.question`) — простым текстом, не JSON. Вопрос
+ * защиты несёт вызов целиком: знаки смены направления и невидимые — метками `⟨U+202E⟩`, иначе
+ * они переставляли показанную команду (ключ вопроса в ядре считается по сырому вызову).
+ */
 export function corePermitQuestion(input: unknown): string {
   if (!input || typeof input !== 'object') return '';
   const question = (input as { question?: unknown }).question;
-  return typeof question === 'string' ? question : '';
+  return typeof question === 'string' ? visibleControls(question) : '';
 }
 
 /** Куда ведёт push о вопросе ядра (`domains/notify/core-notice.ts` сервера). */

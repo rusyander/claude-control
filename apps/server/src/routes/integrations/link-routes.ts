@@ -74,6 +74,10 @@ function toLink(value: unknown): IntegrationLink {
     confluencePageTitle: optionalString(raw.confluencePageTitle),
     forgeRepo: optionalString(raw.forgeRepo),
     note: optionalString(raw.note),
+    // Закрепления подключений (P207); существование id проверяет `writeLink`.
+    jiraConnection: optionalString(raw.jiraConnection),
+    confluenceConnection: optionalString(raw.confluenceConnection),
+    forgeConnection: optionalString(raw.forgeConnection),
   };
   // Пустые поля выкидываем: `{}` в состоянии означает «привязки нет», а объект
   // из семи `undefined` выглядел бы привязкой и включал бы MCP на пустом месте.

@@ -966,6 +966,85 @@ const S = await import(pathToFileURL(TOOL).href);
   );
 }
 
+// Pass 7, which no lane ran by hand: a removed line that a fix commit added.
+{
+  const dir = path.join(root, 'hist');
+  mkdirSync(dir, { recursive: true });
+  git(dir, 'init', '-q');
+  git(dir, 'config', 'user.email', 't@t');
+  git(dir, 'config', 'user.name', 't');
+  const step = (text, msg) => {
+    write(dir, { 'svc/a.go': text });
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-qm', msg);
+  };
+  const GUARD = '\tif !isAllowed(user) { return deny(ctx) }';
+  const PLAIN = '\tvalue := computeSomething(input)';
+  const MOVED = '\tmoved := relocatedLaterHere(input)';
+  step('package a\n', 'feat: start');
+  step(`package a\n${GUARD}\n`, 'fix(auth): close a permission bypass');
+  step(`package a\n${GUARD}\n${PLAIN}\n${MOVED}\n`, 'feat: more');
+  const b = git(dir, 'rev-parse', 'HEAD');
+  step(`package a\n// note\n${MOVED}\n`, 'refactor: drop');
+  const d = S.diffLines(dir, b, 'HEAD');
+  const rows = S.history(dir, b, d);
+  check(
+    'history: a line a fix commit added and this diff removes is a row, with its commit',
+    rows.length === 1 &&
+      /svc\/a\.go:2 .*isAllowed.*fix\(auth\): close a permission bypass/.test(rows[0]),
+    JSON.stringify(rows),
+  );
+  check(
+    'history: a line a feature added, or one moved, is no row',
+    !rows.some((r) => /computeSomething|relocatedLaterHere/.test(r)),
+    JSON.stringify(rows),
+  );
+  // A real run: 31 rows over 189 removed lines, most of them one call changed in six handlers, doc comments and prose.
+  const G1 = '\tcallA, err := svc.GetOne(ctx, startDate)';
+  const G2 = '\tcallB, err := svc.GetTwo(ctx, startDate)';
+  const NOTE = '\t// optional filter by one specific model';
+  step('package a\n' + G1 + '\n' + NOTE + '\n' + G2 + '\n', 'fix(usage): filter');
+  write(dir, { 'docs/guide.md': 'a long documentation line about the behaviour\n' });
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'fix(docs): clarify');
+  const b2 = git(dir, 'rev-parse', 'HEAD');
+  step('package a\n', 'refactor: drop');
+  write(dir, { 'docs/guide.md': 'x\n' });
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'docs: drop');
+  const rows2 = S.history(dir, b2, S.diffLines(dir, b2, 'HEAD'));
+  check(
+    'history: lines of one file from one commit are one row with all their numbers',
+    rows2.length === 1 && /svc\/a\.go:2,4 /.test(rows2[0]) && /\+1 more/.test(rows2[0]),
+    JSON.stringify(rows2),
+  );
+  check(
+    'history: a comment or a doc line is no row',
+    !rows2.some((r) => /optional filter|guide\.md/.test(r)),
+    JSON.stringify(rows2),
+  );
+  const over = S.history(dir, b, d, { budgetMs: -1 });
+  check(
+    'history: past the budget it says what stayed unchecked',
+    over.length === 1 &&
+      /1 of 2 removed lines|2 of 2 removed lines/.test(over[0]) &&
+      /budget/.test(over[0]),
+    JSON.stringify(over),
+  );
+  const all = run('all', '--repo', dir, '--base', b, '--head', 'HEAD', '--no-lint');
+  check(
+    'history: a section of `all`',
+    all.status === 0 && /## history — 1/.test(all.stdout) && /fix\(auth\)/.test(all.stdout),
+    all.stdout.slice(0, 600) + all.stderr,
+  );
+  const one = run('history', '--repo', dir, '--base', b, '--head', 'HEAD');
+  check(
+    'history: its own subcommand',
+    one.status === 0 && /## history — 1/.test(one.stdout),
+    one.stdout.slice(0, 300) + one.stderr,
+  );
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   for (const f of fails) console.log('  - ' + f);

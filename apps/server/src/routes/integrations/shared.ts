@@ -1,4 +1,5 @@
 import type { FastifyReply } from 'fastify';
+import type { ConnectionRef } from '@agentdeck/contracts/integration-connections';
 import type { ServerContext } from '../../context.ts';
 import type { AtlassianAccess } from '../../domains/integrations/atlassian/client.ts';
 import {
@@ -28,14 +29,27 @@ export function appDataOf(deps: IntegrationsDeps): string {
   return deps.ctx.location.paths.appData;
 }
 
+/**
+ * Подключение, названное запросом (`?connection=<id>`, P207): названное и не найденное — отказ
+ * «не подключена» с этим id, а не основное подключение. Нет параметра — общий порядок выбора.
+ */
+export function connectionRefOf(request?: { query?: unknown }): ConnectionRef {
+  const query = request?.query as { connection?: unknown } | undefined;
+  const explicit = typeof query?.connection === 'string' ? query.connection.trim() : '';
+  return explicit ? { explicit } : {};
+}
+
 /** Доступ к Jira (`jiraAccessFrom`) для маршрутов интеграций. */
-export function jiraAccess(deps: IntegrationsDeps): AtlassianAccess {
-  return jiraAccessFrom(deps.ctx.store, appDataOf(deps));
+export function jiraAccess(deps: IntegrationsDeps, request?: { query?: unknown }): AtlassianAccess {
+  return jiraAccessFrom(deps.ctx.store, appDataOf(deps), connectionRefOf(request));
 }
 
 /** Доступ к Confluence (`confluenceAccessFrom`) для маршрутов интеграций. */
-export function confluenceAccess(deps: IntegrationsDeps): AtlassianAccess {
-  return confluenceAccessFrom(deps.ctx.store, appDataOf(deps));
+export function confluenceAccess(
+  deps: IntegrationsDeps,
+  request?: { query?: unknown },
+): AtlassianAccess {
+  return confluenceAccessFrom(deps.ctx.store, appDataOf(deps), connectionRefOf(request));
 }
 
 /**

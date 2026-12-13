@@ -1,0 +1,206 @@
+{
+  "topic": "workVolume",
+  "scenario": "card",
+  "frames": [
+    {
+      "id": "01-off",
+      "side": "panel",
+      "file": "01-off.png",
+      "masked": 0,
+      "width": 896,
+      "height": 613,
+      "shotAt": "2026-11-17T18:28:17.007Z",
+      "text": "Рабочий том Выключен Отдельный быстрый том для того, что агенты пишут тысячами мелких файлов: временные каталоги сессий и проверок, копии задач и веток. Основные проекты и настройки остаются на своих местах. Выключено по умолчанию. Почему так быстрее Тесты, установки зависимостей и копии веток — это тысячи мелких файлов: создать, записать, прочитать, удалить. На системном диске каждую такую операцию задерживают две вещи — антивирус проверяет файл при каждом открытии, а файловая система ведёт для него полный журнал. Dev Drive — том Windows на файловой системе ReFS. Microsoft Defender проверяет его в режиме производительности: файл открывается сразу, а проверка идёт следом, не задерживая работу. Копирует ReFS блоками, без перезаписи данных. Замеры на этой машине: копия ветки 19,1 → 10,8 с, установка зависимостей 30 → 10,5 с, часть тестов ядра 360 → 308 с, тесты интерфейса 34,2 → 28,2 с. Что уходит на том: временные каталоги сессий, проверок и установок, копии задач и веток, копии проверок поломкой. Что остаётся: основные папки проектов, настройки CLI и панели, журнал задач ядра. Действует для всех десяти CLI: временный каталог сессии ставит ядро до запуска любого из них — Claude Code, Codex, Gemini, Qwen, Continue, Goose, Kimi, Cursor, OpenCode и Aider. Как завести том",
+      "seal": {
+        "png": "2c7945de940065cf",
+        "text": "db11246e58ea2372"
+      },
+      "en": {
+        "file": "01-off.en.png",
+        "masked": 0,
+        "width": 896,
+        "height": 554,
+        "shotAt": "2026-11-17T18:29:11.493Z",
+        "text": "Work volume Off A separate fast volume for what agents write as thousands of small files: temporary folders of sessions and checks, task and branch copies. Main projects and settings stay where they are. Off by default. Why it is faster Tests, dependency installs and branch copies are thousands of small files: create, write, read, delete. On the system drive two things slow every such operation down — the antivirus scans the file on each open, and the file system keeps a full journal for it. Dev Drive is a Windows volume on the ReFS file system. Microsoft Defender scans it in performance mode: the file opens at once and the scan follows without holding the work up. ReFS copies by blocks without rewriting the data. Measured on this machine: branch copy 19.1 → 10.8 s, dependency install 30 → 10.5 s, a core test subset 360 → 308 s, interface tests 34.2 → 28.2 s. Goes to the volume: temporary folders of sessions, checks and installs, task and branch copies, mutation-check copies. Stays: main project folders, CLI and panel settings, the core task journal. Applies to all ten CLIs: the core sets the session temporary folder before launching any of them — Claude Code, Codex, Gemini, Qwen, Continue, Goose, Kimi, Cursor, OpenCode and Aider. How to set up the volume",
+        "seal": {
+          "png": "f8e91de92ab28701",
+          "text": "683d2e83a89ff2b4"
+        }
+      },
+      "dark": {
+        "file": "01-off.dark.png",
+        "masked": 0,
+        "width": 896,
+        "height": 613,
+        "shotAt": "2026-11-17T18:30:05.633Z",
+        "text": "Рабочий том Выключен Отдельный быстрый том для того, что агенты пишут тысячами мелких файлов: временные каталоги сессий и проверок, копии задач и веток. Основные проекты и настройки остаются на своих местах. Выключено по умолчанию. Почему так быстрее Тесты, установки зависимостей и копии веток — это тысячи мелких файлов: создать, записать, прочитать, удалить. На системном диске каждую такую операцию задерживают две вещи — антивирус проверяет файл при каждом открытии, а файловая система ведёт для него полный журнал. Dev Drive — том Windows на файловой системе ReFS. Microsoft Defender проверяет его в режиме производительности: файл открывается сразу, а проверка идёт следом, не задерживая работу. Копирует ReFS блоками, без перезаписи данных. Замеры на этой машине: копия ветки 19,1 → 10,8 с, установка зависимостей 30 → 10,5 с, часть тестов ядра 360 → 308 с, тесты интерфейса 34,2 → 28,2 с. Что уходит на том: временные каталоги сессий, проверок и установок, копии задач и веток, копии проверок поломкой. Что остаётся: основные папки проектов, настройки CLI и панели, журнал задач ядра. Действует для всех десяти CLI: временный каталог сессии ставит ядро до запуска любого из них — Claude Code, Codex, Gemini, Qwen, Continue, Goose, Kimi, Cursor, OpenCode и Aider. Как завести том",
+        "seal": {
+          "png": "c24e8a06070d6785",
+          "text": "db11246e58ea2372"
+        }
+      },
+      "darkEn": {
+        "file": "01-off.dark.en.png",
+        "masked": 0,
+        "width": 896,
+        "height": 554,
+        "shotAt": "2026-11-17T18:30:58.877Z",
+        "text": "Work volume Off A separate fast volume for what agents write as thousands of small files: temporary folders of sessions and checks, task and branch copies. Main projects and settings stay where they are. Off by default. Why it is faster Tests, dependency installs and branch copies are thousands of small files: create, write, read, delete. On the system drive two things slow every such operation down — the antivirus scans the file on each open, and the file system keeps a full journal for it. Dev Drive is a Windows volume on the ReFS file system. Microsoft Defender scans it in performance mode: the file opens at once and the scan follows without holding the work up. ReFS copies by blocks without rewriting the data. Measured on this machine: branch copy 19.1 → 10.8 s, dependency install 30 → 10.5 s, a core test subset 360 → 308 s, interface tests 34.2 → 28.2 s. Goes to the volume: temporary folders of sessions, checks and installs, task and branch copies, mutation-check copies. Stays: main project folders, CLI and panel settings, the core task journal. Applies to all ten CLIs: the core sets the session temporary folder before launching any of them — Claude Code, Codex, Gemini, Qwen, Continue, Goose, Kimi, Cursor, OpenCode and Aider. How to set up the volume",
+        "seal": {
+          "png": "543f8ea37bc5ee8e",
+          "text": "683d2e83a89ff2b4"
+        }
+      }
+    },
+    {
+      "id": "02-consent",
+      "side": "panel",
+      "file": "02-consent.png",
+      "masked": 0,
+      "width": 644,
+      "height": 454,
+      "shotAt": "2026-11-17T18:28:21.210Z",
+      "text": "Включить рабочий том? Новое начнёт ложиться на том; то, что уже лежит, останется на своих местах. Корень на томе Каталог на быстром томе. Ядро проверяет, что том есть, исправен и свободного места не меньше порога; иначе тихо работает по-старому. Перейдут на том временные каталоги сессий всех CLI, проверок и установок; копии задач и веток; копии проверок поломкой Останутся на месте основные папки проектов, настройки CLI и панели, журнал задач ядра Отмена Включить",
+      "seal": {
+        "png": "a6ab4a4dd63d6e5e",
+        "text": "86f143f0114af6d7"
+      },
+      "en": {
+        "file": "02-consent.en.png",
+        "masked": 0,
+        "width": 644,
+        "height": 454,
+        "shotAt": "2026-11-17T18:29:15.659Z",
+        "text": "Turn on the work volume? New files start going to the volume; what is already there stays put. Root on the volume A folder on the fast volume. The core checks that the volume exists, is healthy and has at least the floor free; otherwise it quietly works the old way. Moves to the volume temporary folders of every CLI session, checks and installs; task and branch copies; mutation-check copies Stays in place main project folders, CLI and panel settings, the core task journal Cancel Turn on",
+        "seal": {
+          "png": "b14704ebb436b614",
+          "text": "f2b564d2283c6a8a"
+        }
+      },
+      "dark": {
+        "file": "02-consent.dark.png",
+        "masked": 0,
+        "width": 644,
+        "height": 454,
+        "shotAt": "2026-11-17T18:30:09.786Z",
+        "text": "Включить рабочий том? Новое начнёт ложиться на том; то, что уже лежит, останется на своих местах. Корень на томе Каталог на быстром томе. Ядро проверяет, что том есть, исправен и свободного места не меньше порога; иначе тихо работает по-старому. Перейдут на том временные каталоги сессий всех CLI, проверок и установок; копии задач и веток; копии проверок поломкой Останутся на месте основные папки проектов, настройки CLI и панели, журнал задач ядра Отмена Включить",
+        "seal": {
+          "png": "73948167945585f4",
+          "text": "86f143f0114af6d7"
+        }
+      },
+      "darkEn": {
+        "file": "02-consent.dark.en.png",
+        "masked": 0,
+        "width": 644,
+        "height": 454,
+        "shotAt": "2026-11-17T18:31:03.041Z",
+        "text": "Turn on the work volume? New files start going to the volume; what is already there stays put. Root on the volume A folder on the fast volume. The core checks that the volume exists, is healthy and has at least the floor free; otherwise it quietly works the old way. Moves to the volume temporary folders of every CLI session, checks and installs; task and branch copies; mutation-check copies Stays in place main project folders, CLI and panel settings, the core task journal Cancel Turn on",
+        "seal": {
+          "png": "ef427f80b370035d",
+          "text": "f2b564d2283c6a8a"
+        }
+      }
+    },
+    {
+      "id": "03-ready",
+      "side": "panel",
+      "file": "03-ready.png",
+      "masked": 0,
+      "width": 896,
+      "height": 448,
+      "shotAt": "2026-11-17T18:28:25.460Z",
+      "text": "Рабочий том Работает Отдельный быстрый том для того, что агенты пишут тысячами мелких файлов: временные каталоги сессий и проверок, копии задач и веток. Основные проекты и настройки остаются на своих местах. Выключено по умолчанию. Корень V:\\wt Файловая система ReFS Метка agentdeck-dev Состояние Healthy Свободно 61,4 ГБ из 85 ГБ Порог 4,3 ГБ Доверие Dev Drive не проверено без прав администратора Копии задач и веток на томе Временные каталоги на томе Меньше свободного места — копии и временные файлы возвращаются на прежние места. Почему так быстрее",
+      "seal": {
+        "png": "387fff77aa5e4352",
+        "text": "af4d0bd88c7fa8d8"
+      },
+      "en": {
+        "file": "03-ready.en.png",
+        "masked": 0,
+        "width": 896,
+        "height": 430,
+        "shotAt": "2026-11-17T18:29:20.306Z",
+        "text": "Work volume In use A separate fast volume for what agents write as thousands of small files: temporary folders of sessions and checks, task and branch copies. Main projects and settings stay where they are. Off by default. Root V:\\wt File system ReFS Label agentdeck-dev Health Healthy Free 61.4 GB of 85 GB Floor 4.3 GB Dev Drive trust not checked without administrator rights Task and branch copies on the volume Temporary folders on the volume Less free space — copies and temporary files go back to their old places. Why it is faster",
+        "seal": {
+          "png": "0664c81069452a0c",
+          "text": "bd5a54e461efdc2e"
+        }
+      },
+      "dark": {
+        "file": "03-ready.dark.png",
+        "masked": 0,
+        "width": 896,
+        "height": 448,
+        "shotAt": "2026-11-17T18:30:13.969Z",
+        "text": "Рабочий том Работает Отдельный быстрый том для того, что агенты пишут тысячами мелких файлов: временные каталоги сессий и проверок, копии задач и веток. Основные проекты и настройки остаются на своих местах. Выключено по умолчанию. Корень V:\\wt Файловая система ReFS Метка agentdeck-dev Состояние Healthy Свободно 61,4 ГБ из 85 ГБ Порог 4,3 ГБ Доверие Dev Drive не проверено без прав администратора Копии задач и веток на томе Временные каталоги на томе Меньше свободного места — копии и временные файлы возвращаются на прежние места. Почему так быстрее",
+        "seal": {
+          "png": "67e7ecbd598dd5f1",
+          "text": "af4d0bd88c7fa8d8"
+        }
+      },
+      "darkEn": {
+        "file": "03-ready.dark.en.png",
+        "masked": 0,
+        "width": 896,
+        "height": 430,
+        "shotAt": "2026-11-17T18:31:12.686Z",
+        "text": "Work volume In use A separate fast volume for what agents write as thousands of small files: temporary folders of sessions and checks, task and branch copies. Main projects and settings stay where they are. Off by default. Root V:\\wt File system ReFS Label agentdeck-dev Health Healthy Free 61.4 GB of 85 GB Floor 4.3 GB Dev Drive trust not checked without administrator rights Task and branch copies on the volume Temporary folders on the volume Less free space — copies and temporary files go back to their old places. Why it is faster",
+        "seal": {
+          "png": "f3b579e9393b2d18",
+          "text": "bd5a54e461efdc2e"
+        }
+      }
+    },
+    {
+      "id": "04-fallback",
+      "side": "panel",
+      "file": "04-fallback.png",
+      "masked": 0,
+      "width": 896,
+      "height": 939,
+      "shotAt": "2026-11-17T18:28:29.124Z",
+      "text": "Рабочий том Включён, но не используется Отдельный быстрый том для того, что агенты пишут тысячами мелких файлов: временные каталоги сессий и проверок, копии задач и веток. Основные проекты и настройки остаются на своих местах. Выключено по умолчанию. Том не используется — всё идёт на прежние места Причина: no volume under V:\\wt Корень V:\\wt Доверие Dev Drive не проверено без прав администратора Копии задач и веток на томе Временные каталоги на томе Почему так быстрее Как завести том Тома ещё нет — команды PowerShell. Выполните их, затем включите том выше. 1. PowerShell от имени администратора: файл диска до 85 ГБ (занимает столько, сколько записано), том Dev Drive на ReFS, доверие и корень. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Letter = 'V' New-Item -ItemType Directory -Force -Path (Split-Path $Vhd) | Out-Null $s = Join-Path $env:TEMP agentdeck-vd.txt \"create vdisk file=`\"$Vhd`\" maximum=87040 type=expandable`r`nselect vdisk file=`\"$Vhd`\"`r`nattach vdisk`r`ncreate partition primary`r`nassign letter=$Letter\" | Set-Content -Encoding ascii $s diskpart /s $s Format-Volume -DriveLetter $Letter -DevDrive -FileSystem ReFS -NewFileSystemLabel agentdeck-dev -Confirm:$false fsutil devdrv trust \"${Letter}:\" New-Item -ItemType Directory -Force -Path 'V:\\wt' | Out-Null 2. Windows не подключает файл диска после перезагрузки сама — задача подключает его при старте. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Attach = 'C:\\DevDrives\\attach-agentdeck.txt' \"select vdisk file=`\"$Vhd`\"`r`nattach vdisk\" | Set-Content -Encoding ascii $Attach Register-ScheduledTask -TaskName agentdeck-devdrive-attach -Action (New-ScheduledTaskAction -Execute diskpart.exe -Argument \"/s `\"$Attach`\"\") -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest -Force 3. Без командной строки: «Параметры → Система → Память → Диски и тома → Создать Dev Drive».",
+      "seal": {
+        "png": "fb31aae0306470a1",
+        "text": "780372da78d071ca"
+      },
+      "en": {
+        "file": "04-fallback.en.png",
+        "masked": 0,
+        "width": 896,
+        "height": 939,
+        "shotAt": "2026-11-17T18:29:24.301Z",
+        "text": "Work volume On, but not in use A separate fast volume for what agents write as thousands of small files: temporary folders of sessions and checks, task and branch copies. Main projects and settings stay where they are. Off by default. The volume is not used — everything goes to the old places Reason: no volume under V:\\wt Root V:\\wt Dev Drive trust not checked without administrator rights Task and branch copies on the volume Temporary folders on the volume Why it is faster How to set up the volume No volume yet — PowerShell commands. Run them, then turn the volume on above. 1. PowerShell as administrator: a disk file up to 85 GB (takes only what is written), a ReFS Dev Drive volume, trust and the root. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Letter = 'V' New-Item -ItemType Directory -Force -Path (Split-Path $Vhd) | Out-Null $s = Join-Path $env:TEMP agentdeck-vd.txt \"create vdisk file=`\"$Vhd`\" maximum=87040 type=expandable`r`nselect vdisk file=`\"$Vhd`\"`r`nattach vdisk`r`ncreate partition primary`r`nassign letter=$Letter\" | Set-Content -Encoding ascii $s diskpart /s $s Format-Volume -DriveLetter $Letter -DevDrive -FileSystem ReFS -NewFileSystemLabel agentdeck-dev -Confirm:$false fsutil devdrv trust \"${Letter}:\" New-Item -ItemType Directory -Force -Path 'V:\\wt' | Out-Null 2. Windows does not reattach the disk file after a reboot by itself — a task attaches it at startup. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Attach = 'C:\\DevDrives\\attach-agentdeck.txt' \"select vdisk file=`\"$Vhd`\"`r`nattach vdisk\" | Set-Content -Encoding ascii $Attach Register-ScheduledTask -TaskName agentdeck-devdrive-attach -Action (New-ScheduledTaskAction -Execute diskpart.exe -Argument \"/s `\"$Attach`\"\") -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest -Force 3. Without a command line: Settings → System → Storage → Disks & volumes → Create Dev Drive.",
+        "seal": {
+          "png": "e3daba2a901335ef",
+          "text": "e4fd100608fb4068"
+        }
+      },
+      "dark": {
+        "file": "04-fallback.dark.png",
+        "masked": 0,
+        "width": 896,
+        "height": 939,
+        "shotAt": "2026-11-17T18:30:17.552Z",
+        "text": "Рабочий том Включён, но не используется Отдельный быстрый том для того, что агенты пишут тысячами мелких файлов: временные каталоги сессий и проверок, копии задач и веток. Основные проекты и настройки остаются на своих местах. Выключено по умолчанию. Том не используется — всё идёт на прежние места Причина: no volume under V:\\wt Корень V:\\wt Доверие Dev Drive не проверено без прав администратора Копии задач и веток на томе Временные каталоги на томе Почему так быстрее Как завести том Тома ещё нет — команды PowerShell. Выполните их, затем включите том выше. 1. PowerShell от имени администратора: файл диска до 85 ГБ (занимает столько, сколько записано), том Dev Drive на ReFS, доверие и корень. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Letter = 'V' New-Item -ItemType Directory -Force -Path (Split-Path $Vhd) | Out-Null $s = Join-Path $env:TEMP agentdeck-vd.txt \"create vdisk file=`\"$Vhd`\" maximum=87040 type=expandable`r`nselect vdisk file=`\"$Vhd`\"`r`nattach vdisk`r`ncreate partition primary`r`nassign letter=$Letter\" | Set-Content -Encoding ascii $s diskpart /s $s Format-Volume -DriveLetter $Letter -DevDrive -FileSystem ReFS -NewFileSystemLabel agentdeck-dev -Confirm:$false fsutil devdrv trust \"${Letter}:\" New-Item -ItemType Directory -Force -Path 'V:\\wt' | Out-Null 2. Windows не подключает файл диска после перезагрузки сама — задача подключает его при старте. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Attach = 'C:\\DevDrives\\attach-agentdeck.txt' \"select vdisk file=`\"$Vhd`\"`r`nattach vdisk\" | Set-Content -Encoding ascii $Attach Register-ScheduledTask -TaskName agentdeck-devdrive-attach -Action (New-ScheduledTaskAction -Execute diskpart.exe -Argument \"/s `\"$Attach`\"\") -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest -Force 3. Без командной строки: «Параметры → Система → Память → Диски и тома → Создать Dev Drive».",
+        "seal": {
+          "png": "9d208a9e7b1e0e37",
+          "text": "780372da78d071ca"
+        }
+      },
+      "darkEn": {
+        "file": "04-fallback.dark.en.png",
+        "masked": 0,
+        "width": 896,
+        "height": 939,
+        "shotAt": "2026-11-17T18:31:16.714Z",
+        "text": "Work volume On, but not in use A separate fast volume for what agents write as thousands of small files: temporary folders of sessions and checks, task and branch copies. Main projects and settings stay where they are. Off by default. The volume is not used — everything goes to the old places Reason: no volume under V:\\wt Root V:\\wt Dev Drive trust not checked without administrator rights Task and branch copies on the volume Temporary folders on the volume Why it is faster How to set up the volume No volume yet — PowerShell commands. Run them, then turn the volume on above. 1. PowerShell as administrator: a disk file up to 85 GB (takes only what is written), a ReFS Dev Drive volume, trust and the root. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Letter = 'V' New-Item -ItemType Directory -Force -Path (Split-Path $Vhd) | Out-Null $s = Join-Path $env:TEMP agentdeck-vd.txt \"create vdisk file=`\"$Vhd`\" maximum=87040 type=expandable`r`nselect vdisk file=`\"$Vhd`\"`r`nattach vdisk`r`ncreate partition primary`r`nassign letter=$Letter\" | Set-Content -Encoding ascii $s diskpart /s $s Format-Volume -DriveLetter $Letter -DevDrive -FileSystem ReFS -NewFileSystemLabel agentdeck-dev -Confirm:$false fsutil devdrv trust \"${Letter}:\" New-Item -ItemType Directory -Force -Path 'V:\\wt' | Out-Null 2. Windows does not reattach the disk file after a reboot by itself — a task attaches it at startup. $Vhd = 'C:\\DevDrives\\agentdeck.vhdx'; $Attach = 'C:\\DevDrives\\attach-agentdeck.txt' \"select vdisk file=`\"$Vhd`\"`r`nattach vdisk\" | Set-Content -Encoding ascii $Attach Register-ScheduledTask -TaskName agentdeck-devdrive-attach -Action (New-ScheduledTaskAction -Execute diskpart.exe -Argument \"/s `\"$Attach`\"\") -Trigger (New-ScheduledTaskTrigger -AtStartup) -User SYSTEM -RunLevel Highest -Force 3. Without a command line: Settings → System → Storage → Disks & volumes → Create Dev Drive.",
+        "seal": {
+          "png": "5f03be704dc425dc",
+          "text": "e4fd100608fb4068"
+        }
+      }
+    }
+  ]
+}

@@ -246,6 +246,7 @@ export function createToolEventTap(deps: ToolEventTapDeps): ObserverTap {
         parentToolUseId: event.parentToolUseId?.slice(0, 256) ?? null,
         tool: event.name.slice(0, 256),
         target: excerptOf(task.mask, facts.target, TARGET_MAX) ?? '',
+        ...(event.messageId ? { messageId: event.messageId.slice(0, 256) } : {}),
       },
     });
     journaledOf(task).add(key);

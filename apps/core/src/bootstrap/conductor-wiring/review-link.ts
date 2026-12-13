@@ -7,7 +7,8 @@ import {
 import type { ConductorWiringDeps } from './conductor-wiring.types.ts';
 
 /**
- * Зона F8 этапа 10 — ревью MR по ссылке: бриф (база диффа, нити MR, замечания для правки) и
+ * Зона F8 этапа 10 — ревью MR по ссылке: бриф (база диффа, нити MR; замечания для правки — общий
+ * `fix-brief.ts` через `lead.ts`) и
  * публикация итога заметкой в MR раньше публикатора. Сама проводка — `bootstrap/review-link-wiring`;
  * одна на одни `deps` (`reviewLinkWiringFor`): ручка `POST /v1/review-link` и крючки — общий объект.
  */

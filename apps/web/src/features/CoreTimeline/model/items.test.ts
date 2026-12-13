@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TaskView } from '@agentdeck/contracts/core/task-view';
 import type { SseEvent } from '@entities/CoreTask';
+import { decisionsEn } from '@shared/config/i18n/core-timeline/decisions.en';
+import { decisionsRu } from '@shared/config/i18n/core-timeline/decisions.ru';
 import { foldEvents } from './fold';
 import { decisionKeys, timelineItems, tokenTotal } from './items';
 import { signalRows } from './signals';
@@ -146,5 +148,16 @@ describe('лента и вид ядра', () => {
     });
     expect(decisionKeys('nope', 'run')).toBeNull();
     expect(decisionKeys('check', null)).toBeNull();
+  });
+
+  it('F-162: отказ отката идти по ссылке — свой исход владения со своим заголовком, не «Вне своих путей»', () => {
+    expect(decisionKeys('ownership', 'link-refused')?.headline).toBe(
+      'coreTimeline.decisions.ownership.outcomes.link-refused',
+    );
+    for (const texts of [decisionsRu, decisionsEn]) {
+      const { outcomes } = texts.ownership;
+      expect(outcomes['link-refused']).toBeTruthy();
+      expect(outcomes['link-refused']).not.toBe(outcomes.outside);
+    }
   });
 });

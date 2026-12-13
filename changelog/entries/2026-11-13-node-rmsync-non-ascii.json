@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Панель, ядро и сторож удаляют файлы с нелатинскими путями и на Node 23–24.13 под Windows",
+    "en": "The panel, the core and the watchdog delete non-ASCII paths on Node 23–24.13 under Windows too"
+  },
+  "summary": {
+    "ru": "Node с 23.0 по 24.13 на Windows молча не удаляет через fs.rmSync файл или каталог, в пути которого есть нелатинская буква; битую ссылку на каталог тоже молча оставляет. У пользователя с кириллицей в профиле или пути проекта оставались временные каталоги, файлы сеанса и файл описания хоста сессии с ключами, а pnpm keepalive:off не снимал автозапуск сторожа. Теперь каждый процесс сервера и ядра и команды pnpm из tools/ один раз проверяют удаление при старте и на сломанной версии удаляют такие пути сами; на исправной версии ничего не меняется.",
+    "en": "Node 23.0 through 24.13 on Windows silently fails to delete a file or directory whose path contains a non-ASCII letter via fs.rmSync, and silently keeps a dangling link to a directory. A user with Cyrillic in the profile or project path was left with temporary directories, session files and the session host description file holding keys, and pnpm keepalive:off did not remove the watchdog autostart. Now every server and core process and the pnpm commands in tools/ check deletion once at start and remove such paths themselves on a broken version; nothing changes on a healthy one."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Сервер, ядро и все процессы ядра (хост сессии, сторож, хост звеньев, мост MCP, заглушка модели) удаляют пути с нелатинскими буквами и ссылки на каталоги на Node 23.0–24.13 под Windows: временные каталоги и файлы сеанса не копятся, файл описания хоста сессии с ключами не остаётся на диске.",
+        "en": "The server, the core and every core process (session host, keeper, hop host, MCP bridge, model stub) delete non-ASCII paths and links to directories on Node 23.0–24.13 under Windows: temporary directories and session files do not pile up, the session host description file with keys does not stay on disk."
+      },
+      "how": {
+        "ru": "При старте процесса проба удаляет во временном каталоге файл и каталог с «ü» и ссылку на каталог, затем читает назад. Только если что-то осталось, fs.rmSync заменяется обёрткой: сначала штатный вызов с его проверками и ошибками, затем поштучное удаление того, что он оставил. Дочищается только та же запись диска, что была до вызова: файл, заново созданный другим процессом под тем же именем, не трогается.",
+        "en": "At process start a probe deletes a file and a directory with «ü» and a link to a directory in the temp directory, then reads back. Only if something is left is fs.rmSync replaced with a wrapper: the stock call with its checks and errors first, then piece-by-piece removal of whatever it left. Only the same disk entry as before the call is cleaned up: a file recreated under the same name by another process is left alone."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "pnpm keepalive:off и pnpm keepalive:app:off при кириллице в профиле Windows снимают автозапуск сторожа, его pid-файл и окно приложения при старте; так же чинятся pnpm tests, pnpm mobile:apk, pnpm mobile:clean и pnpm dev:restart.",
+        "en": "pnpm keepalive:off and pnpm keepalive:app:off remove the watchdog autostart, its pid file and the app window at start when the Windows profile has Cyrillic in it; pnpm tests, pnpm mobile:apk, pnpm mobile:clean and pnpm dev:restart get the same repair."
+      }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "pnpm run doctor называет затронутую версию Node и рекомендует Node 22 LTS или 24.14+; предупреждение не блокирует запуск.",
+        "en": "pnpm run doctor names the affected Node version and recommends Node 22 LTS or 24.14+; the warning does not block start."
+      }
+    },
+    {
+      "kind": "docs",
+      "text": {
+        "ru": "В разделе починки — симптом, причина и что сделать, если удалённые файлы остаются на диске.",
+        "en": "The troubleshooting guide covers the symptom, cause and remedy when deleted files stay on disk."
+      }
+    }
+  ]
+}

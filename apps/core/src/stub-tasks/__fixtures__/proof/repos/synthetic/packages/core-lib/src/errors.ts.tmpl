@@ -1,0 +1,16 @@
+export type LedgerErrorCode =
+  | 'invalid-amount'
+  | 'currency-mismatch'
+  | 'unknown-account'
+  | 'invalid-date'
+  | 'invalid-transfer';
+
+export class LedgerError extends Error {
+  readonly code: LedgerErrorCode;
+
+  constructor(code: LedgerErrorCode, message: string) {
+    super(message);
+    this.name = 'LedgerError';
+    this.code = code;
+  }
+}

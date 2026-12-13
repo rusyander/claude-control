@@ -49,7 +49,7 @@ describe('verifier/mutate runPlan (G6)', () => {
       'not-applied',
       'survived',
     ]);
-    expect(results[4]?.detail).toMatch(/не собрался/);
+    expect(results[4]?.detail).toMatch(/did not compile/);
     expect(readFileSync(join(dir, 'src', 'sum.mjs'), 'utf8')).toBe(SOURCE);
     expect(journals(dir)).toEqual([]);
     // база одна на (spec, test): один зелёный прогон и по прогону на каждый применённый мутант
@@ -63,9 +63,18 @@ describe('verifier/mutate runPlan (G6)', () => {
       root: dir,
       runner: fakeRunner(dir, () => ran('skipped')),
     });
+    // F-360: две причины красной базы называются по-разному — пропущенный тест и тест, которого нет.
     expect(skipped[0]).toMatchObject({
       outcome: 'baseline-red',
-      detail: expect.stringMatching(/пропущен/),
+      detail: 'test skipped — no passing run',
+    });
+    const missing = await runPlan([row('a + b', 'a - b')], {
+      root: dir,
+      runner: fakeRunner(dir, () => ({ kind: 'ran', tests: [], fileErrors: [], exit: 0 })),
+    });
+    expect(missing[0]).toMatchObject({
+      outcome: 'baseline-red',
+      detail: 'no test with that name (or skipped)',
     });
   });
 
@@ -99,7 +108,8 @@ describe('verifier/mutate runPlan (G6)', () => {
     const dir = repo();
     let guard: ReturnType<typeof foreignMutation> = null;
     let journal:
-      { pid: number; files: Record<string, { before: string; written: string[] }> } | undefined;
+      | { pid: number; files: Record<string, { before: string; written: string[] }> }
+      | undefined;
     const runner: TestRunner = {
       run: async () => {
         const source = readFileSync(join(dir, 'src', 'sum.mjs'), 'utf8');
@@ -159,7 +169,7 @@ describe('verifier/mutate runPlan (G6)', () => {
       runner: fakeRunner(dir, byBehaviour),
       progress: (l) => lines.push(l),
     });
-    expect(lines[0]).toMatch(/вернул 1 файл/);
+    expect(lines[0]).toMatch(/restored 1 file\(s\)/);
     expect(results[0]?.outcome).toBe('killed');
     expect(readFileSync(file, 'utf8')).toBe(SOURCE);
     expect(journals(dir)).toEqual([]);
@@ -167,7 +177,7 @@ describe('verifier/mutate runPlan (G6)', () => {
     plant('export const add = () => 42; // human edit\n');
     await expect(
       runPlan([row('a + b', 'a - b')], { root: dir, runner: fakeRunner(dir, byBehaviour) }),
-    ).rejects.toThrow(/изменён после смерти прогона/);
+    ).rejects.toThrow(/changed after the run died/);
     expect(readFileSync(file, 'utf8')).toBe('export const add = () => 42; // human edit\n');
   });
 
@@ -198,7 +208,7 @@ describe('verifier/mutate runPlan (G6)', () => {
     expect(readFileSync(join(dir, 'src', 'sum.mjs'), 'utf8')).toBe(SOURCE);
     const plain = mkdtempSync(join(tmpdir(), 'mut-plain-'));
     await expect(runPlan([row('a + b', 'a - b')], { root: plain })).rejects.toThrow(
-      /не рабочее дерево git/,
+      /is not a git work tree/,
     );
   });
 
@@ -226,7 +236,7 @@ describe('verifier/mutate runPlan (G6)', () => {
         io,
         pid: dead,
       }),
-    ).rejects.toThrow(/НЕ ВЕРНУЛИСЬ.*sum\.mjs/);
+    ).rejects.toThrow(/did not come back.*sum\.mjs/);
     expect(journals(dir)).toEqual([`journal-${dead}.json`]);
     expect(readFileSync(join(dir, 'src', 'sum.mjs'), 'utf8')).not.toBe(SOURCE);
     // следующий старт с честной записью возвращает файл по журналу и только потом мутирует
@@ -247,7 +257,7 @@ describe('verifier/mutate plan + command', () => {
       MutateRefusal,
     );
     expect(() => parsePlan(JSON.stringify([row('', 'b')]), 'p.json')).toThrow(/find/);
-    expect(() => parsePlan('[', 'p.json')).toThrow(/не JSON/);
+    expect(() => parsePlan('[', 'p.json')).toThrow(/is not JSON/);
     expect(() => parsePlan('[]', 'p.json')).toThrow(MutateRefusal);
   });
 
@@ -275,7 +285,7 @@ describe('verifier/mutate plan + command', () => {
     expect(await runMutateCommand([plan([row('a + b', 'a - b')]), '--root', plain], io, deps)).toBe(
       2,
     );
-    expect(lines.at(-1)).toMatch(/не рабочее дерево git/);
+    expect(lines.at(-1)).toMatch(/is not a git work tree/);
     expect(await runMutateCommand(['--frob'], io, deps)).toBe(2);
     expect(lines.at(-1)).toMatch(/^usage: .* mutate <plan\.json>/);
   });

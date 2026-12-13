@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-05",
+  "title": "CLI help lists every command with flags and an example",
+  "prompt": "`ledgerly help` сейчас одна строка, из неё не понять, какие флаги у transfer. Сделай нормальную справку: все команды, у каждой её флаги и один пример запуска. С `--lang ru` — по-русски. Неизвестная команда показывает ту же справку.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": false,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

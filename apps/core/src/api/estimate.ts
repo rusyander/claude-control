@@ -1,4 +1,8 @@
-import { ESTIMATE_BODY_LIMIT, parseEstimateBody } from '@agentdeck/contracts/core/estimate';
+import {
+  ESTIMATE_BODY_LIMIT,
+  parseEstimateBody,
+  type EstimateReply,
+} from '@agentdeck/contracts/core/estimate';
 import { leadConfigOf } from '../conductor/classify/index.ts';
 import { estimateTask, replayEstimate, scenarioRefOf } from '../conductor/estimate/index.ts';
 import {
@@ -10,6 +14,7 @@ import {
   leadEstimate,
   leadReplyOf,
 } from '../conductor/intake/index.ts';
+import type { LearnedTable } from '../economy/learned/index.ts';
 import { decideAuthority } from '../policy/authority/authority.ts';
 import { proofOfBody } from './body-proof.ts';
 import { apiError, commandStatus } from './errors.ts';
@@ -23,6 +28,22 @@ import type { FastifyInstance } from 'fastify';
  * Дальше — `estimateTask`: 202 новая задача, 200 повтор того же `cmdId`, 422 задачи нет.
  * Среды деления (git, пробы) нет — 501 «не подключено», а не задача без предпроверки.
  */
+
+/**
+ * Выученное для цены планов-кандидатов (P229d); среды деления нет — цены нет, план назван. Таблицу
+ * берёт только строка слияния блока `lead`, а `history` перечитывает журналы всех задач и сдвигает
+ * отметку фонового обновления, поэтому блок сначала собирается без таблицы: нет строки слияния —
+ * он готов, есть — собирается заново с таблицей. Задача не ведущего блока не имеет — таблица не нужна.
+ */
+async function leadWithLearned(
+  ctx: RouteContext,
+  replyLead: (learned: LearnedTable | null) => EstimateReply['lead'],
+): Promise<EstimateReply['lead']> {
+  const plain = replyLead(null);
+  if (!plain?.fusion) return plain;
+  const history = ctx.env.split()?.history;
+  return replyLead(history ? await history() : null);
+}
 
 export function registerEstimate(app: FastifyInstance, ctx: RouteContext): void {
   // Свой предел: первое слово чата несёт вложения (`attachments`), общий предел API их не вмещает.
@@ -44,7 +65,10 @@ export function registerEstimate(app: FastifyInstance, ctx: RouteContext): void 
       groupIncomplete(ctx.registry, parsed.body.fields, parsed.body.cmdId, replayed.taskId);
     if (replayed && !cut) {
       // Повтор задачи ведущего несёт тот же блок `lead`, что и первый ответ.
-      const led = leadReplyOf(ctx.registry.live(replayed.taskId), leadConfigOf(ctx.env.layout));
+      const task = ctx.registry.live(replayed.taskId);
+      const led = await leadWithLearned(ctx, (learned) =>
+        leadReplyOf(task, leadConfigOf(ctx.env.layout), learned),
+      );
       // Повтор оценки группы (W3-18) называет ту же группу и все её задачи.
       const group = groupReplyOf(ctx.registry, replayed.taskId);
       return reply
@@ -87,9 +111,9 @@ export function registerEstimate(app: FastifyInstance, ctx: RouteContext): void 
           .code(422)
           .send(apiError('estimate-refused', 'Задача не создана', { problems: grouped.problems }));
       }
-      const led = leadReplyOf(
-        ctx.registry.live(grouped.reply.taskId),
-        leadConfigOf(ctx.env.layout),
+      const task = ctx.registry.live(grouped.reply.taskId);
+      const led = await leadWithLearned(ctx, (learned) =>
+        leadReplyOf(task, leadConfigOf(ctx.env.layout), learned),
       );
       return reply.code(grouped.status).send(led ? { ...grouped.reply, lead: led } : grouped.reply);
     }
@@ -116,8 +140,11 @@ export function registerEstimate(app: FastifyInstance, ctx: RouteContext): void 
         .code(422)
         .send(apiError('estimate-refused', 'Задача не создана', { problems: outcome.problems }));
     }
+    const task = lead.kind === 'lead' ? ctx.registry.live(outcome.reply.taskId) : undefined;
     const led =
-      lead.kind === 'lead' ? lead.replyLead(ctx.registry.live(outcome.reply.taskId)) : undefined;
+      lead.kind === 'lead'
+        ? await leadWithLearned(ctx, (learned) => lead.replyLead(task, learned))
+        : undefined;
     return reply.code(outcome.status).send(led ? { ...outcome.reply, lead: led } : outcome.reply);
   });
 }

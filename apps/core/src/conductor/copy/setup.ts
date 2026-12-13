@@ -131,7 +131,9 @@ async function installStage(
 ): Promise<InstallRun[]> {
   const run = deps.install ?? runInstall;
   const runs: InstallRun[] = [];
+  const pm = 'value' in input.profile ? input.profile.value.packageManager : null;
   for (const [i, step] of plan.steps.entries()) {
+    const pinned = pm && pm.name === step.command && pm.version !== '' ? pm.version : undefined;
     const logFile = join(
       deps.logDir,
       `install-${i + 1}-${step.command.replace(/[^\w.-]+/g, '_')}.log`,
@@ -144,6 +146,7 @@ async function installStage(
       timeoutMs: deps.timeoutMs ?? INSTALL_TIMEOUT_MS,
       logFile,
       firstLineOf: isErrorLine,
+      ...(pinned ? { pinned } : {}),
     }).catch((error: unknown): InstallOutcome => ({
       exit: null,
       timedOut: false,

@@ -20,16 +20,32 @@
     "./scenarios/llama-slots": {
       "types": "./src/scenarios/llama-slots.d.mts",
       "default": "./src/scenarios/llama-slots.mjs"
+    },
+    "./scenarios/review-lanes": {
+      "types": "./src/scenarios/review-lanes.d.mts",
+      "default": "./src/scenarios/review-lanes.mjs"
+    },
+    "./scenarios/delegation": {
+      "types": "./src/scenarios/delegation.d.mts",
+      "default": "./src/scenarios/delegation.mjs"
+    },
+    "./scenarios/fusion": {
+      "types": "./src/scenarios/fusion.d.mts",
+      "default": "./src/scenarios/fusion.mjs"
+    },
+    "./clients/call": {
+      "types": "./src/clients/call.ts",
+      "default": "./src/clients/call.ts"
     }
   },
   "scripts": {
-    "type-check": "tsc --noEmit",
+    "type-check": "node ../../node_modules/typescript7/bin/tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^5.1.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.0"
   }
 }

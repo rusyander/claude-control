@@ -1,5 +1,6 @@
 export {
   CORE_BACKOFF_MAX_MS,
+  CORE_BOOT_MS,
   CORE_BACKOFF_MIN_MS,
   CORE_FAULT_FAILS,
   CORE_FAULT_WINDOW_MS,
@@ -21,7 +22,7 @@ export {
   coreLaunchEnv,
   launchCore,
 } from './launch.ts';
-export { createCoreProbe, readCoreExit, readCoreLogTail } from './probe.ts';
+export { createCoreProbe, readCoreExit, readCoreLockPid, readCoreLogTail } from './probe.ts';
 export {
   autostartArgs,
   CORE_AUTOSTART_NAME_ENV,

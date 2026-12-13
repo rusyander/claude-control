@@ -34,15 +34,18 @@ export type StartedHold =
  * под шаблоном планового — иначе правка модели оставила бы шаг на том же маршруте). Модель, которой
  * нет в прочитанном списке моделей маршрута, не предлагается: клик упёрся бы в отказ `compat`
  * `model_absent` и сжёг бы попытки шага. Платный ключ API — только при «платном при отказе» задачи.
+ * `keep(offer)` — суд над самим кликом: вариант, после которого шаг упал бы отказом пола ревьюера
+ * (ревьюер ниже класса автора), не предлагается — клик кончил бы шаг `no-route` (этап 18).
  */
 export function offersOf(
   input: Pick<TierInput, 'paidOnRefusal' | 'servedModels'>,
   planned: AllowedRoute,
   usable: readonly AllowedRoute[],
+  keep: (offer: string) => boolean = () => true,
 ): string[] {
   const out: string[] = [];
   const add = (o: string): void => {
-    if (!out.includes(o)) out.push(o);
+    if (!out.includes(o) && keep(o)) out.push(o);
   };
   const served = (r: AllowedRoute): boolean => {
     const list = input.servedModels?.(r.route.id) ?? null;
@@ -99,6 +102,7 @@ export function startedHold(
   usable: readonly AllowedRoute[],
   skipped: readonly TierSkip[],
   fits: (route: AllowedRoute) => boolean,
+  keep: (offer: string) => boolean = () => true,
 ): StartedHold {
   if (input.started !== true) return null;
   const planned = plannedOf(input, pool, fits);
@@ -117,5 +121,5 @@ export function startedHold(
       (s) => s.route.adapter === planned.adapter && s.route.route.kind === 'cli-login',
     ) ??
     null;
-  return { kind: 'wait', planned, skip, offers: offersOf(input, planned, usable) };
+  return { kind: 'wait', planned, skip, offers: offersOf(input, planned, usable, keep) };
 }

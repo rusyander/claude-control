@@ -65,7 +65,7 @@ describe('set-model / set-cli (G9, P80)', () => {
       envelope(t, 'set-model', {
         scope: 'step',
         scopeId: stepId,
-        model: 'claude-opus-5',
+        model: 'claude-opus-5-5',
         effort: 'high',
         timing: 'safe-point',
       }),
@@ -74,17 +74,17 @@ describe('set-model / set-cli (G9, P80)', () => {
     );
     expect(got).toMatchObject({
       status: 'applied',
-      outcome: { adapter: 'claude', route: 'cli-login:cli-login-claude', model: 'claude-opus-5' },
+      outcome: { adapter: 'claude', route: 'cli-login:cli-login-claude', model: 'claude-opus-5-5' },
     });
     expect(t.state.overrides.map((o) => [o.scope, o.field, o.value])).toEqual([
-      ['step', 'model', 'claude-opus-5'],
+      ['step', 'model', 'claude-opus-5-5'],
       ['step', 'effort', 'high'],
     ]);
     const routing = decideRouting(t.state, { stepId, unitId, def: WORK });
     expect(routing.tier).toMatchObject({
       ok: true,
       adapter: 'claude',
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       effort: 'high',
       sources: { model: 'override-step', effort: 'override-step' },
     });
@@ -157,9 +157,9 @@ describe('set-model / set-cli (G9, P80)', () => {
 
   it('P80: for every override row the command verdict and the step routing verdict agree', async () => {
     const cases = [
-      { model: 'claude-sonnet-5', ok: true },
+      { model: 'claude-sonnet-5-5', ok: true },
       { model: 'qwen3-coder', ok: true },
-      { model: 'qwen3-max', ok: false },
+      { model: 'qwen3.8-max', ok: false },
       { model: 'gpt-6', ok: false },
     ];
     for (const c of cases) {

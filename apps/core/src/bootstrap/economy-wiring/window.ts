@@ -2,7 +2,7 @@ import type { AdapterEvent } from '../../adapters/index.ts';
 import type { SessionBinding } from '../../conductor/model-tools/model-tools.types.ts';
 import { windowKey } from '../../journal/reduce/stage5.ts';
 import type { LiveTask } from '../../journal/resume.ts';
-import { decideWindow, type WindowBook } from '../../economy/window/index.ts';
+import { decideWindow, windowFactOf, type WindowBook } from '../../economy/window/index.ts';
 
 /**
  * Факт окна из потока сессии (план s5 зона L, G7): наблюдение уходит в книгу окон ядра (общую
@@ -25,15 +25,19 @@ export function journalWindow(
     : undefined;
   if (!session) return false;
   const routeId = session.route.id;
+  // Короткое окно на 99 % главнее длинного (P214): иначе шаг ушёл бы ступенью ниже в окно,
+  // которое вот-вот откажет.
+  const seen = event.limitKind === 'window' ? windowFactOf(event, now) : event;
   book.observe({
     routeId,
     limitKind: event.limitKind,
-    usedPct: event.usedPct,
-    resetAt: event.resetAt,
+    usedPct: seen.usedPct,
+    resetAt: seen.resetAt,
     refusal: event.refusal,
     warning: event.warning,
     source: 'cli-event',
     at: now,
+    window: seen.window,
   });
   const d = decideWindow(book.all(), routeId, event.limitKind, now);
   const key = windowKey(routeId, event.limitKind);

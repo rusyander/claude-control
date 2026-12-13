@@ -27,13 +27,18 @@ export const groupsEn: typeof groupsRu = {
       'the same lead as a single task. “To queue” puts the whole group on the board as one entry, ' +
       'and at start every task of the group carries that entry. The group launch button starts ' +
       'all its tasks; one that did not start is named with its reason, and a retry starts only ' +
-      'it. An XL-class goal becomes child tasks once its split is approved — see the “Core tasks” ' +
-      'help, section “The lead”.',
+      'it. An XL-class goal becomes child tasks once its split is approved, unless parts in one ' +
+      'repository run in parallel — then they are units of one task with integration; see the ' +
+      '“Core tasks” help, section “The lead”.',
     whatLanes: 'Groups are board lanes',
     whatLanesText:
       'The /groups address and the “Groups” menu entry lead to the “Core tasks” board with the ' +
       '“By group” filter. The number next to the menu entry and the “Groups” tile on “Overview” ' +
-      'count the open lanes.',
+      'count the open lanes. The “Inbox” filter works in lanes too: each lane’s “Inbox” column ' +
+      'shows “N of M”. A group also appears without a “group” launch: select «Inbox» and ' +
+      '«Queue» entries and press «Make a group» — the entries stay separate, and the tasks that ' +
+      'start from them get one group id and sit in one lane; «Remove from group» in the entry ' +
+      'window takes it out of its group.',
     whatReadOnly: 'Former runs are read only',
     whatReadOnlyText:
       'Group runs from before the switch sit under “Closed”: date, state and the plan’s groups ' +

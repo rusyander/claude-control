@@ -73,6 +73,15 @@ export interface FinalGateInput extends UnitRepo {
   scenarioRequired?: string[];
   /** Сколько раз итог гоняет недостающее и решает снова (по умолчанию 3). */
   rounds?: number;
+  /**
+   * Часть деления с единицей интеграции (s13): свои маски владения и маски соседей из журнала;
+   * нет — суд без части. В имена единиц реестра их переводит сам шлюз (`partUnitsOf`).
+   */
+  part?: {
+    own: readonly string[];
+    siblings: readonly (readonly string[])[];
+    foldCase: boolean;
+  };
 }
 
 export interface FinalGateOutcome {

@@ -8,6 +8,7 @@ import type { ProcessIdentity } from './process-table.ts';
 import { writeFileAtomic } from './safe-io/atomic-write.ts';
 import { readBytesSync } from './safe-io/files.ts';
 import { pinEnv } from './spawn.ts';
+import { KEEPER_EXIT_FILE, KEEPER_SPEC_FILE } from './kept-files.ts';
 
 /**
  * Запуск через хранителя (keeper): служебный процесс ядра, который ПЕРЕЖИВАЕТ ядро (свой
@@ -26,8 +27,13 @@ import { pinEnv } from './spawn.ts';
  */
 
 export const KEEPER_MAIN = fileURLToPath(new URL('./keeper-main.ts', import.meta.url));
-export const KEEPER_SPEC_FILE = 'keeper-spec.json';
-export const KEEPER_EXIT_FILE = 'keeper-exit.json';
+export { KEEPER_EXIT_FILE, KEEPER_SPEC_FILE };
+
+/**
+ * Хранитель ушёл раньше, чем прочитана его личность, и файла выхода нет: node упал на старте
+ * (под нагрузкой). Причина не названа — сомнение, а не отказ: запуск повторяется один раз.
+ */
+export const KEEPER_GONE = 'keeper gone before its identity was read';
 
 export interface KeptSpec {
   command: string;
@@ -58,7 +64,8 @@ export interface KeeperSpec {
 export type KeptExit = { code: number | null; signal: string | null } | { refused: string };
 
 export type KeptLaunch =
-  { ok: true; identity: ProcessIdentity } | { ok: false; reason: string; pid?: number };
+  | { ok: true; identity: ProcessIdentity }
+  | { ok: false; reason: string; pid?: number };
 
 export async function launchKept(spec: KeptSpec): Promise<KeptLaunch> {
   const os = spec.os ?? currentOs();
@@ -102,8 +109,7 @@ export async function launchKept(spec: KeptSpec): Promise<KeptLaunch> {
     pid: started.pid,
     reason:
       'absent' in identity
-        ? (describeKeptExit(readKeptExit(spec.stateDir)) ??
-          'keeper gone before its identity was read')
+        ? (describeKeptExit(readKeptExit(spec.stateDir)) ?? KEEPER_GONE)
         : `keeper identity unread: ${factReason(identity)}`,
   };
 }

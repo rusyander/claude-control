@@ -94,6 +94,7 @@ export function decideCopySetup(input: CopySetupInput | CopyCreateFailed): CopyS
     left.push({ kind: 'install-note', subject: note.subject, why: note.why });
 
   let installOk = true;
+  let installRunFailed = false;
   if (input.plan.unread) {
     installOk = false;
     left.push({ kind: 'install', subject: 'dependencies', why: input.plan.unread });
@@ -104,6 +105,7 @@ export function decideCopySetup(input: CopySetupInput | CopyCreateFailed): CopyS
     const where = run.step.root || '.';
     if (run.exit === 0 && !run.timedOut && !run.refused) continue;
     installOk = false;
+    installRunFailed = true;
     const why = installWhy(run);
     left.push({ kind: 'install', subject: `${cmd} in ${where}`, why });
     fail('install', run.tail || `${cmd}: ${why}`, run.firstError);
@@ -164,5 +166,6 @@ export function decideCopySetup(input: CopySetupInput | CopyCreateFailed): CopyS
     ...(failure ? { failure } : {}),
     brief,
     ...(input.deferred ? { installDeferred: true as const } : {}),
+    ...(installRunFailed ? { installFailed: true as const } : {}),
   };
 }

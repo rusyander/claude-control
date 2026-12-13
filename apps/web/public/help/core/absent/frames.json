@@ -8,14 +8,14 @@
       "file": "01-card.png",
       "masked": 0,
       "width": 1004,
-      "height": 278,
+      "height": 277,
       "shotAt": "2026-11-03T19:01:03.678Z",
       "text": "Ядро задач не запущено Запущенного ядра на этой машине нет, а надзор панели выключен (AGENTDECK_CORE_SUPERVISE=0): поднимать ядро панель не будет.",
       "en": {
         "file": "01-card.en.png",
         "masked": 0,
         "width": 1004,
-        "height": 278,
+        "height": 277,
         "shotAt": "2026-11-03T19:01:07.546Z",
         "text": "The task core is not running No core is running on this machine and the panel supervisor is off (AGENTDECK_CORE_SUPERVISE=0): the panel will not start the core.",
         "seal": {
@@ -27,7 +27,7 @@
         "file": "01-card.dark.png",
         "masked": 0,
         "width": 1004,
-        "height": 278,
+        "height": 277,
         "shotAt": "2026-11-03T19:01:11.212Z",
         "text": "Ядро задач не запущено Запущенного ядра на этой машине нет, а надзор панели выключен (AGENTDECK_CORE_SUPERVISE=0): поднимать ядро панель не будет.",
         "seal": {
@@ -39,7 +39,7 @@
         "file": "01-card.dark.en.png",
         "masked": 0,
         "width": 1004,
-        "height": 278,
+        "height": 277,
         "shotAt": "2026-11-03T19:01:15.059Z",
         "text": "The task core is not running No core is running on this machine and the panel supervisor is off (AGENTDECK_CORE_SUPERVISE=0): the panel will not start the core.",
         "seal": {

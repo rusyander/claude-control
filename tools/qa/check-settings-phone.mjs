@@ -64,7 +64,13 @@ const STATES = {
 const COMMAND = 'node "C:/repo/outside-relay-hook.mjs" --url http://127.0.0.1:5178';
 
 let apk = STATES.idle;
-let relay = { enabled: true, installed: false, shortTimeout: false, command: COMMAND };
+let relay = {
+  enabled: false,
+  switchedOn: true,
+  installed: false,
+  shortTimeout: false,
+  command: COMMAND,
+};
 let buildBusy = false;
 let built = 0;
 let cancels = 0;
@@ -111,7 +117,11 @@ await page.route('**/api/mobile/apk/install', (route) => {
 await page.route('**/api/outside/relay', (route) => {
   if (route.request().method() === 'PATCH') {
     relayPatch = route.request().postDataJSON();
-    relay = { ...relay, enabled: Boolean(relayPatch?.enabled) };
+    relay = {
+      ...relay,
+      enabled: Boolean(relayPatch?.enabled) && relay.installed,
+      switchedOn: Boolean(relayPatch?.enabled),
+    };
   }
   return route.fulfill({ json: relay });
 });
@@ -257,7 +267,13 @@ check(
 );
 
 // 8b. Выключено — панель хуки сняла, это не поломка: ни бейджа «хука нет», ни команды.
-relay = { enabled: false, installed: false, shortTimeout: false, command: COMMAND };
+relay = {
+  enabled: false,
+  switchedOn: false,
+  installed: false,
+  shortTimeout: false,
+  command: COMMAND,
+};
 await open(STATES.ready);
 check(
   (await page.getByText('хука нет', { exact: true }).count()) === 0,
@@ -266,13 +282,13 @@ check(
 check((await page.getByText(COMMAND).count()) === 0, 'выключено — команды нет');
 
 // 9. Хук стоит — команды нет.
-relay = { enabled: true, installed: true, shortTimeout: false, command: COMMAND };
+relay = { enabled: true, switchedOn: true, installed: true, shortTimeout: false, command: COMMAND };
 await open(STATES.ready);
 check((await page.getByText('хук стоит', { exact: true }).count()) === 1, 'хук стоит — бейдж');
 check((await page.getByText(COMMAND).count()) === 0, 'при стоящем хуке команды нет');
 
 // 10. Хук стоит с таймаутом по умолчанию (60 с) — предупреждение, не «хук стоит».
-relay = { enabled: true, installed: true, shortTimeout: true, command: COMMAND };
+relay = { enabled: true, switchedOn: true, installed: true, shortTimeout: true, command: COMMAND };
 await open(STATES.ready);
 check(
   (await page.getByText(/таймаут короче 10 минут/).count()) === 1,

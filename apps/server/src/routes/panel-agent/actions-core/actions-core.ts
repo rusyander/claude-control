@@ -9,6 +9,7 @@ import {
 import { CORE_ECONOMY_DEFAULTS, type ConfigView } from '@agentdeck/contracts/core/config';
 import type { ReportReply, TaskReply, TasksReply } from '@agentdeck/contracts/core/panel-api';
 import { definePanelAction, type AnyPanelAction } from '../registry.ts';
+import { CORE_BOARD_ACTIONS } from './core-board.ts';
 
 /**
  * Ядро задач для агента панели (этап 11, P151) — только чтение и только то, что нужно ведущему:
@@ -349,4 +350,5 @@ export const CORE_ACTIONS: readonly AnyPanelAction[] = [
   coreReport,
   coreLeadSettings,
   coreAgents,
+  ...CORE_BOARD_ACTIONS,
 ];

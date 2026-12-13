@@ -75,3 +75,43 @@ describe('hook decision row carries the CLI tool_use_id (stage 8 wave 0)', () =>
     expect(lastHookOutput()).toMatchObject({ road: 'hook', toolUseId: null });
   });
 });
+
+describe('the hook endpoint carries the CLI cwd into the backend-guard hold', () => {
+  it('a held call names the cwd; the same command from another folder is a different key', async () => {
+    const guarded = await startSessionStand({ backendGuard: () => ({}) });
+    try {
+      const post = async (cwd: unknown) => {
+        await fetch(`${guarded.url}/v1/session/hook`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${guarded.sessionToken}`,
+          },
+          body: JSON.stringify({ tool: 'Bash', input: { command: 'terraform destroy' }, cwd }),
+        });
+        // Строка права дороги хука (за ней — строка подъёма вопроса человеку).
+        const rows = readJournalLines(guarded.task.dir, guarded.task.taskId)
+          .lines.filter((l) => l.kind === 'decision')
+          .map(
+            (l) =>
+              (
+                l.data as {
+                  output: { road?: string; guard?: { cwd: string | null; callHash: string } };
+                }
+              ).output,
+          )
+          .filter((o) => o.road === 'hook');
+        return rows.at(-1)?.guard;
+      };
+      const staging = await post('/srv/infra/staging');
+      const prod = await post('/srv/infra/eu-prod');
+      const none = await post(7);
+      expect(staging?.cwd).toBe('/srv/infra/staging');
+      expect(prod?.cwd).toBe('/srv/infra/eu-prod');
+      expect(none?.cwd).toBeNull();
+      expect(new Set([staging?.callHash, prod?.callHash, none?.callHash]).size).toBe(3);
+    } finally {
+      await guarded.close();
+    }
+  });
+});

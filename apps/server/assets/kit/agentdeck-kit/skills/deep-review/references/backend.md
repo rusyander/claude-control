@@ -44,7 +44,7 @@ golang.org/x/tools/go/analysis/passes/nilness/cmd/nilness@latest ./pkg/...`, `st
 
 - **Resources:** `rows.Close()` deferred AND `rows.Err()` checked after the loop (pgx: `CollectRows`)
   — a loop ended by a network error otherwise returns a silently truncated list. `defer
-resp.Body.Close()` right after the `err` check.
+  resp.Body.Close()` right after the `err` check.
 - **Transactions:** `defer tx.Rollback()` right after `Begin`; the `Commit` error checked; no external
   call inside an open transaction — it holds the locks for the call's latency.
 - **Nil traps:** a write to a nil map panics; a typed nil pointer returned as `error` is non-nil; an

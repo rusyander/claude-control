@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
+import { freshShared } from '@agentdeck/contracts/core/fresh-read';
 import type { ProcessRow } from '../kill-tree.mjs';
 
 /**
@@ -45,6 +46,38 @@ export const execText: Exec = (command, args) =>
       done(undefined);
     }
   });
+
+interface SharedRead {
+  read: () => Promise<string | undefined>;
+  /** Спросившие, которые ещё не получили ответ: запись живёт, пока они есть. */
+  waiting: number;
+}
+
+const shared = new Map<string, SharedRead>();
+
+/** Сколько ключей держит общее чтение сейчас (для теста: после ответов должно быть 0). */
+export const sharedExecEntries = (): number => shared.size;
+
+/**
+ * `execText` для чтений таблиц ОС (`netstat -ano`, `lsof`): одно чтение, начатое после вопроса,
+ * на всех, кто спросил, пока шло прежнее (`freshShared`). Только для чтений без побочных действий.
+ * Запись ключа уходит, когда ответили всем спросившим: на macOS в ключе номер процесса или порт,
+ * и без этого карта копила бы запись на каждый спрошенный номер (F-169).
+ */
+export const sharedExec: Exec = (command, args) => {
+  const key = [command, ...args].join('\0');
+  let entry = shared.get(key);
+  if (!entry) {
+    entry = { read: freshShared(() => execText(command, args)), waiting: 0 };
+    shared.set(key, entry);
+  }
+  const mine = entry;
+  mine.waiting += 1;
+  return mine.read().finally(() => {
+    mine.waiting -= 1;
+    if (mine.waiting === 0 && shared.get(key) === mine) shared.delete(key);
+  });
+};
 
 function portOf(endpoint: string): number | undefined {
   const match = /:(\d+)$/.exec(endpoint.trim());
@@ -145,7 +178,7 @@ function linuxRows(wanted: ReadonlySet<number>, proc = '/proc'): TcpRow[] {
 export async function readTcpTable(
   wanted: ReadonlySet<number>,
   platform: string = process.platform,
-  exec: Exec = execText,
+  exec: Exec = sharedExec,
 ): Promise<TcpRow[] | undefined> {
   if (platform === 'win32') {
     const text = await exec('netstat', ['-ano']);

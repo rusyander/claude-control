@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: защита корней не останавливает шаг из-за работы ядра в копии соседней задачи",
+    "en": "Task core: root protection no longer stops a step over the core's work in a neighbour task's copy"
+  },
+  "summary": {
+    "ru": "Когда несколько задач идут одновременно, защита корней сверяет, что менялось за время шага вне его копии. Если в это время соседняя задача проходила финальную проверку, ядро собирало коммит в копии её куска, и защита считала это разрушением: шаг останавливался без причины. Теперь работа ядра в копии соседнего куска засчитывается его задаче, пока шаг этого куска идёт или проверяется.",
+    "en": "When several tasks run at once, root protection checks what changed outside a step's copy while the step ran. If a neighbour task was in its final check at that time, the core composed a commit in its piece's copy, and protection counted that as damage: the step stopped for no reason. Now the core's work in a neighbour piece's copy counts towards that task while the piece's step is running or being checked."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Сборка коммита и проверки ядра в копии куска соседней задачи во время её шага больше не останавливают шаг другой задачи.",
+        "en": "The core composing a commit and running checks in a neighbour task's piece copy during its step no longer stops another task's step."
+      },
+      "how": {
+        "ru": "Засчитываются только отрезки, когда шаг соседнего куска в работе или на проверке. Шаг, вставший на вопрос человеку или на предел кругов, копию не прикрывает, и изменение в ней остаётся находкой.",
+        "en": "Only the spans when the neighbour piece's step is running or being checked count. A step parked on a question to a person or at the round cap does not cover its copy, and a change there stays a finding."
+      }
+    }
+  ]
+}

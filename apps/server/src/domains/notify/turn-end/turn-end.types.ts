@@ -32,7 +32,13 @@ export interface TurnEndFacts {
 
 /** Почему конец хода — промежуточный и в Telegram не уходит. */
 export type IntermediateReason =
-  'continued' | 'interrupted' | 'subtask' | 'background' | 'wakeup' | 'progress' | 'empty';
+  | 'continued'
+  | 'interrupted'
+  | 'subtask'
+  | 'background'
+  | 'wakeup'
+  | 'progress'
+  | 'empty';
 
 /**
  * Итог разбора: задача закрыта, агент ждёт решения — или промежуточная

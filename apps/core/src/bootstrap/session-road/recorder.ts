@@ -43,5 +43,17 @@ export function journalRecorder(task: LiveTask): RouteRecorder {
     leak: (rid, reason) => {
       task.append({ kind: 'resource.leak', actor: 'core', data: { rid, reason } });
     },
+    signal: (record) => {
+      task.append({
+        kind: 'signal',
+        actor: 'core',
+        data: {
+          signal: record.signal,
+          severity: record.severity,
+          subject: record.subject,
+          detail: record.detail,
+        },
+      });
+    },
   };
 }

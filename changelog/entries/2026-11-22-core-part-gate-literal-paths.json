@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Часть деления, чей план назвал файлы, снова проходит свой шлюз",
+    "en": "A split part whose plan names files gets its own gate again"
+  },
+  "summary": {
+    "ru": "Итоговый шлюз части деления переводит пути, которыми часть владеет, в пакеты проекта: красная проверка на весь репозиторий откладывается, если пакетная проверка своих пакетов зелёная, а красное лежит в пакете соседней части. Планировщик обычно называет в плане конкретные файлы, а не каталоги целиком, и такой файл раньше не делал пакет своим. Шлюз части тогда не включался, и часть получала отказ за красное у соседа, которое тот ещё исправит. Теперь пакет, файл которого план части назвал явно, считается своим, а пакет, чьи файлы назвали только соседи, считается соседским.",
+    "en": "The final gate of a split part maps the paths the part owns onto project packages: a red whole-repo check is deferred when the package check of its own packages is green and the red lies in a sibling part's package. The planner usually names concrete files in a plan rather than whole directories, and such a file used to leave the package unowned. The part gate then stayed off and the part was refused for a red in a sibling package that the sibling would still fix. Now a package whose file the part's plan names explicitly counts as its own, and a package whose files only siblings name counts as a sibling's."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Шлюз части, чей план назвал файлы пакета, откладывает красную проверку на весь репозиторий, когда пакетная проверка своего пакета зелёная, а не отказывает за красное у соседа.",
+        "en": "The gate of a part whose plan names a package's files defers a red whole-repo check when the package check of its own package is green, instead of refusing for a red in a sibling package."
+      },
+      "how": {
+        "ru": "Пакет, который соседи держат целиком, своим от одного названного файла не становится, а маска с подстановкой вроде «*.ts» по-прежнему пакета не называет: такой пакет шлюз судит как раньше.",
+        "en": "A package the siblings hold whole does not become the part's own from one named file, and a wildcard mask such as «*.ts» still names no package: the gate judges such a package as before."
+      }
+    }
+  ]
+}

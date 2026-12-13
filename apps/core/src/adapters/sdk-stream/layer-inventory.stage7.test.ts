@@ -85,7 +85,7 @@ describe('user layer inventory (stage 7)', () => {
     expect(inv.agents).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'reviewer', model: 'haiku' }),
-        expect.objectContaining({ name: 'inheritor', model: null }),
+        expect.objectContaining({ name: 'inheritor', model: 'inherit' }),
       ]),
     );
     expect(inv.hooks.map((h) => [h.key, h.matcher, h.command])).toEqual([

@@ -109,6 +109,21 @@ export function CoreTopic() {
           <GuideStep title={tr('launchLead')} text={tr('launchLeadText')}>
             <HelpShot topic="core" scenario="launch" frame="09-lead" side="panel" />
           </GuideStep>
+          <GuideStep title={tr('launchPlanFloor')} text={tr('launchPlanFloorText')}>
+            <HelpShot topic="core" scenario="launch" frame="15-plan-floor" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('launchRoutes')} text={tr('launchRoutesText')}>
+            <HelpShot topic="core" scenario="launch" frame="16-routes" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('launchPieces')} text={tr('launchPiecesText')}>
+            <HelpShot topic="core" scenario="launch" frame="17-delegation-pieces" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('launchGrants')} text={tr('launchGrantsText')}>
+            <HelpShot topic="core" scenario="launch" frame="22-delegation-grants" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('launchLearned')} text={tr('launchLearnedText')}>
+            <HelpShot topic="core" scenario="launch" frame="18-learned-rings" side="panel" />
+          </GuideStep>
           <GuideStep title={tr('launchGroup')} text={tr('launchGroupText')}>
             <HelpShot topic="core" scenario="launch" frame="11-group-estimate" side="panel" />
             <HelpShot topic="core" scenario="launch" frame="12-group-launch" side="panel" />
@@ -119,6 +134,28 @@ export function CoreTopic() {
       {/* Схема — после шагов: путь задачи целиком читается, когда экран уже знаком. */}
       <HelpSection title={tr('launchDiagramTitle')}>
         <HelpDiagram topic="core" name="launch-to-steps" />
+      </HelpSection>
+
+      {/* Режим моделей ревью: таблица режимов, где выбрать, где видно; оговорка о локальном
+          маршруте — последней: она про то, что маршрут может ответить не той моделью. */}
+      <HelpSection title={tr('reviewModeTitle')} caption={tr('reviewModeCaption')}>
+        <FieldTable
+          nameHeader={tr('reviewModeHeader')}
+          descriptionHeader={tr('reviewModeWhat')}
+          rows={[row('reviewModeMixed'), row('reviewModeStrict'), row('reviewModeFast')]}
+        />
+        <GuideSteps>
+          <GuideStep title={tr('reviewModeSetting')} text={tr('reviewModeSettingText')}>
+            <HelpShot topic="core" scenario="launch" frame="13-review-mode" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('reviewModeWords')} text={tr('reviewModeWordsText')}>
+            <HelpShot topic="core" scenario="launch" frame="14-review-words" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('reviewModeSeen')} text={tr('reviewModeSeenText')} />
+        </GuideSteps>
+        <Callout tone="warning" title={tr('reviewModeLocalTitle')}>
+          {tr('reviewModeLocalText')}
+        </Callout>
       </HelpSection>
 
       {/* Ведущий: сначала весь путь схемой и словами, потом каждый поворот — класс, единицы,
@@ -142,13 +179,55 @@ export function CoreTopic() {
           items={[
             { title: tr('leadAsk'), text: tr('leadAskText') },
             { title: tr('leadUnits'), text: tr('leadUnitsText') },
+            { title: tr('leadCopyCfg'), text: tr('leadCopyCfgText') },
+            { title: tr('leadSubModel'), text: tr('leadSubModelText') },
             { title: tr('leadParallel'), text: tr('leadParallelText') },
             { title: tr('leadSpend'), text: tr('leadSpendText') },
             { title: tr('leadEscalation'), text: tr('leadEscalationText') },
             { title: tr('leadCross'), text: tr('leadCrossText') },
+          ]}
+        />
+        {/* Схема лестницы — перед карточками делегирования: они описывают её словами. */}
+        <HelpDiagram topic="core" name="delegation-ladder" />
+        <OptionCards
+          items={[
+            { title: tr('leadDelegation'), text: tr('leadDelegationText') },
+            { title: tr('leadPieceRisk'), text: tr('leadPieceRiskText') },
+            { title: tr('leadTripwire'), text: tr('leadTripwireText') },
+            { title: tr('leadKindChecks'), text: tr('leadKindChecksText') },
+            { title: tr('leadHandOff'), text: tr('leadHandOffText') },
             { title: tr('leadPromotion'), text: tr('leadPromotionText') },
             { title: tr('leadIntegration'), text: tr('leadIntegrationText') },
             { title: tr('leadXl'), text: tr('leadXlText') },
+          ]}
+        />
+      </HelpSection>
+
+      {/* Слияние планов: схема, потом путь человека — включить, цена, вердикт, — затем то, что
+          ядро делает само: вердикты судьи, кандидаты, судья. */}
+      <HelpSection title={tr('fusionTitle')} caption={tr('fusionCaption')}>
+        <HelpDiagram topic="core" name="fusion-plans" />
+        <GuideSteps>
+          <GuideStep title={tr('fusionOn')} text={tr('fusionOnText')}>
+            <HelpShot topic="core" scenario="launch" frame="19-fusion-switch" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('fusionCost')} text={tr('fusionCostText')}>
+            <HelpShot topic="core" scenario="launch" frame="20-fusion-estimate" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('fusionVerdict')} text={tr('fusionVerdictText')}>
+            <HelpShot topic="core" scenario="launch" frame="21-fusion-verdict" side="panel" />
+          </GuideStep>
+        </GuideSteps>
+        <FieldTable
+          nameHeader={tr('fusionVerdictHeader')}
+          descriptionHeader={tr('fusionVerdictWhat')}
+          rows={[row('fusionPick'), row('fusionMerge'), row('fusionOwn')]}
+        />
+        <OptionCards
+          items={[
+            { title: tr('fusionWhen'), text: tr('fusionWhenText') },
+            { title: tr('fusionCandidate'), text: tr('fusionCandidateText') },
+            { title: tr('fusionJudge'), text: tr('fusionJudgeText') },
           ]}
         />
       </HelpSection>
@@ -190,6 +269,9 @@ export function CoreTopic() {
           </GuideStep>
           <GuideStep title={tr('timelineReport')} text={tr('timelineReportText')}>
             <HelpShot topic="core" scenario="timeline" frame="04-report" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('timelineSaving')} text={tr('timelineSavingText')}>
+            <HelpShot topic="core" scenario="delegation" frame="01-feed-saving" side="panel" />
           </GuideStep>
         </GuideSteps>
         <FieldTable

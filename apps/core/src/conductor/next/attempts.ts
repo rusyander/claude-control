@@ -1,5 +1,6 @@
 import type { Scenario, StepDef } from '@agentdeck/contracts/core/scenario';
 import type { StepRecord, TaskFoldState } from '../../journal/reduce/reduce.types.ts';
+import { blockingFindingsOf, type UnitsView } from '../gates/siblings.ts';
 import { END_REASON, type Attempt, type UnitView } from './next.types.ts';
 
 /**
@@ -48,6 +49,16 @@ export function latest(view: UnitView, defId: string): Attempt | undefined {
   return list?.[list.length - 1];
 }
 
+/**
+ * Последняя сданная попытка шага сценария. Устаревание судится по ней, а не по последней попытке:
+ * пропуск правки «review-clean» после сданной правки (настоящий прогон этапа 13, be-m-01e) не
+ * отменяет того, что дерево сменилось, — иначе финальная проверка считалась бы свежей.
+ */
+export function latestDone(view: UnitView, defId: string): Attempt | undefined {
+  const list = view.byDef.get(defId) ?? [];
+  return list.findLast((a) => a.rec.state === 'done');
+}
+
 /** Код причины конца шага: `step.ended.reason` начинается с него (`<code>: подробности`). */
 export function endCode(rec: StepRecord): string {
   const reason = rec.reason ?? '';
@@ -55,8 +66,12 @@ export function endCode(rec: StepRecord): string {
   return colon < 0 ? reason : reason.slice(0, colon);
 }
 
-export function hasBlocking(rec: StepRecord): boolean {
-  return (rec.claim?.call.findings ?? []).some((f) => f.severity === 'blocking');
+/**
+ * Ревью держит единицу: есть блокирующая находка, кроме находок по файлам соседней единицы
+ * деления (`gates/siblings.ts`, тот же помощник, что у ворот ревью).
+ */
+export function hasBlocking(rec: StepRecord, units: UnitsView): boolean {
+  return blockingFindingsOf(rec.claim?.call.findings, units, rec.unitId).length > 0;
 }
 
 /** Сколько раз шаг сценария кончился без исхода (G14: одна свежая попытка, потом точка 6). */
@@ -68,7 +83,8 @@ export function noOutcomeCount(view: UnitView, defId: string): number {
 
 /**
  * Шаг сценария закрыт: последняя попытка `done`/`skipped` и не устарела. Устарела — если зависимость
- * перезапустилась позже неё, или (ревью) правка после неё закончилась `done`: ревью ⇄ правка (G14).
+ * сдана позже неё, или (ревью) правка после неё закончилась `done`: ревью ⇄ правка (G14). Судит
+ * сданная попытка, а не последняя: более поздний пропуск сданное не отменяет.
  */
 export function satisfied(view: UnitView, scenario: Scenario, def: StepDef): boolean {
   const last = latest(view, def.id);
@@ -87,23 +103,23 @@ export function staleBy(
     // Ответ ревьюерам не устаревает от повторной публикации: она и несёт его ответы (G15),
     // иначе ответ ⇄ публикация крутились бы без конца.
     if (def.kind === 'answer-reviewers' && kindOf(scenario, dep) === 'publish') continue;
-    const d = latest(view, dep);
-    if (d && d.rec.state === 'done' && d.rec.startedSeq > last.rec.startedSeq) return dep;
+    const d = latestDone(view, dep);
+    if (d && d.rec.startedSeq > last.rec.startedSeq) return dep;
   }
   if (def.kind === 'final-gate') {
     // Ответ ревьюерам мог принести правку кода: финальная проверка и публикация — заново, ДО
     // того как ответы уйдут (05 §After publish, G15): ответы шлёт только шаг публикации.
     for (const answer of scenario.steps) {
       if (answer.kind !== 'answer-reviewers') continue;
-      const a = latest(view, answer.id);
-      if (a && a.rec.state === 'done' && a.rec.startedSeq > last.rec.startedSeq) return answer.id;
+      const a = latestDone(view, answer.id);
+      if (a && a.rec.startedSeq > last.rec.startedSeq) return answer.id;
     }
   }
   if (def.kind !== 'review') return null;
   for (const fix of scenario.steps) {
     if (fix.kind !== 'fix' || !fix.after.includes(def.id)) continue;
-    const f = latest(view, fix.id);
-    if (f && f.rec.state === 'done' && f.rec.startedSeq > last.rec.startedSeq) return fix.id;
+    const f = latestDone(view, fix.id);
+    if (f && f.rec.startedSeq > last.rec.startedSeq) return fix.id;
   }
   return null;
 }
@@ -113,18 +129,37 @@ export function staleBy(
  * и второе ревью (`crossOf` на это ревью): его блокирующая находка ведёт к правке, когда у первого
  * их нет; чистое второе ревью блокирующее первое не снимает — его вердикт ничего не одобряет.
  */
-export function reviewOf(scenario: Scenario, fix: StepDef, view?: UnitView): StepDef | undefined {
+export function reviewOf(
+  scenario: Scenario,
+  fix: StepDef,
+  view?: UnitView,
+  units: UnitsView = {},
+): StepDef | undefined {
   const primary = scenario.steps.find((s) => s.kind === 'review' && fix.after.includes(s.id));
   if (!view || !primary) return primary;
   const blocked = (d: StepDef): boolean => {
     const a = latest(view, d.id);
-    return a !== undefined && hasBlocking(a.rec);
+    return a !== undefined && hasBlocking(a.rec, units);
   };
   if (blocked(primary)) return primary;
   const cross = scenario.steps.find(
     (s) => s.kind === 'review' && s.crossOf === primary.id && blocked(s),
   );
   return cross ?? primary;
+}
+
+/**
+ * Хоть один шаг единицы сдан после попытки `after` — средство отказа сработало: публикация
+ * (`publish.ts`) или финальная проверка (`final-gate-red.ts`) идёт снова.
+ */
+export function remedied(view: UnitView, after: Attempt): boolean {
+  for (const list of view.byDef.values()) {
+    for (const a of list) {
+      if (a.stepId === after.stepId) continue;
+      if (a.rec.state === 'done' && a.rec.startedSeq > after.rec.startedSeq) return true;
+    }
+  }
+  return false;
 }
 
 function kindOf(scenario: Scenario, id: string): string | undefined {

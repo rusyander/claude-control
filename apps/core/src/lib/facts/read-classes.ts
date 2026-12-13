@@ -139,8 +139,11 @@ export const READ_CLASSES = {
     onUnknown: 'retry-until',
     retryUntilMs: 30 * 60_000,
   },
-  /** Покопийный конфиг git (`pushurl`, `hooksPath`, `alias.*`): дрейф закрытия. */
-  'git.worktree-config': { name: 'git.worktree-config', timeoutMs: 5_000, onUnknown: 'refuse' },
+  /**
+   * Покопийный конфиг git (`pushurl`, `hooksPath`, `alias.*`): дрейф закрытия. Срок как у
+   * git.status: при «не прочитано» отказ, а под шестью частями ts-s-01e 5 с не хватало.
+   */
+  'git.worktree-config': { name: 'git.worktree-config', timeoutMs: 15_000, onUnknown: 'refuse' },
   /** `git merge-tree` с базой на сервере. */
   'git.merge-tree': { name: 'git.merge-tree', timeoutMs: 60_000, onUnknown: 'refuse' },
   /** Лента событий форжа: `unknown` — сигнал warn, назван. */

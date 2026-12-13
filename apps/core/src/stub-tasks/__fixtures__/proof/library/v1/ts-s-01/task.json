@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-01",
+  "title": "Currencies without minor units: JPY and KRW",
+  "prompt": "Добавь иену (JPY, ¥) и вону (KRW, ₩). У них нет копеек: суммы целые, и формат без дробной части — ¥1500, а не ¥15.00. Остальные валюты не трогать.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

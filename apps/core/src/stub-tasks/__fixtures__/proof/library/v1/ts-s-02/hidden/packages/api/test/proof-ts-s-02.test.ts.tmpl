@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+
+describe('POST /transfers to the same account', () => {
+  it('is rejected and moves no money', () => {
+    const app = createApp([
+      { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+    ]);
+    const res = app.handle({
+      method: 'POST',
+      path: '/transfers',
+      query: new URLSearchParams(),
+      body: { from: 'a', to: 'a', amountMinor: 1000, currency: 'EUR', bookedOn: '2026-05-04' },
+    });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('source and target are the same account');
+    const list = app.handle({ method: 'GET', path: '/transfers', query: new URLSearchParams(), body: undefined });
+    expect(list.body).toEqual({ entries: [] });
+  });
+});

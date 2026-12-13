@@ -44,6 +44,12 @@ async function stubRules(page) {
 
 const BOARD_PAGE = { path: '/core', prepare: stubBoard, ready: '[data-board-columns]' };
 
+/** «Входящие» на триста записей со свойствами тикета (`core-inbox-facts-stub.mjs`). */
+async function stubInboxFacts(page) {
+  const { afterDoc, installInboxFacts } = await import('./core-inbox-facts-stub.mjs');
+  await installInboxFacts(page, afterDoc());
+}
+
 /**
  * Входящие доски (этап 12, I7) — подмена настройки ядра с двумя источниками (Jira и GitLab: окно
  * рисует поля обоих видов), поиска и заведения поверх подмены доски (`check-core-inbox.mjs`).
@@ -139,6 +145,14 @@ const QA_SITE = {
   proxy: 'http://127.0.0.1:47123',
   preview: { siteId: 'qa-site', nonce: 'qa-site-nonce-0123456789' },
 };
+
+/**
+ * Запись, которую отвечает подмена `stubChatSite` (открытие окна сайта и выбор элемента). Страж
+ * записи обхода окон (`modal-box.mjs` requestGuard) обрывал этот POST: окно сайта не открывалось,
+ * и `check-modal-stability --strict` краснел «не проверено» на обеих ширинах (20.11). Страж
+ * отдаёт эти адреса подмене — до стенда запись всё равно не доходит.
+ */
+export const CHAT_SITE_STUBBED = /\/api\/site-preview(\?|$|\/qa-site\/pick)/;
 
 /**
  * `run` — запуск цели, который отдаёт реестр; его поля можно менять на ходу (перезапуск между
@@ -571,6 +585,29 @@ export const PANEL_PAGES = [
         .locator('[data-inbox-source-index="1"]')
         .waitFor({ timeout: 5000 })
         .catch(() => undefined);
+      // Полоса «Подключённые системы» — из подмены списка подключений (`INBOX_CONNECTIONS`).
+      await page
+        .locator('[data-inbox-connection-chip="jira:ops"]')
+        .waitFor({ timeout: 5000 })
+        .catch(() => undefined);
+    },
+  },
+  {
+    ...INBOX_PAGE,
+    name: 'Доска ядра — источники входящих, выбор меток',
+    slug: 'core-inbox-sources-pick',
+    interact: async (page) => {
+      await page.locator('[data-board-inbox-open="sources"]').click();
+      const labels = page.locator(
+        '[data-inbox-source-index="0"] [data-multi-pick="labels"] [data-multi-pick-open]',
+      );
+      await labels.waitFor({ timeout: 5000 }).catch(() => undefined);
+      await labels.click().catch(() => undefined);
+      await page
+        .locator('[data-multi-pick-option]')
+        .first()
+        .waitFor({ timeout: 5000 })
+        .catch(() => undefined);
     },
   },
   {
@@ -613,7 +650,50 @@ export const PANEL_PAGES = [
       await page.locator('[data-related-merge]').waitFor({ timeout: 5000 });
     },
   },
+  // Фильтр и свойства тикета «Входящих» (A4–A8): триста записей подмены, строка фильтра, окно
+  // записи со ссылкой источника (её цвет — контраст тёмной темы) и приглушёнными метками.
+  {
+    path: '/core?view=board',
+    prepare: stubInboxFacts,
+    ready: '[data-inbox-filter]',
+    name: 'Доска ядра — фильтр входящих',
+    slug: 'core-board-inbox-filter',
+  },
+  {
+    path: '/core?view=board',
+    prepare: stubInboxFacts,
+    ready: '[data-inbox-filter]',
+    name: 'Доска ядра — окно записи с тикетом',
+    slug: 'core-board-entry-window',
+    interact: async (page) => {
+      await page.locator('[data-board-column="inbox"] [data-board-card]').first().click();
+      await page.locator('[data-card-source-link]').waitFor({ timeout: 5000 });
+    },
+  },
+  // Выбор карточек и панель переноса: адрес, который готовит ассистент панели (`sel=filtered&prep=…`),
+  // оставляет выбранные записи Jira, флажки на карточках и взведённую кнопку «В очередь» с фокусом.
+  {
+    path: '/core?view=board&insource=jira&sel=filtered&prep=queue',
+    prepare: stubInboxFacts,
+    ready: '[data-board-bulk-armed="true"]',
+    name: 'Доска ядра — выбор карточек и панель переноса',
+    slug: 'core-board-selection',
+  },
   { path: '/core/launch', name: 'Запуск задачи ядра' },
+  {
+    path: '/core/launch',
+    name: 'Запуск задачи ядра — «Подробно» ведения',
+    slug: 'core-launch-lead-details',
+    // «Подробно» настроек ведения свёрнуто, и закрытым его не видит ни один обход: строки ролей,
+    // режим ревью и «Модель для шага плана» живут только в раскрытом блоке.
+    interact: async (page) => {
+      const card = page.locator('[data-lead-settings]').first();
+      await card.locator('[data-lead-save]').waitFor({ timeout: 30_000 });
+      if ((await card.locator('[data-lead-plan-floor]').count()) === 0)
+        await card.locator('[data-lead-advanced]').click();
+      await card.locator('[data-lead-plan-floor-option]').first().waitFor({ timeout: 10_000 });
+    },
+  },
   { path: '/core/scenarios', name: 'Сценарии ядра' },
   // Лента задачи — страница с параметром: настоящей задачи на стенде может не быть, поэтому
   // id, вид задачи и поток её журнала отдаёт подмена (`page.route` переживает перезагрузку

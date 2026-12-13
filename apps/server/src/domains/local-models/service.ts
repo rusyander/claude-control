@@ -18,6 +18,7 @@ import {
   modelNeedGb,
   resolveChoice,
   usableVramGb,
+  deviceWeightsBytes,
   withInstalledQuant,
   withOwnHeldVram,
   type CatalogModel,
@@ -66,7 +67,14 @@ import { quantNameOf, readGgufFacts, readGgufWeightType } from './gguf.ts';
 import { detectHardware, runCommand, type RunCommand } from './hardware.ts';
 import { SPILL_BYTES, processVram, type ProcessVram } from './process-vram.ts';
 import { sweepSlotDir } from './slot-sweep.ts';
-import { downloadModelFile, listRepoFiles, modelFilePath, quantsOf, type RepoQuant } from './hf.ts';
+import {
+  downloadModelParts,
+  listRepoFiles,
+  modelFilePath,
+  partsOf,
+  quantsOf,
+  type RepoQuant,
+} from './hf.ts';
 import { type JobHandle, LocalJobs } from './jobs.ts';
 import { pidAlive } from '../../lib/hidden-launch/hidden-launch.ts';
 import { llamaClient } from './llama-client.ts';
@@ -94,6 +102,7 @@ import {
   installPanelRuntime,
   isOutdated,
   loadRelease,
+  mtpDraftSafe,
   panelRuntimeTag,
   pickRuntime,
 } from './runtime.ts';
@@ -157,6 +166,14 @@ export function loadCatalog(): ModelCatalog {
   return modelCatalogSchema.parse(
     JSON.parse(readFileSync(new URL('catalog.json', DATA), 'utf8')) as unknown,
   );
+}
+
+/**
+ * Модель каталога такой, какой её поднимет сборка: на сборке, где черновик MTP роняет сервер
+ * (`mtpDraftSafe`), он не включается, и оценки — память под слой, ускорение генерации — без него.
+ */
+export function withLaunchMtp(model: CatalogModel, safe: boolean): CatalogModel {
+  return model.mtp && !safe ? { ...model, mtp: false } : model;
 }
 
 /** Путь к своему шаблону чата из каталога: имя проверено схемой, выйти из папки оно не может. */
@@ -261,7 +278,11 @@ interface ModelFile {
   tag: string;
   quant: string;
   source: 'hf' | 'ollama';
+  /** Первая часть — её отдают серверу в `-m`, остальные llama.cpp находит рядом по имени. */
   path: string;
+  /** Пути всех частей по порядку; у квантования одним файлом — только `path`. */
+  parts: string[];
+  /** Сумма размеров всех частей на диске. */
   sizeBytes: number;
   modifiedAt: string;
   /** Настоящее квантование из заголовка GGUF — у файла, чья метка служебная (`Ollama`). */
@@ -347,13 +368,13 @@ export function createLocalModels(deps: LocalModelsDeps) {
       const base = freeGb === undefined ? gpu : { ...gpu, freeGb };
       return { ...value, gpus: [withOwnHeldVram(base, measured.dedicatedBytes), ...rest] };
     }
-    const file = statOf(record.file);
+    const size = deviceSizeOf(record);
     const held = heldVramBytes(
       [
         {
           tag: record.tag,
-          vramBytes: file?.size ?? 0,
-          sizeBytes: file?.size ?? 0,
+          vramBytes: size,
+          sizeBytes: size,
           quant: record.quant,
         },
       ],
@@ -362,6 +383,20 @@ export function createLocalModels(deps: LocalModelsDeps) {
       record.kvCache,
     );
     return held > 0 ? { ...value, gpus: [withOwnHeldVram(gpu, held), ...rest] } : value;
+  }
+
+  /**
+   * Сколько файлы запущенной модели занимают в памяти устройства: все части на диске без
+   * ленивой таблицы вложений (она лежит в файловом кеше, а не в видеопамяти). Размер части
+   * `-m` сам по себе вес не называет: у квантования из нескольких файлов остальные лежат рядом.
+   */
+  function deviceSizeOf(record: { tag: string; quant: string; file: string }): number {
+    const total =
+      filesOf(record.tag).find((file) => samePath(file.path, record.file))?.sizeBytes ??
+      statOf(record.file)?.size ??
+      0;
+    const ple = catalogModel(record.tag)?.quants.find((item) => item.id === record.quant)?.pleBytes;
+    return deviceWeightsBytes(total, ple);
   }
 
   function statOf(path: string): { size: number; mtime: Date } | undefined {
@@ -447,28 +482,30 @@ export function createLocalModels(deps: LocalModelsDeps) {
     const found: ModelFile[] = [];
     const model = catalogModel(tag);
     for (const quant of model?.quants ?? []) {
-      const path = modelFilePath(paths, model?.repo ?? '', quant.file);
-      const info = statOf(path);
-      if (info && info.size === quant.sizeBytes)
-        found.push({
-          tag,
-          quant: quant.id,
-          source: 'hf',
-          path,
-          sizeBytes: info.size,
-          modifiedAt: info.mtime.toISOString(),
-        });
+      // Квантование из нескольких файлов установлено, только когда на месте КАЖДАЯ часть:
+      // без второй части llama.cpp не поднимет модель, хотя первая лежит целой.
+      const partPaths = partsOf(quant).map((file) => modelFilePath(paths, model?.repo ?? '', file));
+      const expected = quant.parts?.map((part) => part.sizeBytes) ?? [quant.sizeBytes];
+      const infos = partPaths.map((path) => statOf(path));
       // Размер не сошёлся с каталогом, но файл целый (репозиторий обновили): берём по факту,
       // если рядом нет недокачанного хвоста.
-      else if (info && !existsSync(`${path}.part`))
-        found.push({
-          tag,
-          quant: quant.id,
-          source: 'hf',
-          path,
-          sizeBytes: info.size,
-          modifiedAt: info.mtime.toISOString(),
-        });
+      const whole = infos.every(
+        (info, index) =>
+          info && (info.size === expected[index] || !existsSync(`${partPaths[index]}.part`)),
+      );
+      if (!whole) continue;
+      const present = infos.filter((info): info is NonNullable<typeof info> => Boolean(info));
+      found.push({
+        tag,
+        quant: quant.id,
+        source: 'hf',
+        path: partPaths[0] ?? '',
+        parts: partPaths,
+        sizeBytes: present.reduce((sum, info) => sum + info.size, 0),
+        modifiedAt: new Date(
+          Math.max(...present.map((info) => info.mtime.getTime())),
+        ).toISOString(),
+      });
     }
     const imported = readState(paths).imported[tag];
     if (imported) {
@@ -480,6 +517,7 @@ export function createLocalModels(deps: LocalModelsDeps) {
           quant: OLLAMA_QUANT,
           source: 'ollama',
           path,
+          parts: [path],
           sizeBytes: info.size,
           modifiedAt: info.mtime.toISOString(),
           ...(importedQuantLabel(path, info.size)
@@ -533,7 +571,8 @@ export function createLocalModels(deps: LocalModelsDeps) {
             ...(file.quantLabel ? { quantLabel: file.quantLabel } : {}),
             source: file.source,
             sizeBytes: file.sizeBytes,
-            freesBytes: freesBytes(file.path),
+            // Освобождается сумма по всем частям: удаление стирает их вместе.
+            freesBytes: file.parts.reduce((sum, part) => sum + freesBytes(part), 0),
           })),
           ...(bench ? { bench } : {}),
         };
@@ -543,10 +582,20 @@ export function createLocalModels(deps: LocalModelsDeps) {
   }
 
   function catalogModel(tag: string): CatalogModel | undefined {
-    return (
-      catalog.models.find((model) => model.tag === tag) ??
-      customModels().find((model) => model.tag === tag)
-    );
+    const model =
+      catalog.models.find((item) => item.tag === tag) ??
+      customModels().find((item) => item.tag === tag);
+    return model && withLaunchMtp(model, mtpDraftSafe(runtimeTag()));
+  }
+
+  /**
+   * Сборка, которой поднимется сервер: своя панели — её тег; своей ещё нет — закреплённая, её
+   * панель и поставит; `LLAMA_SERVER_BINARY` человека — неизвестна (пусто).
+   */
+  function runtimeTag(): string {
+    const { source, binary } = runtimeBinary();
+    if (source === 'panel') return panelRuntimeTag(binary);
+    return source === 'none' ? release.tag : '';
   }
 
   /**
@@ -566,7 +615,8 @@ export function createLocalModels(deps: LocalModelsDeps) {
 
   /** Каталог панели и добавленное человеком: порядок каталога сохраняется, свои — в конце. */
   function allModels(): CatalogModel[] {
-    return [...catalog.models, ...customModels()];
+    const safe = mtpDraftSafe(runtimeTag());
+    return [...catalog.models, ...customModels()].map((model) => withLaunchMtp(model, safe));
   }
 
   // ── Запуск сервера ─────────────────────────────────────────────────────
@@ -636,7 +686,7 @@ export function createLocalModels(deps: LocalModelsDeps) {
       context,
       kvCache,
       device: device(),
-      mtp: (facts?.nextn ?? 0) > 0,
+      mtp: (facts?.nextn ?? 0) > 0 && mtpDraftSafe(runtimeTag()),
       offload,
       idleSeconds: idleSecondsOf(readState(paths)),
       recurrent: facts?.recurrent ?? false,
@@ -801,7 +851,8 @@ export function createLocalModels(deps: LocalModelsDeps) {
       binary,
       port,
       shape,
-      sizeBytes: activeFile(shape.tag)?.sizeBytes ?? fileSize(shape.file),
+      // Ядро судит по нему память карты, поэтому без ленивой таблицы вложений (она — файловый кеш).
+      sizeBytes: deviceSizeOf(shape) || fileSize(shape.file),
       needBytes: gpuNeedBytes(shape),
       hold: coreHold(),
       fetchImpl,
@@ -938,7 +989,7 @@ export function createLocalModels(deps: LocalModelsDeps) {
       ...(record?.pid ? { pid: record.pid } : {}),
     };
     if (!running || !record) return base;
-    const size = statOf(record.file)?.size ?? 0;
+    const size = deviceSizeOf(record);
     const model = catalogModel(record.tag);
     const vram =
       record.device === 'cpu'
@@ -1045,7 +1096,16 @@ export function createLocalModels(deps: LocalModelsDeps) {
     const files = filesOf(tag);
     const active = activeFile(tag)?.quant;
     const out: LocalQuantRow[] = rows.map((row) => {
-      const fit = fitModel(model, gpu, hw.ramGb, row.id);
+      // Квантование есть в репозитории, но не в каталоге (BF16 у unsloth Qwen4): без своей
+      // строки подбор взял бы размер умолчания, и 112 ГБ показались бы «целиком на карте».
+      // Таблицы вложений у такой строки не знаем — считаем весь файл, с запасом.
+      const known = model.quants.some((quant) => quant.id === row.id)
+        ? model
+        : {
+            ...model,
+            quants: [...model.quants, { id: row.id, file: row.file, sizeBytes: row.sizeBytes }],
+          };
+      const fit = fitModel(known, gpu, hw.ramGb, row.id);
       return {
         id: row.id,
         file: row.file,
@@ -1262,7 +1322,13 @@ export function createLocalModels(deps: LocalModelsDeps) {
         if (!runtimeBinary().binary) await provisionRuntime(handle);
         ensureDirs(paths);
         if (!filesOf(body.tag).some((file) => file.quant === quant.id))
-          await downloadModelFile({ paths, repo: model.repo, file: quant.file, handle, fetchImpl });
+          await downloadModelParts({
+            paths,
+            repo: model.repo,
+            files: partsOf(quant),
+            handle,
+            fetchImpl,
+          });
         rememberChoice({ ...body, quant: quant.id });
         if (inject) {
           handle.progress({ phase: 'connect' });
@@ -1287,14 +1353,21 @@ export function createLocalModels(deps: LocalModelsDeps) {
       const files = filesOf(tag).filter((file) => !quant || file.quant === quant);
       const model = catalogModel(tag);
       // Недокачанное лежит рядом с файлом (`.part`) и у квантований, которых в скачанном нет.
-      const parts = (model?.quants ?? [])
+      // У квантования из нескольких файлов хвост может остаться у любой части.
+      const wanted = (model?.quants ?? [])
         .filter((item) => !quant || item.id === quant)
-        .map((item) => `${modelFilePath(paths, model?.repo ?? '', item.file)}.part`)
-        .filter((path) => existsSync(path));
+        .flatMap((item) => partsOf(item))
+        .map((file) => modelFilePath(paths, model?.repo ?? '', file));
+      const parts = wanted.map((path) => `${path}.part`).filter((path) => existsSync(path));
+      // Недокачанное квантование из нескольких файлов не «установлено», но первая часть
+      // уже лежит целой: без этого она осталась бы на диске, и убрать её было бы нечем.
+      const known = new Set(files.flatMap((file) => file.parts));
+      const strays = wanted.filter((path) => !known.has(path) && existsSync(path));
       const ownStore = !quant || quant === OLLAMA_QUANT;
       const manifest = ownStore ? manifestPathOf(paths.models, tag) : undefined;
       const targets = [
-        ...files.map((file) => file.path),
+        ...files.flatMap((file) => file.parts),
+        ...strays,
         ...parts,
         ...(manifest ? [manifest] : []),
       ];
@@ -1326,8 +1399,15 @@ export function createLocalModels(deps: LocalModelsDeps) {
       let freedBytes = 0;
       for (const part of parts) freedBytes += removeCounted(part);
       for (const file of files) {
-        freedBytes += removeCounted(file.path);
-        pruneEmptyDirs(dirname(file.path), paths.models);
+        for (const part of file.parts) {
+          freedBytes += removeCounted(part);
+          // Папка квантования уходит вместе с последней частью.
+          pruneEmptyDirs(dirname(part), paths.models);
+        }
+      }
+      for (const stray of strays) {
+        freedBytes += removeCounted(stray);
+        pruneEmptyDirs(dirname(stray), paths.models);
       }
       for (const part of parts) pruneEmptyDirs(dirname(part), paths.models);
       updateState(paths, (state) => {

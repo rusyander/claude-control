@@ -1,0 +1,61 @@
+// Package ledger holds the entry model shared with the TypeScript packages and the balance math.
+package ledger
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+)
+
+// Entry mirrors the core-lib Entry: one side of a double-entry posting in minor units.
+type Entry struct {
+	ID        string `json:"id"`
+	AccountID string `json:"accountId"`
+	Amount    Money  `json:"amount"`
+	BookedOn  string `json:"bookedOn"`
+	Memo      string `json:"memo"`
+}
+
+// Money is an integer amount of minor units in one currency.
+type Money struct {
+	AmountMinor int64  `json:"amountMinor"`
+	Currency    string `json:"currency"`
+}
+
+var isoDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// ErrInvalidEntry wraps every validation failure of a decoded entry.
+var ErrInvalidEntry = errors.New("invalid entry")
+
+// Validate checks the fields the balance math relies on.
+func (e Entry) Validate() error {
+	switch {
+	case e.ID == "":
+		return fmt.Errorf("%w: empty id", ErrInvalidEntry)
+	case e.AccountID == "":
+		return fmt.Errorf("%w %s: empty account", ErrInvalidEntry, e.ID)
+	case len(e.Amount.Currency) != 3:
+		return fmt.Errorf("%w %s: currency %q", ErrInvalidEntry, e.ID, e.Amount.Currency)
+	case !isoDate.MatchString(e.BookedOn):
+		return fmt.Errorf("%w %s: date %q", ErrInvalidEntry, e.ID, e.BookedOn)
+	}
+	return nil
+}
+
+// DecodeEntries reads a JSON array of entries and validates each one.
+func DecodeEntries(r io.Reader) ([]Entry, error) {
+	var entries []Entry
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&entries); err != nil {
+		return nil, fmt.Errorf("decode entries: %w", err)
+	}
+	for _, e := range entries {
+		if err := e.Validate(); err != nil {
+			return nil, err
+		}
+	}
+	return entries, nil
+}

@@ -10,8 +10,9 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createWorkVolumeView, panelScopeOf } from '../../work-volume/work-volume.ts';
 import { E2eRunRegistry, e2eReportPath } from './e2e-run.ts';
 import { createE2eFolder } from '../e2e-folder/e2e-folder.ts';
 import { syncE2eFolder } from '../e2e-sync/e2e-sync.ts';
@@ -465,6 +466,42 @@ writeFileSync(process.env.AGENTDECK_JUNIT_REPORT, '<testsuites><testsuite name="
       );
       const cases = new Map(readGroups(root).flatMap((group) => group.cases.map((c) => [c.id, c])));
       expect(cases.get('qa-002')).toMatchObject({ status: 'passed', lastRunId: record?.id });
+    });
+
+    it('рабочий том включён: TEMP/TMPDIR раннера — свой каталог прогона на томе, снят на закрытии; без тома — TEMP сервера', async () => {
+      ownProject({ command: 'node tools/run.mjs {files}' });
+      writeFileSync(
+        join(root, 'tools', 'run.mjs'),
+        `${RUNNER}writeFileSync(process.env.OWN_ARGV + '.temp', JSON.stringify([process.env.TEMP, process.env.TMPDIR]));\n`,
+      );
+      const volume = join(appData, 'volume');
+      mkdirSync(volume, { recursive: true });
+      const view = (enabled: boolean) => {
+        const v = createWorkVolumeView({
+          readSection: async () => ({ enabled, root: volume, minFreeBytes: 1 }),
+        });
+        return v;
+      };
+      const tempOf = () => JSON.parse(readFileSync(`${ownArgv}.temp`, 'utf8')) as string[];
+
+      const on = view(true);
+      await on.ready();
+      const registry = new E2eRunRegistry(undefined, () => on);
+      registry.start({ root, appData });
+      await vi.waitFor(() => expect(registry.get(root)?.status).toBe('done'), { timeout: 20_000 });
+      const [temp, tmpdirEnv] = tempOf();
+      expect(dirname(temp as string)).toBe(
+        join(volume, 'agentdeck', 'tmp', 'panel', panelScopeOf(appData)),
+      );
+      expect(tmpdirEnv).toBe(temp);
+      expect(existsSync(temp as string)).toBe(false);
+
+      const off = view(false);
+      await off.ready();
+      const plain = new E2eRunRegistry(undefined, () => off);
+      plain.start({ root, appData });
+      await vi.waitFor(() => expect(plain.get(root)?.status).toBe('done'), { timeout: 20_000 });
+      expect(tempOf()[0]).toBe(process.env.TEMP);
     });
 
     it('группа и кейсы сужают прогон до их файлов; у выбранных нет автотеста — отказ кодом', async () => {

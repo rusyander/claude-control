@@ -34,7 +34,8 @@ export interface BaseDeps {
 }
 
 export type BaseOutcome =
-  { ok: true; base: BaseRecord; measured: boolean } | { ok: false; reason: string };
+  | { ok: true; base: BaseRecord; measured: boolean }
+  | { ok: false; reason: string };
 
 export interface Drift {
   expected: number;

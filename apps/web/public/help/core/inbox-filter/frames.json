@@ -1,0 +1,206 @@
+{
+  "topic": "core",
+  "scenario": "inbox-filter",
+  "frames": [
+    {
+      "id": "01-filter",
+      "side": "panel",
+      "file": "01-filter.png",
+      "masked": 0,
+      "width": 1628,
+      "height": 1131,
+      "shotAt": "2026-12-13T09:43:58.671Z",
+      "text": "В работе: 2 из 2 Стартов сегодня: 4 из 10 Остановка по умолчанию: до MR Ждёт вас · 2 По группам Группа 00a11a Группа 00b22b Входящие из трекера 2 источника · опрос раз в 5 мин Источники Найти в трекере Источник любые Выбрать Проект любые Выбрать Тип любые Выбрать Исполнитель любые Выбрать Автор любые Выбрать Метки frontend · 16 Выбрать Область любые Выбрать Показано 16 из 300 Сбросить Входящие 16 из 300 Выбрать все отфильтрованные (16) PROJ-1200 · Ошибка · Review Кнопка сохранения не реагирует (PROJ-1200) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1219 · Ошибка · Review Поиск не находит по номеру (PROJ-1219) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1238 · Ошибка · Review Фильтр по дате сбрасывается (PROJ-1238) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1257 · Задача · Review Неверный формат суммы (PROJ-1257) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1276 · Ошибка · Review · Low Перевод подсказки не совпадает (PROJ-1276) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1295 · Ошибка · Review · Low Права администратора не применяются (PROJ-1295) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1314 · Ошибка · Review · High Счётчик уведомлений не обновляется (PROJ-1314) Анна Петрова от Мария Орлова Фронтенд Платежи Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1333 · Ошибка · Review Список заказов грузится дважды (PROJ-1333) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1352 · Ошибка · Review Таблица теряет сортировку (PROJ-1352) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1371 · Ошибка · Review Окно входа съезжает на узком экране (PROJ-1371) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1390 · Ошибка · Review Чат не прокручивается вниз (PROJ-1390) Иван Смирнов от Анна Петрова Фронтенд i18n Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1409 · Ошибка · Review Экспорт отчёта обрывается (PROJ-1409) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1428 · Ошибка · Review Кнопка сохранения не реагирует (PROJ-1428) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1447 · Ошибка · В работе Поиск не находит по номеру (PROJ-1447) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Тикет изменён в трекере — снимок обновлён · Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1466 · Ошибка · В работе Фильтр по дате сбрасывается (PROJ-1466) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках group/app!51 Ревью: кнопка сохранения не реагирует Анна Петрова от Дмитрий Лебедев Фронтенд GitLab · group/app Нет локального репозитория для проекта group/app — привяжите его в источниках Очередь 1 Выбрать все (1) Обновить справку раздела чат Разбор 1 Добавить тест парсера 1 вопрос группа 00a11a Работа 2 Свести стили таблицы ведёт человек Починить парсер заказов единиц: 1 из 3 группа 00a11a Ревью 1 Убрать дубли в настройках группа 00b22b Проверка 1 Описать итог релиза группа 00b22b Готово к MR 0 Пусто MR открыт 1 Кнопка экспорта в CSV Влит / закрыт 0 Пусто Ждёт вас 2 Выбрать формат отчёта ждёт вас 1 вопрос Перевести письма на шаблоны ждёт вас route claude-login refused by its window; waits for the reset Показать закрытые (1)",
+      "seal": {
+        "png": "a15d84c4b12fa8a5",
+        "text": "3fb2dc79b561f1d5"
+      },
+      "en": {
+        "file": "01-filter.en.png",
+        "masked": 0,
+        "width": 1628,
+        "height": 1131,
+        "shotAt": "2026-12-13T09:44:18.869Z",
+        "text": "In work: 2 of 2 Started today: 4 of 10 Default stop: at the MR Waiting for you · 2 By group Group 00a11a Group 00b22b Inbox from the tracker 2 sources · polled every 5 min Sources Find in the tracker Source any Choose Project any Choose Type any Choose Assignee any Choose Author any Choose Labels frontend · 16 Choose Area any Choose Showing 16 of 300 Reset Inbox 16 of 300 Select all filtered (16) PROJ-1200 · Bug · Review The save button does not respond (PROJ-1200) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1219 · Bug · Review Search does not find by number (PROJ-1219) Ivan Smith by Anna Peters Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1238 · Bug · Review The date filter resets (PROJ-1238) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1257 · Task · Review Wrong amount format (PROJ-1257) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1276 · Bug · Review · Low The tooltip translation does not match (PROJ-1276) Ivan Smith by Anna Peters Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1295 · Bug · Review · Low Admin rights are not applied (PROJ-1295) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1314 · Bug · Review · High The notification counter does not update (PROJ-1314) Anna Peters by Maria Orlova Frontend Payments Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1333 · Bug · Review The order list loads twice (PROJ-1333) Ivan Smith by Anna Peters Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1352 · Bug · Review The table loses its sorting (PROJ-1352) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1371 · Bug · Review The login window shifts on a narrow screen (PROJ-1371) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1390 · Bug · Review The chat does not scroll down (PROJ-1390) Ivan Smith by Anna Peters Frontend i18n Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1409 · Bug · Review The report export stops halfway (PROJ-1409) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1428 · Bug · Review The save button does not respond (PROJ-1428) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1447 · Bug · In progress Search does not find by number (PROJ-1447) Ivan Smith by Anna Peters Frontend Jira · PROJ Ticket changed in the tracker — snapshot refreshed · No local repository for project PROJ — link it in the sources PROJ-1466 · Bug · In progress The date filter resets (PROJ-1466) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources group/app!51 Review: the save button does not respond Anna Peters by Dmitry Lebedev Frontend GitLab · group/app No local repository for project group/app — link it in the sources Queue 1 Select all (1) Update the section help chat Triage 1 Add a parser test 1 question group 00a11a Work 2 Unify the table styles driven by a human Fix the order parser units: 1 of 3 group 00a11a Review 1 Drop duplicate settings group 00b22b Check 1 Write the release summary group 00b22b Ready for MR 0 Empty MR open 1 CSV export button Merged / closed 0 Empty Waiting for you 2 Pick the report format waiting for you 1 question Move emails to templates waiting for you route claude-login refused by its window; waits for the reset Show closed (1)",
+        "seal": {
+          "png": "65c459fd4dccee1e",
+          "text": "295956e60f1f6240"
+        }
+      },
+      "dark": {
+        "file": "01-filter.dark.png",
+        "masked": 0,
+        "width": 1628,
+        "height": 1131,
+        "shotAt": "2026-12-13T09:44:41.259Z",
+        "text": "В работе: 2 из 2 Стартов сегодня: 4 из 10 Остановка по умолчанию: до MR Ждёт вас · 2 По группам Группа 00a11a Группа 00b22b Входящие из трекера 2 источника · опрос раз в 5 мин Источники Найти в трекере Источник любые Выбрать Проект любые Выбрать Тип любые Выбрать Исполнитель любые Выбрать Автор любые Выбрать Метки frontend · 16 Выбрать Область любые Выбрать Показано 16 из 300 Сбросить Входящие 16 из 300 Выбрать все отфильтрованные (16) PROJ-1200 · Ошибка · Review Кнопка сохранения не реагирует (PROJ-1200) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1219 · Ошибка · Review Поиск не находит по номеру (PROJ-1219) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1238 · Ошибка · Review Фильтр по дате сбрасывается (PROJ-1238) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1257 · Задача · Review Неверный формат суммы (PROJ-1257) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1276 · Ошибка · Review · Low Перевод подсказки не совпадает (PROJ-1276) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1295 · Ошибка · Review · Low Права администратора не применяются (PROJ-1295) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1314 · Ошибка · Review · High Счётчик уведомлений не обновляется (PROJ-1314) Анна Петрова от Мария Орлова Фронтенд Платежи Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1333 · Ошибка · Review Список заказов грузится дважды (PROJ-1333) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1352 · Ошибка · Review Таблица теряет сортировку (PROJ-1352) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1371 · Ошибка · Review Окно входа съезжает на узком экране (PROJ-1371) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1390 · Ошибка · Review Чат не прокручивается вниз (PROJ-1390) Иван Смирнов от Анна Петрова Фронтенд i18n Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1409 · Ошибка · Review Экспорт отчёта обрывается (PROJ-1409) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1428 · Ошибка · Review Кнопка сохранения не реагирует (PROJ-1428) Анна Петрова от Мария Орлова Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1447 · Ошибка · В работе Поиск не находит по номеру (PROJ-1447) Иван Смирнов от Анна Петрова Фронтенд Jira · PROJ Тикет изменён в трекере — снимок обновлён · Нет локального репозитория для проекта PROJ — привяжите его в источниках PROJ-1466 · Ошибка · В работе Фильтр по дате сбрасывается (PROJ-1466) Олег Ким от Дмитрий Лебедев Фронтенд Jira · PROJ Нет локального репозитория для проекта PROJ — привяжите его в источниках group/app!51 Ревью: кнопка сохранения не реагирует Анна Петрова от Дмитрий Лебедев Фронтенд GitLab · group/app Нет локального репозитория для проекта group/app — привяжите его в источниках Очередь 1 Выбрать все (1) Обновить справку раздела чат Разбор 1 Добавить тест парсера 1 вопрос группа 00a11a Работа 2 Свести стили таблицы ведёт человек Починить парсер заказов единиц: 1 из 3 группа 00a11a Ревью 1 Убрать дубли в настройках группа 00b22b Проверка 1 Описать итог релиза группа 00b22b Готово к MR 0 Пусто MR открыт 1 Кнопка экспорта в CSV Влит / закрыт 0 Пусто Ждёт вас 2 Выбрать формат отчёта ждёт вас 1 вопрос Перевести письма на шаблоны ждёт вас route claude-login refused by its window; waits for the reset Показать закрытые (1)",
+        "seal": {
+          "png": "dd25fef639e5af53",
+          "text": "3fb2dc79b561f1d5"
+        }
+      },
+      "darkEn": {
+        "file": "01-filter.dark.en.png",
+        "masked": 0,
+        "width": 1628,
+        "height": 1131,
+        "shotAt": "2026-12-13T09:45:13.696Z",
+        "text": "In work: 2 of 2 Started today: 4 of 10 Default stop: at the MR Waiting for you · 2 By group Group 00a11a Group 00b22b Inbox from the tracker 2 sources · polled every 5 min Sources Find in the tracker Source any Choose Project any Choose Type any Choose Assignee any Choose Author any Choose Labels frontend · 16 Choose Area any Choose Showing 16 of 300 Reset Inbox 16 of 300 Select all filtered (16) PROJ-1200 · Bug · Review The save button does not respond (PROJ-1200) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1219 · Bug · Review Search does not find by number (PROJ-1219) Ivan Smith by Anna Peters Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1238 · Bug · Review The date filter resets (PROJ-1238) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1257 · Task · Review Wrong amount format (PROJ-1257) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1276 · Bug · Review · Low The tooltip translation does not match (PROJ-1276) Ivan Smith by Anna Peters Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1295 · Bug · Review · Low Admin rights are not applied (PROJ-1295) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1314 · Bug · Review · High The notification counter does not update (PROJ-1314) Anna Peters by Maria Orlova Frontend Payments Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1333 · Bug · Review The order list loads twice (PROJ-1333) Ivan Smith by Anna Peters Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1352 · Bug · Review The table loses its sorting (PROJ-1352) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1371 · Bug · Review The login window shifts on a narrow screen (PROJ-1371) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1390 · Bug · Review The chat does not scroll down (PROJ-1390) Ivan Smith by Anna Peters Frontend i18n Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1409 · Bug · Review The report export stops halfway (PROJ-1409) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1428 · Bug · Review The save button does not respond (PROJ-1428) Anna Peters by Maria Orlova Frontend Jira · PROJ No local repository for project PROJ — link it in the sources PROJ-1447 · Bug · In progress Search does not find by number (PROJ-1447) Ivan Smith by Anna Peters Frontend Jira · PROJ Ticket changed in the tracker — snapshot refreshed · No local repository for project PROJ — link it in the sources PROJ-1466 · Bug · In progress The date filter resets (PROJ-1466) Oleg Kim by Dmitry Lebedev Frontend Jira · PROJ No local repository for project PROJ — link it in the sources group/app!51 Review: the save button does not respond Anna Peters by Dmitry Lebedev Frontend GitLab · group/app No local repository for project group/app — link it in the sources Queue 1 Select all (1) Update the section help chat Triage 1 Add a parser test 1 question group 00a11a Work 2 Unify the table styles driven by a human Fix the order parser units: 1 of 3 group 00a11a Review 1 Drop duplicate settings group 00b22b Check 1 Write the release summary group 00b22b Ready for MR 0 Empty MR open 1 CSV export button Merged / closed 0 Empty Waiting for you 2 Pick the report format waiting for you 1 question Move emails to templates waiting for you route claude-login refused by its window; waits for the reset Show closed (1)",
+        "seal": {
+          "png": "b425563b1136e28b",
+          "text": "295956e60f1f6240"
+        }
+      }
+    },
+    {
+      "id": "02-card",
+      "side": "panel",
+      "file": "02-card.png",
+      "masked": 0,
+      "width": 912,
+      "height": 752,
+      "shotAt": "2026-12-13T09:44:03.785Z",
+      "text": "Кнопка сохранения не реагирует (PROJ-1200) Входящие Стадия Входящие Состояние во входящих Остановка до MR Класс и профиль нет данных Источник трекер PROJ-1200 Исполнитель Анна Петрова Автор Мария Орлова Статус в трекере Review · Ошибка · Medium Область Фронтенд Метки regress-run-07 не на карточке: есть на половине карточек входящих и больше — ничего не различает frontend не на карточке: показана как область Запуск с доски Ход по единицам нет данных Агенты нет данных Расход нет данных Оценка до запуска нет данных MR нет данных Сценарий Исправление ошибки Создана 10 нояб. 2026 г., 14:00 Запущена нет данных Почему стоит Нет локального репозитория для проекта PROJ — привяжите его в источниках Открыть источники Сценарий Новая возможность Исправление ошибки Рефакторинг Только ревью Задача из трекера Ведущий Каким сценарием запись запустится. Сменить можно, пока задача не стартовала. Ходы карточки В работу В очередь Во входящие Отклонить",
+      "seal": {
+        "png": "6a83efa3415b8c97",
+        "text": "2a13e5a1da49d6af"
+      },
+      "en": {
+        "file": "02-card.en.png",
+        "masked": 0,
+        "width": 912,
+        "height": 752,
+        "shotAt": "2026-12-13T09:44:24.227Z",
+        "text": "The save button does not respond (PROJ-1200) Inbox Stage Inbox State in the inbox Stop at the MR Class and profile no data Source tracker PROJ-1200 Assignee Anna Peters Author Maria Orlova Tracker status Review · Bug · Medium Area Frontend Labels regress-run-07 not on the card: on half of the inbox cards or more — tells nothing apart frontend not on the card: shown as an area Launch from the board Progress by unit no data Agents no data Spend no data Estimate before launch no data MR no data Scenario Bug fix Created Nov 10, 2026, 02:00 PM Started no data Why it stands No local repository for project PROJ — link it in the sources Open sources Scenario New feature Bug fix Refactoring Review only Tracker ticket Lead Which scenario the entry starts with. You can change it until the task has started. Card moves Start work To queue To inbox Reject",
+        "seal": {
+          "png": "5542a5888b511d68",
+          "text": "4197da28b84518ab"
+        }
+      },
+      "dark": {
+        "file": "02-card.dark.png",
+        "masked": 0,
+        "width": 912,
+        "height": 752,
+        "shotAt": "2026-12-13T09:44:49.092Z",
+        "text": "Кнопка сохранения не реагирует (PROJ-1200) Входящие Стадия Входящие Состояние во входящих Остановка до MR Класс и профиль нет данных Источник трекер PROJ-1200 Исполнитель Анна Петрова Автор Мария Орлова Статус в трекере Review · Ошибка · Medium Область Фронтенд Метки regress-run-07 не на карточке: есть на половине карточек входящих и больше — ничего не различает frontend не на карточке: показана как область Запуск с доски Ход по единицам нет данных Агенты нет данных Расход нет данных Оценка до запуска нет данных MR нет данных Сценарий Исправление ошибки Создана 10 нояб. 2026 г., 14:00 Запущена нет данных Почему стоит Нет локального репозитория для проекта PROJ — привяжите его в источниках Открыть источники Сценарий Новая возможность Исправление ошибки Рефакторинг Только ревью Задача из трекера Ведущий Каким сценарием запись запустится. Сменить можно, пока задача не стартовала. Ходы карточки В работу В очередь Во входящие Отклонить",
+        "seal": {
+          "png": "c1e7c63a6e042ddc",
+          "text": "2a13e5a1da49d6af"
+        }
+      },
+      "darkEn": {
+        "file": "02-card.dark.en.png",
+        "masked": 0,
+        "width": 912,
+        "height": 752,
+        "shotAt": "2026-12-13T09:45:19.751Z",
+        "text": "The save button does not respond (PROJ-1200) Inbox Stage Inbox State in the inbox Stop at the MR Class and profile no data Source tracker PROJ-1200 Assignee Anna Peters Author Maria Orlova Tracker status Review · Bug · Medium Area Frontend Labels regress-run-07 not on the card: on half of the inbox cards or more — tells nothing apart frontend not on the card: shown as an area Launch from the board Progress by unit no data Agents no data Spend no data Estimate before launch no data MR no data Scenario Bug fix Created Nov 10, 2026, 02:00 PM Started no data Why it stands No local repository for project PROJ — link it in the sources Open sources Scenario New feature Bug fix Refactoring Review only Tracker ticket Lead Which scenario the entry starts with. You can change it until the task has started. Card moves Start work To queue To inbox Reject",
+        "seal": {
+          "png": "fa57e3262485c979",
+          "text": "4197da28b84518ab"
+        }
+      }
+    },
+    {
+      "id": "03-selection",
+      "side": "panel",
+      "file": "03-selection.png",
+      "masked": 0,
+      "width": 1644,
+      "height": 100,
+      "shotAt": "2026-12-13T09:44:09.522Z",
+      "text": "Выбрано: 297 В работу (297) В очередь (297) Во входящие (0 из 297) Отклонить (297) Объединить в одну задачу Сделать группой Снять выбор",
+      "seal": {
+        "png": "65540d63c1fe5100",
+        "text": "1c08056645bd6857"
+      },
+      "en": {
+        "file": "03-selection.en.png",
+        "masked": 0,
+        "width": 1644,
+        "height": 100,
+        "shotAt": "2026-12-13T09:44:29.963Z",
+        "text": "Selected: 297 Start work (297) To queue (297) To inbox (0 of 297) Reject (297) Merge into one task Make a group Clear selection",
+        "seal": {
+          "png": "a547313f6dba337c",
+          "text": "c6c2b193a5041d13"
+        }
+      },
+      "dark": {
+        "file": "03-selection.dark.png",
+        "masked": 0,
+        "width": 1644,
+        "height": 100,
+        "shotAt": "2026-12-13T09:44:58.637Z",
+        "text": "Выбрано: 297 В работу (297) В очередь (297) Во входящие (0 из 297) Отклонить (297) Объединить в одну задачу Сделать группой Снять выбор",
+        "seal": {
+          "png": "7b754e2b8ac9d5bd",
+          "text": "1c08056645bd6857"
+        }
+      },
+      "darkEn": {
+        "file": "03-selection.dark.en.png",
+        "masked": 0,
+        "width": 1644,
+        "height": 100,
+        "shotAt": "2026-12-13T09:45:30.429Z",
+        "text": "Selected: 297 Start work (297) To queue (297) To inbox (0 of 297) Reject (297) Merge into one task Make a group Clear selection",
+        "seal": {
+          "png": "83e93232fa4f7c14",
+          "text": "c6c2b193a5041d13"
+        }
+      }
+    },
+    {
+      "id": "04-prepared",
+      "side": "panel",
+      "file": "04-prepared.png",
+      "masked": 0,
+      "width": 1644,
+      "height": 142,
+      "shotAt": "2026-12-13T09:44:14.631Z",
+      "text": "Выбрано: 297 В работу (297) В очередь (297) Во входящие (0 из 297) Отклонить (297) Объединить в одну задачу Сделать группой Подготовлено ассистентом панели: «В очередь». Проверьте выбор и нажмите кнопку Снять выбор",
+      "seal": {
+        "png": "f4f8d2274b398ae1",
+        "text": "aa7f35f16bc3816c"
+      },
+      "en": {
+        "file": "04-prepared.en.png",
+        "masked": 0,
+        "width": 1644,
+        "height": 100,
+        "shotAt": "2026-12-13T09:44:35.469Z",
+        "text": "Selected: 297 Start work (297) To queue (297) To inbox (0 of 297) Reject (297) Merge into one task Make a group Prepared by the panel assistant: «To queue». Check the selection and press the button Clear selection",
+        "seal": {
+          "png": "a3e1572a53beb949",
+          "text": "98de98d8e70b6c56"
+        }
+      },
+      "dark": {
+        "file": "04-prepared.dark.png",
+        "masked": 0,
+        "width": 1644,
+        "height": 142,
+        "shotAt": "2026-12-13T09:45:06.979Z",
+        "text": "Выбрано: 297 В работу (297) В очередь (297) Во входящие (0 из 297) Отклонить (297) Объединить в одну задачу Сделать группой Подготовлено ассистентом панели: «В очередь». Проверьте выбор и нажмите кнопку Снять выбор",
+        "seal": {
+          "png": "6ead80f41867b066",
+          "text": "aa7f35f16bc3816c"
+        }
+      },
+      "darkEn": {
+        "file": "04-prepared.dark.en.png",
+        "masked": 0,
+        "width": 1644,
+        "height": 100,
+        "shotAt": "2026-12-13T09:45:37.419Z",
+        "text": "Selected: 297 Start work (297) To queue (297) To inbox (0 of 297) Reject (297) Merge into one task Make a group Prepared by the panel assistant: «To queue». Check the selection and press the button Clear selection",
+        "seal": {
+          "png": "03a584bc90faf03b",
+          "text": "98de98d8e70b6c56"
+        }
+      }
+    }
+  ]
+}

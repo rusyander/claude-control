@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
-import { HELP_ROUTE } from '@shared/config/routes';
+import { HELP_ROUTE, SETTINGS_ROUTE } from '@shared/config/routes';
 import { Icon } from '@shared/ui/icon';
 import type { IntegrationStatus, IntegrationsSettings } from '@agentdeck/contracts';
 import { serverFieldText } from '@shared/config/i18n';
@@ -30,7 +30,9 @@ import { showsAnswersToken } from '../../model/telegramAnswersView';
 import { TelegramConnect } from '../TelegramConnect/TelegramConnect';
 import { TelegramAdvanced } from '../TelegramAdvanced/TelegramAdvanced';
 import { TelegramCoreBinding } from '../TelegramCoreBinding';
+import { useOutsideRelay } from '@entities/MobileApp';
 import { TelegramCardView } from './TelegramCardView';
+import { TelegramExamples, TelegramRelayLine } from './TelegramGuide';
 import styles from './TelegramCard.module.scss';
 
 /** Карточка Telegram с запросами: черновик, одно «Сохранить», выключатель. */
@@ -51,6 +53,7 @@ export function TelegramCard({
   const forget = useForgetIntegration();
   const testTelegram = useTestTelegram();
   const restart = useRestartTelegramAnswers();
+  const relay = useOutsideRelay().data;
 
   const fresh = () => draftOfTelegram(saved, view?.settings);
   const [draft, setDraft] = useState<TelegramCardDraft>(fresh);
@@ -180,6 +183,26 @@ export function TelegramCard({
           <Icon name="help" size={18} />
         </Link>
       }
+      examples={<TelegramExamples />}
+      {...(relay
+        ? {
+            relayLine: (
+              <TelegramRelayLine
+                on={relay.enabled && relay.installed}
+                enable={
+                  <Link
+                    to={SETTINGS_ROUTE}
+                    search={{ tab: 'phone' }}
+                    className={styles.relayLink}
+                    data-telegram-relay-enable
+                  >
+                    {t('telegramCard.guide.relayEnable')}
+                  </Link>
+                }
+              />
+            ),
+          }
+        : {})}
       reconnecting={reconnecting}
       onReconnect={() => setReconnecting((open) => !open)}
       advanced={

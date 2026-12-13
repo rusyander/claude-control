@@ -11,8 +11,15 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, normalize } from 'node:path';
-import { MutationChecks, breakFile, mutationCandidates, sweepMutationCopies } from './mutation.ts';
+import { dirname, join, normalize } from 'node:path';
+import { createWorkVolumeView } from '../../work-volume/work-volume.ts';
+import {
+  MutationChecks,
+  breakFile,
+  mutationCandidates,
+  panelScopeOf,
+  sweepMutationCopies,
+} from './mutation.ts';
 
 /**
  * Проверка набора поломкой на настоящем git и настоящей команде прогона:
@@ -457,6 +464,85 @@ describe('проверка набора поломкой', () => {
     expect(gitIn(dir, ['worktree', 'list']).split('\n')).toHaveLength(1);
     // Ссылка снята, оригинал её цели цел.
     expect(readFileSync(join(dir, 'node_modules', 'pkg', 'index.js'), 'utf8')).toBe('keep');
+  });
+
+  /** Вид тома с разделом, включённым на каталог `volume` (S6); ответ ядра — внешняя граница. */
+  const volumeView = (volume: string, enabled = true) =>
+    createWorkVolumeView({
+      readSection: async () => ({ enabled, root: volume, minFreeBytes: 1 }),
+    });
+
+  it('рабочий том включён: копия проверки — под <том>/agentdeck/mutate/<панель>, TEMP команды — каталог прогона на томе, оба убраны', async () => {
+    const { dir, appData } = project();
+    const volume = join(root as string, 'volume');
+    mkdirSync(volume);
+    const seen = join(root as string, 'seen.json');
+    writeFileSync(
+      join(dir, 'check.mjs'),
+      `import { writeFileSync as seenWrite } from 'node:fs';\nseenWrite(${JSON.stringify(seen)}, JSON.stringify({ temp: process.env.TEMP, tmpdir: process.env.TMPDIR, cwd: process.cwd() }));\n${CHECK}`,
+    );
+    gitIn(dir, ['commit', '-q', '-am', 'observe']);
+    const checks = new MutationChecks(undefined, { volume: () => volumeView(volume) });
+    checks.start({ root: dir, appData, file: 'src/math.mjs' });
+    expect(await finished(checks, dir)).toMatchObject({ status: 'done', caught: 1 });
+
+    const got = JSON.parse(readFileSync(seen, 'utf8')) as Record<string, string>;
+    const copies = join(volume, 'agentdeck', 'mutate', panelScopeOf(appData));
+    expect(
+      normalize(got.cwd as string)
+        .toLowerCase()
+        .startsWith(copies.toLowerCase()),
+    ).toBe(true);
+    const runTemp = join(volume, 'agentdeck', 'tmp', 'panel', panelScopeOf(appData));
+    expect(dirname(got.temp as string)).toBe(runTemp);
+    expect(got.tmpdir).toBe(got.temp);
+    expect(existsSync(got.temp as string)).toBe(false);
+    expect(readdirSync(copies)).toEqual([]);
+    expect(existsSync(join(appData, 'mutation-copies'))).toBe(false);
+    expect(gitIn(dir, ['worktree', 'list']).split('\n')).toHaveLength(1);
+  }, 90_000);
+
+  it('том выключен: копия — в каталоге данных панели, TEMP команды — свой временный каталог сервера', async () => {
+    const { dir, appData } = project();
+    const volume = join(root as string, 'volume');
+    mkdirSync(volume);
+    const seen = join(root as string, 'seen.json');
+    writeFileSync(
+      join(dir, 'check.mjs'),
+      `import { writeFileSync as seenWrite } from 'node:fs';\nseenWrite(${JSON.stringify(seen)}, JSON.stringify({ temp: process.env.TEMP, cwd: process.cwd() }));\n${CHECK}`,
+    );
+    gitIn(dir, ['commit', '-q', '-am', 'observe']);
+    const checks = new MutationChecks(undefined, { volume: () => volumeView(volume, false) });
+    checks.start({ root: dir, appData, file: 'src/math.mjs' });
+    expect(await finished(checks, dir)).toMatchObject({ status: 'done', caught: 1 });
+    const got = JSON.parse(readFileSync(seen, 'utf8')) as Record<string, string>;
+    expect(normalize(got.cwd as string).toLowerCase()).toContain(
+      join(appData, 'mutation-copies').toLowerCase(),
+    );
+    expect(got.temp).toBe(process.env.TEMP);
+    expect(existsSync(join(volume, 'agentdeck'))).toBe(false);
+  }, 90_000);
+
+  it('уборка при старте снимает копии своей панели на томе — и после выключения тома; чужую панель не трогает', async () => {
+    const { dir, appData } = project();
+    const volume = join(root as string, 'volume');
+    const mine = join(volume, 'agentdeck', 'mutate', panelScopeOf(appData), 'stale');
+    const foreign = join(
+      volume,
+      'agentdeck',
+      'mutate',
+      panelScopeOf(join(root as string, 'other')),
+      'live',
+    );
+    mkdirSync(dirname(mine), { recursive: true });
+    mkdirSync(dirname(foreign), { recursive: true });
+    gitIn(dir, ['worktree', 'add', '--detach', mine, 'HEAD']);
+    gitIn(dir, ['worktree', 'add', '--detach', foreign, 'HEAD']);
+
+    expect(await sweepMutationCopies(appData, volumeView(volume, false))).toBe(1);
+    expect(existsSync(mine)).toBe(false);
+    expect(existsSync(foreign)).toBe(true);
+    expect(gitIn(dir, ['worktree', 'list']).split('\n')).toHaveLength(2);
   });
 });
 

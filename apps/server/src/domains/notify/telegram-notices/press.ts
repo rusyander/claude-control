@@ -1,6 +1,6 @@
 import type { BoardEntry, BoardMoveReply } from '@agentdeck/contracts/core/board';
 import type { InboxCreateReply } from '@agentdeck/contracts/core/inbox';
-import { offerCommand, offersOf } from '@agentdeck/contracts/core/window-offer';
+import { offerCommand, offersOf, waitsWindow } from '@agentdeck/contracts/core/window-offer';
 import { parseCallback, verifyCallback } from '../telegram-answers/callback-data.ts';
 import type { BotMessage } from '../telegram-answers/telegram-answers.types.ts';
 import type {
@@ -145,10 +145,9 @@ export function createNoticeHooks(
     const option = message.offers?.[action - ACTION.offer];
     const view = await deps.core.view(taskId).catch(() => undefined);
     if (!view) return TEXT.unreachable;
-    const live =
-      view.state === 'waiting-window'
-        ? offersOf(view).find((one) => one.option === option)
-        : undefined;
+    const live = waitsWindow(view)
+      ? offersOf(view).find((one) => one.option === option)
+      : undefined;
     if (!live) {
       await engine.settle(message, TEXT.offersGone);
       return TEXT.offersGone;

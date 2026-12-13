@@ -27,7 +27,8 @@ interface AgentImagesRefusal {
 }
 
 export type AgentImagesRead =
-  { ok: true; images: AgentImage[] } | { ok: false; refusal: AgentImagesRefusal };
+  | { ok: true; images: AgentImage[] }
+  | { ok: false; refusal: AgentImagesRefusal };
 
 const MB = 1024 * 1024;
 const megabytes = (bytes: number): string => (bytes / MB).toFixed(1);

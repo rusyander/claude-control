@@ -75,7 +75,7 @@ perf   from ['"](lucide-react|@mui/material|lodash|react-icons)['"]   barrel imp
 
 - **P0 lint probe:** eslint 9 + react-hooks + @tanstack/eslint-plugin-query + testing-library in
   `$S`, over the changed files: `--no-config-lookup -c $S/eslint.probe.config.mjs --no-inline-config
--f json`. Each hit is read.
+  -f json`. Each hit is read.
 - **P1 vitest on repo code:** junction `$S/node_modules` → the repo's (`cmd //c "mklink /J …"`, removed
   with `rmdir`); a config spreading the repo's `vitest.config.ts` with `root: <repo>`, `cacheDir` and
   `test.dir` in `$S`. `git status` unchanged after.
@@ -84,7 +84,7 @@ perf   from ['"](lucide-react|@mui/material|lodash|react-icons)['"]   barrel imp
   MSW's implicit delay is 0 in Node — pass milliseconds.
 - **P3** `<StrictMode>` plus a request count: more than one on mount = a non-idempotent effect.
 - **P4** `vi.useFakeTimers({ shouldAdvanceTime: true })` with `userEvent.setup({ advanceTimers:
-vi.advanceTimersByTime })`.
+  vi.advanceTimersByTime })`.
 - **P5 Playwright:** `page.route` fulfilling 403 or delaying 1500 ms; two contexts for a lost update;
   `clock.install()` + `fastForward` for expiry; `toBeFocused()` after Escape. Against a stand:
   `node <kit>/tools/probe.mjs run <scenario.mjs> --state auth.json -- <args>` — the browser stays

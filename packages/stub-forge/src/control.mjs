@@ -96,6 +96,13 @@ export function createControl(state, repo) {
         });
       case 'issue-update':
         return state.updateIssue(issueOf(project, action.iid), action);
+      case 'issue-note':
+        return state.addIssueNote(
+          issueOf(project, action.iid),
+          author,
+          String(action.body),
+          Boolean(action.system),
+        );
       case 'issue-link':
         return state.linkIssues(
           issueOf(project, action.iid),
@@ -127,6 +134,7 @@ export function createControl(state, repo) {
         return state.createMr(project.id, author, {
           ...action,
           reviewerIds: idsOf(action.reviewers),
+          assigneeIds: idsOf(action.assignees),
           headSha: action.headSha ?? headOf(action.sourceBranch),
         });
       case 'mr-update':

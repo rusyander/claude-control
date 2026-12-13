@@ -80,3 +80,11 @@ describe('loginAnswerAction (stage 12, P170)', () => {
     expect(loginAnswerAction(noLoss, att)).toBeNull();
   });
 });
+
+describe('loginAnswerAction: the stop answer is a human stop (F-23/F-61)', () => {
+  it('«stop» → stop-step with byHuman', () => {
+    const action = loginAnswerAction(stateWith('Остановить шаг'), att);
+    expect(action).toMatchObject({ kind: 'stop-step', stepId: STEP, byHuman: true });
+    expect((action as { reason: string }).reason).toMatch(/, human stop$/);
+  });
+});

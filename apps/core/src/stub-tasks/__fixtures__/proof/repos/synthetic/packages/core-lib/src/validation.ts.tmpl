@@ -1,0 +1,39 @@
+import { parseIsoDate } from './dates.ts';
+import type { Ledger, Transfer } from './ledger.ts';
+
+export interface TransferIssue {
+  field: 'from' | 'to' | 'amount' | 'bookedOn' | 'memo';
+  message: string;
+}
+
+const MEMO_LIMIT = 140;
+
+/** Every problem of a transfer at once, so a form can show them all in one pass. */
+export function validateTransfer(ledger: Ledger, transfer: Transfer): TransferIssue[] {
+  const issues: TransferIssue[] = [];
+  const from = ledger.accounts.get(transfer.from);
+  const to = ledger.accounts.get(transfer.to);
+  if (!from) issues.push({ field: 'from', message: `unknown account ${transfer.from}` });
+  if (!to) issues.push({ field: 'to', message: `unknown account ${transfer.to}` });
+  if (from?.archived) issues.push({ field: 'from', message: 'source account is archived' });
+  if (to?.archived) issues.push({ field: 'to', message: 'target account is archived' });
+  // TODO(proof:transfer-same-account): reject a transfer whose source and target are the same account.
+  if (transfer.amount.amountMinor <= 0) {
+    issues.push({ field: 'amount', message: 'amount must be positive' });
+  }
+  if (from && from.currency !== transfer.amount.currency) {
+    issues.push({ field: 'amount', message: `source account holds ${from.currency}` });
+  }
+  if (to && to.currency !== transfer.amount.currency) {
+    issues.push({ field: 'amount', message: `target account holds ${to.currency}` });
+  }
+  try {
+    parseIsoDate(transfer.bookedOn);
+  } catch {
+    issues.push({ field: 'bookedOn', message: `not a date: ${transfer.bookedOn}` });
+  }
+  if (transfer.memo.length > MEMO_LIMIT) {
+    issues.push({ field: 'memo', message: `memo is longer than ${MEMO_LIMIT} characters` });
+  }
+  return issues;
+}

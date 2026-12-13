@@ -10,6 +10,10 @@
 //   REPLAY_STDERR  — текст в stderr при выходе; REPLAY_EXIT — код выхода (по умолчанию 0);
 //   REPLAY_EAGER=1 — первый отрезок сразу, не дожидаясь сообщения (ошибка запуска);
 //   REPLAY_OUTLIVE_MS — столько живёт после конца stdin (CLI, переживший хост сессии);
+//   REPLAY_MUTE_ONCE — путь метки: нет файла — этот запуск его создаёт и немеет (stdin пишется в
+//                      дамп, в stdout ни байта, управляющие запросы без ответа — немой старт
+//                      живого CLI); файл есть — обычный проигрыш;
+//   REPLAY_HOOK_MS / REPLAY_MUTE_HOOKS — хуки SessionStart (ниже, у их разбора);
 //   REPLAY_VERSION — ответ на `--version` (по умолчанию 0.0.0).
 //
 // Запись режется на отрезки: отрезок кончается строкой `result` и следующими за ней строками
@@ -19,7 +23,7 @@
 // stdin пришёл запрос с тем же id. После строки `control_request can_use_tool` проигрыш ждёт
 // в stdin `control_response` с её id — как живой CLI ждёт ответа о праве.
 // Голый node, без типов; пишет только REPLAY_DUMP.
-import { readFileSync, writeFileSync, writeSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const env = process.env;
@@ -29,7 +33,10 @@ if (process.argv.includes('--version')) {
   writeSync(1, `${env.REPLAY_VERSION ?? '0.0.0'} (replay)\n`);
   process.exit(0);
 }
-const raw = env.REPLAY_FIXTURE ? readFileSync(env.REPLAY_FIXTURE, 'utf8') : '';
+// Немой запуск — ровно один: метку пишет первый, следующие играют запись.
+const mute = Boolean(env.REPLAY_MUTE_ONCE) && !existsSync(env.REPLAY_MUTE_ONCE);
+if (mute) writeFileSync(env.REPLAY_MUTE_ONCE, String(process.pid));
+const raw = env.REPLAY_FIXTURE && !mute ? readFileSync(env.REPLAY_FIXTURE, 'utf8') : '';
 const lines = raw.split('\n').filter((l) => l.trim() !== '');
 const parsed = lines.map((l) => JSON.parse(l));
 
@@ -76,7 +83,21 @@ const answered = (id) =>
   replies.has(id) ? Promise.resolve() : new Promise((resolve) => waiting.set(id, resolve));
 
 let next = 0;
+// REPLAY_HOOK_MS — хуки SessionStart живого Claude: сразу строка `system hook_started`, затем
+// столько мс ни строки записи (управляющие ответы идут, как у живого CLI), потом `hook_response`
+// и обычный проигрыш. Замер 16.11: `hook_started` на 0.8 с, `queued` после конца хука.
+// REPLAY_MUTE_HOOKS=1 — немой запуск тоже проходит хуки (обе строки), а потом молчит: так выглядел
+// stdout сеанса, чья вводная не дошла до CLI (D4, прогон 20.11 — 7 пар хуков и ни строки больше).
+const hookMs = mute && env.REPLAY_MUTE_HOOKS !== '1' ? 0 : Number(env.REPLAY_HOOK_MS ?? 0);
+const hookLine = (subtype, extra = {}) =>
+  `${JSON.stringify({ type: 'system', subtype, hook_id: 'replay-hook', hook_name: 'SessionStart:startup', hook_event: 'SessionStart', ...extra })}\n`;
 let chain = Promise.resolve();
+if (hookMs > 0) {
+  writeSync(1, hookLine('hook_started'));
+  chain = new Promise((resolve) => setTimeout(resolve, hookMs)).then(() => {
+    writeSync(1, hookLine('hook_response', { outcome: 'success', exit_code: 0 }));
+  });
+}
 const play = async () => {
   do {
     const segment = segments[next];
@@ -99,7 +120,7 @@ const enqueue = () => {
 // Забытый тест не оставляет процесс жить часами.
 setTimeout(() => process.exit(0), Number(env.REPLAY_MAX_MS ?? 120_000)).unref();
 
-if (env.REPLAY_EAGER === '1' || segments.length === 0) {
+if (!mute && (env.REPLAY_EAGER === '1' || segments.length === 0)) {
   if (segments.length === 0 && env.REPLAY_EXIT !== undefined) finish();
   else enqueue();
 }
@@ -114,6 +135,7 @@ createInterface({ input: process.stdin })
     }
     dump.stdin.push(value);
     save();
+    if (mute) return;
     if (value.type === 'control_request') {
       const answer = answers.get(value.request_id);
       if (answer) writeSync(1, `${answer}\n`);

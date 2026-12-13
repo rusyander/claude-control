@@ -49,6 +49,16 @@ const STORE_ABSENT: SpoolSink = {
   take: async () => ({ refused: 'check queue not wired: the record store is unreachable' }),
 };
 
+/** Забор очереди `spool/` боевыми чтениями: дерево папки прогона и личность дерева. */
+export function queueSpoolSink(queue: QueueWiring): SpoolSink {
+  return storeSpoolSink({
+    queue,
+    workTree: (dir) => workTreeOf(dir),
+    // Личность — то дерево, что читает ключ (с файлами под локальными исключениями).
+    treeId: (top) => scratchIndexTree(top, {}, true),
+  });
+}
+
 export function captureWiring(deps?: CaptureWiringDeps): CaptureWiring {
   return {
     register(app, tokens) {
@@ -67,15 +77,7 @@ export function captureWiring(deps?: CaptureWiringDeps): CaptureWiring {
         now: Date.now,
       });
       const queue = deps.queue;
-      const sink =
-        deps.sink ??
-        (queue
-          ? storeSpoolSink({
-              queue,
-              workTree: (dir) => workTreeOf(dir),
-              treeId: (top) => scratchIndexTree(top),
-            })
-          : STORE_ABSENT);
+      const sink = deps.sink ?? (queue ? queueSpoolSink(queue) : STORE_ABSENT);
       const entry =
         deps.entry ??
         (queue

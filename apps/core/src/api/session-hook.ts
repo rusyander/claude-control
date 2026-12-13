@@ -24,12 +24,20 @@ export interface HookAnswer {
 export function answerHookCall(
   task: LiveTask,
   b: SessionBinding,
-  call: { tool: string; input: Record<string, unknown>; toolUseId?: string },
+  call: { tool: string; input: Record<string, unknown>; toolUseId?: string; cwd?: string },
   deps: Pick<PermitCallDeps, 'mapPermission' | 'context'>,
 ): HookAnswer {
   const ask = deps.mapPermission({ tool: call.tool, input: call.input });
-  const { decision, ledger } = judgePermitCall(task, b, ask, deps.context, (ctx) =>
-    decidePermit(ask, ctx),
+  // Защита бэкенда проекта поверх суда (исключение P04): узнанный вызов ждёт человека, пункт 3.
+  // Ключ разрешения — весь вызов и папка (`cwd` хука); id вызова связывает обе дороги одного
+  // вызова Claude: хук израсходовал один запуск — сервер права пропускает тот же вызов.
+  const { decision, ledger } = judgePermitCall(
+    task,
+    b,
+    ask,
+    deps.context,
+    (ctx) => decidePermit(ask, ctx, undefined, { input: call.input, cwd: call.cwd ?? null }),
+    call.toolUseId,
   );
   const decided = task.append({
     kind: 'decision',

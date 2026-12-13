@@ -28,7 +28,7 @@ import { runOnStand } from './throwaway-stand.mjs';
 import { bypassOnboarding } from './bypass-onboarding.mjs';
 
 const PROJECT = { name: 'QA запросы групп', path: 'C:/qa-hub-card-asks-project' };
-const CEILING = { chatModel: 'claude-opus-5', chatEffort: 'high' };
+const CEILING = { chatModel: 'claude-opus-5-5', chatEffort: 'high' };
 const PARENT = 'qa-asks-parent';
 const MANUAL = 'qa-asks-manual';
 const NESTED = 'qa-asks-nested';

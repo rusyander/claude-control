@@ -309,14 +309,14 @@ describe('savePicture: рисунок из блока агента', () => {
       chatId: 'chat-7',
       prompt: 'схема потоков',
       block: svg,
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
     });
 
     expect(image).toMatchObject({
       chatId: 'chat-7',
       mime: 'image/svg+xml',
       source: 'agent',
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       prompt: 'схема потоков',
       createdAt: '2026-09-13T08:00:00.000Z',
     });

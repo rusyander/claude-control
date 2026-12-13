@@ -169,37 +169,37 @@ describe('gate-at-end: полный гейт один раз в конце вс�
     expect(pre({ command: 'npx vitest run src/project-tests/lint' }, history)).toBeUndefined();
     // g5 25.10: пакет верхнего уровня монорепо — без косой черты; его type-check и есть узкая
     // форма из текста отказа. `cd ..` и линт всего каталога узкими не становятся.
-    const pkg = 'cd inst-admin-ui && npm run type-check > ../t.log 2>&1; npx eslint $F';
+    const pkg = 'cd admin-ui && npm run type-check > ../t.log 2>&1; npx eslint $F';
     expect(pre({ command: pkg }, [prompt('сделай')])).toBeUndefined();
     const up = 'cd .. && npm run type-check && npx eslint $F';
     expect(pre({ command: up }, [prompt('сделай')])).toBe('deny');
-    const whole = 'cd inst-admin-ui && npm run type-check && npx eslint .';
+    const whole = 'cd admin-ui && npm run type-check && npx eslint .';
     expect(pre({ command: whole }, [prompt('сделай')])).toBe('deny');
   });
 
   it('g9: абсолютный cd в пакет копии и сборка одного пакета — узкие, корень копии — нет', async () => {
-    // g9 25.10, #g9:52 и #g9:41: из корня копии `cd C:/…/inst-admin-ui && npx tsc -p tsconfig.app.json`
+    // g9 25.10, #g9:52 и #g9:41: из корня копии `cd C:/…/admin-ui && npx tsc -p tsconfig.app.json`
     // и `cd shared-ui && … && npm run build` отклонялись как полный гейт на этапе работы.
     const gate = (await import(
       pathToFileURL(join(builtinKitDir(), 'hooks', 'lib', 'gate-at-end.mjs')).href
     )) as { isFullGate(command: string, cwd?: string): boolean };
     const copy = 'C:\\work\\acme-worktrees\\feat-PROJ-55-rbac-ui';
     const g52 =
-      'cd C:/work/acme-worktrees/feat-PROJ-55-rbac-ui/inst-admin-ui && npx tsc -p tsconfig.app.json --noEmit > ../.agent/tmp-tsc.log 2>&1; echo tsc=$?; grep -c "error TS" ../.agent/tmp-tsc.log; npx vitest run src/pages/knowledge-bases src/features/kb-access-config > ../.agent/tmp-kb.log 2>&1; grep -E "Test Files|FAIL" ../.agent/tmp-kb.log | head -20';
+      'cd C:/work/acme-worktrees/feat-PROJ-55-rbac-ui/admin-ui && npx tsc -p tsconfig.app.json --noEmit > ../.agent/tmp-tsc.log 2>&1; echo tsc=$?; grep -c "error TS" ../.agent/tmp-tsc.log; npx vitest run src/pages/knowledge-bases src/features/kb-access-config > ../.agent/tmp-kb.log 2>&1; grep -E "Test Files|FAIL" ../.agent/tmp-kb.log | head -20';
     const g41 =
       'cd shared-ui && npx vitest run src/components/GuardrailForm/GuardrailForm.test.tsx > ../.agent/tmp-vitest.log 2>&1; echo exit=$?; grep -E "Test Files|Tests" ../.agent/tmp-vitest.log | head -5; npm run build > ../.agent/tmp-build.log 2>&1; echo build=$?; tail -3 ../.agent/tmp-build.log';
     expect(gate.isFullGate(g52, copy)).toBe(false);
     expect(gate.isFullGate(g52.replace('C:/work', '/c/work'), copy)).toBe(false);
     expect(gate.isFullGate(g41, copy)).toBe(false);
     // Корень копии, папка вне неё, сборка без cd — по-прежнему целиком.
-    const root = g52.replace('/inst-admin-ui', '');
+    const root = g52.replace('/admin-ui', '');
     expect(gate.isFullGate(root, copy)).toBe(true);
     expect(gate.isFullGate(g52.replace('feat-PROJ-55-rbac-ui', 'other'), copy)).toBe(true);
     expect(gate.isFullGate(g52, undefined)).toBe(true);
     expect(gate.isFullGate(g41.replace('cd shared-ui && ', ''), copy)).toBe(true);
     // Тот же путь через диспетчер: копия во временном каталоге, отказа нет, у корня — отказ.
     const home = join(dir, 'copy-g9');
-    mkdirSync(join(home, 'inst-admin-ui'), { recursive: true });
+    mkdirSync(join(home, 'admin-ui'), { recursive: true });
     const slash = home.replace(/\\/g, '/');
     const viaCli = (command: string) =>
       decision(
@@ -213,18 +213,18 @@ describe('gate-at-end: полный гейт один раз в конце вс�
       );
     const local = g52.replace('C:/work/acme-worktrees/feat-PROJ-55-rbac-ui', slash);
     expect(viaCli(local)).toBeUndefined();
-    expect(viaCli(local.replace('/inst-admin-ui', ''))).toBe('deny');
+    expect(viaCli(local.replace('/admin-ui', ''))).toBe('deny');
     expect(viaCli(g41)).toBeUndefined();
   });
 
   it('g8: shell уже стоит в пакете монорепо — type-check без cd узкий, в корне копии — нет', async () => {
-    // g8 26.10 #g8:115: shell в `<копия>/inst-docs-ui`, `npm run type-check` без cd отклонён как
+    // g8 26.10 #g8:115: shell в `<копия>/docs-ui`, `npm run type-check` без cd отклонён как
     // полный гейт, хотя текст отказа называет именно его.
     const gate = (await import(
       pathToFileURL(join(builtinKitDir(), 'hooks', 'lib', 'gate-at-end.mjs')).href
     )) as { isFullGate(command: string, cwd?: string): boolean };
     const copy = join(dir, 'copy-g8');
-    const pkg = join(copy, 'inst-docs-ui');
+    const pkg = join(copy, 'docs-ui');
     mkdirSync(join(copy, '.git'), { recursive: true });
     mkdirSync(join(pkg, 'src'), { recursive: true });
     writeFileSync(join(pkg, 'package.json'), '{}', 'utf8');
@@ -324,7 +324,7 @@ describe('gate-at-end: полный гейт один раз в конце вс�
     ];
     const red = 'fe=1\nГейт рассчитан на Node 22, запущен на v24.13.0.';
     expect(pre({ command: fe }, history('fe1', red), env)).toBeUndefined();
-    expect(pre({ command: fe }, history('fe2', 'fe=0\nOK   inst-chat-ui'), env)).toBe('deny');
+    expect(pre({ command: fe }, history('fe2', 'fe=0\nOK   chat-ui'), env)).toBe('deny');
     // Код, сохранённый в переменную и напечатанный позже, — тот же вердикт гейта.
     const rc = `${GATE} > tmp-fe.log 2>&1; rc=$?; tail -5 tmp-fe.log; echo "rc: $rc"`;
     const viaVar = [

@@ -31,6 +31,8 @@ function signal() {
   return { promise, resolve };
 }
 let streamClosed = signal();
+/** Тело доски заглушки: тест меняет его, как ядро меняет доску между перечитками. */
+let boardBody = '{"ok":true}';
 
 function writeRow(row: Record<string, unknown>) {
   const entry = {
@@ -70,6 +72,12 @@ beforeAll(async () => {
     req.on('end', () => {
       if (chunks.length > 0) row.body = Buffer.concat(chunks).toString('utf8');
       res.setHeader('content-type', 'application/json');
+      if (req.url === '/v1/board') return res.end(boardBody);
+      if (req.url === '/v1/local/activity') {
+        // Как настоящее ядро (`api/local-activity.ts`): ленту хода класть в кэш нельзя.
+        res.setHeader('cache-control', 'no-store');
+        return res.end('{"runs":[]}');
+      }
       res.end(JSON.stringify({ ok: true }));
     });
   });
@@ -143,6 +151,62 @@ describe('core proxy sends the core bearer only to a verified core (F10, F-19)',
     const res = await fetch(`${panelUrl}/api/core/nonce?page=p-1`);
     expect(res.status).toBe(200);
     expect(seen).toEqual([{ path: '/v1/nonce?page=p-1', auth: `Bearer ${TOKEN}` }]);
+  });
+});
+
+describe('core proxy GET is conditional', () => {
+  it('a GET carries an ETag; the same ETag back gets 304 with no body, a POST gets none', async () => {
+    writeRow({});
+    const first = await fetch(`${panelUrl}/api/core/board`);
+    const etag = first.headers.get('etag') ?? '';
+    expect(first.status).toBe(200);
+    expect(await first.text()).toBe('{"ok":true}');
+    expect(etag).toMatch(/^W\/".+"$/);
+    expect(first.headers.get('cache-control')).toBe('no-cache');
+
+    const again = await fetch(`${panelUrl}/api/core/board`, { headers: { 'if-none-match': etag } });
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe('');
+    const stale = await fetch(`${panelUrl}/api/core/board`, {
+      headers: { 'if-none-match': 'W/"other"' },
+    });
+    expect(stale.status).toBe(200);
+
+    const post = await fetch(`${panelUrl}/api/core/scenarios`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'if-none-match': etag },
+      body: '{}',
+    });
+    expect(post.status).toBe(200);
+    expect(post.headers.get('etag')).toBeNull();
+  });
+
+  it('the board changed: the old ETag gets 200 with the new body and a new ETag', async () => {
+    writeRow({});
+    boardBody = '{"entries":[1]}';
+    const first = await fetch(`${panelUrl}/api/core/board`);
+    const etag = first.headers.get('etag') ?? '';
+    expect(await first.text()).toBe('{"entries":[1]}');
+
+    boardBody = '{"entries":[1,2]}';
+    const changed = await fetch(`${panelUrl}/api/core/board`, {
+      headers: { 'if-none-match': etag },
+    });
+    expect(changed.status).toBe(200);
+    expect(await changed.text()).toBe('{"entries":[1,2]}');
+    const next = changed.headers.get('etag') ?? '';
+    expect(next).toMatch(/^W\/".+"$/);
+    expect(next).not.toBe(etag);
+    boardBody = '{"ok":true}';
+  });
+
+  it('a core reply marked no-store stays no-store and gets no ETag', async () => {
+    writeRow({});
+    const res = await fetch(`${panelUrl}/api/core/local/activity`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('{"runs":[]}');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('etag')).toBeNull();
   });
 });
 

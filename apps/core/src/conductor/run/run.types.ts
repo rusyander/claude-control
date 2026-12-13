@@ -1,122 +1,34 @@
 import type { HumanAskSource } from '@agentdeck/contracts/core/journal';
-import type { StepDoneCall } from '@agentdeck/contracts/core/model-tools';
-import type { Scenario, ScenarioRef, StepDef } from '@agentdeck/contracts/core/scenario';
+import type { Scenario, ScenarioRef } from '@agentdeck/contracts/core/scenario';
 import type { WindowDecision } from '@agentdeck/contracts/core/economy';
 import type { SendOrigin } from '@agentdeck/contracts/core/user-layer';
 import type { SendImage } from '@agentdeck/contracts/core/ask';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { ContourPolicy } from '../../policy/resolve/resolve.types.ts';
-import type { PublishNext } from '../next/next.types.ts';
-import type { RoutingEnv, StepRouting } from '../scenario/index.ts';
+import type { RoutingEnv } from '../scenario/index.ts';
 import type { SeatPort } from '../schedule/schedule.types.ts';
 import type { XlChildren } from '../split/xl-wait.ts';
+import type { BriefSection, ConductorHooks, StepCtx } from './hooks.types.ts';
 
 /**
  * Шов исполнителя дирижёра (этап 4, CD§9): исполнитель (`conductor/run/`) зовёт зоны только через
  * эти крючки, зоны не зовут друг друга. Типы решений живут у владельцев (P01: `NextStepDecision`
- * в `conductor/next/`, `SafepointDecision` в `conductor/safepoint/`), здесь — только шов.
+ * в `conductor/next/`, `SafepointDecision` в `conductor/safepoint/`), здесь — только шов. Контексты,
+ * вердикты и сами крючки — в `hooks.types.ts` (переотданы ниже, пути импорта прежние).
  */
 
-export interface UnitCtx {
-  taskId: string;
-  unitId: string;
-  repoKey: string;
-  /** null, пока крючок копии (зона F) её не подготовил. */
-  copyDir: string | null;
-}
-
-export interface StepCtx extends UnitCtx {
-  stepId: string;
-  def: StepDef;
-  round: number;
-  sessionId: string | null;
-  /**
-   * Куда идёт шаг (зона A, `routeStep`): модель по суду `tier` и продолжение сессии. Есть у шага
-   * с сессией модели с первого запуска; исполнитель уровень сам не выбирает.
-   */
-  routing?: StepRouting;
-}
-
-export type BriefSectionId =
-  | 'task'
-  | 'step'
-  | 'knowledge'
-  | 'requirements'
-  | 'handoff'
-  | 'failing'
-  | 'findings'
-  | 'external-edits'
-  | 'recon-map'
-  | 'previous-attempt'
-  | 'human-message'
-  | 'answer'
-  | 'ownership'
-  | 'copy-setup'
-  | 'profile'
-  | 'reminder'
-  | 'threads';
-
-export interface BriefSection {
-  id: BriefSectionId;
-  text: string;
-  /** Модуль-владелец — для журнала и ленты. */
-  from: string;
-}
-
-export type HookVerdict =
-  { ok: true } | { ok: false; stop: 'step' | 'unit'; code: string; reason: string };
-
-export interface Outgoing {
-  text: string;
-  /** `hint` — пачка подсказок наблюдателя в конце хода, id = decisionId последней (этап 8, F8). */
-  ref: { kind: 'message' | 'answer' | 'late-answer' | 'reminder' | 'hint'; id: string };
-}
-
-/**
- * Каждая зона отдаёт один `ConductorHooks` из `bootstrap/conductor-wiring/<zone>.ts`; `index.ts`
- * складывает их в постоянном порядке. Нет крючка — зона в этой точке ничего не решает.
- */
-export interface ConductorHooks {
-  /** F — копия, D — карта владения. */
-  onUnitStart?(u: UnitCtx): Promise<{ verdict: HookVerdict; sections: BriefSection[] }>;
-  /** A — бриф и уровень модели, C, E, F. */
-  preStep?(s: StepCtx): Promise<{ verdict: HookVerdict; sections: BriefSection[] }>;
-  /** B — напоминания, E — доставка сообщений и ответов. */
-  onTurnEnd?(
-    s: StepCtx,
-    turn: { seq: number; hadStepDone: boolean },
-  ): Promise<{ send: Outgoing[] }>;
-  /** C, D, F. */
-  postStep?(
-    s: StepCtx,
-    claim: StepDoneCall | null,
-  ): Promise<{ verdict: HookVerdict; facts: Record<string, unknown> }>;
-  /**
-   * F — состав финальной проверки, P — композиция коммитов под этот состав. `prior` — сложенный
-   * итог крючков раньше по порядку сборки: поздний крючок видит id состава раннего.
-   */
-  onFinalGate?(
-    u: UnitCtx,
-    prior?: { verdict: HookVerdict; compositionId: string | null },
-  ): Promise<{ verdict: HookVerdict; compositionId: string | null }>;
-  /**
-   * P — шаг публикации (05 §Push and MR): готовность, синхронизация, push, MR, единственное чтение.
-   * `compositionId` — состав последней сданной финальной проверки единицы. `null` — крючок не
-   * публикует этот шаг (ответ даст другой крючок).
-   */
-  onPublish?(s: StepCtx, compositionId: string | null): Promise<PublishOutcome | null>;
-  /** E — уборка, F — снятие копии. */
-  onUnitEnd?(u: UnitCtx): Promise<void>;
-  /** E — отчёт и уборка. */
-  onTaskEnd?(taskId: string, at: 'ended'): Promise<void>;
-}
-
-/**
- * Итог шага публикации: опубликовано (MR есть, чтение сделано) или один отказ со всеми
- * несоблюдёнными условиями и тем, что дальше (P03). Ожидание форжа — тоже отказ (`wait-forge`).
- */
-export type PublishOutcome =
-  { kind: 'published'; mrIid: number } | { kind: 'refused'; next: PublishNext; unmet: string[] };
+export type {
+  BriefSection,
+  BriefSectionId,
+  ConductorHooks,
+  CoreWrite,
+  CoreWriteIntent,
+  HookVerdict,
+  Outgoing,
+  PublishOutcome,
+  StepCtx,
+  UnitCtx,
+} from './hooks.types.ts';
 
 /**
  * Один подъём вопроса для всех источников (G15): MCP `ask_human`/`blocker`, отказ допуска, сам
@@ -155,21 +67,43 @@ export interface SessionEvents {
    * хода; по нему новая сессия чата после снятия знает, что слово человека осталось без ответа.
    */
   turnError?(text: string): void;
+  /**
+   * Ход кончился ошибкой API/транспорта (`turn.ended.apiError`): маршрут отказал посреди сессии
+   * (модель упала под маршрутизатором — прогон P11 13.11). Зовётся ДО `turnEnded` того же хода;
+   * конец хода несёт `routeError` — дирижёр спрашивает маршрут, а не напоминает (`route-retry`).
+   */
+  routeFailed?(text: string): void;
 }
 
 /** Перечитанный вход маршрута: `unknown` — прочесть нельзя (тогда обычный путь сбоя хода). */
 export type LoginState = 'up' | 'absent' | 'unknown';
 
 /**
+ * Чей отказ открыть сессию, когда исполнителю это важно: `route-unavailable` — маршрут отказал
+ * `route_unavailable` (среда: модель упала и не загрузилась), шаг на пределе отказов кончается
+ * `no-route`; `aborted` — подготовку сняли (задача кончилась, ядро останавливается), отказ не считается;
+ * `slot-busy` — делегат не стал ждать занятое место карты своей модели (F-118): отказ записан, но в
+ * `SESSION_REFUSALS_CAP` не входит — повтор судится заново и по занятому месту идёт на D.
+ */
+export type SessionRefusalKind = 'route-unavailable' | 'aborted' | 'slot-busy';
+
+export interface SessionRefusal {
+  reason: string;
+  kind?: SessionRefusalKind;
+}
+
+/**
  * Дорога сессии для исполнителя: прикрепить прежнюю живую или запустить новую, послать, снять.
  * Ядро — `bootstrap/conductor-wiring/loop.ts` поверх `SessionRoad`; тесты — подделка.
  */
 export interface SessionPort {
+  /** `signal` — снятие подготовки: долгие ожидания маршрута уходят отказом `aborted`. */
   open(
     s: StepCtx,
     brief: BriefSection[],
     on: SessionEvents,
-  ): Promise<{ ok: true; sessionId: string; resumed: boolean } | { ok: false; reason: string }>;
+    signal?: AbortSignal,
+  ): Promise<{ ok: true; sessionId: string; resumed: boolean } | ({ ok: false } & SessionRefusal)>;
   /**
    * `cmdId` — ключ дубля: та же отправка после перезапуска ядра не уходит второй раз. `origin` —
    * чья отправка (P37): слово человека получает строку `agentdeck-from: human`; нет — платформа.
@@ -183,11 +117,33 @@ export interface SessionPort {
     images?: readonly SendImage[],
   ): Promise<void>;
   end(sessionId: string, mode: 'soft' | 'tree'): Promise<void>;
+  /**
+   * Спросить маршрут живой сессии после её хода, кончившегося ошибкой маршрута (`route-retry`):
+   * тот же путь, что при подготовке (`route.endpoint` на той же аренде — упавшая своя модель
+   * перезагружается). `null` — маршрут жив (тот же адрес), сессию можно продолжать; иначе отказ
+   * с причиной (`aborted` — снятие, не считается). Нет метода или сессии в книге — просто повтор.
+   */
+  consult?(sessionId: string, signal?: AbortSignal): Promise<SessionRefusal | null>;
+  /**
+   * Сменить модель живой сессии со следующего хода (`CliAdapter.setModel`, фаза N). `requestId` —
+   * ключ запроса CLI. Сессии нет или её CLI модель на ходу не меняет — `ok: false` с причиной.
+   * Нет метода — порт смены не умеет, модель берёт следующий сеанс.
+   */
+  setModel?(sessionId: string, model: string, requestId: string): Promise<SessionModelSwitch>;
 }
+
+/** Исход смены модели живой сессии: `model` — имя, которое назвал CLI. */
+export type SessionModelSwitch = { ok: true; model: string } | { ok: false; reason: string };
 
 export interface RunDeps {
   hooks: readonly ConductorHooks[];
   scenarioOf(ref: ScenarioRef): Scenario | undefined;
+  /**
+   * Почему версия сценария не читается, когда файл есть, а разбор его отказал (шаг с id, который
+   * ядро выдаёт само, версия библиотеки до запрета, F-74): исполнитель кончает задачу с этой
+   * причиной, а не спит на `scenario.missing`. Нет метода или причины — версии просто нет.
+   */
+  scenarioProblemOf?(ref: ScenarioRef): string | undefined;
   sessions: SessionPort;
   /** Один подъём вопроса (G15) — `raiseHumanPoint` зоны E. */
   raise(r: HumanPointRaise): { kind: string; askId?: string };
@@ -225,6 +181,12 @@ export interface XlPort {
   childrenOf(task: LiveTask): XlChildren | null;
   /** Создать дочерние задачи частей `names` последнего деления (повтор находит созданных). */
   launch(task: LiveTask, names: readonly string[]): Promise<void>;
+  /**
+   * Родитель ждёт детей и своих сеансов больше не откроет (`xlParentIdle`): аренды маршрутов
+   * его сеансов отпускаются сейчас, а не в конце задачи — место своей модели нужно детям.
+   * Нет — аренды живут до конца родителя.
+   */
+  idle?(task: LiveTask): Promise<void>;
 }
 
 /**
@@ -238,16 +200,50 @@ export interface RunEconomy {
   /** Вход суда маршрута шага: окна всех маршрутов набора задачи (судья `tier` пропускает держащие). */
   routingEnv?(task: LiveTask): RoutingEnv;
   /**
+   * Экономика готова судить задачу: чтения, которые начинает сам `routingEnv` (списки моделей
+   * маршрутов), дочитаны. Исполнитель ждёт её до первого `routingEnv` задачи и снова всякий раз, когда
+   * набор маршрутов задачи сменился (F-123, F-137), а слот слияния, которому суд отказал только
+   * потому, что список моделей ещё не прочитан, ждёт её же перед судом заново (`perform.ts`): слот на
+   * «ещё не прочитано» не закрывается отказом без повтора. Нет — не ждёт.
+   */
+  ready?(task: LiveTask): Promise<void>;
+  /** Предел ожидания `ready`, мс; нет — `ECONOMY_READY_MS`. Не готовая за предел — задача идёт дальше. */
+  readyMs?: number;
+  /**
    * Активный контур панели сейчас — тот же, что входит в `routingEnv`: суд `next` судит по нему
    * второе ревью (другой CLI после контура, W3-D). Нет — без контура.
    */
   contour?(): ContourPolicy | undefined;
+  /**
+   * Значения секретов, которые маска брифа шага знает ДО запуска сессии (C `known`, P61): секреты
+   * пина. Ими мерят крючок брифа правки и `briefRefusal`: маска удлиняет короткое значение, и
+   * меренный без них бриф проходил проверку, а уже запущенная сессия кончалась `brief-over-budget`.
+   * Токен нового сеанса и ключи, что дорога прочтёт для него, до запуска не известны — их ловит
+   * `opening` (тот же отказ, уже после запуска).
+   */
+  briefKnown?(task: LiveTask, s: StepCtx): readonly string[];
+  /**
+   * Запас мерки до запуска: значения пина короче маски под любым именем — ключ маршрута
+   * (`LLAMA_ACCESS=llamakey1`) бриф сессии замаскирует, а до запуска, чей он, не известно. Только
+   * для мерки: маска короче себя значение лишь удлиняет, а маскировать им текст нельзя — под
+   * несекретным именем лежат и имена пользователей, и хосты.
+   */
+  briefReserve?(task: LiveTask, s: StepCtx): readonly string[];
+  /**
+   * Страж среза: все значения пина не короче порога маски, любой длины и под любым именем. Срез
+   * строки брифа посреди такого значения убирает начатую часть — бриф сессии маскирует ключ
+   * маршрута только целиком, и его начало (`localrouteke […]`) дошло бы до модели. На мерку не влияет.
+   */
+  briefGuard?(task: LiveTask, s: StepCtx): readonly string[];
   /** Бриф сверх бюджета — причина с корзинами (03:136); `null` — в бюджете. До запуска сессии. */
   briefRefusal?(task: LiveTask, s: StepCtx, sections: readonly BriefSection[]): string | null;
   /**
    * Первое сообщение открытой сессии: бриф новому сеансу, дельта возобновлённому разговору;
-   * `null` — модель уже всё видела. Пишет `brief.sent` (C). Бросает `BriefOverBudget`. Шагу
-   * ревью к нему — пакет единицы (дифф читается из git, поэтому ответ может быть обещанием).
+   * `null` — модель уже всё видела. Бросает `BriefOverBudget`. Шагу ревью к нему — пакет единицы
+   * (дифф читается из git, поэтому ответ может быть обещанием). `brief.sent` (C) не пишет — его
+   * пишет `openingDelivered` (D4): экономика, что даёт `opening` без `openingDelivered`, строки
+   * `brief.sent` не пишет никогда, и каждая сессия получает вводную целиком. Вместе их отдаёт
+   * `createRunEconomy`; один `opening` — только у подделок в проверках исполнителя.
    */
   opening?(
     task: LiveTask,
@@ -255,6 +251,12 @@ export interface RunEconomy {
     sessionId: string,
     sections: readonly BriefSection[],
   ): string | null | Promise<string | null>;
+  /**
+   * Исход отправки слова `opening` этой сессии: `true` — хост подтвердил запись, пишется
+   * `brief.sent` (C); `false` — не дошло, собранное забывается. Раньше `brief.sent` писался при
+   * сборке, и журнал называл отосланной вводную, которая до CLI не дошла (D4).
+   */
+  openingDelivered?(task: LiveTask, s: StepCtx, sessionId: string, delivered: boolean): void;
   /** Выученный предел токенов шага (p90 × 1.5); нет — только сценарий. */
   learnedTokens?(
     task: LiveTask,
@@ -304,13 +306,22 @@ export interface RunHandle {
 /** Живая сессия шага в этом процессе (конец хода не журналится, F08). */
 export interface LiveSession {
   sessionId: string;
-  turnEnd: { seq: number } | null;
+  /** `routeError` — ход кончился ошибкой маршрута (`SessionEvents.routeFailed`), её текст. */
+  turnEnd: { seq: number; routeError?: string } | null;
   ended: boolean;
   toolsOpen: number;
   /** seq последней нашей отправки: `step_done` после неё — ход «с заявлением». */
   sentSeq: number;
   /** seq журнала, на котором для этого конца хода уже искали недоставленное слово человека. */
   checkedSeq?: number;
+  /**
+   * Смена модели на ходу (фаза N): `openedSeq` — seq журнала при открытии сессии (правку раньше
+   * неё сеанс уже взял при запуске), `switchedSeq` — последняя правка модели, по которой смену
+   * уже пробовали, `model` — модель, которую CLI назвал после удачной смены.
+   */
+  openedSeq?: number;
+  switchedSeq?: number;
+  model?: string;
   /**
    * Идёт ход прогрева (G8): его конец и инструменты не события шага — конец хода шага остаётся
    * прежним, напоминание и суд `next` пинга не видят.

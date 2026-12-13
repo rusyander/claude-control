@@ -30,6 +30,8 @@ export async function registerForPush(label: string): Promise<PushRegistration> 
 
   // Идентификатор проекта EAS. Без него сервис Expo не выдаёт токен вовсе —
   // и это единственный шаг, который может сделать только владелец аккаунта.
+  // iOS сверх того требует ключ APNs в учётных данных EAS (`eas credentials`);
+  // без него `getExpoPushTokenAsync` бросает — текст ошибки уходит в `problem` ниже.
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? '';
   if (!projectId) {

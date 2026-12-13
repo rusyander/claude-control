@@ -212,8 +212,12 @@ describe('stage-11 contracts', () => {
   });
 
   it('class thresholds: defaults are the W2-8 table (S ≤3 files·1 unit, M ≤10·≤2, XL items ≥2 or units ≥5)', async () => {
-    const { CLASS_THRESHOLDS_DEFAULT, classThresholdsSchema, leadSettingsSchema } =
-      await import('@agentdeck/contracts/core/lead');
+    const {
+      CLASS_THRESHOLDS_DEFAULT,
+      PLAN_FLOOR_DEFAULT,
+      classThresholdsSchema,
+      leadSettingsSchema,
+    } = await import('@agentdeck/contracts/core/lead');
     expect(CLASS_THRESHOLDS_DEFAULT).toEqual({
       S: { files: 3, units: 1 },
       M: { files: 10, units: 2 },
@@ -240,6 +244,8 @@ describe('stage-11 contracts', () => {
       parallelism: 4,
       promotion: { threshold: 0.85, window: 20, minSamples: 8 },
       classThresholds: CLASS_THRESHOLDS_DEFAULT,
+      reviewMode: 'mixed',
+      planFloor: PLAN_FLOOR_DEFAULT,
     };
     // `alwaysAsk` — подмножество: повтор — ошибка автора, а не «спросить дважды».
     expect(

@@ -100,25 +100,25 @@ Each is answered in the report's `**Classes:**` line with the command run or the
 names the search that shows it. New misses arrive as `review-sync` "Found by others" rows ([handoff.md](handoff.md)).
 
 - **Siblings** — a proven finding → grep its shape in the same function, file, parallel handler. MR based
-  on a sibling branch → that review's `## F-` headings first, each class re-checked here. (!691: second
-  limit in the same loop; !690 repeated the class raised on !689.)
+  on a sibling branch → that review's `## F-` headings first, each class re-checked here. (Measured: a second
+  limit in the same loop; one MR repeated the class raised on its sibling.)
 - **Parity, both directions** — (a) new caller of an endpoint/hook/mutation → diff its handling against
   the other callers (response flags, error cases, messages, invalidation); (b) new value a producer
   emits — error code, enum member, status, field → grep every consumer map (client error registry,
-  switch, i18n keys). Zero hits outside the diff is the candidate, not «no coupling». (!724 third caller
-  dropped `synced:false`; !690 new code absent from `PUBLISH_ERROR_KEY`.)
+  switch, i18n keys). Zero hits outside the diff is the candidate, not «no coupling». (Measured: a third caller
+  dropped `synced:false`; a new code absent from the client's error-key map.)
 - **Hang with irreversible state** — a response carrying what cannot be fetched again (one-time secret,
   created id, charge) is shown or stored before the next await; a wait the user cannot leave is
   bounded. A shared client without timeouts is one "Out of scope" row per project, not a row per call.
-  (!724 secret shown only after a second `PUT`.)
+  (Measured: a secret shown only after a second `PUT`.)
 - **Before the gate** — work placed above a rate limit, auth or size cap is cheaper than the gate; a
-  «cheap / cached / pure» comment is verified at the callee's source or a 1000× loop. (!691 uncached
+  «cheap / cached / pure» comment is verified at the callee's source or a 1000× loop. (Measured: an uncached
   `time.LoadLocation` above the limiter, under a comment calling it cheaper.)
 - **Environment** — a new OS package, env var, mounted file or sidecar is embedded or checked at
-  startup. Present in the image today → 🟢 hardening; absent anywhere it runs → 🔴. (!691 tzdata →
+  startup. Present in the image today → 🟢 hardening; absent anywhere it runs → 🔴. (Measured: tzdata →
   `import _ "time/tzdata"`.)
 - **Contract ↔ validator** — spec (OpenAPI, JSON schema, proto) against the code enforcing it, field by
   field, both directions: every `required`, bound and enum enforced; everything enforced declared.
-  (!691 `content` required in the schema, accepted missing.)
+  (Measured: `content` required in the schema, accepted missing.)
 
 Backend diff: the project's canon first, then [backend.md](backend.md) as the floor.

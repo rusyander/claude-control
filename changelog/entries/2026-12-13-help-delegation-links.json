@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Справка: из «Провайдеров» и «Локальных моделей» есть ссылка на описание делегирования в задачах ядра",
+    "en": "Help: «Providers» and «Local models» link to the delegation description in the core tasks"
+  },
+  "summary": {
+    "ru": "Про отдачу кусков задачи другому CLI или своей модели и про второе ревью на другом CLI раньше можно было узнать только в документе «Задачи ядра». Теперь в «Провайдерах» и «Локальных моделях» есть карточка-ссылка на него, а сам документ уточнён: классы моделей по CLI и виды работы, которые заменяют описание интерфейса.",
+    "en": "Handing pieces of a task to another CLI or to your own model, and the second review on another CLI, could only be learned about in the «Core tasks» document. «Providers» and «Local models» now carry a link card to it, and the document itself is made more precise: model classes per CLI and the kinds of work that replace the interface description."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "В документах «Провайдеры» и «Локальные модели» появился раздел со ссылкой на «Задачи ядра», где описаны отдача кусков другим CLI и своей модели, второе ревью на другом CLI и рычаги экономии. В «Локальных моделях» названо, что своя модель может брать механические куски и что этот путь пока не проверен вживую.",
+        "en": "The «Providers» and «Local models» documents have a section that links to «Core tasks», where handing pieces to other CLIs and to your own model, the second review on another CLI and the saving levers are described. «Local models» says that your own model can take mechanical pieces and that this path is not yet verified live."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "В «Задачах ядра» названы классы моделей по CLI: Claude по ступеням, Codex и Gemini CLI по семейству в имени, у остальных один класс на CLI; класс «обычный» везде назван «стандартным», как на экране. Исправлено и то, что интерфейс куска заменяет проверка вида: так работают переводы и документы, а конфиги проверка судит, но интерфейс не заменяет.",
+        "en": "«Core tasks» now names model classes per CLI: Claude by rung, Codex and Gemini CLI by the family in the name, one class per CLI for the rest; the class called «usual» is now «standard» everywhere, as on the screen. Also corrected: the check by kind replaces a piece's interface only for translations and documents; configs are judged by it but the interface stays required."
+      }
+    }
+  ]
+}

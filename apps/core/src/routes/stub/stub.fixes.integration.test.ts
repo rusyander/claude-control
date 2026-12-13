@@ -4,6 +4,7 @@
  * мёртвому серверу — отказ, а не чужой порт; сбой записи при возврате не даёт ложного «чисто».
  * Каждый запущенный сервер снимается в afterAll, что бы ни случилось в тесте.
  */
+import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import type {
   Dialect,
@@ -21,6 +22,8 @@ import {
   type ProcessIdentity,
 } from '../../platform/process-identity.ts';
 import { createStubRoute, parseStubServerRef, STUB_CAPS } from './stub.ts';
+import { expectNoLeaks } from '../__fixtures__/no-leaks.ts';
+import { stillOurs } from './__fixtures__/still-ours.ts';
 
 /** Личности запущенных серверов-заглушек (pid + старт из ссылки ресурса), для уборки. */
 const seen: ProcessIdentity[] = [];
@@ -66,16 +69,6 @@ async function goneWithin(pid: number, ms = 5_000): Promise<boolean> {
     await sleep(100);
   }
   return true;
-}
-
-async function portFree(port: number): Promise<boolean> {
-  try {
-    const probe = await bindLoopback(port);
-    await probe.close();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function recorder(overrides: Partial<RouteRecorder> = {}) {
@@ -169,7 +162,7 @@ describe('stub route on failure paths (review core-s2)', () => {
     expect(await restarted.endpoint(lease, r.record)).toBeNull();
     // Возврат мёртвого сервера — проверка по миру: процессов нет, порт свободен.
     const outcome = await restarted.release(lease, r.record);
-    expect(outcome.leaks).toEqual([]);
+    expectNoLeaks(outcome.leaks);
     expect(outcome.verified).toHaveLength(1);
   }, 60_000);
 
@@ -218,7 +211,14 @@ describe('stub route on failure paths (review core-s2)', () => {
       ports.push(probe.port);
       return probe;
     };
-    const route = createStubRoute({ name: 'c11', script: ['x'], bind });
+    // Модель только этого теста: rid прерванного запуска не записан, сервер узнаётся по ней.
+    const model = `c11-${randomUUID()}`;
+    const route = createStubRoute({
+      name: 'c11',
+      script: ['x'],
+      bind,
+      models: ['stub-model', model],
+    });
     const r = recorder();
     const controller = new AbortController();
     const pending = settle(
@@ -233,10 +233,11 @@ describe('stub route on failure paths (review core-s2)', () => {
     }
     expect('error' in outcome && outcome.error).toBeInstanceOf(RouteAborted);
     expect(r.resources).toEqual([]);
-    // Сервер, если успел подняться, снят: порт свободен.
+    // Сервер, если успел подняться, снят: на его порту нет НАШЕГО сервера (чужой, занявший
+    // освободившийся порт из соседнего воркера, — не наш).
     await sleep(1_000);
     expect(ports.length).toBeGreaterThan(0);
-    for (const port of ports) expect(await portFree(port)).toBe(true);
+    for (const port of ports) expect(await stillOurs(port, { model })).toBeUndefined();
   }, 60_000);
 
   it('C9: a relative script module is refused when the route is built (the server runs in another folder)', () => {

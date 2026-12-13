@@ -14,7 +14,10 @@ import { coded } from '../../lib/server-text/server-text.ts';
  */
 
 export type IntegrationErrorCode =
-  'invalid_body' | 'integration_not_found' | 'integration_busy' | 'integration_unreachable';
+  | 'invalid_body'
+  | 'integration_not_found'
+  | 'integration_busy'
+  | 'integration_unreachable';
 
 const STATUS: Record<IntegrationErrorCode, number> = {
   invalid_body: 400,

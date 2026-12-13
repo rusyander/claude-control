@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,6 +84,10 @@ export interface HarnessOptions {
    * не `null` — текст отказа. Строка, что не прошла схему, отклоняется всегда.
    */
   journalRefuses?: (entry: CheckJournalEntry) => string | null;
+  /** Вид хранилища, который отдаёт вход (обёртка над настоящим: поздний `scanAsync` и т. п.). */
+  storeView?: (store: RecordStore) => RecordStore;
+  /** Вид очереди, который отдаёт вход (обёртка над настоящей: гонка между выдачей и чтением). */
+  queueView?: (queue: CheckQueue) => CheckQueue;
 }
 
 export interface Harness {
@@ -97,7 +101,9 @@ export interface Harness {
   losses: string[];
   quarantine: QuarantineEntry[];
   tempRoot: string;
-  mode(mode: 'pass' | 'fail' | 'flaky' | 'slow' | 'loud', slowMs?: number): void;
+  mode(mode: 'pass' | 'fail' | 'flaky' | 'slow' | 'held' | 'loud' | 'bare', slowMs?: number): void;
+  /** Отпустить раннер режима `held`: он выходит зелёным, как только увидит файл. */
+  release(): void;
   edit(rows: Record<string, Partial<TreeRow>>): void;
   spawns(): string[][];
   req(over?: Partial<CheckRequest>): CheckRequest;
@@ -112,6 +118,8 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
   const copyDir = join(dir, 'copy');
   mkdirSync(copyDir, { recursive: true });
   const counter = join(dir, 'spawns.log');
+  let releaseSeq = 0;
+  let releaseFile = join(dir, `release-${releaseSeq}`);
   const tempRoot = join(dir, 'tmp');
   const me = await identityOfPid(process.pid);
   if (!('value' in me)) throw new Error('own identity unreadable');
@@ -151,8 +159,8 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
       envDigest: (v) => v,
     });
   const deps: CheckDeps = {
-    queue,
-    store: () => ({ value: store }),
+    queue: options.queueView ? options.queueView(queue) : queue,
+    store: () => ({ value: options.storeView ? options.storeView(store) : store }),
     registry: async () => registry,
     key: async ({ entry, registry: r, unit, selection }) => keyOfUnit(entry, unit, selection, r),
     env: async () =>
@@ -196,10 +204,19 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
     quarantine,
     tempRoot,
     mode(mode, slowMs) {
+      // Новый режим — новый файл отпускания (F-224): отпускание прошлого `held` не освобождает
+      // следующий запуск, а `release()` перед этим `mode()` не теряется — прошлый держатель
+      // опрашивает свой файл, который никто не стирает (F-250).
+      releaseSeq += 1;
+      releaseFile = join(dir, `release-${releaseSeq}`);
       env = {
         CHECK_MODE: mode,
+        CHECK_RELEASE: releaseFile,
         ...(slowMs !== undefined ? { CHECK_SLOW_MS: String(slowMs) } : {}),
       };
+    },
+    release() {
+      writeFileSync(releaseFile, '');
     },
     edit(edit) {
       rows = fixtureRows(edit);

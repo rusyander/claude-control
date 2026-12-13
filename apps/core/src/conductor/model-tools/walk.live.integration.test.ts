@@ -28,6 +28,7 @@ import {
 } from '../../stub-tasks/__fixtures__/e2e/stand.ts';
 import { BASE_REPO, REQ_1 } from '../../stub-tasks/__fixtures__/library/happy-path.ts';
 import type { StubTask } from '../../stub-tasks/__fixtures__/stub-tasks.types.ts';
+import { expectNoLeaks } from '../../routes/__fixtures__/no-leaks.ts';
 
 /**
  * Проход по стенду на НАСТОЯЩЕМ `claude` (R1/R2, P177/P178): модель — заглушка ядра
@@ -204,7 +205,7 @@ describe.skipIf(!present || !browser)('walk step on the real claude CLI (R1/R2, 
     expect(bodies.some((b) => b.includes('••••••'))).toBe(true);
 
     const leaks = filesUnder(s.root).filter((file) => readFileSync(file).includes(PASSWORD));
-    expect(leaks).toEqual([]);
+    expectNoLeaks(leaks);
   }, 300_000);
 
   it('a page outside the project stands is refused origin-not-allowed: a gap row, no step row, the model sees the refusal', async () => {

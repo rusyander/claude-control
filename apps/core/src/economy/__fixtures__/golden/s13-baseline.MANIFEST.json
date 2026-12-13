@@ -1,0 +1,9 @@
+{
+  "source": "s13 baseline tier-inputs.scrubbed.jsonl",
+  "sourceSha256": "f8cf984ee56d30c00230f4aeb38c1cf06c5a4685a9af79358c32d400f4be9b69",
+  "of": 923,
+  "cases": 57,
+  "pick": "first record, in journal order, of each decision signature: site, role, step kind and class, ok and code, asked and applied, sources, learning, adapter, model, effort, escalation, promotion, warnings, dropped, skipped, overrides, windows, started, task class, lowerFailedHere; windows are compared as JSON with every run of digits replaced by # (cli-event N% in reasons, resumeAt), uuids in the signature replaced by #; the rule is signatureOf / firstOfEachSignature in golden.ts, and tier.golden.test.ts recomputes the 57 groups from the full baseline when it is present",
+  "anonymised": "task, unit and step ids replaced by 00000000-0000-7000-8000-<n>; synthetic project keys by repo-fixture-<n>; at, seq and the top-level ids dropped",
+  "sha256": "346abecef06ff2b5907a38c2fc89910cac7292213687fbf16e7c4d5c2fe271f5"
+}

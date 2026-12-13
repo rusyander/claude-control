@@ -253,6 +253,58 @@ describe('discover: перенос', () => {
     expect(readIntegrations(store).telegram.enabled).toBe(false);
   });
 
+  it('another Jira host is a new connection, the same host replaces it; two hosts at once are not «twice» (P207)', () => {
+    const jira = (url: string, key: string) => ({
+      command: 'npx',
+      args: ['-y', 'mcp-atlassian'],
+      env: { JIRA_URL: url, JIRA_USERNAME: 'qa@acme.io', JIRA_API_TOKEN: KEY(key) },
+    });
+    writeConfig({ mcpServers: { a: jira('https://acme.atlassian.net', 'a') } });
+    applyDiscovered(deps(), [discoverIntegrations(deps()).found[0]!.key]);
+    expect(readIntegrations(store).jira).toMatchObject({ baseUrl: 'https://acme.atlassian.net' });
+
+    // Другой хост при занятом основном: новое дополнительное, основное не тронуто.
+    writeConfig({ mcpServers: { b: jira('https://second.example.com', 'b') } });
+    const other = discoverIntegrations(deps()).found[0]!;
+    expect(other).toMatchObject({ alreadyConnected: false, replaces: false });
+    applyDiscovered(deps(), [other.key]);
+    const saved = readIntegrations(store).jira as { baseUrl: string; extra?: unknown[] };
+    expect(saved.baseUrl).toBe('https://acme.atlassian.net');
+    expect(readToken(dir, 'jira')).toBe(KEY('a'));
+    expect(saved.extra).toEqual([
+      expect.objectContaining({
+        id: 'second-example-com',
+        baseUrl: 'https://second.example.com',
+        enabled: true,
+      }),
+    ]);
+    expect(discoverIntegrations(deps()).found[0]).toMatchObject({ alreadyConnected: true });
+
+    // Тот же хост с другим ключом — замена ИМЕННО его, а не основного и не третье подключение.
+    writeConfig({ mcpServers: { b: jira('https://second.example.com/', 'c') } });
+    expect(discoverIntegrations(deps()).found[0]).toMatchObject({ replaces: true });
+    applyDiscovered(deps(), [discoverIntegrations(deps()).found[0]!.key]);
+    const after = readIntegrations(store).jira as { baseUrl: string; extra?: unknown[] };
+    expect(after.extra).toHaveLength(1);
+    expect(readToken(dir, 'jira')).toBe(KEY('a'));
+    expect(discoverIntegrations(deps()).found[0]).toMatchObject({ alreadyConnected: true });
+
+    // Два сервера на разных хостах за раз — не «дважды»; на одном хосте — отказ.
+    writeConfig({
+      mcpServers: {
+        c: jira('https://third.example.com', 'd'),
+        d: jira('https://fourth.example.com', 'e'),
+      },
+    });
+    const pair = discoverIntegrations(deps()).found.map((item) => item.key);
+    expect(pair).toHaveLength(2);
+    applyDiscovered(deps(), pair);
+    const ids = ((readIntegrations(store).jira as { extra?: { id: string }[] }).extra ?? []).map(
+      (row) => row.id,
+    );
+    expect(ids).toEqual(['second-example-com', 'third-example-com', 'fourth-example-com']);
+  });
+
   it('замена другого доступа помечена, тот же доступ — «уже подключено»', () => {
     writeConfig({ mcpServers: { tg: telegram('@qa') } });
     const first = discoverIntegrations(deps()).found[0]!;

@@ -6,6 +6,7 @@ import { Card } from '@shared/ui/card';
 import { Stack } from '@shared/ui/stack';
 import { Badge } from '@shared/ui/badge';
 import { Button } from '@shared/ui/button';
+import { FieldAction } from '@shared/ui/field-action';
 import { TextField } from '@shared/ui/text-field';
 import { Typography } from '@shared/ui/typography';
 import { SkeletonList } from '@shared/ui/skeleton';
@@ -51,6 +52,23 @@ export function TestsQuarantineCard({ projectPath }: { projectPath: string | und
 
   const row = (item: ProjectTestQuarantineSuggestion, action: 'mute' | 'unmute') => {
     const reason = reasonOf(item);
+    const apply = (
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={bulk.isPending || (action === 'mute' && !reason.trim())}
+        onClick={() =>
+          bulk.mutate({
+            groupId: item.groupId,
+            caseIds: [item.caseId],
+            action,
+            value: action === 'mute' ? reason.trim() : undefined,
+          })
+        }
+      >
+        {t(`tests.quarantine.${action}`)}
+      </Button>
+    );
     return (
       <Stack key={keyOf(item)} gap="var(--spacing-3xs)" className={styles.failureRow}>
         <Stack direction="row" gap="var(--spacing-2xs)" align="center" wrap>
@@ -85,7 +103,7 @@ export function TestsQuarantineCard({ projectPath }: { projectPath: string | und
             {t('tests.quarantine.was', { reason: item.muteReason })}
           </Typography>
         )}
-        <Stack direction="row" gap="var(--spacing-2xs)" align="end" wrap>
+        <Stack direction="row" gap="var(--spacing-2xs)" align="start" wrap>
           {action === 'mute' && (
             <TextField
               label={t('tests.quarantine.reason')}
@@ -94,21 +112,8 @@ export function TestsQuarantineCard({ projectPath }: { projectPath: string | und
               onChange={(next) => setReasons((current) => ({ ...current, [keyOf(item)]: next }))}
             />
           )}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={bulk.isPending || (action === 'mute' && !reason.trim())}
-            onClick={() =>
-              bulk.mutate({
-                groupId: item.groupId,
-                caseIds: [item.caseId],
-                action,
-                value: action === 'mute' ? reason.trim() : undefined,
-              })
-            }
-          >
-            {t(`tests.quarantine.${action}`)}
-          </Button>
+          {/* Без поля («вернуть») кнопка стоит одна — подпись-распорка ей не нужна. */}
+          {action === 'mute' ? <FieldAction>{apply}</FieldAction> : apply}
         </Stack>
       </Stack>
     );

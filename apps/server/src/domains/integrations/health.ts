@@ -1,4 +1,5 @@
 import type { AtlassianDeployment, IntegrationId, IntegrationState } from '@agentdeck/contracts';
+import { integrationKeyId } from '@agentdeck/keys/integration-keys';
 import type { AppStore } from '../../lib/app-store/app-store.ts';
 import type { IntegrationHealthRecord } from '../../lib/app-store/app-store.types.ts';
 
@@ -15,7 +16,7 @@ import type { IntegrationHealthRecord } from '../../lib/app-store/app-store.type
  */
 
 function key(id: IntegrationId): string {
-  return `int:${id}`;
+  return integrationKeyId(id);
 }
 
 export function readHealth(
@@ -32,10 +33,39 @@ export interface HealthInput {
   deployment?: AtlassianDeployment;
 }
 
+/**
+ * Итог проверки одного подключения (P207): ключ — тот же, что у его токена (`integrationKeyId`),
+ * у основного (`connectionId` = вид) это прежний `int:<вид>`.
+ */
+export function readConnectionHealth(
+  store: AppStore,
+  kind: IntegrationId,
+  connectionId: string,
+): IntegrationHealthRecord | undefined {
+  return store.getIntegrationHealth()[integrationKeyId(kind, connectionId)];
+}
+
+export function saveConnectionHealth(
+  store: AppStore,
+  kind: IntegrationId,
+  connectionId: string,
+  input: HealthInput,
+): IntegrationHealthRecord {
+  return saveHealthAt(store, integrationKeyId(kind, connectionId), input);
+}
+
 /** Запомнить итог проверки. Время ставим здесь — вызывающим его знать незачем. */
 export function saveHealth(
   store: AppStore,
   id: IntegrationId,
+  input: HealthInput,
+): IntegrationHealthRecord {
+  return saveHealthAt(store, key(id), input);
+}
+
+function saveHealthAt(
+  store: AppStore,
+  storeKey: string,
   input: HealthInput,
 ): IntegrationHealthRecord {
   const record: IntegrationHealthRecord = {
@@ -45,6 +75,6 @@ export function saveHealth(
     account: input.account,
     deployment: input.deployment,
   };
-  store.saveIntegrationHealth(key(id), record);
+  store.saveIntegrationHealth(storeKey, record);
   return record;
 }

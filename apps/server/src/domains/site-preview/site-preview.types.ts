@@ -48,10 +48,15 @@ export interface OpenSite {
 
 /** Отказ окна: код уходит клиенту, текст отказа клиент берёт из своего словаря. */
 export type SitePreviewRefusal =
-  'site-not-running' | 'site-not-loopback' | 'site-unknown' | 'pick-nonce';
+  | 'site-not-running'
+  | 'site-not-loopback'
+  | 'site-unknown'
+  | 'pick-nonce';
 
 export type SiteOpenResult =
-  { ok: true; preview: SitePreview } | { ok: false; code: SitePreviewRefusal };
+  | { ok: true; preview: SitePreview }
+  | { ok: false; code: SitePreviewRefusal };
 
 export type SitePickResult =
-  { ok: true; pick: PickPayload } | { ok: false; code: SitePreviewRefusal };
+  | { ok: true; pick: PickPayload }
+  | { ok: false; code: SitePreviewRefusal };

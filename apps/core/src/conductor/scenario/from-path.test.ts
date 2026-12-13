@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { scenarioProblems, type StepDef } from '@agentdeck/contracts/core/scenario';
 import { PATH_ANCHORS, type PathStep } from '@agentdeck/contracts/group-path';
 import { fromPath } from './from-path.ts';
+import { reservedIdProblems } from './problems.ts';
 
 /**
  * P100: «Путь» группы панели переносится в сценарий ядра без потерь — каждый вид шага (текст,
@@ -180,6 +181,25 @@ describe('fromPath (P100)', () => {
       'path step title: title longer than 200',
     ]);
   });
+
+  it.each(['hand-off-1', 'plan-fusion-1'])(
+    'F-296 a path step named like a step the core derives (%s) gets its own path-<n> id: the scenario carries no reserved id',
+    (reservedId) => {
+      const got = fromPath({
+        id: 'grp',
+        title: 'Группа',
+        path: { steps: [step(reservedId)] },
+      });
+      // Id шага сценария выдаёт сам перенос (`path-<n>`), id шага пути в сценарий не попадает:
+      // проверка зарезервированных id в `scenarioProblemsOf` страхует это правило, а не заменяет его.
+      expect(got.problems).toEqual([]);
+      expect(got.ids[reservedId]).toBe('path-1');
+      const ids = got.scenario?.steps.map((s) => s.id) ?? [];
+      expect(ids).toContain('path-1');
+      expect(ids.filter((id) => id === reservedId)).toEqual([]);
+      expect(reservedIdProblems(got.scenario!)).toEqual([]);
+    },
+  );
 
   describe('titles come in one language — the one the panel asks for — never a mix', () => {
     const steps = [

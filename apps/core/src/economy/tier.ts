@@ -10,19 +10,42 @@ import {
   topEffort,
 } from './tier-ladder.ts';
 import { isOverride, overrideFor, type Picked } from './tier-override.ts';
+import { admitsFloor, applyPlanFloor, liftCeiling } from './tier-plan-floor.ts';
+import { grantFilter } from './route-grants.ts';
+import type { GrantIds } from './route-grants.types.ts';
+import {
+  compatSkipsOf,
+  delegateOptionsOf,
+  delegateUnderRefusedTop,
+  delegationOverlay,
+  demotionSkipsOf,
+} from './tier-delegate.ts';
+import { fusionSlotInput } from './tier-fusion.ts';
+import { lowerByRisk, raiseR3Reviewer, type LowerTarget } from './tier-lowering.ts';
+import { classReviewerFloor } from './tier-review-class.ts';
+import { captureTierInput } from './tier-capture.ts';
+import type { TierCapture, TierSite } from './tier-capture.types.ts';
+import { routeLabel } from './route-label.ts';
 import { applyEscalation, applyPromotion, settleApplied } from './tier-raise.ts';
-import { costRank, modelMatches, startedHold } from './tier-started.ts';
+import { costRank, modelMatches, offersOf, startedHold } from './tier-started.ts';
 import type {
   AllowedRoute,
+  OverrideRow,
   PickSource,
   RoleSource,
   TierDecision,
   TierInput,
-  TierLadder,
+  TierLowering,
   TierPick,
   TierSkip,
 } from './tier.types.ts';
-import { routeWait } from './window/index.ts';
+import {
+  applyStepDown,
+  lowerModel,
+  splitWindows,
+  stepDownBase,
+  stepDownBlock,
+} from './tier-step-down.ts';
 
 /**
  * Модель шага (03 §Economy, 11 §Policy): единственный судья класса `tier`. Выбор — только внутри
@@ -34,10 +57,11 @@ import { routeWait } from './window/index.ts';
  * отказе» этой задачи. Маршрут, который окно держит или исчерпало, не выбирается; остальные
  * годные маршруты названы как кандидаты подмены (P110). Правка `set-model`/`set-cli`
  * проверяется этой же функцией. Начатая задача (P169) из-за окна маршрут не меняет: плановый
- * ждёт, годные только предлагаются (`tier-started.ts`).
+ * ждёт, годные только предлагаются (`tier-started.ts`). Длинное окно на 99 % (P214) маршрут не
+ * держит: шаг идёт ступенью модели ниже на том же маршруте (`tier-step-down.ts`).
  */
 
-export { modelMatches };
+export { lowerModel, modelMatches };
 
 const sameRoute = (a: AllowedRoute, b: AllowedRoute): boolean =>
   a.adapter === b.adapter &&
@@ -47,8 +71,7 @@ const sameRoute = (a: AllowedRoute, b: AllowedRoute): boolean =>
 
 export { overrideFor };
 
-const label = (r: AllowedRoute): string =>
-  `${r.adapter}/${r.route.kind}:${r.route.id}/${r.modelPattern}`;
+const label = (r: AllowedRoute): string => `${r.adapter}/${routeLabel(r.route)}/${r.modelPattern}`;
 
 /**
  * Маршруты шага внутри набора задачи; шаг без списка берёт весь набор. Тот же отбор читает судья
@@ -63,23 +86,6 @@ export function candidatesOf(input: Pick<TierInput, 'stepModel' | 'allowed'>): {
   const candidates = routes.filter((r) => input.allowed.some((a) => sameRoute(a, r)));
   const dropped = routes.filter((r) => !input.allowed.some((a) => sameRoute(a, r)));
   return { candidates, dropped };
-}
-
-/**
- * Маршруты, на которых шаг этого класса ждёт окно (P122): судит `routeWait` зоны окна — отказ,
- * исчерпание и офлайн держат любой шаг с сессией, `held` — только откладываемые классы. Своего
- * набора вердиктов здесь нет: таблица окна одна.
- */
-function windowSkips(input: TierInput, candidates: readonly AllowedRoute[]): TierSkip[] {
-  const out: TierSkip[] = [];
-  const cls = input.stepClass ?? 'work';
-  for (const route of candidates) {
-    const mine = (input.windows ?? []).filter((w) => w.routeId === route.route.id);
-    const wait = routeWait(mine, cls);
-    const first = wait.by[0];
-    if (wait.wait && first) out.push({ route, verdict: first.verdict });
-  }
-  return out;
 }
 
 /**
@@ -101,28 +107,20 @@ function modelOn(
   return route.modelPattern === '*' ? { model: null, source: 'cli-default' } : null;
 }
 
-/** Ступень ниже под шаблоном маршрута; запись, не подходящая под шаблон, пропускается вниз. */
-export function lowerModel(
-  ladder: TierLadder | undefined,
-  model: string | null,
-  pattern: string,
-): string | null {
-  const rank = modelRank(ladder, model);
-  if (!ladder || rank === null) return null;
-  for (let i = rank - 1; i >= 0; i -= 1) {
-    const entry = ladder.models[i] as string;
-    if (modelMatches(pattern, entry)) return entry;
-  }
-  return null;
-}
-
 /**
  * Уровень над выбранной моделью — строки роли, иначе сценария: подъём усилия плана или понижение
  * механики.
  */
-function applyLevel(input: TierInput, level: ModelTier, pick: TierPick, reasons: string[]): void {
+function applyLevel(
+  input: TierInput,
+  level: ModelTier,
+  pick: TierPick,
+  reasons: string[],
+  at: Omit<LowerTarget, 'lower'>,
+): TierLowering | undefined {
   const ladder = input.ladders?.[pick.route.adapter];
   const kind = input.stepKind;
+  if (level === 'ceiling') return probeImplement(input, pick, reasons, at);
   if (level === 'raise-for-planning') {
     if (kind === undefined || !PLANNING_KINDS.has(kind)) {
       reasons.push(
@@ -151,42 +149,122 @@ function applyLevel(input: TierInput, level: ModelTier, pick: TierPick, reasons:
   if (input.stepChecks?.mid === 'none') why.push('no mid checks verify a lowered step');
   if (input.lowerFailedHere)
     why.push('this step already failed at the lower tier: redo at ceiling');
-  const lower = lowerModel(ladder, pick.model, pick.route.modelPattern);
-  if (lower === null) why.push('no lower rung on the ladder inside the route pattern');
+  // Модель CLI по умолчанию (шаблон `*`, потолка нет) — база та же, что у шага ниже по окну:
+  // потолок автоматики лестницы. Раньше `null` не имел ступени, и механика на наборе по умолчанию
+  // не понижалась никогда.
+  const base = stepDownBase(input, pick.route, pick.model);
+  const lower = lowerModel(ladder, base, pick.route.modelPattern);
+  if (lower === null)
+    why.push(`no rung below ${base ?? 'cli default'} on the ladder inside the route pattern`);
   if (why.length > 0 || lower === null) {
     reasons.push(`tier lower-if-mechanical kept at ceiling: ${why.join('; ')}`);
-    return;
+    return input.risk ? { state: null, by: null, probe: false, holdout: false } : undefined;
   }
+  // Этап 18 (P225): риск куска известен — понижение судит риск, выученное и руку единицы.
+  if (input.risk) return lowerByRisk(input, pick, { ...at, lower }, reasons, true);
   pick.model = lower;
   pick.modelSource = 'tier';
   pick.applied = 'lowered';
   reasons.push(`model lowered to ${lower} (mechanical step, same checks)`);
+  return undefined;
+}
+
+/**
+ * B7 (этап 18, P225): реализация задачи класса S на уровне `ceiling` при R0/R1 — рука пробы ключа
+ * понижения. Без риска на входе, у другой роли, класса или ступени — путь прежний, поля нет.
+ */
+function probeImplement(
+  input: TierInput,
+  pick: TierPick,
+  reasons: string[],
+  at: Omit<LowerTarget, 'lower'>,
+): TierLowering | undefined {
+  const risk = input.risk;
+  if (!risk?.probe || at.role !== 'implement' || input.taskClass !== 'S') return undefined;
+  if (risk.tier !== 'R0' && risk.tier !== 'R1') return undefined;
+  if (pick.modelHuman || input.stepKind === 'review' || input.lowerFailedHere) return undefined;
+  if (input.stepChecks?.mid === 'none') return undefined;
+  const base = stepDownBase(input, pick.route, pick.model);
+  const lower = lowerModel(input.ladders?.[pick.route.adapter], base, pick.route.modelPattern);
+  if (lower === null) return undefined;
+  return lowerByRisk(input, pick, { ...at, lower }, reasons, false);
+}
+
+/**
+ * Ступень ниже по окну у ревью с автором — та же проверка пола на пробной копии выбора: пол
+ * отказал или поднял модель обратно — ниже нельзя, ревьюер стал бы слабее автора (P196 поверх P214).
+ * `null` — опускать можно (или опускать некуда — это решает `applyStepDown`).
+ */
+function stepDownBelowAuthor(
+  input: TierInput,
+  pick: TierPick,
+  window: string | null,
+): string | null {
+  if (input.stepKind !== 'review' || !input.author) return null;
+  const probe: TierPick = { ...pick, warnings: [...pick.warnings] };
+  const lowered = applyStepDown(input, probe, window, []);
+  if (lowered === null) return null;
+  // Автор на модели CLI по умолчанию шёл на потолке автоматики: ступень ниже ставит ревьюера ниже
+  // него так же, как ниже автора с названной моделью (F-63) — база автора сравнивается явно.
+  const floor = reviewerFloor(input, probe, [], true);
+  if (floor === null && probe.model === lowered.to) return null;
+  return `a rung below (${lowered.from ?? 'cli default'}→${lowered.to}) puts the reviewer below the author`;
 }
 
 /**
  * Ревьюер не слабее автора (03:139, P35). Правка человека побеждает с одним предупреждением;
  * иначе модель и усилие поднимаются до автора, а модель автора вне шаблона маршрута — отказ.
+ * Модель и усилие сравниваются только на ОДНОЙ лестнице — когда автор и ревьюер на одном CLI
+ * (этап 18, G6): слова усилия у каждого CLI свои, `high` Codex и `high` Claude совпали только
+ * именем. Между CLI (и у работы делегата) — пол класса способности (P196, `tier-review-class.ts`),
+ * когда факты способности переходников есть; нет фактов — только строка «усилие не сравнивалось».
  */
-function reviewerFloor(input: TierInput, pick: TierPick, reasons: string[]): string | null {
+function reviewerFloor(
+  input: TierInput,
+  pick: TierPick,
+  reasons: string[],
+  /** Пробная копия под ступень ниже: автор без модели = база автоматики, а не «не сравнивать». */
+  authorDefaultIsBase = false,
+): { why: string; byClass?: true; byModel?: true } | null {
   const author = input.author;
   if (input.stepKind !== 'review' || !author) return null;
+  // Работу писал делегат (этап 18, L5): его ступень не на лестнице D — сравнивается класс.
+  if (author.delegated) return classReviewerFloor(input, pick, author, reasons);
+  // Ревьюер на другом CLI (второе ревью, этап 18 P2): лестницы разные — тоже класс.
+  if (author.adapter !== pick.route.adapter && input.capabilities)
+    return classReviewerFloor(input, pick, author, reasons);
   const ladder = input.ladders?.[pick.route.adapter];
   const below: string[] = [];
   let overridden = false;
-  if (author.adapter === pick.route.adapter && author.model !== null) {
-    const ra = modelRank(ladder, author.model);
-    const rr = modelRank(ladder, pick.model);
-    const weaker = ra !== null && (rr === null ? pick.model !== author.model : rr < ra);
+  const authorModel =
+    author.model ?? (authorDefaultIsBase ? stepDownBase(input, pick.route, null) : null);
+  if (author.adapter === pick.route.adapter && authorModel !== null) {
+    const ra = modelRank(ladder, authorModel);
+    // Модель CLI по умолчанию (`null`) стоит на потолке автоматики — та же база, что у понижения
+    // механики (`stepDownBase`); иначе ревьюер задачи без выбранной модели прибивался к пониженному
+    // автору и становился слабее модели, на которой шёл бы сам.
+    const rr = modelRank(ladder, stepDownBase(input, pick.route, pick.model));
+    const weaker = ra !== null && (rr === null ? pick.model !== authorModel : rr < ra);
     if (weaker) {
-      below.push(`model ${pick.model ?? 'cli default'} < ${author.model}`);
+      below.push(`model ${pick.model ?? 'cli default'} < ${authorModel}`);
       if (pick.modelHuman) overridden = true;
-      else if (modelMatches(pick.route.modelPattern, author.model)) {
-        pick.model = author.model;
+      else if (modelMatches(pick.route.modelPattern, authorModel)) {
+        pick.model = authorModel;
         pick.modelSource = 'author';
       } else
-        return `reviewer cannot reach the author's model ${author.model} on ${label(pick.route)}`;
-    } else if (ra === null && pick.model !== author.model)
-      reasons.push(`reviewer vs author model not comparable: ${author.model} is not on the ladder`);
+        return {
+          why: `reviewer cannot reach the author's model ${authorModel} on ${label(pick.route)}`,
+          byModel: true,
+        };
+    } else if (ra === null && pick.model !== authorModel)
+      reasons.push(`reviewer vs author model not comparable: ${authorModel} is not on the ladder`);
+  }
+  if (author.adapter !== pick.route.adapter) {
+    // Фактов способности нет: класс не сравнить — решение называет, что усилие не сравнивалось.
+    reasons.push(
+      `reviewer on ${pick.route.adapter} vs author on ${author.adapter}: effort not compared across adapters`,
+    );
+    return null;
   }
   const ea = effortRank(ladder, author.effort);
   const er = effortRank(ladder, pick.effort);
@@ -218,9 +296,103 @@ function registered(input: TierInput, route: AllowedRoute): boolean {
   return input.registry.ofKind(route.route.kind).some((r) => r.id === route.route.id);
 }
 
-export function decideTier(input: TierInput): TierDecision {
-  const basis = 'modelled' as const;
-  const ids = { taskId: input.taskId, unitId: input.unitId, stepId: input.stepId };
+/**
+ * Суд `tier` (P01 — единственный судья класса). Место и приёмник — снятие входа (этап 13, P205):
+ * нет приёмника — суд по входу как есть, путь байт-в-байт прежний; есть — `captureTierInput`
+ * оборачивает функции входа записью, суд идёт по тем же ответам, запись получает решение.
+ */
+export function decideTier(input: TierInput, site?: TierSite, capture?: TierCapture): TierDecision {
+  if (!capture || !site) return judgeTier(input, false);
+  const taken = captureTierInput(input, site, capture);
+  const decision = judgeTier(taken.input, false);
+  taken.record(decision);
+  return decision;
+}
+
+/**
+ * Верхний выбор, затем делегат (этап 18, §3.4): вердикт `delegate` берёт годного делегата поверх
+ * годного верхнего выбора; нет вердикта — путь прежний байт в байт (золотой корпус, P198).
+ *
+ * Окно D отказало: делегирование — плановый выбор, а не вердикт окна (§3.0 п. 6), так что шаг с
+ * вердиктом `delegate` идёт к делегату под ЕГО окном, а не ждёт D. Верхний выбор тогда — суд того
+ * же входа без окон (что шаг стоил бы на D); годен он только без окон — значит, держало именно
+ * окно. Шаг без вердикта `delegate` по-прежнему ждёт D (P169).
+ */
+function judgeTier(raw: TierInput, probe: boolean): TierDecision {
+  // План-кандидат на маршруте с адресом — своя модель планировщика (P229a, `tier-fusion.ts`).
+  const { input, reason } = fusionSlotInput(raw);
+  const decision = judgeSet(input, probe);
+  return reason === null ? decision : { ...decision, reasons: [...decision.reasons, reason] };
+}
+
+function judgeSet(input: TierInput, probe: boolean): TierDecision {
+  const top = judgeTop(input, probe);
+  if (!input.delegation) return top;
+  const listed = candidatesOf(input).candidates;
+  // Делегат, которому `compat` отказал бы на запуске (P199/P230) или которого разжаловало обучение
+  // (§3.7, P201), снят до выбора — и назван.
+  const skips = [...compatSkipsOf(input, listed), ...demotionSkipsOf(input, listed)];
+  const named = (d: TierDecision): TierDecision =>
+    skips.length === 0 ? d : { ...d, reasons: [...d.reasons, ...skips] };
+  const options = delegateOptionsOf(input, listed);
+  if (top.ok) return named({ ...top, ...delegationOverlay(input, top, options) });
+  if (input.delegation.verdict !== 'delegate' || options.length === 0) return named(top);
+  const planned = judgeTop({ ...input, windows: [] }, probe);
+  if (!planned.ok) return named(top);
+  // Делегат под отказавшим окном D — накладка на плановый выбор; итог собирает этот суд (P01).
+  const under = delegateUnderRefusedTop(input, top, planned, options);
+  if ('why' in under) return named({ ...top, reasons: [...top.reasons, ...under.why] });
+  return named({ ...planned, ...under.overlay });
+}
+
+/**
+ * Тот же суд клика снаружи суда `tier`: вопрос потерянного входа (P170) предлагает перевод
+ * `cli:`/`model:` своим отбором (`conductor/human/login-ask.ts`), и его клик пишет ту же правку.
+ */
+export function offerFloorKeep(input: TierInput): (offer: string) => boolean {
+  return floorKeep(input, false);
+}
+
+/** Префикс варианта клика → поле правки, которую клик пишет. */
+const OFFER_FIELDS: readonly (readonly [string, 'adapter' | 'model'])[] = [
+  ['cli:', 'adapter'],
+  ['model:', 'model'],
+];
+
+/**
+ * Суд над кликом ждущего ревью (этап 18): вариант `cli:<id>` / `model:<id>` судится как правка
+ * задачи, которую клик пишет (`override.set` scope task, timing now). Отказ пола ревьюера — вариант
+ * не предлагается: клик дал бы `reviewerClass` и шаг упал бы `no-route`; так же ждущий отказ «ниже
+ * автора» пробы (F-106). Проба сама вариантов не судит (`probe`) — суд не уходит в глубину. Ревью ли
+ * это и есть ли автор, решает один пол (`reviewerFloor`): у шага работы проба отказа пола не даёт.
+ */
+function floorKeep(input: TierInput, probe: boolean): (offer: string) => boolean {
+  if (probe) return () => true;
+  const seq = input.overrides.reduce((max, r) => Math.max(max, r.seq), 0) + 1;
+  return (offer) => {
+    // Вариант `cli:<id>` / `model:<id>` — разбор префикса без регулярного выражения (P32).
+    const kind = OFFER_FIELDS.find(([prefix]) => offer.startsWith(prefix));
+    const value = kind ? offer.slice(kind[0].length) : '';
+    if (!kind || value === '') return true;
+    const row: OverrideRow = {
+      seq,
+      scope: 'task',
+      scopeId: input.taskId,
+      field: kind[1],
+      value,
+      timing: 'now',
+    };
+    const probed = judgeTier({ ...input, overrides: [...input.overrides, row] }, true);
+    return probed.ok || probed.reviewerFloor !== true;
+  };
+}
+
+/**
+ * Маршруты, из которых суд шага вообще выбирает: маршруты шага внутри набора (под контуром — его
+ * собирает вход), в реестре, не на CLI первого ревьюера, с ролью шага (этап 18, §3.4). Тот же отбор
+ * у вариантов клика: маршрут вне него клик бы не взял — шаг кончился бы `no-route`.
+ */
+function candidatePoolOf(input: TierInput, ids: GrantIds) {
   const { candidates: listed, dropped } = candidatesOf(input);
   const reasons = dropped.map((r) => `step route ${label(r)} is outside the task's allowed set`);
   const unregistered = listed.filter((r) => !registered(input, r));
@@ -231,8 +403,86 @@ export function decideTier(input: TierInput): TierDecision {
     reasons.push(
       `route ${label(r)} avoided: avoidAdapter ${avoid} is the first reviewer's, the cross review runs on another adapter`,
     );
-  const candidates = listed.filter((r) => registered(input, r) && r.adapter !== avoid);
-  const skipped = windowSkips(input, candidates);
+  // План-кандидат слияния (P229a) идёт только на тройке своего планировщика: прочие названы.
+  const slot = input.fusionSlot;
+  const notPlanner = slot
+    ? listed.filter((r) => registered(input, r) && r.adapter !== avoid && !sameRoute(r, slot.route))
+    : [];
+  for (const r of notPlanner)
+    reasons.push(
+      `route ${label(r)} not the planner of fusion slot ${slot!.slot} (${label(slot!.route)})`,
+    );
+  // Этап 18 (§3.4): роли ведущего не уходят с провайдера по умолчанию; чужая тройка — только свои роли.
+  const roleGrants = grantFilter(
+    input,
+    listed.filter((r) => registered(input, r) && r.adapter !== avoid && !notPlanner.includes(r)),
+    ids,
+    label,
+  );
+  reasons.push(...roleGrants.reasons);
+  return { dropped, unregistered, avoid, avoided, roleGrants, reasons };
+}
+
+/**
+ * Пул вариантов клика вне суда `tier` (вопрос потерянного входа, P170): маршруты, из которых суд
+ * шага выбирает, тем же отбором (`candidatePoolOf`).
+ */
+export function offerPoolOf(input: TierInput): AllowedRoute[] {
+  const ids = { taskId: input.taskId, unitId: input.unitId, stepId: input.stepId };
+  return candidatePoolOf(input, ids).roleGrants.granted;
+}
+
+function judgeTop(input: TierInput, probe: boolean): TierDecision {
+  const basis = 'modelled' as const;
+  const ids = { taskId: input.taskId, unitId: input.unitId, stepId: input.stepId };
+  const { dropped, unregistered, avoid, avoided, roleGrants, reasons } = candidatePoolOf(
+    input,
+    ids,
+  );
+  // P195: делегат берётся только вердиктом `delegate` (`delegationOverlay`), не ценой.
+  if (input.delegation?.verdict !== 'delegate')
+    for (const r of roleGrants.delegates)
+      reasons.push(`route ${label(r)} held: a delegate is taken only on a delegate verdict`);
+  const candidates = roleGrants.granted;
+  const row = input.roleRow ?? null;
+  // Модель строки роли — выбор человека в настройках ведущего: ниже правки, выше потолка задачи.
+  const modelOverride = overrideFor(input.overrides, 'model', ids);
+  const model: Picked =
+    modelOverride.value === null && row?.row.model
+      ? { value: row.row.model, source: row.source }
+      : modelOverride;
+  // Потолок задачи — по лестнице переходника маршрута: чужая ступень не уходит в его CLI. Шагу
+  // плана потолок поднят до пола; маршрут, чей шаблон поднятый потолок не пускает, берёт прежний.
+  const ceilings = new Map<string, ReturnType<typeof ceilingOn>>();
+  const baseCeilingOf = (adapterId: string) => ceilingOn(input.ladders, adapterId, input.ceiling);
+  const ceilingOf = (adapterId: string) => {
+    let got = ceilings.get(adapterId);
+    if (!got)
+      ceilings.set(adapterId, (got = liftCeiling(input, adapterId, baseCeilingOf(adapterId))));
+    return got.ceiling;
+  };
+  const pickOn = (route: AllowedRoute) => {
+    const lifted = ceilingOf(route.adapter);
+    const base = input.planFloor ? baseCeilingOf(route.adapter).ceiling : lifted;
+    const got = modelOn(route, model, lifted);
+    // Модель дал поднятый полом потолок — её назвал пол, а не потолок задачи.
+    if (got?.source === 'ceiling' && lifted !== base)
+      return { ...got, source: 'plan-floor' as const };
+    return got ?? (lifted !== base ? modelOn(route, model, base) : null);
+  };
+  // P214: длинное окно на 99 % не держит маршрут, если на нём есть ступень ниже; нет — держит.
+  // Решается до P169 и P117: оба судят уже окончательный набор пропущенных.
+  const split = splitWindows(input, candidates);
+  const skipped = split.skipped;
+  const stepDown = new Map<AllowedRoute, string | null>();
+  for (const [route, window] of split.stepDown) {
+    const block = stepDownBlock(input, route, pickOn(route)?.model ?? null, model.value !== null);
+    if (block === null) stepDown.set(route, window);
+    else {
+      skipped.push({ route, verdict: 'held' });
+      reasons.push(`route ${label(route)} long window ${window ?? 'unnamed'}: ${block}`);
+    }
+  }
   for (const s of skipped) reasons.push(`route ${label(s.route)} skipped: window ${s.verdict}`);
   // P117: окно отказало входу CLI — ключ API того же переходника только при «платном при отказе».
   const paidBlocked = candidates.filter(
@@ -247,49 +497,43 @@ export function decideTier(input: TierInput): TierDecision {
     (r) => !skipped.some((s) => s.route === r) && !paidBlocked.includes(r),
   );
   const adapter = overrideFor(input.overrides, 'adapter', ids);
-  const row = input.roleRow ?? null;
-  // Модель строки роли — выбор человека в настройках ведущего: ниже правки, выше потолка задачи.
-  const modelOverride = overrideFor(input.overrides, 'model', ids);
-  const model: Picked =
-    modelOverride.value === null && row?.row.model
-      ? { value: row.row.model, source: row.source }
-      : modelOverride;
   const effort = overrideFor(input.overrides, 'effort', ids);
   const failed: string[] = [];
-  if (candidates.length === 0)
+  const slot = input.fusionSlot;
+  if (candidates.length === 0 && slot)
     failed.push(
-      avoided.length > 0
-        ? `no allowed route on an adapter other than avoidAdapter ${avoid} for this step`
-        : 'no allowed route for this step',
+      slot.unnamed ??
+        `no allowed route for fusion slot ${slot.slot}: planner ${label(slot.route)} is not in the set`,
     );
+  else if (candidates.length === 0 && avoided.length > 0)
+    failed.push(`no allowed route on an adapter other than avoidAdapter ${avoid} for this step`);
+  else if (candidates.length === 0 && roleGrants.ungranted.length > 0)
+    failed.push('no allowed route is granted the role of this step');
+  else if (candidates.length === 0) failed.push('no allowed route for this step');
   else if (usable.length === 0) failed.push('every allowed route of this step is held or blocked');
   const byAdapter = usable.filter((r) => adapter.value === null || r.adapter === adapter.value);
-  if (usable.length > 0 && byAdapter.length === 0)
+  if (usable.length > 0 && byAdapter.length === 0) {
+    // Закреплённый CLI есть в наборе, но суд ролей отбросил его тройки (`roleGrants.ungranted`): отказ
+    // называет роли, а не «нет в наборе» (F-118).
+    const pinnedUngranted = roleGrants.ungranted.some((r) => r.adapter === adapter.value);
     failed.push(
       adapter.value === avoid
         ? `adapter ${adapter.value} (${adapter.source}) is avoidAdapter: the cross review never runs on the first reviewer's adapter`
-        : `adapter ${adapter.value} (${adapter.source}) is not in the allowed set`,
+        : pinnedUngranted
+          ? `adapter ${adapter.value} (${adapter.source}): its routes are not granted the role of this step; set-route with roles grants it`
+          : `adapter ${adapter.value} (${adapter.source}) is not in the allowed set`,
     );
-  const ranked = [...byAdapter].sort((a, b) => costRank(a) - costRank(b));
-  // Потолок задачи — по лестнице переходника маршрута: чужая ступень не уходит в его CLI.
-  const ceilings = new Map<string, ReturnType<typeof ceilingOn>>();
-  const ceilingOf = (adapterId: string) => {
-    let got = ceilings.get(adapterId);
-    if (!got) ceilings.set(adapterId, (got = ceilingOn(input.ladders, adapterId, input.ceiling)));
-    return got.ceiling;
-  };
-  let fits = ranked
-    .map((route) => ({ route, pick: modelOn(route, model, ceilingOf(route.adapter)) }))
-    .filter((x) => x.pick !== null);
+  }
+  // Пол плана (P213): маршрут, чей шаблон пускает модель пола, — раньше; подписка всё равно раньше ключа.
+  const admits = (r: AllowedRoute): number => (admitsFloor(input, r) ? 0 : 1);
+  const ranked = [...byAdapter].sort(
+    (a, b) => costRank(a) - costRank(b) || (input.planFloor ? admits(a) - admits(b) : 0),
+  );
+  let fits = ranked.map((route) => ({ route, pick: pickOn(route) })).filter((x) => x.pick !== null);
   // P169: у начатой задачи окно маршрут не двигает — плановый (выбор без окон) ждёт.
   const pool = candidates.filter((r) => adapter.value === null || r.adapter === adapter.value);
-  const hold = startedHold(
-    input,
-    pool,
-    usable,
-    skipped,
-    (r) => modelOn(r, model, ceilingOf(r.adapter)) !== null,
-  );
+  const keep = floorKeep(input, probe);
+  const hold = startedHold(input, pool, usable, skipped, (r) => pickOn(r) !== null, keep);
   if (hold?.kind === 'keep' && fits[0] && fits[0].route !== hold.route)
     reasons.push(
       `route ${label(hold.route)} kept: a started task stays on the route of its session (P169)`,
@@ -304,9 +548,7 @@ export function decideTier(input: TierInput): TierDecision {
   }
   // Модель судится и тогда, когда переходник уже отказан: человек видит оба препятствия разом.
   const modelPool = byAdapter.length > 0 ? byAdapter : usable;
-  const modelFits = modelPool.some(
-    (route) => modelOn(route, model, ceilingOf(route.adapter)) !== null,
-  );
+  const modelFits = modelPool.some((route) => pickOn(route) !== null);
   if (modelPool.length > 0 && (byAdapter.length > 0 ? fits.length === 0 : !modelFits))
     failed.push(
       model.value === null
@@ -322,12 +564,23 @@ export function decideTier(input: TierInput): TierDecision {
     alternatives: alternatives.length,
     // Число есть только у шага с исключённым переходником: по нему факты шага узнают второе ревью.
     ...(avoid === undefined ? {} : { avoided: avoided.length }),
+    // Число есть только у задачи с провайдером по умолчанию (этап 18): старые решения те же.
+    ...(input.defaultAdapter === undefined && roleGrants.ungranted.length === 0
+      ? {}
+      : { ungranted: roleGrants.ungranted.length }),
   };
   const chosen = fits[0];
   const started = input.started === true;
   const refuse = (
     why: string[],
-    extra: { alternatives?: AllowedRoute[]; waits?: TierSkip; offers?: string[] } = {},
+    extra: {
+      alternatives?: AllowedRoute[];
+      waits?: TierSkip;
+      offers?: string[];
+      reviewerClass?: true;
+      reviewerFloor?: true;
+      modelsUnread?: true;
+    } = {},
   ): TierDecision => ({
     ok: false,
     reasons: [...why, ...reasons],
@@ -341,9 +594,21 @@ export function decideTier(input: TierInput): TierDecision {
   });
   if (hold?.kind === 'wait') {
     const verdict = hold.skip ? `window ${hold.skip.verdict}` : 'held';
+    // Этап 18: CLI, допущенный не к роли шага (по умолчанию — только второе ревью), кликом не
+    // предлагается; путь человеку назван — `set-route` с ролями тройки.
+    const unoffered = [
+      ...new Set(
+        roleGrants.ungranted.map((r) => r.adapter).filter((a) => a !== hold.planned.adapter),
+      ),
+    ];
     return refuse(
       [
         `route ${label(hold.planned)} ${verdict}: a started task waits for it and never switches route, model or CLI without a click (P169)`,
+        ...(unoffered.length > 0
+          ? [
+              `not offered: ${unoffered.map((a) => `cli:${a}`).join(', ')} not granted the role of this step; set-route with roles on its triple grants it`,
+            ]
+          : []),
       ],
       {
         // Шаг ждёт плановый маршрут: все годные — только предложения человеку.
@@ -353,7 +618,13 @@ export function decideTier(input: TierInput): TierDecision {
       },
     );
   }
-  if (failed.length > 0 || !chosen) return refuse(failed);
+  if (failed.length > 0 || !chosen)
+    return refuse(
+      failed,
+      // Отказ слота слияния из-за непрочитанного списка моделей: признак для исполнителя (F-137),
+      // а не повод искать фразу в тексте причины.
+      candidates.length === 0 && slot?.unread === true ? { modelsUnread: true } : {},
+    );
   const sized: TierInput = { ...input, ceiling: ceilingOf(chosen.route.adapter) };
   const ceilingWhy = ceilings.get(chosen.route.adapter)?.reason;
   if (ceilingWhy) reasons.push(ceilingWhy);
@@ -390,7 +661,9 @@ export function decideTier(input: TierInput): TierDecision {
   const level = row?.row.tier ?? input.stepModel.tier;
   if (row) reasons.push(`role ${role ?? 'none'}: ${row.source} row ${level}`);
   // Эскалация шагает от ступени прошлой попытки — уровень её уже решил.
-  if (!input.escalation) applyLevel(input, level, pick, reasons);
+  const lowering = input.escalation
+    ? undefined
+    : applyLevel(input, level, pick, reasons, { key: learnedKey, role });
   // Подъём (обучение, эскалация) упирается в потолок задачи на лестнице выбранного переходника.
   const promotion = applyPromotion(sized, pick, learnedKey, reasons, modelMatches);
   const preEscalation = { model: pick.model, effort: pick.effort };
@@ -401,9 +674,108 @@ export function decideTier(input: TierInput): TierDecision {
     escalation !== null &&
     (pick.model !== preEscalation.model || pick.effort !== preEscalation.effort);
   if (promotion || escalation) settleApplied(sized, pick, baseModel);
+  // Пол плана — после подъёмов: эскалация не выше потолка автоматики, но пол она не роняет.
+  const unlifted =
+    first.source === 'plan-floor'
+      ? (modelOn(chosen.route, model, baseCeilingOf(chosen.route.adapter).ceiling)?.model ?? null)
+      : undefined;
+  const planFloor = applyPlanFloor(input, pick, reasons, unlifted);
   const floor = reviewerFloor(input, pick, reasons);
-  if (floor !== null) return refuse([floor]);
+  if ((floor?.byClass || floor?.byModel) && candidates.length > 1) {
+    // F-62, F-80: на выбранном маршруте нет ступени класса автора (или модели автора на том же CLI) —
+    // следующий маршрут пула судится так же (тот же суд без этого маршрута); годного нет — прежний
+    // отказ.
+    const rest = (r: AllowedRoute) => !sameRoute(r, chosen.route);
+    // F-130: начатая задача со своего маршрута без клика не уходит — шаг ждёт, а следующие маршруты
+    // набора предлагаются человеку (P169), как при окне.
+    const on = input.startedOn;
+    if (
+      started &&
+      on &&
+      on.adapter === chosen.route.adapter &&
+      on.route.kind === chosen.route.route.kind &&
+      on.route.id === chosen.route.route.id
+    ) {
+      const waits: TierSkip = { route: chosen.route, verdict: 'held' };
+      skipped.push(waits);
+      counts.skipped = skipped.length;
+      return refuse(
+        [
+          floor.why,
+          `route ${label(chosen.route)} held: a started task waits and never switches route, model or CLI without a click (P169)`,
+        ],
+        {
+          waits,
+          offers: offersOf(input, chosen.route, usable, keep),
+          ...(probe ? { reviewerFloor: true as const } : {}),
+        },
+      );
+    }
+    const next = judgeTop(
+      {
+        ...input,
+        allowed: input.allowed.filter(rest),
+        stepModel: input.stepModel.routes
+          ? { ...input.stepModel, routes: input.stepModel.routes.filter(rest) }
+          : input.stepModel,
+      },
+      probe,
+    );
+    // Следующий маршрут, который ждёт окно (или предлагает клик), — ответ: отказ класса первого
+    // маршрута пропустил бы второе ревью, хотя маршрут, державшийся окном, его берёт (F-81).
+    if (next.ok || next.waits || next.offers?.length)
+      return {
+        ...next,
+        reasons: [`route ${label(chosen.route)} left: ${floor.why}`, ...next.reasons],
+      };
+  }
+  if (floor !== null)
+    return refuse([floor.why], {
+      ...(floor.byClass ? { reviewerClass: true as const } : {}),
+      ...(probe ? { reviewerFloor: true as const } : {}),
+    });
+  // B4 (этап 18): ревью куска R3 — верх усилия; правку человека не трогает.
+  raiseR3Reviewer(input, pick, reasons);
   clampEffort(input, pick, reasons);
+  let steppedDown: ReturnType<typeof applyStepDown> = null;
+  if (stepDown.has(chosen.route)) {
+    const window = stepDown.get(chosen.route) ?? null;
+    const belowAuthor = stepDownBelowAuthor(input, pick, window);
+    if (belowAuthor !== null) {
+      // Ступень ниже сделала бы ревьюера слабее автора — пол ревьюера главнее окна: шаг ждёт.
+      // Сам суд маршрут не меняет (P169), но клик человека должен быть возможен: годные маршруты
+      // набора — предложения ждущего экрана, как у ожидания планового маршрута.
+      const waits: TierSkip = { route: chosen.route, verdict: 'held' };
+      skipped.push(waits);
+      counts.skipped = skipped.length;
+      return refuse([`route ${label(chosen.route)} window held: ${belowAuthor}`], {
+        waits,
+        offers: offersOf(input, chosen.route, usable, keep),
+        // Проба клика: такое ожидание — тот же отказ пола, `floorKeep` не предлагает клик в него (F-106).
+        // Только ревью: `stepDownBelowAuthor` у шага работы всегда `null`, но флаг называет вид шага явно.
+        ...(probe && input.stepKind === 'review' ? { reviewerFloor: true as const } : {}),
+      });
+    }
+    steppedDown = applyStepDown(input, pick, window, reasons);
+    if (steppedDown === null) {
+      // Уровни уже опустили выбор до низа шаблона: ниже некуда — шаг ждёт окно. Как и ожидание
+      // ниже автора: маршрут суд не меняет (P169), годные маршруты набора — клик человека.
+      const waits: TierSkip = { route: chosen.route, verdict: 'held' };
+      skipped.push(waits);
+      counts.skipped = skipped.length;
+      return refuse(
+        [
+          `route ${label(chosen.route)} window held: long window and no rung below ${pick.model ?? 'cli default'} inside ${chosen.route.modelPattern}`,
+        ],
+        {
+          waits,
+          offers: offersOf(input, chosen.route, usable, keep),
+          // Как и «ниже автора» выше: флаг ставит только ожидание ревью, у шага работы клик остаётся (F-82).
+          ...(probe && input.stepKind === 'review' ? { reviewerFloor: true as const } : {}),
+        },
+      );
+    }
+  }
   let roleSource: RoleSource = row ? row.source : 'scenario';
   if (promotion && promotion.rungs > 0) roleSource = 'learned-promotion';
   if (escalated) roleSource = 'escalation';
@@ -439,6 +811,11 @@ export function decideTier(input: TierInput): TierDecision {
     escalation,
     promotion,
     learnedKey,
+    ...(planFloor ? { planFloor } : {}),
+    ...(steppedDown ? { stepDown: steppedDown } : {}),
+    // Этап 18 (P225): риск куска и понижение по нему — только у входа с риском (золотой корпус тот же).
+    ...(input.risk ? { risk: { tier: input.risk.tier, workKind: input.risk.workKind } } : {}),
+    ...(lowering ? { lowering } : {}),
     dropped: [...dropped, ...unregistered],
     skipped,
     alternatives,

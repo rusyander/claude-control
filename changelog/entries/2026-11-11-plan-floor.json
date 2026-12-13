@@ -1,0 +1,52 @@
+{
+  "title": {
+    "ru": "План задачи ядра идёт не ниже Opus на xhigh, а у длинного окна лимита шаг спускается на ступень вместо ожидания",
+    "en": "A core task plans on no less than Opus at xhigh, and a long limit window steps a step one rung down instead of waiting"
+  },
+  "summary": {
+    "ru": "Шаг плана выбирал модель по профилю наравне с остальными ролями: в «Экономно» и под потолком задачи план шёл слабой моделью, и слабый план тянул за собой всю задачу. Теперь у плана есть пол модели — Opus на усилии xhigh или, по настройке, Fable. Окно лимита теперь держит шаг только с 99 % и только короткое: при недельном окне шаг идёт ступенью ниже того же CLI, а не стоит днями.",
+    "en": "The plan step picked its model by profile like every other role: under «Economy» and under a task ceiling the plan ran on a weak model, and a weak plan dragged the whole task down. Now the plan has a model floor — Opus at xhigh effort or, by setting, Fable. The limit window now holds a step only from 99 % and only when it is short: under a weekly window the step runs one rung lower on the same CLI instead of standing for days."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Пол модели шага плана: «Стандартный» — Opus на xhigh у Claude, «Сильнейший» — Fable. Пол держится и в «Экономно», и под потолком задачи; у других CLI — их сильнейшая модель. Модель, названная в строке роли «план», главнее пола.",
+        "en": "A model floor for the plan step: «Standard» — Opus at xhigh on Claude, «Strongest» — Fable. The floor holds under «Economy» and under a task ceiling; other CLIs use their strongest model. A model named in the «plan» role row wins over the floor."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Выбор пола — в «Подробно» настроек ведения для машины или проекта. Он закрепляется при создании задачи: правка настройки действует с новой задачи, идущая держит свой пол. Оценка называет модель плана на каждом CLI задачи и откуда взят выбор.",
+        "en": "The floor is picked under Details of the leading settings for the machine or a project. It is pinned when a task is created: a settings change applies from the next task, a running one keeps its floor. The estimate names the plan model on each CLI of the task and where the choice came from."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "changed",
+      "text": {
+        "ru": "Окно лимита откладывает шаг с 99 % вместо 90 %, и только если сброс ближе пяти часов. Длинное окно (недельное или без времени сброса) отправляет шаг ступенью ниже того же CLI с причиной в решении «Модель»; ступени ниже нет — шаг ждёт, как раньше.",
+        "en": "The limit window defers a step from 99 % instead of 90 %, and only when the reset is within five hours. A long window (weekly or with no reset time) sends the step one rung lower on the same CLI, with the reason in the «Model» decision; with no rung below, the step waits as before."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Каждый кусок плана обязан ссылаться на требование или на новое требование плана, а шаг работы получает свой кусок плана в задании — без пересказа своими словами.",
+        "en": "Every plan piece must reference a requirement or a new requirement added by the plan, and the work step receives its plan piece in its brief instead of a retelling."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Маршрут в строках ленты о модели шага, смене модели и продолжении после лимита больше не повторяет свой вид дважды: «cli-login:claude» вместо «cli-login:cli-login:claude».",
+        "en": "The route in feed lines about a step's model, a model change and a continuation after a limit no longer repeats its kind twice: «cli-login:claude» instead of «cli-login:cli-login:claude»."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ]
+}

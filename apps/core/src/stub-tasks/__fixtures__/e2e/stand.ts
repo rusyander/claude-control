@@ -56,15 +56,44 @@ function git(cwd: string, args: string[]): string {
   return run.stdout;
 }
 
-/** Есть ли CLI в PATH теста (живой прогон без него — пропуск, а не красное). */
-export function hasCli(command: string): boolean {
+/**
+ * Прибитые версии CLI (`AGENTDECK_CORE_CLI_PINS=claude=2.1.310,qwen=0.24.3`, ставит
+ * `tools/core-linux.mjs --clis`): имя команды → версия.
+ */
+export function cliPins(raw = process.env.AGENTDECK_CORE_CLI_PINS ?? ''): Map<string, string> {
+  const pins = new Map<string, string>();
+  for (const pair of raw.split(',')) {
+    const [cli, version] = pair.split('=').map((part) => part.trim());
+    if (cli && version) pins.set(cli, version);
+  }
+  return pins;
+}
+
+/**
+ * Есть ли CLI в PATH теста (живой прогон без него — пропуск, а не красное). Исключение — CLI,
+ * прибитый в окружении: образ обещал его версию, и отсутствие или чужая версия — красное с
+ * причиной, а не тихий пропуск (иначе живой набор на Linux «зеленел» бы, ничего не прогнав).
+ */
+export function hasCli(command: string, pins: Map<string, string> = cliPins()): boolean {
   const probe = spawnSync(command, ['--version'], {
     encoding: 'utf8',
     shell: process.platform === 'win32',
     windowsHide: true,
     timeout: 60_000,
   });
-  return probe.status === 0;
+  const pinned = pins.get(command);
+  if (pinned === undefined) return probe.status === 0;
+  if (probe.status !== 0)
+    throw new Error(
+      `pinned CLI ${command}@${pinned} is not runnable here (AGENTDECK_CORE_CLI_PINS)`,
+    );
+  // Версия — отдельным словом: «2.1.31» не должна сойти за «2.1.310».
+  const words = `${probe.stdout ?? ''} ${probe.stderr ?? ''}`.split(/[^\w.]+/);
+  if (!words.includes(pinned) && !words.includes(`v${pinned}`))
+    throw new Error(
+      `pinned CLI ${command}@${pinned} reports «${String(probe.stdout).trim()}» (AGENTDECK_CORE_CLI_PINS)`,
+    );
+  return true;
 }
 
 export function makeStand(task: StubTask, prefix: string): Stand {

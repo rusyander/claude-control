@@ -1,5 +1,6 @@
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
 import { argvExact, type ShellDialect } from '../argv-exact.ts';
-import type { PermissionAsk, PermitCodec, RawToolCall } from '../adapter.types.ts';
+import type { PermissionAsk, PermitCodec, RawToolCall, ShellName } from '../adapter.types.ts';
 import { SDK_PERMIT_CODEC } from '../sdk-stream/permit-codec.ts';
 import { commandArgv } from '../shell-argv.ts';
 
@@ -18,16 +19,27 @@ export const GOOSE_SHELL: ShellDialect = 'system';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-export function mapGoosePermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить команду Goose: на Windows какая именно — не доказано (проба 02.11
+ * говорит о cmd, но живая сверка не повторена), читаются все три в полную силу. `undefined` — не
+ * названа: вне Windows судья читает по имени инструмента.
+ */
+export function gooseShells(os: OsKind = currentOs()): readonly ShellName[] | undefined {
+  return os === 'win32' ? ['powershell', 'cmd', 'bash'] : undefined;
+}
+
+export function mapGoosePermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const { tool, input } = raw;
   if (tool === SHELL_TOOL) {
     const command = text(input.command);
     const argv = commandArgv(command);
+    const shells = gooseShells(os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: argvExact(command, GOOSE_SHELL),
+      ...(shells ? { shells } : {}),
       tool,
       display: command,
     };

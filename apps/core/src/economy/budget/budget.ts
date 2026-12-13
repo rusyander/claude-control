@@ -13,6 +13,20 @@ import type { BudgetDecision, BudgetInput, BudgetLimit } from './budget.types.ts
 /** Запас над p90 прошлых прогонов (03:156). */
 export const LEARNED_BUDGET_FACTOR = 1.5;
 
+/**
+ * p90 одного-двух прогонов — не p90: прогон ts-s-01 этапа 13 — первое ревью в продолженной сессии
+ * (≈1,4 тыс. токенов бюджета) дало каждому следующему ревью предел 2103, и каждое свежее ревью
+ * (≈21 тыс.: запись кэша всего брифа) поднимало точку 7. Столько же образцов, сколько у оценки.
+ */
+export const LEARNED_BUDGET_MIN_RUNS = 3;
+
+/** Выученная статистика годится для предела только с `LEARNED_BUDGET_MIN_RUNS` прогонов. */
+export function learnedForBudget<T extends { runs: number }>(
+  stats: T | null | undefined,
+): T | null {
+  return stats && stats.runs >= LEARNED_BUDGET_MIN_RUNS ? stats : null;
+}
+
 function limitOf(scenario: number | undefined, learnedP90: number | null): BudgetLimit {
   if (scenario !== undefined) return { value: scenario, source: 'scenario' };
   if (learnedP90 !== null && learnedP90 > 0)
@@ -21,7 +35,7 @@ function limitOf(scenario: number | undefined, learnedP90: number | null): Budge
 }
 
 export function decideBudget(input: BudgetInput): BudgetDecision {
-  const learned = input.learned && input.learned.runs > 0 ? input.learned : null;
+  const learned = learnedForBudget(input.learned);
   const tokens = limitOf(input.scenario.tokens, learned?.p90Tokens ?? null);
   const minutes = limitOf(input.scenario.minutes, learned?.p90Minutes ?? null);
   const used = { tokens: input.used.tokens, minutes: input.used.activeMs / 60_000 };
@@ -54,6 +68,8 @@ export function decideBudget(input: BudgetInput): BudgetDecision {
  * Префикс области токенов в `budget.state` (G10). Голая `step:<id>` — область СРОКА шага: свёртка
  * этапа 4 читает её `limit` как минуты (`STEP_BUDGET_SCOPE`), и строка токенов под ней сдвинула бы
  * срок шага на число токенов. Одна запись области токенов — здесь; исполнитель и читатели берут её.
+ * Вид `tokens:<вид>:<id>` проходит маску журнала по `JOURNAL_KEY_FIELDS` (`BUDGET_SCOPE_SHAPE`): меняя
+ * префикс или вид, меняют и его.
  */
 export const TOKEN_SCOPE_PREFIX = 'tokens:';
 

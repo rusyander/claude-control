@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { UserRoute } from '@agentdeck/contracts/core/config';
 import type { RouteRecorder } from '@agentdeck/contracts/core/routes';
 import { startStubModel, type StubModel } from '@agentdeck/stub-model';
 import { afterEach, describe, expect, it } from 'vitest';
+import { deadPort } from '../../../__fixtures__/dead-port.ts';
 import { createAdapterRegistry } from '../../../adapters/index.ts';
 import { buildCoreRoutes } from '../../../bootstrap/core-routes.ts';
 import type { CoreHomeLayout } from '../../../platform/core-home.ts';
@@ -38,17 +38,6 @@ async function stubLlama(health: 200 | 503 = 200, models = ['qwen3-0.6b']) {
   });
   stubs.push(stub);
   return Object.assign(stub, { paths });
-}
-
-/** Порт, на котором заведомо никто не слушает: заняли у ОС и сразу отдали. */
-async function deadPort(): Promise<number> {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
 }
 
 const record = {} as RouteRecorder;

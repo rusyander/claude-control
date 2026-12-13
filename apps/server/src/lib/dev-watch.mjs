@@ -33,6 +33,8 @@
  *   остаётся пустой до следующей правки, а посредники чатов — без сервера.
  */
 /* global process, setTimeout, clearTimeout, setInterval, console, URL */
+// Первым: починка fs.rmSync до загрузки остального кода (см. fs-repair.ts; .mjs — пакет напрямую).
+import '@agentdeck/fs-repair/install';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync, watch } from 'node:fs';

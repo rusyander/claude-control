@@ -1,0 +1,39 @@
+{
+  "title": {
+    "ru": "Агенты: у субагента показана модель, на которой он шёл",
+    "en": "Agents: a subagent shows the model it actually ran on"
+  },
+  "summary": {
+    "ru": "В дереве агентов у субагента стояла только модель из параметра вызова, а её нет почти всегда: модель выбирают описание агента, окружение или наследование. Фильтр по модели такие узлы отбрасывал.",
+    "en": "The agent tree showed a subagent only with the model from the call parameter, which is absent almost always: the model is chosen by the agent definition, the environment or inheritance. The model filter dropped such nodes."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Агенты", "en": "Agents" },
+      "text": {
+        "ru": "Узел субагента показывает модель, на которой шли его ходы, даже если параметра модели в вызове не было, а при расхождении с параметром — ответившую. Фильтр по модели находит такие узлы. Пока помощник ещё не ответил, вместо неверного «как у сессии» стоит «ещё неизвестна» (в окне узла — «станет известна после первого ответа»): без параметра вызова модель выбирает описание агента или окружение, а не сеанс. Расход и цены не изменились.",
+        "en": "A subagent node shows the model its turns ran on even when the call had no model parameter, and the one that answered when it differs from the parameter. The model filter finds such nodes. Until the helper has replied, the wrong «same as the session» is replaced by «not known yet» («known after the first reply» in the node window): without a call parameter the model is chosen by the agent definition or the environment, not by the session. Spend and prices are unchanged."
+      },
+      "images": ["subagent-model-pending-before.png", "subagent-model-pending-after.png"]
+    }
+  ],
+  "images": [
+    {
+      "file": "subagent-model-pending-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: у помощника без ответа модель названа «как у сессии»",
+        "en": "Before: a helper with no reply shows its model as «same as the session»"
+      }
+    },
+    {
+      "file": "subagent-model-pending-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «ещё неизвестна» в списке и «станет известна после первого ответа» в окне узла",
+        "en": "After: «not known yet» in the list and «known after the first reply» in the node window"
+      }
+    }
+  ]
+}

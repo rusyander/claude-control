@@ -51,6 +51,7 @@ import {
   reapProjectTestOrphans,
   type E2eWatch,
 } from '../../domains/project-tests/project-tests.ts';
+import { sweepPanelRunTemp } from '../../domains/work-volume/work-volume.ts';
 import type { DlpProxy } from '../../domains/dlp/dlp.ts';
 import type { CoreGatewayView } from '../../domains/platform/gateway-view/gateway-view.ts';
 import type { PlatformWatch } from '../../domains/platform/watch/watch.ts';
@@ -260,10 +261,18 @@ export function createRuntime(
   // Автотесты папки: раннер запущен оболочкой и с панелью сам не умирает.
   const e2eRuns = new E2eRunRegistry();
   const mutationChecks = new MutationChecks();
-  // Копии проверок поломкой, оборванных выходом или падением прежнего процесса.
-  void sweepMutationCopies(ctx.location.paths.appData).catch((error: unknown) => {
-    console.warn('mutation check: sweep of old copies failed', error);
-  });
+  // Копии проверок поломкой, оборванных выходом или падением прежнего процесса. Уборка первой
+  // читает раздел рабочего тома у ядра (S6) — это и прогрев вида тома для синхронных читателей
+  // (путь новой копии, узнавание копий в списке проектов, TEMP автотестов).
+  // Следом — остатки временных каталогов прогонов этой панели на томе старше суток (S7).
+  void sweepMutationCopies(ctx.location.paths.appData)
+    .catch((error: unknown) => {
+      console.warn('mutation check: sweep of old copies failed', error);
+    })
+    .then(() => sweepPanelRunTemp(ctx.location.paths.appData))
+    .catch((error: unknown) => {
+      console.warn('work volume: sweep of old run temp failed', error);
+    });
   // Уведомления: push, Telegram, вебхук и «Закончил» сессии вне панели (`notify-wiring.ts`).
   const { notifyRun, telegramAnswersCover, telegram, webhook, outsideTurnEnded, coreRelay } =
     wireNotify(ctx, { chatRuns, projectTestRuns });

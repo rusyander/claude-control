@@ -19,8 +19,8 @@ import { nextCustom } from './nextCustom';
  */
 
 const entry: PricingEntry = {
-  id: 'claude-opus-4-8',
-  label: 'Claude Opus 4.8',
+  id: 'claude-opus-5-5',
+  label: 'Claude Opus 5.5',
   price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
 };
 
@@ -93,7 +93,7 @@ describe('nextCustom', () => {
     expect(price).toBeDefined();
     if (!price) return;
 
-    expect(nextCustom({}, entry, price)['claude-opus-4-8']).toEqual({
+    expect(nextCustom({}, entry, price)['claude-opus-5-5']).toEqual({
       ...entry.price,
       cacheWrite1h: 7,
     });
@@ -115,15 +115,15 @@ describe('nextCustom', () => {
     expect(price).toBeDefined();
     if (!price) return;
 
-    expect(Object.keys(nextCustom({ opus: broad }, entry, price))).toEqual(['claude-opus-4-8']);
+    expect(Object.keys(nextCustom({ opus: broad }, entry, price))).toEqual(['claude-opus-5-5']);
   });
 });
 
 describe('overrideFor', () => {
   it('находит свою цену по фрагменту имени', () => {
     const own: ModelPricing = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
-    expect(overrideFor({ opus: own }, 'claude-opus-4-8')).toEqual(own);
-    expect(overrideFor({ opus: own }, 'claude-haiku-4-5')).toBeUndefined();
+    expect(overrideFor({ opus: own }, 'claude-opus-5-5')).toEqual(own);
+    expect(overrideFor({ opus: own }, 'claude-haiku-5-5')).toBeUndefined();
   });
 });
 
@@ -136,7 +136,7 @@ describe('ручные цены', () => {
   const price: ModelPricing = { input: 0.4, output: 1.6, cacheRead: 0.4, cacheWrite: 0.4 };
 
   it('своя цена строки прайса — не ручная; фрагмент, которого в прайсе нет, — ручная', () => {
-    const custom = { 'claude-opus-4-8': entry.price, 'qwen3.8': price };
+    const custom = { 'claude-opus-5-5': entry.price, 'qwen3.8': price };
     expect(manualPrices(custom, [entry])).toEqual([{ model: 'qwen3.8', price }]);
   });
 

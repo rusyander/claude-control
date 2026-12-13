@@ -14,6 +14,7 @@ import {
   until,
   waitFiles,
 } from './__fixtures__/restart-kit.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * P10 для `local:own` (11 R:PR-04, 01 §Facts F09/F25): судьба мест в очереди слота после
@@ -65,7 +66,7 @@ describe('P10 local:own — places in the slot queue after a core restart are de
     });
     const r = recorder();
     // Слот освобождается РАНЬШЕ, чем ждущий упавшего ядра вернулся.
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
     expect(deadMarks(layout)).toEqual([]);
     let granted: RouteLease | undefined;
     const fresh = track(route.acquire({ taskId: 'fresh', model: MODEL }, r.record)).then(
@@ -100,14 +101,14 @@ describe('P10 local:own — places in the slot queue after a core restart are de
     const told = r.decisions.filter((d) => d.class === 'slot-wait');
     expect(told).toHaveLength(1);
     expect(told[0]?.humanPoint).toBeUndefined();
-    expect((await route.release(second, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(second, r.record)).leaks);
   }, 120_000);
 
   it('P10 local:own: the dead core’s waiter re-issued after the slot freed takes the kept slot at once; the newer request waits for its release', async () => {
     const { layout, lease } = await killedCore('claim');
     const { route, slots } = restartedRoute(layout, { reissueWindowMs: 60_000, recheckMs: 200 });
     const r = recorder();
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
     const granted: string[] = [];
     const fresh = track(route.acquire({ taskId: 'fresh', model: MODEL }, r.record)).then(
       (got) => (granted.push('fresh'), got),
@@ -119,8 +120,8 @@ describe('P10 local:own — places in the slot queue after a core restart are de
     await settle(300);
     expect(granted).toEqual(['queued']);
     expect(slots.waiting('gpu')).toBe(1);
-    expect((await route.release(queued, r.record)).leaks).toEqual([]);
-    expect((await route.release(await fresh, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(queued, r.record)).leaks);
+    expectNoLeaks((await route.release(await fresh, r.record)).leaks);
     expect(granted).toEqual(['queued', 'fresh']);
     expect(waitFiles(layout)).toEqual([]);
   }, 120_000);
@@ -142,7 +143,7 @@ describe('P10 local:own — places in the slot queue after a core restart are de
     const r = recorder();
     // Возврат состояния — не раньше этой отметки: точка человека раньше срока повторов — красный.
     const restoreFrom = Date.now();
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
     let granted: RouteLease | undefined;
     const fresh = track(route.acquire({ taskId: 'fresh', model: MODEL }, r.record)).then(
       (got) => (granted = got),
@@ -177,7 +178,7 @@ describe('P10 local:own — places in the slot queue after a core restart are de
       }),
     ]);
     expect(waitFiles(layout)).toEqual([]);
-    expect((await route.release(second, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(second, r.record)).leaks);
   }, 120_000);
 
   it('P10 local:own: model server liveness unknown → slot held (no second load), retried until the deadline, then the waiting task gets one journaled decision with a human point naming the server and the reason; the read clearing ends it', async () => {
@@ -228,9 +229,9 @@ describe('P10 local:own — places in the slot queue after a core restart are de
     await settle(800);
     expect(point()).toHaveLength(1);
     expect(granted).toBeUndefined();
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
     // Освобождение по протоколу — слот уходит ждавшей задаче.
-    expect((await route.release(await fresh, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(await fresh, r.record)).leaks);
     expect(slots.held('gpu')).toBe(false);
   }, 120_000);
 });

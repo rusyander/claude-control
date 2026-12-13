@@ -1,5 +1,6 @@
 import { BUILD_WRAPPER_FILES } from '../../platform/build-wrappers.ts';
 import type { RepoInputKind, RepoViewSpec } from '../../platform/repo-view.types.ts';
+import { isMigrationFile, isSchemaCandidate } from './data-inputs.ts';
 
 /**
  * Входы обнаружения (04:45-49, 04:89-91, 04:102): ровно те файлы, по которым профиль решает о
@@ -20,6 +21,8 @@ const TEXT_NAMES = new Set([
   'go.work',
   'pyproject.toml',
   'setup.cfg',
+  // setup.py — текст: install_requires/extras_require/tests_require объявляют pytest.
+  'setup.py',
   'Pipfile',
   'pytest.ini',
   'tox.ini',
@@ -59,7 +62,6 @@ const HASH_NAMES = new Set([
   'poetry.lock',
   'Cargo.lock',
   'go.sum',
-  'setup.py',
   'conftest.py',
   'manage.py',
   ...BUILD_WRAPPER_FILES,
@@ -77,6 +79,8 @@ const CONFIG_PREFIXES = [
   '.prettierrc',
   'prettier.config.',
   'biome.json',
+  '.oxfmtrc',
+  '.oxlintrc',
 ];
 
 /** Скрытые каталоги, где живут входы: CI, хуки, файл проверок проекта. Остальные скрытые — мимо. */
@@ -110,7 +114,7 @@ export function isConfigFile(name: string): boolean {
   return CONFIG_PREFIXES.some((p) => name.startsWith(p));
 }
 
-export function inputKind(path: string, name: string): RepoInputKind | null {
+function baseInputKind(path: string, name: string): RepoInputKind | null {
   if (path.startsWith('.git/')) {
     // Внутри `.git` вход — только хуки (имя важнее содержимого, `.sample` — не хук).
     return path.startsWith('.git/hooks/') && !name.endsWith('.sample') ? 'hash' : null;
@@ -121,9 +125,27 @@ export function inputKind(path: string, name: string): RepoInputKind | null {
   if (path === '.agentdeck/checks.json') return 'text';
   if (TEXT_NAMES.has(name) || isComposeFile(name) || isEnvSample(name)) return 'text';
   if (/\.(csproj|fsproj|sln)$/.test(name)) return 'text';
-  if (HASH_NAMES.has(name) || /^requirements([-_.][\w-]+)?\.txt$/.test(name)) return 'hash';
+  // requirements*.txt и requirements/*.txt — текст: по ним видно, объявлен ли pytest (иначе
+  // тесты — unittest).
+  if (/^requirements([-_.][\w-]+)?\.txt$/.test(name)) return 'text';
+  if (/(^|\/)requirements\/[^/]+\.txt$/.test(path)) return 'text';
+  if (HASH_NAMES.has(name)) return 'hash';
   if (isConfigFile(name)) return 'hash';
   return null;
+}
+
+/**
+ * Вход только ради миграций и контрактов (не манифест и не конфиг): в отпечаток идут его факты,
+ * а не содержимое (`data-inputs.ts`).
+ */
+export function isDataInput(path: string, name: string): boolean {
+  return baseInputKind(path, name) === null && (isMigrationFile(path) || isSchemaCandidate(path));
+}
+
+export function inputKind(path: string, name: string): RepoInputKind | null {
+  const kind = baseInputKind(path, name);
+  if (kind !== null) return kind;
+  return isMigrationFile(path) || isSchemaCandidate(path) ? 'text' : null;
 }
 
 export function enterDir(path: string, name: string): boolean {

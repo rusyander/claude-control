@@ -1,0 +1,25 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { emptyLedger, type Account, type Entry, type Ledger } from '@ledgerly/core-lib';
+
+interface LedgerFile {
+  accounts: Account[];
+  entries: Entry[];
+}
+
+/** The CLI keeps its ledger in one JSON file; a missing file is an empty ledger. */
+export function loadLedger(path: string): Ledger {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return emptyLedger([]);
+    throw error;
+  }
+  const data = JSON.parse(text) as LedgerFile;
+  return { ...emptyLedger(data.accounts), entries: data.entries };
+}
+
+export function saveLedger(path: string, ledger: Ledger): void {
+  const data: LedgerFile = { accounts: [...ledger.accounts.values()], entries: [...ledger.entries] };
+  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
+}

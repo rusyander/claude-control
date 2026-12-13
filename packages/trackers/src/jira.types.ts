@@ -12,6 +12,8 @@ export interface RawJiraIssue {
     priority?: { name?: string };
     parent?: { key?: string; fields?: { summary?: string } };
     issuelinks?: unknown;
+    reporter?: { displayName?: string; name?: string } | null;
+    components?: unknown;
   };
 }
 
@@ -43,11 +45,15 @@ export interface TrackerIssue {
   url: string;
   /** Описание текстом: ADF облака развёрнут. */
   description?: string;
-  /** Только при `related: true`: метки, приоритет, родитель (эпик), связи. */
+  /** Только при `related: true`: метки, приоритет, родитель (эпик), связи, автор, компоненты. */
   labels?: string[];
   priority?: string;
   parent?: { key: string; summary?: string };
   links?: TrackerIssueLink[];
+  /** Автор (`reporter`): имя, без имени — логин; нет — трекер не отдал. */
+  author?: string;
+  /** Компоненты задачи по имени. */
+  components?: string[];
 }
 
 export interface TrackerProject {

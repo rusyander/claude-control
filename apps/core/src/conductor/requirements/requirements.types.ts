@@ -2,6 +2,7 @@ import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { RequirementVerdict } from '@agentdeck/contracts/core/journal';
 import type { StepDoneCall, StepDoneEvidenceCode } from '@agentdeck/contracts/core/model-tools';
 import type { CheckClass, RecordOrigin, VerdictName } from '@agentdeck/contracts/core/records';
+import type { Move } from './moves.ts';
 
 /**
  * Судья требований (02 §Requirements, F16, P01): входы — только типизированные строки журнала
@@ -27,6 +28,11 @@ export interface ClaimRow {
   claim: StepDoneCall;
   /** Второе ревью (P185): идут в счёт только его опровержения — «покрыто» и подтверждения нет. */
   cross?: true;
+  /**
+   * Шаг другой единицы того же деления (P216): его ревью не подтверждает n/a — отпуск требования
+   * подтверждает ревью единицы, которая держит его; чужое n/a оставляет требование открытым.
+   */
+  foreign?: true;
 }
 
 export interface RequirementsInput {
@@ -43,6 +49,17 @@ export interface RequirementsInput {
    * ключу на текущем дереве — `current`. Нет строки — запись не перечитана, «покрыто» не стоит.
    */
   evidence: Record<string, EvidenceStanding>;
+  /**
+   * Переходы требований (G1): вердикт опирался на код, который позже изменила другая единица.
+   * Требование открыто с причиной перехода, пока его не заявит заново и не подтвердит её держатель:
+   * идут в счёт только собственные заявления после строки `at`.
+   */
+  moved?: { id: string; at: number; reason: string }[];
+  /**
+   * Единица деления судит строки запроса (G2b): «покрыто» записью проверки такую строку не закрывает,
+   * её закрывает только подтверждение ревью с причиной — запись не говорит о буквах требования.
+   */
+  reviewSettles?: boolean;
 }
 
 export type EvidenceStanding = 'current' | { stale: string } | { unknown: string };
@@ -53,10 +70,16 @@ export interface RequirementJudgement {
   verdict: RequirementVerdict;
   evidence: string[];
   reason: string;
+  /** Текст заявления «не применимо», которое ревью ещё не подтвердило (обрезан до 400 знаков). */
+  pendingNa?: string;
+  /** Записи проверки есть, подтверждения ревью ещё нет (G2b): бриф ревью просит подтверждение. */
+  pendingConfirm?: true;
 }
 
 export interface RequirementsDecision {
   requirements: RequirementJudgement[];
+  /** Переходы, вызванные шагом (G1), включая ничьи (`to: null`); пишутся в вывод решения. */
+  moved?: Move[];
   /** Сверка извлечения с источником есть, после последнего извлечения, и полная (P93). */
   extractionReviewed: boolean;
   /** Ворота `requirements-covered`: каждое требование типизировано, извлечение сверено (P32). */

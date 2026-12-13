@@ -79,17 +79,27 @@ export async function walkInbox(ctx, page) {
     .waitFor({ timeout: 60_000 });
   await page.locator('[data-board-inbox-open="sources"]').click();
   const dialog = page.locator('[data-inbox-sources]');
-  const system = dialog.getByLabel('Система источника');
-  await system.selectOption('jira');
-  await dialog.locator('[data-inbox-add]').click();
+  // Источник — с полосы подключений (P207): заполнен «назначенными на меня» (и MR на ревью у
+  // GitLab); нога читает ровно то, что читала до полосы — метку у Jira, свои MR у GitLab.
+  await dialog.locator('[data-inbox-add="jira:jira"]').click();
   const jira = dialog.locator('[data-inbox-source-index="0"]');
-  await jira.getByLabel('Метки', { exact: true }).fill('agentdeck');
+  await jira.locator('[data-multi-pick="labels"] [data-multi-pick-open]').click();
+  const labelSearch = page.locator('[data-multi-pick-search]');
+  await labelSearch.fill('agentdeck');
+  await page
+    .locator('[data-multi-pick-option="agentdeck"], [data-multi-pick-option="free"]')
+    .first()
+    .waitFor();
+  await labelSearch.press('Enter');
+  await labelSearch.press('Escape');
+  await jira.getByRole('switch', { name: /Только назначенные на меня/ }).click();
   await jira.getByLabel('Репозитории').fill(`PROJ = ${repo}`);
-  await system.selectOption('gitlab');
-  await dialog.locator('[data-inbox-add]').click();
+  await dialog.locator('[data-inbox-add="gitlab:gitlab"]').click();
   const gitlab = dialog.locator('[data-inbox-source-index="1"]');
+  await gitlab.getByRole('switch', { name: /Задачи, назначенные на меня/ }).click();
+  await gitlab.getByRole('switch', { name: /MR, где я ревьюер/ }).click();
   await gitlab.getByRole('switch', { name: /Мои MR с открытыми обсуждениями/ }).click();
-  await gitlab.getByLabel('Репозитории').fill(`acme/app = ${repo}`);
+  await gitlab.getByLabel('Другие репозитории').fill(`acme/app = ${repo}`);
   await dialog.getByLabel('Опрос').selectOption('1');
   const commentBack = page.getByRole('switch', { name: 'Ответ в тикет' });
   check(

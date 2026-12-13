@@ -33,6 +33,7 @@ import { ProvidersTopic } from '../topics/ProvidersTopic/ProvidersTopic';
 import { PanelAgentTopic } from '../topics/PanelAgentTopic/PanelAgentTopic';
 import { PhoneTopic } from '../topics/PhoneTopic/PhoneTopic';
 import { SandboxTopic } from '../topics/SandboxTopic/SandboxTopic';
+import { WorkVolumeTopic } from '../topics/WorkVolumeTopic/WorkVolumeTopic';
 
 export interface HelpGroup {
   /** Ключ подписи группы — тот же, что у секций бокового меню. */
@@ -125,6 +126,9 @@ export const HELP_GROUPS: HelpGroup[] = [
       // документа про «что у них разного».
       { id: 'portability', icon: 'file', pagePath: '/portability', Content: PortabilityTopic },
       { id: 'settings', icon: 'settings', pagePath: '/settings', Content: SettingsTopic },
+      // Карточка «Общих», но отдельным документом: вопрос «почему тесты быстрее и куда уходят
+      // копии» — свой, и читать его осмысленно сразу после документа о самих настройках.
+      { id: 'workVolume', icon: 'database', pagePath: '/settings', Content: WorkVolumeTopic },
       // Свой эндпоинт — блок на странице настроек, но объясняет он окружение
       // чужих CLI, а не саму панель. Отдельным документом, потому что вопрос
       // «куда уходят данные» задают до того, как открывают настройки.

@@ -158,14 +158,14 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 475,
+      "height": 474,
       "shotAt": "2026-11-03T15:44:52.990Z",
       "text": "Проверка на пробном тексте Показывает ровно то, что увидела бы модель. Считается по текущим правкам, ещё до сохранения, и никуда не ходит по сети. Пробный текст Проверить замен: 3 Модель увидит: Сверь заказ [ДАННЫЕ_1], телефон [ТЕЛЕФОН_1], карта [КАРТА_1] Свой словарь → [ДАННЫЕ_1] ×1 Телефон → [ТЕЛЕФОН_1] ×1 Номер карты → [КАРТА_1] ×1",
       "en": {
         "file": "04-preview.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 475,
+        "height": 474,
         "shotAt": "2026-11-03T15:59:07.875Z",
         "text": "Check against a sample text Shows exactly what the model would see. Computed from the current edits, before saving, and it never touches the network. Sample text Check replacements: 3 The model will see: Сверь заказ [DATA_1], телефон [PHONE_1], карта [CARD_1] Own dictionary → [DATA_1] ×1 Phone → [PHONE_1] ×1 Card number → [CARD_1] ×1",
         "seal": {
@@ -177,7 +177,7 @@
         "file": "04-preview.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 475,
+        "height": 474,
         "shotAt": "2026-11-03T16:08:11.437Z",
         "text": "Проверка на пробном тексте Показывает ровно то, что увидела бы модель. Считается по текущим правкам, ещё до сохранения, и никуда не ходит по сети. Пробный текст Проверить замен: 3 Модель увидит: Сверь заказ [ДАННЫЕ_1], телефон [ТЕЛЕФОН_1], карта [КАРТА_1] Свой словарь → [ДАННЫЕ_1] ×1 Телефон → [ТЕЛЕФОН_1] ×1 Номер карты → [КАРТА_1] ×1",
         "seal": {
@@ -189,7 +189,7 @@
         "file": "04-preview.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 475,
+        "height": 474,
         "shotAt": "2026-11-03T16:13:45.140Z",
         "text": "Check against a sample text Shows exactly what the model would see. Computed from the current edits, before saving, and it never touches the network. Sample text Check replacements: 3 The model will see: Сверь заказ [DATA_1], телефон [PHONE_1], карта [CARD_1] Own dictionary → [DATA_1] ×1 Phone → [PHONE_1] ×1 Card number → [CARD_1] ×1",
         "seal": {
@@ -209,7 +209,7 @@
         "file": "05-running.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 567,
+        "height": 566,
         "shotAt": "2026-11-03T15:59:19.746Z",
         "text": "Proxy stopped Start Port The listener binds 127.0.0.1 only — it is never published outside. Saved on Enter or when the field loses focus. Forward to The real model address: the vendor cloud, a local model or a corporate gateway. Empty — taken from the endpoint profile selected below. Saved on Enter or when the field loses focus. Endpoint profile do not use Шлюз отдела The proxy and your own endpoint add up: the CLI looks at the proxy, the proxy at your model, and nothing leaves the machine. Pass through unparsed bodies Off: a request whose body the panel did not parse is refused. A proxy that silently passes what it did not understand is worse than no proxy — it manufactures confidence. Keep a journal Rule, placeholder and count only. The values themselves are never written.",
         "seal": {
@@ -221,7 +221,7 @@
         "file": "05-running.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 710,
+        "height": 709,
         "shotAt": "2026-11-03T16:08:21.790Z",
         "text": "Прокси работает Остановить Впишите этот адрес в CLI как адрес модели — например, профилем на странице настроек. http://127.0.0.1:5397 запросов: 0 · с заменой: 0 · отклонено: 0 Порт Слушатель поднимается только на 127.0.0.1 — наружу он не публикуется никогда. Сохраняется по Enter или при уходе из поля. Куда пересылать Настоящий адрес модели: облако вендора, локальная модель или корпоративный шлюз. Пусто — берётся из выбранного ниже профиля эндпоинта. Сохраняется по Enter или при уходе из поля. Профиль эндпоинта не использовать Шлюз отдела Прокси и свой эндпоинт складываются: CLI смотрит в прокси, прокси — в вашу модель, и наружу не уходит ничего. Пропускать неразобранное Выключено: запрос, тело которого панель не разобрала, отклоняется. Прокси, молча пропускающий непонятое, опаснее его отсутствия — он создаёт ложное спокойствие. Вести журнал Только правило, метка и счётчик. Самих значений в журнале нет и не будет. Любое изменение настроек перезапускает работающий прокси; нумерация меток начинается заново.",
         "seal": {
@@ -244,7 +244,7 @@
       "file": "05-running.png",
       "masked": 0,
       "width": 1116,
-      "height": 710,
+      "height": 709,
       "shotAt": "2026-11-03T15:45:04.528Z",
       "text": "Прокси работает Остановить Впишите этот адрес в CLI как адрес модели — например, профилем на странице настроек. http://127.0.0.1:5397 запросов: 0 · с заменой: 0 · отклонено: 0 Порт Слушатель поднимается только на 127.0.0.1 — наружу он не публикуется никогда. Сохраняется по Enter или при уходе из поля. Куда пересылать Настоящий адрес модели: облако вендора, локальная модель или корпоративный шлюз. Пусто — берётся из выбранного ниже профиля эндпоинта. Сохраняется по Enter или при уходе из поля. Профиль эндпоинта не использовать Шлюз отдела Прокси и свой эндпоинт складываются: CLI смотрит в прокси, прокси — в вашу модель, и наружу не уходит ничего. Пропускать неразобранное Выключено: запрос, тело которого панель не разобрала, отклоняется. Прокси, молча пропускающий непонятое, опаснее его отсутствия — он создаёт ложное спокойствие. Вести журнал Только правило, метка и счётчик. Самих значений в журнале нет и не будет. Любое изменение настроек перезапускает работающий прокси; нумерация меток начинается заново.",
       "seal": {
@@ -309,7 +309,7 @@
         "file": "07-counters.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 567,
+        "height": 566,
         "shotAt": "2026-11-03T15:59:31.425Z",
         "text": "Proxy stopped Start Port The listener binds 127.0.0.1 only — it is never published outside. Saved on Enter or when the field loses focus. Forward to The real model address: the vendor cloud, a local model or a corporate gateway. Empty — taken from the endpoint profile selected below. Saved on Enter or when the field loses focus. Endpoint profile do not use Шлюз отдела The proxy and your own endpoint add up: the CLI looks at the proxy, the proxy at your model, and nothing leaves the machine. Pass through unparsed bodies Off: a request whose body the panel did not parse is refused. A proxy that silently passes what it did not understand is worse than no proxy — it manufactures confidence. Keep a journal Rule, placeholder and count only. The values themselves are never written.",
         "seal": {
@@ -321,7 +321,7 @@
         "file": "07-counters.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 710,
+        "height": 709,
         "shotAt": "2026-11-03T16:08:31.986Z",
         "text": "Прокси работает Остановить Впишите этот адрес в CLI как адрес модели — например, профилем на странице настроек. http://127.0.0.1:5397 запросов: 2 · с заменой: 1 · отклонено: 1 Порт Слушатель поднимается только на 127.0.0.1 — наружу он не публикуется никогда. Сохраняется по Enter или при уходе из поля. Куда пересылать Настоящий адрес модели: облако вендора, локальная модель или корпоративный шлюз. Пусто — берётся из выбранного ниже профиля эндпоинта. Сохраняется по Enter или при уходе из поля. Профиль эндпоинта не использовать Шлюз отдела Прокси и свой эндпоинт складываются: CLI смотрит в прокси, прокси — в вашу модель, и наружу не уходит ничего. Пропускать неразобранное Выключено: запрос, тело которого панель не разобрала, отклоняется. Прокси, молча пропускающий непонятое, опаснее его отсутствия — он создаёт ложное спокойствие. Вести журнал Только правило, метка и счётчик. Самих значений в журнале нет и не будет. Любое изменение настроек перезапускает работающий прокси; нумерация меток начинается заново.",
         "seal": {
@@ -344,7 +344,7 @@
       "file": "07-counters.png",
       "masked": 0,
       "width": 1116,
-      "height": 710,
+      "height": 709,
       "shotAt": "2026-11-03T15:45:19.916Z",
       "text": "Прокси работает Остановить Впишите этот адрес в CLI как адрес модели — например, профилем на странице настроек. http://127.0.0.1:5397 запросов: 2 · с заменой: 1 · отклонено: 1 Порт Слушатель поднимается только на 127.0.0.1 — наружу он не публикуется никогда. Сохраняется по Enter или при уходе из поля. Куда пересылать Настоящий адрес модели: облако вендора, локальная модель или корпоративный шлюз. Пусто — берётся из выбранного ниже профиля эндпоинта. Сохраняется по Enter или при уходе из поля. Профиль эндпоинта не использовать Шлюз отдела Прокси и свой эндпоинт складываются: CLI смотрит в прокси, прокси — в вашу модель, и наружу не уходит ничего. Пропускать неразобранное Выключено: запрос, тело которого панель не разобрала, отклоняется. Прокси, молча пропускающий непонятое, опаснее его отсутствия — он создаёт ложное спокойствие. Вести журнал Только правило, метка и счётчик. Самих значений в журнале нет и не будет. Любое изменение настроек перезапускает работающий прокси; нумерация меток начинается заново.",
       "seal": {

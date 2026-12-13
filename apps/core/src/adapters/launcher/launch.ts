@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { resolveExecutable } from '../../platform/exec-resolve.ts';
 import { longForm } from '../../platform/paths.ts';
 import { writeFileAtomic } from '../../platform/safe-io/atomic-write.ts';
+import { sessionTempOf } from '../../platform/session-temp.ts';
 import { launchSession, type SessionLaunchDeps } from '../../session-host/launch.ts';
 import { composeEnv, coreVarsEnv } from './env.ts';
 import type { LaunchInput, LaunchOutcome } from './launcher.types.ts';
@@ -16,7 +17,7 @@ import { stateSnapshot } from './state-snapshot.ts';
  * Без оболочки; длинный текст переходник кладёт файлом (`writeTextArg`), не в argv.
  */
 
-export const SESSION_TMP = 'tmp';
+export { SESSION_TMP } from '../../platform/session-temp.ts';
 export const SESSION_STATE = 'state.json';
 
 export async function launchCli(
@@ -25,7 +26,9 @@ export async function launchCli(
 ): Promise<LaunchOutcome> {
   mkdirSync(input.dir, { recursive: true, mode: 0o700 });
   const dir = longForm(input.dir);
-  const tmpDir = join(dir, SESSION_TMP);
+  // Пин подготовки (`session-temp.ts`): рабочий том или `<каталог сессии>/tmp` — та же строка,
+  // что у судьи прав и уборки конца сессии.
+  const tmpDir = sessionTempOf(dir);
   mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
   const statePath = join(dir, SESSION_STATE);
   // Снимок `agentdeck state` (G8): команда читает его, только когда ядро недоступно.

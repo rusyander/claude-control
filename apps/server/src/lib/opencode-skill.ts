@@ -185,7 +185,12 @@ export function readOpencodeSkill(text: string): OpencodeSkill {
  * жёстко.
  */
 export type SkillNameProblem =
-  'empty' | 'too_long' | 'leading_hyphen' | 'trailing_hyphen' | 'double_hyphen' | 'pattern';
+  | 'empty'
+  | 'too_long'
+  | 'leading_hyphen'
+  | 'trailing_hyphen'
+  | 'double_hyphen'
+  | 'pattern';
 
 export function checkSkillName(value: string): SkillNameProblem | undefined {
   if (!value) return 'empty';

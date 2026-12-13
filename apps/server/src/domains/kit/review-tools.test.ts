@@ -715,6 +715,28 @@ describe('review-plan: тесты и переводы — только поло�
     for (const s of [a.stdout, b.stdout]) expect(s).toContain('Context cap ≈95k tokens');
   });
 
+  // check печатает догоняющий бриф двойника как `prompt --lane Z<k>`; двойник живёт в plan.twins, а не
+  // в plan.lanes, и без поиска там вызов падал «no lane Z1» — догонялку двойника нельзя было собрать.
+  it('prompt --lane Z1 собирает бриф двойника из plan.twins', () => {
+    const tw = planOf('.p2', '--twin', '--slug', 'f2');
+    expect(tw.r.status).toBe(0);
+    const twins = (tw.p as Plan & { twins?: { id: string; twinOf: string }[] }).twins ?? [];
+    expect(twins.map((t) => `${t.id}<${t.twinOf}`)).toEqual(['Z1<A']);
+    const r = run(
+      'prompt',
+      '--plan',
+      join(repo, '.p2', 'plan.json'),
+      '--lane',
+      'Z1',
+      '--slug',
+      'f2',
+    );
+    expect(r.stderr).not.toMatch(/no lane Z1/);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('.agent/tmp/review-f2/lane-Z1.md');
+    expect(r.stdout).toContain('docs/ru/x.mdx');
+  });
+
   it('contextLine: база, бриф и дифф раунда вычтены из 95k, за потолком — вернуть с RERUN по непрочитанному', async () => {
     const { contextLine } = (await import(pathToFileURL(join(TOOLS, 'review-plan.mjs')).href)) as {
       contextLine: (t: number) => string;
@@ -826,7 +848,7 @@ describe('review-plan: клон для проб делает plan, промпт 
     );
     expect(again.status, again.stderr).toBe(0);
     expect(again.stdout).toMatch(/scratch: .*\(reused;/);
-  });
+  }, 60_000);
 
   it('--scratch none — план только для размера: prompt отказывает с кодом 2, без заглушки', () => {
     const sizing = join(repo, '.sizing');

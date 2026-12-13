@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CompatAdapter, CompatPolicy, CompatRoute } from '@agentdeck/contracts/core/routes';
-import { createCliLoginRoute } from './cli-login.ts';
+import { cliLoginRouteOf, createCliLoginRoute } from './cli-login.ts';
 import { compat } from '../compat/compat.ts';
 
 /**
@@ -57,5 +57,28 @@ describe('cli-login route — no masking road, never maskable (F-93)', () => {
       kind: 'direct',
       channel: { via: 'login' },
     });
+  });
+});
+
+/**
+ * Вход CLI по фактам запуска из реестра поставщика (этап 18, сверка §1): событие окна живёт в
+ * фактах, а загрузка пакета фактов не читает — без `cliLoginRouteOf` вид маршрутов говорил бы у
+ * Claude, чей переходник разбирает `rate_limit_event`, окно `unknown`.
+ */
+describe('cliLoginRouteOf: the window source comes from the registry run facts', () => {
+  it('a CLI whose facts name a window event reads the limit in-band; one without a registry entry stays unknown', async () => {
+    const claude = cliLoginRouteOf('claude');
+    expect(claude.id).toBe('cli-login:claude');
+    expect(await claude.read.limit()).toEqual({
+      value: { kind: 'window', source: 'in-band-event' },
+    });
+    const stranger = cliLoginRouteOf('no-such-cli');
+    expect(stranger.id).toBe('cli-login:no-such-cli');
+    expect(await stranger.read.limit()).toEqual({ value: { kind: 'window', source: 'unknown' } });
+  });
+
+  it('the options reach the route: the login-state read answers through them', async () => {
+    const route = cliLoginRouteOf('claude', { loginState: async () => true });
+    expect(await route.read.availability()).toEqual({ value: { state: 'up' } });
   });
 });

@@ -175,7 +175,16 @@ export function moveTargetOf(
 }
 
 /** Порядок кнопок ходов в окне: вперёд по доске, затем назад, отклонение — последним. */
-const MOVE_ORDER: readonly BoardMoveTo[] = ['work', 'queue', 'inbox', 'restore', 'rejected'];
+// «Сделать группой» нужен хотя бы двум записям — он на панели выбора, не в окне одной карточки;
+// «Убрать из группы» — ход одной записи, и ядро называет его, только когда запись в группе.
+const MOVE_ORDER: readonly BoardMoveTo[] = [
+  'work',
+  'queue',
+  'inbox',
+  'restore',
+  'ungroup',
+  'rejected',
+];
 
 /** Ходы карточки, которые рисует окно: ровно те, что ядро разрешило (P160), в постоянном порядке. */
 export function shownMoves(card: Pick<BoardCard, 'moves'>): BoardMoveTo[] {

@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import type { HopControlReply, HopRegisterSpec } from '@agentdeck/contracts/core/hops';
 import { afterEach, describe, expect, it } from 'vitest';
+import { portTaken, withStablePort } from '../__fixtures__/stable-port.ts';
 import { anthropicBody, hopStand, type HopStand } from './__fixtures__/hop-stand.ts';
 
 /**
@@ -46,20 +46,45 @@ function spec(s: HopStand, over: Partial<HopRegisterSpec> = {}): HopRegisterSpec
   };
 }
 
-/** Чужой слушатель на свободном порту — прежний шлюз в панели. */
-async function holdPort(): Promise<{ server: Server; port: number }> {
-  const server = createServer((_request, response) => {
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ from: 'old-gateway' }));
+/**
+ * Чужой слушатель — прежний шлюз в панели. Порт вне эфемерного диапазона: когда прежний шлюз
+ * его отпустит, ОС не отдаст его соседнему воркеру раньше, чем шлюз человека возьмёт его снова.
+ */
+function holdPort(): Promise<{ server: Server; port: number }> {
+  return withStablePort(async (port) => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ from: 'old-gateway' }));
+    });
+    await new Promise<void>((done, fail) => {
+      server.once('error', fail);
+      server.listen({ host: '127.0.0.1', port, exclusive: true }, () => done());
+    });
+    return { server, port };
   });
-  await new Promise<void>((done) => server.listen({ host: '127.0.0.1', port: 0 }, () => done()));
-  return { server, port: (server.address() as AddressInfo).port };
 }
 
-async function freePort(): Promise<number> {
-  const { server, port } = await holdPort();
-  await new Promise<void>((done) => server.close(() => done()));
-  return port;
+/**
+ * Шлюз человека на порту, который человек назвал сам (его знают до запуска): порт вне
+ * эфемерного диапазона; занят всё же (шлюз «ждёт» с EADDRINUSE) — другой порт.
+ */
+function gatewayOnStablePort(
+  s: HopStand,
+  routes: unknown[],
+): Promise<{ port: number; reply: HopControlReply }> {
+  return withStablePort(async (port) => {
+    const reply = await control(s, { op: 'user-gateway', port, routes });
+    const deadline = Date.now() + 3_000;
+    while (Date.now() < deadline) {
+      const status = await control(s, { op: 'status' });
+      const gateway = status.ok && status.op === 'status' ? status.status.userGateway : null;
+      if (gateway?.state === 'listening') break;
+      if (gateway?.state === 'waiting' && gateway.lastError === 'EADDRINUSE')
+        throw portTaken(port, 'user gateway is waiting for the port');
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    return { port, reply };
+  });
 }
 
 async function call(port: number, path: string, body: unknown, headers = {}) {
@@ -114,22 +139,11 @@ describe('шлюз человека: постоянный адрес конту�
 
   it('проба живости, неизвестный контур, выключенный контур, раздел и непереводимая ручка — до контура не доходят', async () => {
     stand = await hopStand({ script: ['never'] });
-    const port = await freePort();
-    const reply = await control(stand, {
-      op: 'user-gateway',
-      port,
-      routes: [
-        { platformId: 'corp', title: 'Corp', enabled: true, spec: spec(stand) },
-        { platformId: 'off', title: 'Off', enabled: false, spec: spec(stand) },
-      ],
-    });
+    const { port, reply } = await gatewayOnStablePort(stand, [
+      { platformId: 'corp', title: 'Corp', enabled: true, spec: spec(stand) },
+      { platformId: 'off', title: 'Off', enabled: false, spec: spec(stand) },
+    ]);
     expect(reply.ok).toBe(true);
-    await until(async () => {
-      const status = await control(stand!, { op: 'status' });
-      return (
-        status.ok && status.op === 'status' && status.status.userGateway?.state === 'listening'
-      );
-    }, 3_000);
     const hello = await fetch(`http://127.0.0.1:${port}/api/hello`);
     expect(hello.status).toBe(200);
     const unknown = await call(port, '/nobody/v1/messages', anthropicBody('hi'));
@@ -145,25 +159,14 @@ describe('шлюз человека: постоянный адрес конту�
 
   it('контур OpenAI chat с маской: Responses переводится, почта наверх уходит замаскированной; закрытие отпускает порт', async () => {
     stand = await hopStand({ script: ['masked'] });
-    const port = await freePort();
-    await control(stand, {
-      op: 'user-gateway',
-      port,
-      routes: [
-        {
-          platformId: 'oa',
-          title: 'OA',
-          enabled: true,
-          spec: spec(stand, { to: 'openai-chat', dlp: { required: true, rulesHash: null } }),
-        },
-      ],
-    });
-    await until(async () => {
-      const status = await control(stand!, { op: 'status' });
-      return (
-        status.ok && status.op === 'status' && status.status.userGateway?.state === 'listening'
-      );
-    }, 3_000);
+    const { port } = await gatewayOnStablePort(stand, [
+      {
+        platformId: 'oa',
+        title: 'OA',
+        enabled: true,
+        spec: spec(stand, { to: 'openai-chat', dlp: { required: true, rulesHash: null } }),
+      },
+    ]);
     const answer = await call(
       port,
       '/oa/_run/run-7/v1/responses',

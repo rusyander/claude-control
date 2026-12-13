@@ -529,15 +529,15 @@ describe('POST /api/chat/send: понижённый веер', () => {
         current: () => ({
           models: [
             {
-              id: 'claude-sonnet-4-6',
-              name: 'Claude Sonnet 4.6',
+              id: 'claude-sonnet-5-5',
+              name: 'Claude Sonnet 5.5',
               family: 'claude-sonnet',
               vendor: 'anthropic',
               releaseDate: '2026-02-01',
             },
             {
-              id: 'claude-sonnet-5',
-              name: 'Claude Sonnet 5',
+              id: 'claude-sonnet-6',
+              name: 'Claude Sonnet 6',
               family: 'claude-sonnet',
               vendor: 'anthropic',
               releaseDate: '2026-06-29',
@@ -571,7 +571,7 @@ describe('POST /api/chat/send: понижённый веер', () => {
       lowered: true,
     });
 
-    expect(started[0]?.model).toBe('claude-sonnet-5');
+    expect(started[0]?.model).toBe('claude-sonnet-6');
   });
 
   it('заданию дописывается планка сдачи, и ревью в ней не обещается', async () => {
@@ -597,7 +597,7 @@ describe('POST /api/chat/send: понижённый веер', () => {
       model: 'sonnet',
     });
 
-    expect(started[0]?.model).toBe('claude-sonnet-5');
+    expect(started[0]?.model).toBe('claude-sonnet-6');
     expect(started[0]?.append ?? '').not.toContain('review of this work');
   });
 });

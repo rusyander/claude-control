@@ -62,7 +62,7 @@ Full rule → **`colocation.md`, not optional**. Digest:
   → ADR-007. Exception: the library offers only a namespace/default, or a named import collides.
 - Cross-feature imports forbidden (except `features/auth` and `shared/`). Dependency direction:
   `app → pages → widgets → features → entities → shared` (downward only).
-- Mechanical enforcement: `config/eslint.config.mjs.txt` + `.dependency-cruiser.cjs` per file, `<kit>/tools/fe-arch-check.mjs`
+- Mechanical enforcement: `config/oxlintrc.json.txt` + `.dependency-cruiser.cjs` per file, `<kit>/tools/fe-arch-check.mjs`
   for the cross-file shape (lint-enforcement.md).
 
 ## Red flags

@@ -16,8 +16,12 @@ export interface BasePin {
   /** Ссылка, от которой взята база (`origin/main`, `main`, названная человеком). */
   ref: string;
   sha: string;
-  /** `fresh` — удалённый подтянут сейчас; `local` — fetch не прошёл или удалённого нет. */
-  source: 'fresh' | 'local';
+  /**
+   * `fresh` — удалённый подтянут сейчас; `local` — fetch не прошёл или удалённого нет; `commit` —
+   * ссылка и есть полный sha (ребёнок XL от базы родителя или головы зависимости): он неподвижен,
+   * fetch его не касается, свежесть — у того, кто его приколол.
+   */
+  source: 'fresh' | 'local' | 'commit';
   note: string | null;
 }
 
@@ -64,15 +68,24 @@ export function fetchRemote(
   });
 }
 
+/** Полный sha (SHA-1 или SHA-256): короткий не берётся — со временем он может стать неоднозначным. */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
 /**
  * Приколоть базу: `baseRef` человека или основная ветка (`defaultBaseOf`), после fetch её
- * удалённого. Ссылки нет — `absent` (задача без базы не создаётся); git не ответил — `unknown`.
+ * удалённого. Полный sha приколот как есть, без fetch. Ссылки нет — `absent` (задача без базы не
+ * создаётся); git не ответил — `unknown`.
  */
 export async function pinBase(
   repo: string,
   baseRef: string | null,
   options: GitOptions & { fetch?: typeof fetchRemote } = {},
 ): Promise<Fact<BasePin>> {
+  if (baseRef !== null && FULL_SHA.test(baseRef)) {
+    const exact = await commitOf(repo, baseRef, options);
+    if (!('value' in exact)) return exact;
+    return { value: { ref: baseRef, sha: exact.value, source: 'commit', note: null } };
+  }
   let remotes: string[];
   try {
     remotes = await remotesOf(repo, options);

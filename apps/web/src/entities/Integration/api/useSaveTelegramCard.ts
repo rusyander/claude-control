@@ -18,7 +18,8 @@ export interface TelegramCardSave {
 
 /** Итог сохранения: какая из двух настроек не записалась. */
 export type TelegramCardSaveResult =
-  { ok: true } | { ok: false; failed: 'notify' | 'answers'; error: unknown };
+  | { ok: true }
+  | { ok: false; failed: 'notify' | 'answers'; error: unknown };
 
 /**
  * Одно «Сохранить» карточки Telegram — два маршрута по очереди: настройка

@@ -18,7 +18,13 @@ export type RepoPath = string; // прямые слэши, внутри репо
 
 /** 04:9, D§3.2 — класс `contract` добавлен в 04:130; `migration` — в 04:128. */
 export type CheckClass =
-  'static' | 'test-runner' | 'build' | 'live' | 'report-writing' | 'contract' | 'migration';
+  | 'static'
+  | 'test-runner'
+  | 'build'
+  | 'live'
+  | 'report-writing'
+  | 'contract'
+  | 'migration';
 
 /** 04:37, D§3.2 — `stop` оставлен только для адаптера старого хука (04:12). */
 export type RequiredAt = 'stop' | 'publish' | 'deliver';
@@ -28,7 +34,12 @@ export type RequiredAt = 'stop' | 'publish' | 'deliver';
  * (04:9, 06:5-7).
  */
 export type SourceLevel =
-  'platform' | 'live-user' | 'scenario' | 'project-file' | 'user-layer' | 'detected';
+  | 'platform'
+  | 'live-user'
+  | 'scenario'
+  | 'project-file'
+  | 'user-layer'
+  | 'detected';
 
 /** 04:50, D§3.2 — одна запись реестра. */
 export interface CheckEntry {
@@ -46,7 +57,16 @@ export interface CheckEntry {
   /** как гнать только упавшие тесты, по раннеру (D§3.2 `filters`, D§3.7) — нет = не сужается */
   filter?: {
     kind:
-      'vitest' | 'jest' | 'pytest' | 'go' | 'playwright' | 'gradle' | 'maven' | 'dotnet' | 'cargo';
+      | 'vitest'
+      | 'jest'
+      | 'pytest'
+      | 'unittest'
+      | 'go'
+      | 'playwright'
+      | 'gradle'
+      | 'maven'
+      | 'dotnet'
+      | 'cargo';
     argv: string[];
     /**
      * `unit` — раннер идёт в каталоге единицы, куда его уводит селектор менеджера (`pnpm --filter`
@@ -54,12 +74,51 @@ export interface CheckEntry {
      */
     filesFrom?: 'unit';
   };
+  /**
+   * Раннер, чей вывод называет упавшие тесты, у проверки без узкого прогона (команда CI `ci:` с
+   * раннером не в штатной форме, `pnpm -r test`): только разбор вывода (`failing`, `passing`) —
+   * прогон не сужается, повтор флаки не идёт. Есть `filter` — разбор по его `kind`, поля нет.
+   */
+  report?: NonNullable<CheckEntry['filter']>['kind'];
+  /**
+   * Повтор флаки упавших тестов по имени у проверки без узкого прогона (F9): argv CI целиком плюс
+   * выборка раннера (`{tests}`). Основной прогон идёт ровно argv CI; шаблон берёт только повтор
+   * (`grade: 'retry'`). Есть `filter` — поля нет: повтор идёт по нему.
+   */
+  retry?: CheckEntry['filter'] & {
+    /**
+     * F10: команда CI идёт по нескольким пакетам (`pnpm -r`), повтор — в пакете упавшего теста
+     * (`{units}` = единица файла). Повторяемы только эти единицы; тест другой единицы не повторяется.
+     */
+    units?: string[];
+  };
   inputs: string[]; // globs вне git: `.env*`, lock-файлы (D§3.2)
+  /**
+   * Переменные, которые запуск ставит поверх своего окружения: `env:` шага CI (поверх задания и
+   * workflow), только буквальные значения из файла репозитория. В ключе — через хеш записи.
+   */
+  env?: Record<string, string>;
+  /**
+   * Бюджет прогона, объявленный CI (`timeout-minutes` шага или задания), мс: срок прогона без
+   * истории не короче его. В ключ не входит — длительность не меняет то, что гоняется.
+   */
+  timeoutMs?: number;
   envAllow: string[]; // имена env в ключе (D§3.3)
   tools: string[]; // имена инструментов, чья разрешённая версия входит в ключ (D§3.3)
   artifacts: RepoPath[];
   needs: ServiceNeed[]; // 04:124 — сервисы стартуют до первой проверки, которой они нужны
   stand?: { health: string; perUnit: boolean }; // 04:75-77
+  /**
+   * id записи уровня пакетов, которая гоняет тот же скрипт по единице; ставит только обнаружение
+   * (файл проекта не может — это ослабило бы шлюз); читает compose для части деления (s13)
+   */
+  unitForm?: string;
+  /**
+   * Единицы, что выбирает частичная команда пакетов `ci:` (`pnpm -r --filter !pkg test`); ставит
+   * только обнаружение (файл проекта не может — сузив набор, он ослабил бы шлюз). Итог по ним судит,
+   * задето ли замыкание, и след билета очереди; нет поля — команда идёт по всему репо (rr-l-01 e192c730)
+   */
+  selects?: string[];
   source: SourceLevel;
 }
 
@@ -155,6 +214,15 @@ export interface CheckRecord {
   startedAt: number; // epoch ms по часам ядра
   argv: string[]; // argv, который исполнился (03:126)
   failing: { file?: string; name: string }[]; // разобранные упавшие тесты; полный путь vitest "a > b > it" (AGENTS, блок тестов)
+  /** Файлы, которые называют строки ошибок красного вывода, от корня репо; нет = ни одного не названо. Входит в sig. */
+  located?: string[];
+  /**
+   * Пути, названные выводом красного (от корня копии), которые лежали в копии к концу прогона; нет =
+   * ни одного. Нужен свежести записей: спрятанное от git имя, что было и пропало (`.env.local`,
+   * корневой `dist/`), сдвигает границу, а имя, которого здесь не было (слово из названия теста под
+   * `*.local`), — нет. Входит в sig; старые записи без поля читаются как раньше.
+   */
+  namedPresent?: string[];
   failedCount?: number; // упавших по итогу самого раннера; нет = итог не прочитан. ≠ failing.length → разбор неполон, повтор флаки не идёт (A1r2-F04)
   passing?: { file?: string; name: string }[]; // тесты, названные в логе прошедшими; нет = вывод ни одного не называет → ни один тест не доказан (P50)
   retries: RecordId[];
@@ -187,7 +255,12 @@ export interface RecordReader {
  * (входы P02).
  */
 export type CheckEntryRoad =
-  'capture-preload' | 'capture-wrapper' | 'model-tool' | 'conductor' | 'idle-prerun' | 'pseudo';
+  | 'capture-preload'
+  | 'capture-wrapper'
+  | 'model-tool'
+  | 'conductor'
+  | 'idle-prerun'
+  | 'pseudo';
 
 /**
  * 00:94 входы: ключ, записи, охват, очередь, вердикт окна. Чистая — без IO и текста команды (D§3.5
@@ -207,6 +280,12 @@ export interface CheckDecisionInput {
   key: Fact<CheckKey>; // неизвестен → run (04:55 сомнение → run)
   records: Fact<CheckRecord[]>;
   inflight: { checkRunId: Uuidv7; since: number } | null; // single-flight (D§3.8, P68)
+  /**
+   * (f) Срок прогона держателя «в полёте», мс от его начала (история проверки и единицы поверх
+   * ключей, без неё — умолчание или бюджет CI): ожидающий не объявляет замок зависшим раньше, чем
+   * держателя снял бы его собственный срок. Нет держателя или записи реестра — поля нет.
+   */
+  holderDeadlineMs?: number;
   phase: 'mid-task' | 'final'; // 04:56 — весь набор посреди задачи = 0
   changedUnits: string[]; // охват
   window: {
@@ -215,6 +294,8 @@ export interface CheckDecisionInput {
   }; // decisions.ts:22; книга окон `economy/window` по маршруту шага (этап 5, `checkWindow`)
   fresh: { scope: 'check' | 'unit' | 'key'; ref: string } | null; // разовый fresh-перезапуск (code: commands.ts:43; действует с фазы 5, code: conductor/commands.ts:47)
   quarantined: string[]; // id тестов (04:85)
+  /** F10: повтор по имени тестов дельты красной записи `of` (итоговый шлюз после compose). */
+  retry?: { of: string; tests: string[] };
 }
 
 /**
@@ -225,7 +306,7 @@ export type CheckDecision =
   | { kind: 'replay'; recordId: RecordId; header: string }
   | { kind: 'run'; grade: RecordGrade; selection: string[]; reason: string }
   | { kind: 'narrow'; units: string[]; selection: string[]; reason: string }
-  | { kind: 'wait'; checkRunId: Uuidv7; deadlineMs: number } // > max(2× выученного, 10 мин) → run + `lock-timeout` (D§6, P05)
+  | { kind: 'wait'; checkRunId: Uuidv7; deadlineMs: number } // > max(2× выученного, 10 мин, срок держателя) → run + `lock-timeout` (D§6, P05, (f))
   | { kind: 'defer'; until: 'slot' | 'window' | 'disk'; reason: string }
   | { kind: 'refuse'; unmet: Unmet[]; next: string }
   | { kind: 'absent'; recordId: RecordId }; // запись fail{absent} записана (04:62)
@@ -246,9 +327,15 @@ export interface Unmet {
     // argv вне реестра там, где гонит ядро (инструмент модели): ядро гонит только проверки реестра
     | 'not-registered'
     // имя теста с ведущим «-»: раннер прочёл бы его как флаг (cargo/gradle/jest кладут имя как есть)
-    | 'selection-unsafe';
+    | 'selection-unsafe'
+    // красное, расположенное только в файлах соседних единиц деления, у которых нельзя ни взять файл
+    // (сосед параллельный или уже идёт), ни отложить до интеграции: правка кода этой единицы его не
+    // лечит — отказ идёт к человеку, не в круги правки (`conductor/next/final-gate-red.ts`)
+    | 'split-conflict';
   subject: string;
   next: string;
+  /** Файлы красной записи, названные строками ошибок (`CheckRecord.located`); нет — ни одного. */
+  files?: string[];
 }
 
 // ── композиция (verifier/compose, code: decisions.ts:25-28) ───────────────────────────────────
@@ -285,6 +372,21 @@ export interface CompositionInput {
    * (04:57)
    */
   since: number;
+  /**
+   * зона B: имена единиц реестра для части деления, у которого есть единица интеграции (s13);
+   * own — целиком под путями этой части, siblings — целиком у соседних частей и не пересекают own.
+   * Нет — поведение без части
+   */
+  part?: {
+    own: string[];
+    siblings: string[];
+    /**
+     * Маски владения части от корня копии (как в плане): единицы реестра грубы — один модуль Go
+     * или Cargo-пакет — одна единица, а красное в файле соседней части называет файл, не единицу.
+     * Нет — места красного суд части не читает.
+     */
+    masks?: { own: string[]; siblings: string[][]; foldCase: boolean };
+  };
 }
 /** зона B — одна пара реестра на итоговом дереве; `unit` '.' = весь репо (A `closureOf`). */
 export interface CompositionKey {
@@ -312,8 +414,27 @@ export type ComposeDecision =
       stale: string[];
       coverageGaps: RepoPath[];
       unquarantine: string[]; // зона B: тесты в карантине, зелёные ≥3 раза подряд — перечислены, решает человек (P75)
+      /** s13: пары, отложенные до интеграции (`checkId:unit`, как в stale/flaky); есть только непустым */
+      deferred?: { ref: string; why: string }[];
     }
-  | { kind: 'run'; units: { checkId: string; unit: string; grade: RecordGrade }[] }
+  | {
+      kind: 'run';
+      units: {
+        checkId: string;
+        unit: string;
+        grade: RecordGrade;
+        /**
+         * F10: повтор по имени ровно тестов дельты красной записи `of` (до класса «дефект»).
+         * `tree: 'base'` (F12) — тех же тестов на дереве базы, запись разряда `retry` под ключом базы.
+         */
+        retry?: { of: string; tests: string[]; tree?: 'base' };
+      }[];
+      /**
+       * s13: невыполненное, придержанное до прогона (красное на весь репо ждёт пакетную форму части);
+       * раунды кончились — оно в отказе рядом с недостающими записями. Есть только непустым
+       */
+      held?: Unmet[];
+    }
   | { kind: 'refuse'; unmet: Unmet[]; next: string };
 
 /**
@@ -369,6 +490,13 @@ export interface QueueTicket {
   key: CheckKey | null; // id single-flight (P68)
   enqueuedAt: number;
   build: string; // builds/<seq>-<sha> — аренды общие для сборок (00:70-71)
+  /**
+   * След прогона раннера тестов: копия (путь целиком, на win32 в нижнем регистре) и единицы, чьи
+   * каталоги покрытия и кеши он пишет (`all` — вся копия). Пересекающиеся следы не идут разом: второй
+   * раннер ронял первый (`coverage/.tmp` ENOENT, rr-l-01 e192c730). Нет поля — билет никого не держит
+   * (линт, типы, сеанс, прогон под арендой)
+   */
+  footprint?: { copy: string; units: string[] | 'all' };
 }
 export interface QueueLease {
   leaseId: Uuidv7;
@@ -467,6 +595,13 @@ export interface CheckRequest {
    * в ключе; в журнал не пишутся
    */
   callerEnv?: Record<string, string | null>;
+  /**
+   * F10: красная запись итога не повторяется сразу — повтор упавших решает итог по дельте с базой
+   * (`retry` следующего запроса). Без поля — повтор флаки сразу после красной записи, как было.
+   */
+  deferRetry?: boolean;
+  /** F10: повтор по имени тестов `tests` красной записи `of` этого ключа (`grade: 'retry'`). */
+  retry?: { of: string; tests: string[] };
 }
 
 /**
@@ -661,7 +796,12 @@ export interface MigrationFinding {
   file: RepoPath;
   statement: string; // фрагмент разрушающего выражения
   kind:
-    'drop' | 'truncate' | 'delete-without-where' | 'update-without-where' | 'alter-type' | 'other';
+    | 'drop'
+    | 'truncate'
+    | 'delete-without-where'
+    | 'update-without-where'
+    | 'alter-type'
+    | 'other';
 }
 
 /** Зона F — итог класса `migration` (04:128-129): up (и down) на одноразовом контейнере БД. */
@@ -693,6 +833,12 @@ export interface ContractOutcome {
    * нет.
    */
   generatedDrift: RepoPath[] | null;
+  /**
+   * Ломающие разницы приняты мажорной версией документа (OpenAPI `info.version`: мажор вверх
+   * против базы, правило semver): проверка не краснеет на них, каждая по-прежнему названа.
+   * Нет — ломающих нет или версия их не принимает.
+   */
+  breakingAccepted?: { from: string; to: string };
 }
 
 /** Зона F — шаг-конец, защищённые корни (06:105-107, G19): что изменилось вне копии. */

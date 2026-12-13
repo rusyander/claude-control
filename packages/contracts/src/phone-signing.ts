@@ -306,7 +306,13 @@ export function fromBase64Url(text: string): Uint8Array | undefined {
 
 /** Коды отказа — их видит человек, текст у каждого свой. */
 export type SignatureRefusal =
-  'required' | 'lever' | 'invalid' | 'revoked' | 'stale' | 'replayed' | 'no-device';
+  | 'required'
+  | 'lever'
+  | 'invalid'
+  | 'revoked'
+  | 'stale'
+  | 'replayed'
+  | 'no-device';
 
 /** Ответ `GET /api/phone-signing`. */
 export interface PhoneSigningDevice {

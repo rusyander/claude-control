@@ -27,7 +27,7 @@ afterEach(() => {
 
 /** Ранги — та же лестница, что судья `tier` берёт для пола ревьюера; потолок задачи — середина. */
 const RANK: ModelRank = ladderRank({
-  claude: { models: ['claude-haiku-4', 'claude-sonnet-5', 'claude-opus-5'], efforts: [] },
+  claude: { models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'], efforts: [] },
 });
 
 function startStep(t: LiveTask, unitId: string, stepKind: 'work' | 'review' | 'custom'): string {
@@ -52,7 +52,7 @@ function startStep(t: LiveTask, unitId: string, stepKind: 'work' | 'review' | 'c
 
 /** Единица: шаг работы (автор), затем идущий шаг ревью. */
 async function task() {
-  const got = await homeTask({ allowedRoutes: [LOGIN], modelCeiling: 'claude-sonnet-5' });
+  const got = await homeTask({ allowedRoutes: [LOGIN], modelCeiling: 'claude-sonnet-5-5' });
   open.push(got.task);
   const unitId = newId();
   got.task.append({
@@ -81,11 +81,11 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
   it('a reviewer model ranked below the author warns once; the same cmdId replays the stored outcome', async () => {
     const { task: t, env, review, author } = await task();
     const cmdId = newId();
-    const body = setReviewModel(t, review, 'claude-haiku-4', cmdId);
+    const body = setReviewModel(t, review, 'claude-haiku-5-5', cmdId);
     const first = await processCommand(t, body, HUMAN_PROOF, ranked(env, RANK));
     expect(first.status).toBe('applied');
     expect((first.outcome as { warnings: string[] }).warnings).toEqual([
-      `review step ${review} (claude/claude-haiku-4) vs its author step ${author} (claude/claude-sonnet-5): the reviewer model ranks below the author model`,
+      `review step ${review} (claude/claude-haiku-5-5) vs its author step ${author} (claude/claude-sonnet-5-5): the reviewer model ranks below the author model`,
     ]);
     const again = await processCommand(t, body, HUMAN_PROOF, ranked(env, RANK));
     expect(again.outcome).toEqual(first.outcome);
@@ -95,7 +95,7 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
     expect(applied).toHaveLength(1);
     // Исполнено: правка легла строками `override.set`.
     expect(t.state.overrides.map((o) => [o.scopeId, o.field, o.value])).toEqual([
-      [review, 'model', 'claude-haiku-4'],
+      [review, 'model', 'claude-haiku-5-5'],
       [review, 'effort', 'high'],
     ]);
   });
@@ -104,7 +104,7 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
     const { task: t, env, review } = await task();
     const got = await processCommand(
       t,
-      setReviewModel(t, review, 'claude-opus-5'),
+      setReviewModel(t, review, 'claude-opus-5-5'),
       HUMAN_PROOF,
       ranked(env, RANK),
     );
@@ -114,7 +114,7 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
 
   it('the author is the same as the tier reviewer floor uses: a unit with only a custom step warns against it; beside a work step the work step is the author', async () => {
     // Только свой шаг пишет код — он автор (общее правило `reviewAuthorOf`, как у пола ревьюера).
-    const solo = await homeTask({ allowedRoutes: [LOGIN], modelCeiling: 'claude-sonnet-5' });
+    const solo = await homeTask({ allowedRoutes: [LOGIN], modelCeiling: 'claude-sonnet-5-5' });
     open.push(solo.task);
     const unitId = newId();
     solo.task.append({
@@ -127,12 +127,12 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
     const review = startStep(solo.task, unitId, 'review');
     const got = await processCommand(
       solo.task,
-      setReviewModel(solo.task, review, 'claude-haiku-4'),
+      setReviewModel(solo.task, review, 'claude-haiku-5-5'),
       HUMAN_PROOF,
       ranked(solo.env, RANK),
     );
     expect((got.outcome as { warnings: string[] }).warnings).toEqual([
-      expect.stringContaining(`vs its author step ${custom} (claude/claude-sonnet-5)`),
+      expect.stringContaining(`vs its author step ${custom} (claude/claude-sonnet-5-5)`),
     ]);
     // Свой шаг рядом с работой, начатый позже неё, автором не становится: пара — с работой.
     const { task: t, env, author } = await task();
@@ -141,7 +141,7 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
     const late = startStep(t, unit, 'review');
     const pair = await processCommand(
       t,
-      setReviewModel(t, late, 'claude-haiku-4'),
+      setReviewModel(t, late, 'claude-haiku-5-5'),
       HUMAN_PROOF,
       ranked(env, RANK),
     );
@@ -157,7 +157,7 @@ describe('set-model risky pair: reviewer below author (06:8, G12)', () => {
     const { task: t, env, review } = await task();
     const got = await processCommand(
       t,
-      setReviewModel(t, review, 'claude-opus-5'),
+      setReviewModel(t, review, 'claude-opus-5-5'),
       HUMAN_PROOF,
       ranked(env, undefined),
     );

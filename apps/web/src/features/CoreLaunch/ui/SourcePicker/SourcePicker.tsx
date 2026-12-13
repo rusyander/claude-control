@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { INTAKE_SOURCES_MAX } from '@agentdeck/contracts/core/intake';
+import { useIntegrationConnections } from '@entities/Integration';
 import { useSpeechRecognition } from '@shared/hooks/use-speech-recognition';
 import { toErrorMessage } from '@shared/api/toErrorMessage';
 import { Button } from '@shared/ui/button';
@@ -15,7 +16,9 @@ import {
   emptyItem,
   ITEMS_AS,
   SOURCE_MODES,
+  trackerRequest,
   withSnapshot,
+  withTrackerConnection,
   withTrackerKey,
 } from '../../model/launchSource';
 import type { ItemsAs, LaunchDraft, SourceDraft, SourceItemDraft } from '../../model/launch.types';
@@ -81,9 +84,26 @@ export function SourcePicker({ draft, onDraft, problem }: SourcePickerProps) {
 function TrackerSource({ draft, onDraft }: { draft: LaunchDraft; onDraft: Update }) {
   const { t } = useTranslation();
   const read = useMutation({ mutationFn: readTrackerSnapshot });
-  const { trackerKey, snapshot } = draft.source;
+  const connections = useIntegrationConnections();
+  const { trackerKey, trackerConnection, snapshot } = draft.source;
+  // Выбор сайта — только когда их больше одного (P207): при одном спрашивать нечего.
+  const jiraSites = (connections.data ?? []).filter((c) => c.kind === 'jira');
   return (
     <Stack gap="var(--spacing-xs)">
+      {jiraSites.length > 1 && (
+        <div data-source-tracker-connection>
+          <SelectField
+            label={t(`${P}.trackerConnection`)}
+            hint={t(`${P}.trackerConnectionHint`)}
+            value={trackerConnection}
+            options={[
+              { value: '', label: t(`${P}.trackerConnectionAuto`) },
+              ...jiraSites.map((c) => ({ value: c.id, label: c.label || c.host })),
+            ]}
+            onChange={(id) => onDraft((d) => withTrackerConnection(d, id))}
+          />
+        </div>
+      )}
       <div className={styles.inlineField}>
         <TextField
           label={t(`${P}.trackerKey`)}
@@ -100,8 +120,10 @@ function TrackerSource({ draft, onDraft }: { draft: LaunchDraft; onDraft: Update
             isLoading={read.isPending}
             onClick={() => {
               // Ключ чтения запомнен: ответ, пришедший после смены ключа, черновик отбросит.
-              const key = trackerKey.trim();
-              read.mutate(key, { onSuccess: (snap) => onDraft((d) => withSnapshot(d, snap, key)) });
+              const typed = trackerKey.trim();
+              read.mutate(trackerRequest(draft.source), {
+                onSuccess: (snap) => onDraft((d) => withSnapshot(d, snap, typed)),
+              });
             }}
             data-source-tracker-read
           >

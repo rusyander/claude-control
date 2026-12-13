@@ -44,4 +44,42 @@ describe('model tools: step state', () => {
     expect(asks()).toHaveLength(1);
     task.close();
   });
+
+  it('F-165 a step stopped by a signal raises no human question: ask_human and blocker refuse step-stopped', async () => {
+    const { task } = await openFresh();
+    const seeded = seedSession(task, { stepKind: 'work' });
+    const bound = bindingOf(task, seeded.sessionId);
+    if (!('binding' in bound)) throw new Error(bound.reason);
+    const b = bound.binding;
+    task.append({
+      kind: 'signal',
+      actor: 'core',
+      stepId: b.stepId,
+      sessionId: b.sessionId,
+      data: {
+        signal: 'waste-fail-repeat',
+        severity: 'stop',
+        action: 'stop-step',
+        subject: 'node fail.js',
+        detail: '',
+      },
+    });
+    expect(task.state.steps[b.stepId]).toMatchObject({
+      state: 'running',
+      stops: ['waste-fail-repeat: node fail.js'],
+    });
+    const reply = {
+      ok: false,
+      code: 'step-stopped',
+      message: 'step stopped: waste-fail-repeat: node fail.js',
+    };
+    expect(handleModelTool(task, b, 'ask_human', MERGE, toolDeps())).toMatchObject(reply);
+    expect(
+      handleModelTool(task, b, 'blocker', { kind: 'access', detail: 'no token' }, toolDeps()),
+    ).toMatchObject(reply);
+    const kinds = readJournalLines(task.dir, task.taskId).lines.map((l) => l.kind);
+    expect(kinds).not.toContain('human.asked');
+    expect(task.state.steps[b.stepId]?.state).toBe('running');
+    task.close();
+  });
 });

@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-02",
+  "title": "Reject a transfer to the same account",
+  "prompt": "Перевод со счёта на него же сейчас проходит. Отклонять: validateTransfer возвращает ошибку поля `to` с текстом `source and target are the same account`, остальные ошибки перевода показываются как раньше.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

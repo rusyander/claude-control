@@ -113,66 +113,66 @@
       "light-ru": {
         "file": "01-remote-off.png",
         "width": 1116,
-        "height": 480
+        "height": 459
       },
       "light-en": {
         "file": "01-remote-off.en.png",
         "width": 1116,
-        "height": 460
+        "height": 440
       },
       "dark-ru": {
         "file": "01-remote-off.dark.png",
         "width": 1116,
-        "height": 480
+        "height": 459
       },
       "dark-en": {
         "file": "01-remote-off.dark.en.png",
         "width": 1116,
-        "height": 460
+        "height": 326
       }
     },
     "pair/02-remote-on": {
       "light-ru": {
         "file": "02-remote-on.png",
         "width": 1116,
-        "height": 480
+        "height": 459
       },
       "light-en": {
         "file": "02-remote-on.en.png",
         "width": 1116,
-        "height": 460
+        "height": 440
       },
       "dark-ru": {
         "file": "02-remote-on.dark.png",
         "width": 1116,
-        "height": 480
+        "height": 459
       },
       "dark-en": {
         "file": "02-remote-on.dark.en.png",
         "width": 1116,
-        "height": 460
+        "height": 440
       }
     },
     "pair/03-pairing-code": {
       "light-ru": {
         "file": "03-pairing-code.png",
         "width": 1116,
-        "height": 867
+        "height": 847
       },
       "light-en": {
         "file": "03-pairing-code.en.png",
         "width": 1116,
-        "height": 848
+        "height": 827
       },
       "dark-ru": {
         "file": "03-pairing-code.dark.png",
         "width": 1116,
-        "height": 867
+        "height": 847
       },
       "dark-en": {
         "file": "03-pairing-code.dark.en.png",
         "width": 1116,
-        "height": 848
+        "height": 827
       }
     },
     "pair/04-phone-not-paired": {
@@ -227,7 +227,7 @@
       "light-ru": {
         "file": "01-panel-card.png",
         "width": 896,
-        "height": 738
+        "height": 737
       },
       "light-en": {
         "file": "01-panel-card.en.png",
@@ -237,7 +237,7 @@
       "dark-ru": {
         "file": "01-panel-card.dark.png",
         "width": 896,
-        "height": 738
+        "height": 737
       },
       "dark-en": {
         "file": "01-panel-card.dark.en.png",

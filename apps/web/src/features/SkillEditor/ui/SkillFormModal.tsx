@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { Modal } from '@shared/ui/modal';
 import { Button } from '@shared/ui/button';
@@ -229,7 +230,7 @@ export function SkillFormModal({ isOpen, onOpenChange, skill }: SkillFormModalPr
           {/* Переименование существующего скилла: меняет имя папки (его id) и
               переносит отметки. Для нового скилла не нужно — там правится само поле. */}
           {skill && (
-            <Stack direction="row" align="end" gap="var(--spacing-xs)" wrap>
+            <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap>
               <Stack flex={1} minWidth={0}>
                 <TextField
                   label={t('skills.renameLabel')}
@@ -240,9 +241,11 @@ export function SkillFormModal({ isOpen, onOpenChange, skill }: SkillFormModalPr
                   isMono
                 />
               </Stack>
-              <Button onClick={handleRename} disabled={!canRename} isLoading={rename.isPending}>
-                {t('skills.rename')}
-              </Button>
+              <FieldAction>
+                <Button onClick={handleRename} disabled={!canRename} isLoading={rename.isPending}>
+                  {t('skills.rename')}
+                </Button>
+              </FieldAction>
             </Stack>
           )}
 

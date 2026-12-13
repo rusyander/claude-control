@@ -3,11 +3,17 @@ import type { JiraProject } from '@agentdeck/contracts';
 import { apiClient } from '@shared/api/client';
 import { integrationKeys } from './keys';
 
-export function useJiraProjects(isEnabled: boolean) {
+/**
+ * Проекты Jira; `connection` — закреплённое подключение (P207): список читается с ЕГО сайта.
+ * Ключ запроса продолжает общий префикс, поэтому сброс `jiraProjects` задевает все подключения.
+ */
+export function useJiraProjects(isEnabled: boolean, connection = '') {
   return useQuery({
-    queryKey: integrationKeys.jiraProjects,
+    queryKey: [...integrationKeys.jiraProjects, connection],
     queryFn: async (): Promise<JiraProject[]> => {
-      const { data } = await apiClient.get<JiraProject[]>('/integrations/jira/projects');
+      const { data } = await apiClient.get<JiraProject[]>('/integrations/jira/projects', {
+        params: connection ? { connection } : undefined,
+      });
       return data;
     },
     enabled: isEnabled,

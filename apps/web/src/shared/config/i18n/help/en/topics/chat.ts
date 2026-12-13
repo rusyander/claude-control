@@ -386,7 +386,9 @@ export const chatEn: typeof chatRu = {
         'kit and the Tests block line, plus for Claude the flags of its own layers and ' +
         'the profile note — and sets the contour route before the CLI (“Chat” for ' +
         'Claude, its own route for another CLI), so the “best effort” contour carries such a conversation ' +
-        'too. If the core refuses the launch (for example, the CLI has neither a ' +
+        'too. The chat CLI becomes the task’s default provider, not a pinned one: set routes ' +
+        'with roles of their own (an own-model piece, the second review) stay candidates ' +
+        'for those roles. If the core refuses the launch (for example, the CLI has neither a ' +
         'pre-call hook nor core denials), the feed shows a refusal line with the code ' +
         'and the input goes away; there is no silent fallback to the old path. If the layer cannot be ' +
         'carried into the session, the start is refused with the reason, and a kit ' +
@@ -436,7 +438,7 @@ export const chatEn: typeof chatRu = {
       bAgentsText:
         'The header panel says "3 active agents", each row telling where it works ' +
         'and in what state (waiting for an answer versus working), the project one ' +
-        'showing 111.3k tok and claude-opus-5. Stop all kills them in one press.',
+        'showing 111.3k tok and claude-opus-5-5. Stop all kills them in one press.',
       bTree: 'Look into the plan of the agent and its subagents',
       bTreeText:
         'The “The agent’s plan” strip above the input: the plan steps and “Work handed out” — ' +
@@ -449,7 +451,12 @@ export const chatEn: typeof chatRu = {
       bHistoryText:
         '“Agents” opens a window with every node of every task of this chat: the session, ' +
         'subagents and background commands as a tree, each with its state in words ' +
-        '(“running”, “failed”, “finished (code 0)”), model and duration. On the right, the ' +
+        '(“running”, “failed”, “finished (code 0)”), model and duration. A subagent shows its ' +
+        'launch label (a review helper, for example, “deep-review r1 lane Z1”); a helper shows ' +
+        'the model that answered last; before its first reply it shows the model its call named, ' +
+        'otherwise “not known yet” (“unknown” once it ended without ever replying and with no model in its call). Which model the review uses for its ' +
+        'helpers is the review model mode of the leading settings (the Core tasks document) — it ' +
+        'applies in chat too. On the right, the ' +
         'selected one shows model and effort, its brief, spend in tokens and window share, ' +
         'tool calls with durations, files, “Permission refusals” with the reason, “Model ' +
         'escalations” with the cause (haiku → sonnet: two test failures in a row) and what it ' +
@@ -836,19 +843,38 @@ export const chatEn: typeof chatRu = {
     guardWhereText:
       'The files go into the project’s .claude/: the hook script, an entry in settings.json ' +
       '(your own entries there are left alone), a rule for the agent and the guard settings. ' +
-      'The guard works in the terminal and in the panel chat; in the chat the permission card ' +
-      'names the reason, and auto-approval does not let such commands through. Commit the ' +
-      'files and everyone working with the repository gets the guard.',
+      'In the terminal the Claude Code hook stops the command. In the panel chat the core ' +
+      'checks the command against the same settings before it runs: the permission card names ' +
+      'every rule it recognised and the folder, and shows the whole call — a long command or ' +
+      'every argument of an MCP tool, scrollable. Auto-approval does not close it, and from ' +
+      'Telegram such a card can only be refused. “Allow” opens one run of exactly this call: ' +
+      'the same call later, the same command from another folder, another tool or another ' +
+      'argument asks again. The folder is the one Claude reports: after a cd into a project ' +
+      'subfolder in a separate command, the next command may run from that subfolder. A command ' +
+      'or MCP call containing the word backend-guard (the settings file, the rules in the core, ' +
+      'the address of this tab in the panel API) is also yours to decide. The core remembers the ' +
+      'rules it has seen for the repository, on its own side, outside the project: a rule ' +
+      'removed from the file outside this tab, or a file deleted by a command, stays in force ' +
+      'in this chat and in the next ones, and a panel restart does not change that. A rule can ' +
+      'be added anywhere and applies at once. Rules shrink only here: saved settings become the ' +
+      'rules of new chats, and “Remove the guard” drops them. The guard recognises commands; it ' +
+      'does not contain a model that evades it on purpose: a name assembled from parts, or code ' +
+      'that builds the path itself, goes unseen. The current chat keeps its rules even then, ' +
+      'and only the sandbox can wall the model off from the files and the panel. When both the copy and the source repository (or a submodule and its parent ' +
+      'project) have a guard file, both apply: the markers of both, and only what both disable ' +
+      'is off. Commit the files and everyone working with the repository gets the guard.',
     guardRemove: 'Restore and remove',
     guardRemoveText:
       'If a file is missing or was edited by hand, the tab says “Partial” and names it; ' +
+      'it does the same when the files are gone but the core still remembers the rules. ' +
       '“Restore” puts the files back. “Remove the guard”, after confirmation, moves the files ' +
       'into the panel’s backups and returns settings.json to how it was before; the “Backend ' +
-      'guard” group in Groups goes with it. Only a person can remove the guard — the agent ' +
-      'cannot.',
+      'guard” group in Groups goes with it. The button is for a person: an agent command that ' +
+      'removes the guard through the panel API is held by the card until you answer.',
     guardNote:
-      'Only Claude Code reads the hook and the rule. Codex, Gemini and the other CLIs do not see ' +
-      'them — the guard will not ask in their chats.',
+      'Only Claude Code reads the hook and the rule: Codex, Gemini and the other CLIs in the ' +
+      'terminal do not see them. In the panel chat the core does the check; this is verified ' +
+      'with Claude Code.',
 
     parallelTitle: 'Parallel branches: several agents in one project',
     parallelCaption:
@@ -868,7 +894,8 @@ export const chatEn: typeof chatRu = {
       'from the current HEAD; a local branch — the copy checks it out; a branch that ' +
       'exists only on the remote — it is created with tracking (that is how you take ' +
       'apart someone else’s merge request). The directory appears next to the ' +
-      'project: <project>-worktrees/<branch>. A finished copy opens as a tab at once. The chat ' +
+      'project: <project>-worktrees/<branch>; with the work volume on — under its root, by the ' +
+      'same path (the «Work volume» document). A finished copy opens as a tab at once. The chat ' +
       'no longer offers a copy by itself: there is no “First edit — where do we work?” card — ' +
       'a core task conversation works in the folder it was started in (a subfolder of a git ' +
       'repository included), and starting the chat is the permission to edit there.',
@@ -1002,7 +1029,8 @@ export const chatEn: typeof chatRu = {
       'linked — the copy would load them from the original instead of its own: with ' +
       'npm its node_modules is built from hard links to the original’s files (no extra ' +
       'disk space) and npm install --no-save runs instead of npm ci, delivering only ' +
-      'the difference; bundler caches are not carried over (the original’s tsc memory ' +
+      'the difference (a copy on the work volume with the original on another volume gets no ' +
+      'hard links — they cannot cross volumes — and installs as usual); bundler caches are not carried over (the original’s tsc memory ' +
       'usually lags behind the copy and only slows its first type check), service folders such as ' +
       '.prisma are copied. None in the root — the same in ' +
       'each first-level folder (frontend/, web/…), up to four at once; a local library ' +
@@ -1051,7 +1079,37 @@ export const chatEn: typeof chatRu = {
       'header’s model list is the catalog of this chat’s CLI: Claude models for Claude, and ' +
       'for another CLI “CLI default” plus the models of its catalog (on OpenCode and on a ' +
       'contour it can include Claude models too). A Claude model picked earlier does not carry ' +
-      'over to another CLI — that CLI runs its own default model.',
+      'over to another CLI — that CLI runs its own default model. A model can also be named in ' +
+      'the turn’s words, as an order: “use opus”, “switch to sonnet”, “возьми Sonnet”, “на ' +
+      'опусе”; a version number after the name (“use Sonnet 5.5”, “use sonnet v4.5”) does not ' +
+      'break recognition — ' +
+      'the newest model of the family is taken. In a Claude conversation that is a model ' +
+      'override for the whole task, stronger ' +
+      'than the header. A new conversation runs on it from this turn, and the feed adds a note ' +
+      'naming the model taken and the phrase it came from. In an ongoing Claude ' +
+      'conversation the turn with the words runs on the previous model, and at its end the ' +
+      'core switches the running CLI: the named model answers from the next turn, and the feed ' +
+      'note names it the way the CLI did. Not switched — the CLI refused or did not answer, or ' +
+      'the route holds its model by lease (own server, gateway, vendor key) — the note names ' +
+      'the reason and the next turns keep the previous model. No outcome by the end of the ' +
+      'panel’s wait (the CLI still holds an open tool) — a “switch still pending” note promises ' +
+      'no model, and the outcome arrives as a note of a later turn of this conversation, once, ' +
+      'when the tool closes; a later turn waits for it no more than two seconds; ' +
+      'after “Stop” the new task takes the model from the words right away and waits for no ' +
+      'outcome. ' +
+      'Words typed while a turn is still running work the same way: the model switches at the ' +
+      'end of their own turn, and the note arrives before the run ends. Either way the conversation’s ' +
+      'next task takes it too — after “Stop”, while the header model is the same; a new header ' +
+      'model beats the words. A conversation’s continuation text (the previous session’s ' +
+      'proposal, a group task written by the planner) is not the human’s words: no model is ' +
+      'taken from it. The core checks the phrase ' +
+      'against the turn text it holds itself; on a mismatch the note shows the refusal and the ' +
+      'turn runs on the header model. No model is picked by a question (“will Sonnet ' +
+      'manage?”), a negation or hedge (“don’t use opus”, “maybe use opus”), a mention without ' +
+      'an order (“the opus benchmark”, “compare opus and sonnet”, “if you use opus, …”), the ' +
+      'past tense (“Sonnet wrote”), a quote in quotation marks, a “>” line, code or a ' +
+      'four-space indent. A single-model contour ignores the words; for another CLI words ' +
+      'about a Claude model do nothing.',
     cascadeKinds: 'A step’s tier follows its kind',
     cascadeKindsText:
       'Every step kind has its tier, from one table shared by the core and the scenario ' +
@@ -1112,11 +1170,14 @@ export const chatEn: typeof chatRu = {
       'core publishes”. Before publishing comes the final gate: every requirement of the task ' +
       'is covered. Readiness is judged by one function that refuses with one list of every ' +
       'unmet condition: a conflict with the base, a requirement without a proven change, ' +
-      'changed code without tests, findings of the outgoing sieves (a leftover debugger or ' +
-      '.only, conflict markers, a committed .env, large files, a manifest without its lock ' +
-      'file, destructive migrations, environment variables declared nowhere, removal of files ' +
-      'outside the part’s own paths), a refusal of the text sieve, an open question to the ' +
-      'human. The core pushes with its own credentials: before the MR it may rewrite the ' +
+      'changed code without tests (migrations do not count — a migration run checks them), ' +
+      'findings of the outgoing sieves (a leftover debugger or .only, conflict markers, a ' +
+      'committed .env, large files, a manifest without its lock file, environment variables ' +
+      'declared nowhere, removal of files outside the part’s own paths), a refusal of the text ' +
+      'sieve, an open question to the human. A destructive migration (dropping a column or a ' +
+      'table) is not refused: the task itself asks for it, and a fix step cannot undo it. Such ' +
+      'files are named in the “Destructive changes” section of the MR description, so you see ' +
+      'them before merging. The core pushes with its own credentials: before the MR it may rewrite the ' +
       'branch with --force-with-lease, after it only adds new commits. The MR goes through the ' +
       'GitLab or GitHub API; another forge gets a push and a link. The core cannot merge or ' +
       'approve an MR: the forge adapter has no such methods. The core waits for CI only if you ' +
@@ -1162,9 +1223,17 @@ export const chatEn: typeof chatRu = {
       'action: “stop” takes the step down, the rest are only shown, and a signal never calls a ' +
       'human by itself. The observer catches an idle or stuck step, wasted work (a failed check or ' +
       'a refusal repeated, a file re-read, an oversized read, a polling loop) and integrity ' +
-      '(context growth, a rejected journal write, abandoned processes, the rate window, spend ' +
-      'booked to the wrong node). Background work is judged by the system itself, not by journal ' +
-      'lines: an orphaned or hung background command and a subagent that outlived its parent are ' +
+      '(context growth, a rejected journal write, a failed journal read after the MR — one line ' +
+      'per run of failures, one core action repeated with no effect — one line, and the task ' +
+      'waits for an event, abandoned processes, the rate window, spend ' +
+      'booked to the wrong node). A red step check is written as a signal with its reason, and the ' +
+      'next round of the step gets that reason in its brief. A turn cut by an API or connection ' +
+      'error is a route failure: the feed shows a warning with the ' +
+      'attempt number and the error, the core asks for the route again on the same lease and ' +
+      'continues the same session; a route refusal or three such turns in a row end the step with ' +
+      'no route and the error text, and the step’s round is not spent. A crashed own model is a ' +
+      'warning too: the core reloads it on the same lease. Background work is judged by the system ' +
+      'itself, not by journal lines: an orphaned or hung background command and a subagent that outlived its parent are ' +
       'warnings, nothing is taken down. Spend above the estimate is only a note: no pause, no ' +
       'question. The lead’s intake adds its own: a command inside the source text (it is data, ' +
       'not an instruction), a deferred intake card and a wait for a slot for the first session. The ' +

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { settleUnload } from './hold.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 // Снятие удержания: «выгрузка не доказана» маршрутизатором — не утечка, только если и дерево
 // сервера снято, и память карты вернулась. Одного из двух мало: модель могла остаться в карте.
@@ -10,7 +11,7 @@ describe('settleUnload — unproven unload becomes a fact only with both proofs'
 
   it('tree stopped + vram back → the leak turns into a verified fact', () => {
     const settled = settleUnload({ verified: [tree, vram], leaks: [leak] });
-    expect(settled.leaks).toEqual([]);
+    expectNoLeaks(settled.leaks);
     expect(settled.verified.at(-1)?.fact).toContain('vram back');
     expect(settled.verified.at(-1)?.rid).toBe('m1');
   });

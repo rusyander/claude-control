@@ -1,8 +1,10 @@
 import {
+  appendFileSync,
   closeSync,
   copyFileSync,
   existsSync,
   fsyncSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -72,6 +74,12 @@ export function pathExists(path: string): boolean {
 
 export function ensureDir(path: string): void {
   mkdirSync(path, { recursive: true });
+}
+
+/** Дописать текст в конец файла; каталог создаётся (сырьё вроде `logs/tier-inputs.jsonl`). */
+export function appendText(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, text);
 }
 
 export function listDir(path: string): Fact<string[]> {
@@ -151,8 +159,14 @@ export const SINGLE_ATTEMPT: RetryPolicy = {
   sleep: () => undefined,
 };
 
+/**
+ * Размер файла. Ссылка (символическая или соединение) размера не имеет: `stat` шёл бы по ней и на
+ * петле бросал `ELOOP`, а на ссылке наружу мерил чужой файл — ответ «неизвестно» с причиной, и
+ * вызывающий пропускает файл, а не падает (F-125).
+ */
 export function fileSize(path: string): Fact<number> {
-  const stats = statSync(path, { throwIfNoEntry: false });
+  const stats = lstatSync(path, { throwIfNoEntry: false });
   if (!stats) return absent();
+  if (stats.isSymbolicLink()) return { unknown: `${path} is a link` };
   return value(stats.size);
 }

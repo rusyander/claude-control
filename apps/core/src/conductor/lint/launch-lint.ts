@@ -1,4 +1,5 @@
 import type { LaunchLintWarning, UserLayerInventory } from '@agentdeck/contracts/core/user-layer';
+import { clip } from '../../lib/clip.ts';
 import { FRONTMATTER_INSTEAD, PROCESS_RULES } from './lint-rules.ts';
 
 /**
@@ -17,10 +18,7 @@ export interface LayerText {
 
 const TEXT_MAX = 200;
 
-const clip = (line: string): string => {
-  const t = line.trim();
-  return t.length > TEXT_MAX ? `${t.slice(0, TEXT_MAX - 1)}…` : t;
-};
+const clipLine = (line: string): string => clip(line.trim(), TEXT_MAX);
 
 /** Строки по LF и CRLF (и одинокому CR): номер строки тот же, что видит редактор человека. */
 const linesOf = (text: string): string[] => text.split(/\r\n|\r|\n/);
@@ -48,7 +46,7 @@ export function launchLint(
           rule: def.rule,
           source: file.path,
           line: index + 1,
-          text: mask(clip(line)),
+          text: mask(clipLine(line)),
           instead: def.instead,
         });
       }
@@ -61,7 +59,7 @@ export function launchLint(
         rule: 'frontmatter-key',
         source: skill.path,
         line: keyLine(textOf.get(skill.path), key),
-        text: mask(clip(key)),
+        text: mask(clipLine(key)),
         instead: FRONTMATTER_INSTEAD,
       });
     }

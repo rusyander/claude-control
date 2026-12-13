@@ -335,7 +335,9 @@ function writeNeighbours(root) {
   put(join(root, '.codex', 'AGENTS.md'), `${HUMAN_TEXT}\n`);
   put(
     join(root, '.codex', 'config.toml'),
-    ['model = "o3"', '', '[mcp_servers.neighbour]', 'command = "мой-сервер"', ''].join('\n'),
+    ['model = "gpt-6.1-sol"', '', '[mcp_servers.neighbour]', 'command = "мой-сервер"', ''].join(
+      '\n',
+    ),
   );
   put(join(root, '.gemini', 'GEMINI.md'), `${HUMAN_TEXT}\n`);
   put(

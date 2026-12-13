@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: судья разрешений раскрывает путь без буквы диска по диску копии",
+    "en": "Core: the permission judge resolves a path without a drive letter against the copy's drive"
+  },
+  "summary": {
+    "ru": "Команда оболочки, которая удаляет корень диска копии через путь без буквы диска, теперь отклоняется и тогда, когда копия лежит на отдельном рабочем томе.",
+    "en": "A shell command that removes the root of the copy's drive through a path without a drive letter is now refused also when the copy sits on a separate work volume."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Путь без буквы диска в команде оболочки («\\», «/», «\\*») судья разрешений раскрывал по диску процесса ядра. Если копия задачи лежала на другом томе, удаление корня её диска не узнавалось и не отклонялось. Теперь такой путь раскрывается по диску копии, в которой идёт шаг, и удаление корня этого диска отклоняется.",
+        "en": "The permission judge resolved a path without a drive letter in a shell command («\\», «/», «\\*») against the drive of the core process. When the task copy sat on another volume, removing the root of its drive was not recognised and not refused. Now such a path is resolved against the drive of the copy the step runs in, and removing the root of that drive is refused."
+      }
+    }
+  ]
+}

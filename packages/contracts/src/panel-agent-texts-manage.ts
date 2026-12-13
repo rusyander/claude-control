@@ -79,6 +79,12 @@ export const PANEL_MANAGE_TEXT_PARAMS = {
   'label-note': [],
   'journal-remove-integration-link': [],
   'summary-remove-integration-link': ['project'],
+  'journal-list-integration-connections': [],
+  'journal-integration-catalog': [],
+  'journal-check-integration-connection': [],
+  'summary-check-integration-connection': ['connection'],
+  'journal-remove-integration-connection': [],
+  'summary-remove-integration-connection': ['connection'],
   'journal-atlassian-mcp': [],
   'summary-atlassian-mcp-disconnect': [],
   // Перенос среды и архив.

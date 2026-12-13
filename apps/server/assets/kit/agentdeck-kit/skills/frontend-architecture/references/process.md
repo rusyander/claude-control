@@ -10,7 +10,7 @@ The doctrine sets no git policy of its own: the global CLAUDE.md §Git & GitLab 
 
 1. Read `.claude/project-profile.md` → `frontend-architecture` section.
 2. Binding exists → work by it, don't re-ask.
-3. No binding → detect existing setup (ESLint/Prettier, router, i18n, test runner, Storybook, package manager, monorepo?, `.cursor/rules`/`AGENTS.md`, structure) and ask via AskUserQuestion (in Russian): apply doctrine (yes/no/partial); router (existing vs TanStack greenfield); naming; styles; lint config; package manager (pnpm preferred for greenfield, else existing); is Figma/design-MCP used and which base links/fileKey to remember. Record binding + links via [[project-onboard]] (Phase 4).
+3. No binding → detect existing setup (existing linter/formatter (oxlint/ESLint/Biome/Prettier), router, i18n, test runner, Storybook, package manager, monorepo?, `.cursor/rules`/`AGENTS.md`, structure) and ask via AskUserQuestion (in Russian): apply doctrine (yes/no/partial); router (existing vs TanStack greenfield); naming; styles; lint config; package manager (pnpm preferred for greenfield, else existing); is Figma/design-MCP used and which base links/fileKey to remember. Record binding + links via [[project-onboard]] (Phase 4).
 4. Conflict protocol: where doctrine diverges from the project — show the concrete conflict, ask point by point. DEFAULT on conflict: project wins; doctrine adds only where non-conflicting. Project has own rules → ask which to follow BEFORE edits. Result goes into the binding.
 5. `applies: no` → don't impose; follow project conventions.
 
@@ -29,7 +29,7 @@ Check project shape (monorepo vs single package) in project-profile; apply rules
 
 ## Configs & scaffolder
 
-- `config/` — `eslint.config.mjs.txt`, `tsconfig.base.json.txt`, `prettierrc.json.txt` (each copied without `.txt`), `.dependency-cruiser.cjs`. Insert only with consent (new devDeps); extend/override per-project.
+- `config/` — `oxlintrc.json.txt` + `oxlint-plugins.mjs`, `tsconfig.base.json.txt` + `tsconfig.depcruise.json.txt`, `oxfmtrc.jsonc.txt` (each `.txt` copied without `.txt`, with the leading dot where the name has one), `.dependency-cruiser.cjs`, `vite.config.ts`, `vitest.config.ts` + `vitest-whole-suite.mjs`. Insert only with consent (new devDeps); extend/override per-project.
 - `templates/plopfile.mjs` — `component`/`feature`/`entity` generator in doctrine shape. Add to project on request; makes the rule the path of least resistance.
 
 ## Measuring benefit
@@ -40,6 +40,6 @@ After applying in a repo — count review nits (style/structure) before vs after
 
 - Editing frontend without passing Step 0 (binding/conflict).
 - Any mutating git operation (violates the immutable rule).
-- Overwrote existing ESLint/router/i18n/structure instead of the conflict protocol.
+- Overwrote the existing linter/router/i18n/structure instead of the conflict protocol.
 - Introduced tests/Storybook/i18n infra into a project lacking them without asking.
 - Added a dependency without consent. Loading all modules at once instead of the relevant ones.

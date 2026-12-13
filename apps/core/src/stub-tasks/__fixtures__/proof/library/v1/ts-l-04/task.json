@@ -1,0 +1,16 @@
+{
+  "id": "ts-l-04",
+  "title": "Выписка по счёту за период: core-lib, API и CLI",
+  "prompt": "Нужна выписка по счёту за период. В core-lib — statementOf(ledger, accountId, { from?, to? }), возвращает { accountId, opening, lines, closing }: opening — остаток до from, lines — проводки счёта за период включительно по дате проводки (в один день — в порядке записи), у каждой { entryId, bookedOn, memo, amount, balance } с нарастающим остатком, closing — остаток на конец периода. Неизвестный счёт — LedgerError unknown-account, кривая дата или from позже to — invalid-date. В API — GET /accounts/:id/statement?from=&to= (404 и 400 для этих ошибок). В CLI — statement --account <id> [--from] [--to] [--json], в --json та же структура; при ошибке код выхода 1.",
+  "repo": "synthetic",
+  "class": "L",
+  "mechanical": false,
+  "expectedUnits": 3,
+  "entry": "group",
+  "group": { "id": "proof-group-ledger", "ticket": "PROJ-142" },
+  "ticket": "PROJ-142",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 2100000, "minutes": 300 },
+  "overBudget": "ask"
+}

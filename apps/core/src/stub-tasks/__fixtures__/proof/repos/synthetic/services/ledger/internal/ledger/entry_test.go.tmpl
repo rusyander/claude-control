@@ -1,0 +1,47 @@
+package ledger
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestDecodeEntries(t *testing.T) {
+	in := `[{"id":"tx-1","accountId":"cash","amount":{"amountMinor":-500,"currency":"EUR"},"bookedOn":"2026-03-01","memo":"coffee"}]`
+	entries, err := DecodeEntries(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Amount.AmountMinor != -500 || entries[0].Memo != "coffee" {
+		t.Fatalf("unexpected entries: %+v", entries)
+	}
+}
+
+func TestDecodeEntriesRefusesUnknownFields(t *testing.T) {
+	in := `[{"id":"tx-1","accountId":"cash","amount":{"amountMinor":1,"currency":"EUR"},"bookedOn":"2026-03-01","memo":"","extra":true}]`
+	if _, err := DecodeEntries(strings.NewReader(in)); err == nil {
+		t.Fatal("expected an error for an unknown field")
+	}
+}
+
+func TestValidate(t *testing.T) {
+	good := Entry{ID: "tx-1", AccountID: "cash", Amount: Money{AmountMinor: 1, Currency: "EUR"}, BookedOn: "2026-03-01"}
+	cases := map[string]func(e *Entry){
+		"empty id":      func(e *Entry) { e.ID = "" },
+		"empty account": func(e *Entry) { e.AccountID = "" },
+		"bad currency":  func(e *Entry) { e.Amount.Currency = "EURO" },
+		"bad date":      func(e *Entry) { e.BookedOn = "01.03.2026" },
+	}
+	if err := good.Validate(); err != nil {
+		t.Fatalf("good entry refused: %v", err)
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := good
+			mutate(&e)
+			if err := e.Validate(); !errors.Is(err, ErrInvalidEntry) {
+				t.Fatalf("want ErrInvalidEntry, got %v", err)
+			}
+		})
+	}
+}

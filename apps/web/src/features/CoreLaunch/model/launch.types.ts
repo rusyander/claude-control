@@ -3,6 +3,7 @@ import type { IntakeSource } from '@agentdeck/contracts/core/intake';
 import type { JournalDataV1 } from '@agentdeck/contracts/core/journal';
 import type { PresetId, Scenario } from '@agentdeck/contracts/core/scenario';
 import type { TaskState } from '@agentdeck/contracts/core/states';
+import type { ReviewMode } from '@agentdeck/contracts/review-mode';
 
 /** Репозиторий в форме: путь и база как их набрал человек (пустая база — «по умолчанию»). */
 export interface RepoDraft {
@@ -12,7 +13,8 @@ export interface RepoDraft {
 
 /** Выбор сценария: пресет ядра (последняя версия) или версия из библиотеки. */
 export type ScenarioChoice =
-  { kind: 'preset'; id: PresetId } | { kind: 'library'; id: string; version: number };
+  | { kind: 'preset'; id: PresetId }
+  | { kind: 'library'; id: string; version: number };
 
 /** Пункт источника «несколько пунктов»: время — когда пункт правили (время его снимка). */
 export interface SourceItemDraft {
@@ -24,7 +26,13 @@ export interface SourceItemDraft {
 /** Источник задачи на форме (этап 11, P133): текст, задача трекера, голос, несколько пунктов. */
 export interface SourceDraft {
   mode: 'text' | 'tracker' | 'voice' | 'items';
+  /** Ключ задачи (`PROJ-12`) или вставленная ссылка на неё (`https://jira…/browse/PROJ-12`). */
   trackerKey: string;
+  /**
+   * Подключение Jira, с которого читать (P207); `''` — выбор сервера: хост вставленной ссылки,
+   * иначе первое подключённое. Выбор виден, только когда сайтов Jira больше одного.
+   */
+  trackerConnection: string;
   /** Снимок, прочитанный панелью; ключ поменяли — снимка нет. */
   snapshot: IntakeSource | null;
   /** Когда расшифровка диктовки последний раз менялась. */
@@ -48,7 +56,14 @@ export interface LaunchDraft {
   /** Ждать ли CI — живое решение человека для этой задачи (R:S1-09), по умолчанию нет. */
   ciWait: boolean;
   source: SourceDraft;
+  /**
+   * Режим моделей ревью этой задачи: `setting` — по настройке ведущего или по слову в запросе;
+   * режим — выбор человека в форме, он главнее слов. Нет — `setting`.
+   */
+  reviewMode?: ReviewModeChoice;
 }
+
+export type ReviewModeChoice = 'setting' | ReviewMode;
 
 export type DraftField = 'title' | 'request' | 'repos' | 'scenario' | 'source';
 

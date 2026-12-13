@@ -1,4 +1,5 @@
 import type { RequirementVerdict } from '@agentdeck/contracts/core/journal';
+import { clip } from '../../lib/clip.ts';
 import type {
   EvidenceStanding,
   RequirementJudgement,
@@ -6,6 +7,7 @@ import type {
   RequirementsDecision,
   RequirementsInput,
 } from './requirements.types.ts';
+import { wrapNa } from './na-wrap.ts';
 
 /**
  * `conductor/requirements` — единственный судья требований (02:57, P01). Каждое id получает
@@ -14,17 +16,31 @@ import type {
  * - шаг, закрытый выводом (02:47, P16), обнуляет всё, что было до него: требование `unknown`, пока
  *   шаг ревью не типизирует его заново;
  * - дальше в порядке журнала: заявление «покрыто» (записи прошли суд `step_done`) → `covered`,
- *   если каждая запись ещё свежая; «не применимо» — только с подтверждением ревью; подтверждение
- *   ревью «требование выполнено» → `covered`, опровержение → `open`;
+ *   если каждая запись ещё свежая; «не применимо» — только с подтверждением ревью: его
+ *   подтверждение или собственное заявление n/a шага ревью (не второго, P185); повтор n/a шагом
+ *   исполнения подтверждённое n/a не открывает; подтверждение ревью «требование выполнено» →
+ *   `covered`, опровержение → `open`;
+ * - переход (G1, `input.moved`): вердикт опирался на код, который изменила другая единица, —
+ *   `open` с причиной перехода, пока не придёт собственное заявление держателя после перехода;
+ * - строка запроса единицы деления (G2b, `input.reviewSettles`): «покрыто» записью проверки её не
+ *   закрывает — только подтверждение ревью с причиной (`pendingConfirm` до него);
  * - ворота `requirements-covered` открыты, когда каждое требование типизировано И извлечение
  *   сверено с источником после последнего извлечения (P93). Проза модели не читается (P32).
  */
 
 const TYPED: ReadonlySet<RequirementVerdict> = new Set(['covered', 'waived', 'n/a']);
-/** Извлечение из источника: его сверяет ревью; добавленное ревью или человеком — нет. */
-const FROM_SOURCE: ReadonlySet<RequirementRow['source']> = new Set(['request', 'ticket']);
 
-type Statement =
+const NA_CLAIM_ROOM = 400;
+
+/** Текст заявления «не применимо», обрезанный для причины и брифа ревью. */
+function naClaimText(claim: string): string {
+  return clip(claim, NA_CLAIM_ROOM);
+}
+
+/** Извлечение из источника: его сверяет ревью; добавленное ревью или человеком — нет. */
+export const FROM_SOURCE: ReadonlySet<RequirementRow['source']> = new Set(['request', 'ticket']);
+
+type Statement = { foreign?: true } & (
   | { seq: number; review: boolean; kind: 'covered'; evidence: string[]; stepId: string }
   | { seq: number; review: boolean; kind: 'n/a-claimed'; reason: string; stepId: string }
   | {
@@ -34,24 +50,37 @@ type Statement =
       confirmed: boolean;
       reason: string;
       stepId: string;
-    };
+    }
+);
 
 function statementsOf(input: RequirementsInput, id: string): Statement[] {
   const out: Statement[] = [];
   for (const row of input.claims) {
     const review = row.stepKind === 'review';
+    const mark = row.foreign ? { foreign: true as const } : {};
+    // Ревью ЧУЖОЙ единицы деления n/a не подтверждает (P216): подтверждающая власть над n/a —
+    // ревью единицы, которая держит требование; чужое n/a — отпуск того, кто его не держит.
+    const confirms = review && !row.foreign;
     // Второе ревью (P185) ничего не одобряет: его «покрыто» и подтверждения не в счёт, опровержения — в счёт.
     for (const claim of row.cross ? [] : row.claim.requirements) {
       if (claim.id !== id) continue;
       out.push(
         claim.state === 'covered'
-          ? { seq: row.seq, review, kind: 'covered', evidence: claim.evidence, stepId: row.stepId }
-          : {
+          ? {
               seq: row.seq,
               review,
+              kind: 'covered',
+              evidence: claim.evidence,
+              stepId: row.stepId,
+              ...mark,
+            }
+          : {
+              seq: row.seq,
+              review: confirms,
               kind: 'n/a-claimed',
               reason: claim.evidence,
               stepId: row.stepId,
+              ...mark,
             },
       );
     }
@@ -60,6 +89,18 @@ function statementsOf(input: RequirementsInput, id: string): Statement[] {
     for (const c of row.claim.confirmations ?? []) {
       if (c.target.kind === 'gate' || c.target.id !== id) continue;
       if (row.cross && c.verdict === 'confirmed') continue;
+      // Чужое подтверждённое n/a — лишь заявление: требование остаётся открытым, пока его держит другой.
+      if (row.foreign && c.target.kind === 'n/a' && c.verdict === 'confirmed') {
+        out.push({
+          seq: row.seq,
+          review: false,
+          kind: 'n/a-claimed',
+          reason: c.reason,
+          stepId: row.stepId,
+          ...mark,
+        });
+        continue;
+      }
       out.push({
         seq: row.seq,
         review: true,
@@ -67,6 +108,7 @@ function statementsOf(input: RequirementsInput, id: string): Statement[] {
         confirmed: c.verdict === 'confirmed',
         reason: c.reason,
         stepId: row.stepId,
+        ...mark,
       });
     }
   }
@@ -105,42 +147,97 @@ function judgeOne(input: RequirementsInput, row: RequirementRow): RequirementJud
         reason: `step ${derived.stepId} ended derived (no step_done); no review step typed it since`,
       };
   }
+  // Переход (G1): вердикт опирался на код, который изменила другая единица; идут в счёт только
+  // собственные заявления после перехода — подтверждение чужой единицы тот код не видело.
+  const move = (input.moved ?? []).filter((m) => m.id === row.id).at(-1);
+  if (move) {
+    statements = statements.filter((s) => s.seq > move.at && !s.foreign);
+    if (statements.length === 0)
+      return { ...base, verdict: 'open', evidence: [], reason: move.reason };
+  }
+  // Строка запроса единицы деления закрывается подтверждением ревью (G2b), не записью проверки.
+  const gated = input.reviewSettles === true && FROM_SOURCE.has(row.source);
+  let confirmed = false;
+  let pendingConfirm = false;
   let verdict: RequirementVerdict = 'open';
   let evidence: string[] = [];
   let reason = 'no step reported it yet';
-  let pendingNa: string | null = null;
+  // Текст последнего заявления «не применимо», пока его не сменило иное утверждение.
+  let naText: string | null = null;
   for (const s of statements) {
     if (s.kind === 'covered') {
       const stale = staleOf(s.evidence, input.evidence);
-      verdict = stale ? 'open' : 'covered';
-      evidence = stale ? [] : [...s.evidence];
-      reason = stale ?? `covered by step ${s.stepId}`;
-      pendingNa = null;
+      pendingConfirm = false;
+      if (stale) confirmed = false;
+      if (!stale && gated && !confirmed) {
+        verdict = 'open';
+        evidence = [];
+        reason = `evidence of step ${s.stepId} is in; a request requirement of a split unit is settled only by a review confirmation (confirmations[], target requirement, with a reason)`;
+        pendingConfirm = true;
+      } else {
+        verdict = stale ? 'open' : 'covered';
+        evidence = stale ? [] : [...s.evidence];
+        reason = stale ?? `covered by step ${s.stepId}`;
+      }
+      naText = null;
     } else if (s.kind === 'n/a-claimed') {
-      verdict = 'open';
-      evidence = [];
-      pendingNa = s.reason;
-      reason = `n/a claimed by step ${s.stepId}, not confirmed by a review`;
+      confirmed = false;
+      pendingConfirm = false;
+      naText = s.reason;
+      if (s.review) {
+        // Ревью — та самая подтверждающая власть: его собственное n/a и есть подтверждение (be-m-01, R9).
+        verdict = 'n/a';
+        evidence = [`review:${s.stepId}`];
+        reason = wrapNa(s.reason, s.stepId);
+      } else if (verdict !== 'n/a') {
+        // Повтор n/a шагом исполнения подтверждённое ревью n/a не открывает заново (be-m-01, R9).
+        verdict = 'open';
+        evidence = [];
+        reason = `n/a claimed by step ${s.stepId}, not confirmed by a review: ${naClaimText(s.reason)}`;
+      }
     } else if (s.kind === 'confirm-n/a') {
+      confirmed = false;
+      pendingConfirm = false;
       verdict = s.confirmed ? 'n/a' : 'open';
       evidence = s.confirmed ? [`review:${s.stepId}`] : [];
       reason = s.confirmed
-        ? `n/a (${pendingNa ?? s.reason}) confirmed by review ${s.stepId}`
+        ? wrapNa(naText ?? s.reason, s.stepId)
         : `n/a refuted by review ${s.stepId}: ${s.reason}`;
-      pendingNa = null;
+      naText = null;
     } else {
+      confirmed = s.confirmed;
+      pendingConfirm = false;
       verdict = s.confirmed ? 'covered' : 'open';
       evidence = s.confirmed ? [`review:${s.stepId}`] : [];
       reason = s.confirmed
         ? `confirmed by review ${s.stepId}: ${s.reason}`
         : `refuted by review ${s.stepId}: ${s.reason}`;
-      pendingNa = null;
+      naText = null;
     }
   }
-  return { ...base, verdict, evidence, reason };
+  // Неподтверждённое «не применимо» — отдельным полем: бриф ревью берёт его отсюда, не из причины (P32).
+  const pendingNa = verdict === 'open' ? naText : null;
+  return {
+    ...base,
+    verdict,
+    evidence,
+    reason,
+    ...(pendingNa !== null ? { pendingNa: naClaimText(pendingNa) } : {}),
+    ...(verdict === 'open' && pendingConfirm ? { pendingConfirm: true as const } : {}),
+  };
 }
 
-function extractionReviewOf(input: RequirementsInput): { reviewed: boolean; why: string | null } {
+/** Сверено ли извлечение с источником полным ревью следующего шага (то же чтение, что у судьи). */
+export function extractionReviewed(
+  input: Pick<RequirementsInput, 'requirements' | 'reviews'>,
+): boolean {
+  return extractionReviewOf(input).reviewed;
+}
+
+function extractionReviewOf(input: Pick<RequirementsInput, 'requirements' | 'reviews'>): {
+  reviewed: boolean;
+  why: string | null;
+} {
   const extracted = input.requirements.filter((r) => FROM_SOURCE.has(r.source));
   const lastExtraction = extracted.at(-1)?.seq ?? -1;
   const extractingSteps = new Set(extracted.flatMap((r) => (r.stepId ? [r.stepId] : [])));

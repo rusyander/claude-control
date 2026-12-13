@@ -14,7 +14,10 @@ import { serverText } from '../../lib/server-texts/server-texts.ts';
  */
 
 export type PlatformErrorCode =
-  'invalid_body' | 'platform_not_found' | 'platform_not_connected' | 'agents_not_declared';
+  | 'invalid_body'
+  | 'platform_not_found'
+  | 'platform_not_connected'
+  | 'agents_not_declared';
 
 const STATUS: Record<PlatformErrorCode, number> = {
   invalid_body: 400,

@@ -3,6 +3,7 @@
 // Cross-hook (UserPromptSubmit): "put the documentation in order" (English or Russian) and its variants → route the
 // model into the docs-triage skill (agent half + human half, strict), instead of ad-hoc tidying.
 // Kill switch: AGENTDECK_KIT_DOC_TRIAGE_HINT=0 (CLAUDE_DOC_TRIAGE_HINT=0 honoured).
+import { skillRef } from '../kit-paths.mjs';
 
 export default function docsOrderHint(input, prompt) {
   if (
@@ -21,9 +22,14 @@ export default function docsOrderHint(input, prompt) {
   const TIDY =
     /(в\s+порядок|порядок\s+в|наведи\s+порядок|приберись|прибери|разложи|разбери|расклад|почист|очист|подчист|прочист|сгруппируй|сгруппир|структурир|упорядоч|систематизир|дедуплиц|убери\s+дубл|сожми|сжать|уплотн|привед\w*\s+в\s+порядок|tidy|clean\s*up|reorganiz|reorganis|consolidat|dedupe|deduplicat|sort\s+out|straighten\s+out|declutter)/i;
 
-  if (!(DOCS.test(prompt) && TIDY.test(prompt))) return null;
+  // Both in ONE sentence: a long task brief had "docs" in a module name and "consolidation" in a pasted
+  // note thousands of characters later, and routed a delivery run into a triage pass.
+  const sentences = prompt.split(/(?<=[.!?;])\s+|\n+/);
+  if (!sentences.some((s) => DOCS.test(s) && TIDY.test(s))) return null;
+  const skill = skillRef('docs-triage');
+  if (!skill) return null;
   return (
-    'The user asked to put documentation in order. Run the skill `agentdeck-kit:docs-triage` — the combined ' +
+    `The user asked to put documentation in order. Run the skill \`${skill}\` — the combined ` +
     'pass, both halves, STRICT mode, not an ad-hoc cleanup: ' +
     '(1) inventory every .md in the repo from metadata only (name, mtime, git, `Grep "^#"`) — ' +
     'never read a giant file whole; ' +

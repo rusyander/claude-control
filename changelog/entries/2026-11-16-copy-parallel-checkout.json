@@ -1,0 +1,32 @@
+{
+  "title": {
+    "ru": "Копии задач выкладываются параллельно — большой репозиторий готов к работе в разы быстрее",
+    "en": "Task copies are checked out in parallel — a large repository is ready for work several times faster"
+  },
+  "summary": {
+    "ru": "Создавая копию задачи, git раньше записывал файлы дерева по одному, и на репозитории в десятки тысяч файлов это занимало основную часть подготовки копии. Теперь файлы пишутся несколькими процессами сразу. Дерево копии получается то же самое: те же байты, те же концы строк по .gitattributes, файлы Git LFS и файлы с фильтрами git по-прежнему выкладывает по одному.",
+    "en": "When creating a task copy, git used to write the tree's files one by one, and on a repository with tens of thousands of files that took most of the copy preparation. Now the files are written by several processes at once. The copy's tree is the same: the same bytes, the same line endings per .gitattributes; Git LFS files and filtered files are still checked out one by one by git."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Копии", "en": "Copies" },
+      "text": {
+        "ru": "Копии задач ядра, копии из раздела копий и копии проверки поломкой выкладываются параллельно: на репозитории в 13,5 тыс. файлов примерно в 5 раз быстрее.",
+        "en": "Task core copies, copies from the copies section and mutation check copies are checked out in parallel: about 5 times faster on a repository with 13.5 thousand files."
+      },
+      "how": {
+        "ru": "git запускает восемь процессов git checkout--worker на копию (ключ checkout.workers передаётся при запуске, конфиг репозитория не меняется). Три копии разом тоже готовы быстрее, чем при выкладке в один поток. Репозитории меньше 100 файлов выкладываются как раньше.",
+        "en": "git starts eight git checkout--worker processes per copy (checkout.workers is passed on the command line, the repository config is not changed). Three copies at once are also ready sooner than with single-process checkout. Repositories under 100 files are checked out as before."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Копии", "en": "Copies" },
+      "text": {
+        "ru": "Переменная окружения AGENTDECK_CHECKOUT_WORKERS задаёт число процессов выкладки: 1 возвращает прежнюю выкладку в один поток.",
+        "en": "The AGENTDECK_CHECKOUT_WORKERS environment variable sets the number of checkout processes: 1 brings back the old single-process checkout."
+      }
+    }
+  ]
+}

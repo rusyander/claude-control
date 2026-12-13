@@ -26,7 +26,7 @@ type ShellText = { executedText: (raw: string, o?: { code?: string }) => string 
 const guard = (await import(pathToFileURL(join(LIB, 'inline-edit-guard.mjs')).href)) as Guard;
 const shell = (await import(pathToFileURL(join(LIB, 'shell-text.mjs')).href)) as ShellText;
 
-const PKG = join('C:', 'work', 'proj', 'inst-docs-ui');
+const PKG = join('C:', 'work', 'proj', 'docs-ui');
 const MINIMAL = `node -e "const {execSync}=require('child_process');const o=execSync('git log -1').toString();console.log('a','->',o.count||1)"`;
 
 describe('inline-edit-guard: запись в коде, который запускает процессы (g8 N1)', () => {
@@ -90,7 +90,7 @@ describe('inline-edit-guard: запись в коде, который запус
 });
 
 /**
- * N5: план мутантов искался только от `--cwd`. `--cwd inst-docs-ui --mutants .agent/tmp/mutants.json`
+ * N5: план мутантов искался только от `--cwd`. `--cwd docs-ui --mutants .agent/tmp/mutants.json`
  * падал ENOENT, хотя план лежал в корне, где стояла оболочка, — лишний ход на повтор с `../`. Теперь
  * сначала `--cwd`, затем каталог оболочки; не найден нигде — названы оба пути.
  */

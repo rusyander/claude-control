@@ -15,7 +15,7 @@ interface EstimateCardProps {
   onLeadScope?: (repoKey: string) => void;
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <Stack gap="var(--spacing-3xs)">
       <Typography variant="caption" color="muted" as="span">
@@ -24,7 +24,63 @@ function Fact({ label, value }: { label: string; value: string }) {
       <Typography variant="body" weight="medium" as="span">
         {value}
       </Typography>
+      {hint && (
+        <Typography variant="caption" color="muted" as="span">
+          {hint}
+        </Typography>
+      )}
     </Stack>
+  );
+}
+
+/**
+ * Закреплённый режим моделей ревью задачи (D3) и откуда он взят: дальше он главнее слов в
+ * сообщениях, поэтому человек видит его сразу после оценки — у любой задачи, не только под ведением.
+ */
+function ReviewModeFact({ pin }: { pin: NonNullable<EstimateReply['reviewMode']> }) {
+  const { t } = useTranslation();
+  return (
+    <div data-estimate-review-mode={pin.mode} data-estimate-review-source={pin.source}>
+      <Fact
+        label={t('coreLaunch.estimate.reviewMode')}
+        value={t(`coreLaunch.form.reviewModeOptions.${pin.mode}`)}
+        hint={t(`coreLaunch.estimate.reviewModeSource.${pin.source}`, { word: pin.word ?? '' })}
+      />
+    </div>
+  );
+}
+
+/** Модель пола как её называет человек: псевдоним — с большой буквы, `null` — модель CLI. */
+const modelName = (model: string | null, fallback: string): string =>
+  model === null ? fallback : model.charAt(0).toUpperCase() + model.slice(1);
+
+/**
+ * Пол модели шага плана (P213), закреплённый оценкой: на каждом CLI набора задачи — модель и
+ * усилие, ниже которых план не пойдёт. Поднимет ли пол конкретный шаг, видно в ленте (строка
+ * `tier`); здесь — что закреплено и откуда.
+ */
+function PlanFloorFact({ pin }: { pin: NonNullable<EstimateReply['planFloor']> }) {
+  const { t } = useTranslation();
+  const P = 'coreLaunch.estimate';
+  const fallback = t(`${P}.planFloorDefault`);
+  const several = pin.floors.length > 1;
+  const value =
+    pin.floors
+      .map((f) => {
+        const text = [modelName(f.model, fallback), f.effort].filter(Boolean).join(' · ');
+        return several ? `${f.adapter}: ${text}` : text;
+      })
+      .join(' · ') || fallback;
+  return (
+    <div data-estimate-plan-floor={pin.choice} data-estimate-plan-floor-source={pin.source}>
+      <Fact
+        label={t(`${P}.planFloor`)}
+        value={value}
+        hint={t(`${P}.planFloorSource.${pin.source}`, {
+          choice: t(`coreLaunch.lead.planFloor.${pin.choice}`),
+        })}
+      />
+    </div>
   );
 }
 
@@ -104,6 +160,8 @@ export function EstimateCard({ reply, repoKey = null, onLeadScope }: EstimateCar
                 : t(`${P}.spreadValue`, { low: num(spread[0]), high: num(spread[1]) })
             }
           />
+          {reply.reviewMode && <ReviewModeFact pin={reply.reviewMode} />}
+          {reply.planFloor && <PlanFloorFact pin={reply.planFloor} />}
         </div>
         <Typography variant="caption" color="muted" as="p" data-estimate-basis={basis}>
           {t(`${P}.basis.${basis}`)}

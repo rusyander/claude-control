@@ -218,6 +218,26 @@ describe('conductor loop: turn ends, budget, stops, pause', () => {
     expect(opened.every((o) => o.routing?.tier.ok === true)).toBe(true);
     await s.stop();
   });
+
+  it('scenario.missing names the ref the runner failed to resolve — the pending edit, not the old version', async () => {
+    const notes: { event: string; data: Record<string, unknown> }[] = [];
+    const s = await stand(FEATURE, {
+      model: { 'intake:0': 'hold' },
+      note: (event, data) => notes.push({ event, data }),
+    });
+    await s.until(() => s.port.sessions.size === 1);
+    const v2 = { id: FEATURE.id, version: 2 };
+    await s.restart((t) => {
+      t.append({
+        kind: 'scenario.edited',
+        actor: 'human:panel',
+        data: { cmdId: newId(), from: FEATURE, to: v2, diff: {}, applyNow: false },
+      } as never);
+    });
+    await s.until(() => notes.some((n) => n.event === 'scenario.missing'));
+    expect(notes.find((n) => n.event === 'scenario.missing')?.data).toEqual({ ref: v2 });
+    await s.stop();
+  });
 });
 
 const decisions = (s: Stand, cls: string) =>

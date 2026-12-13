@@ -1,0 +1,97 @@
+package items
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"time"
+)
+
+// Memory is an in-process Store; ids start at 1 and never repeat.
+type Memory struct {
+	mu    sync.Mutex
+	next  int64
+	items map[int64]Item
+	now   func() time.Time
+}
+
+// NewMemory returns an empty store with the given clock (time.Now when nil).
+func NewMemory(now func() time.Time) *Memory {
+	if now == nil {
+		now = time.Now
+	}
+	return &Memory{next: 1, items: map[int64]Item{}, now: now}
+}
+
+// List returns the items ordered by id.
+func (m *Memory) List(_ context.Context) ([]Item, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Item, 0, len(m.items))
+	for _, it := range m.items {
+		out = append(out, it)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// Get returns one item or ErrNotFound.
+func (m *Memory) Get(_ context.Context, id int64) (Item, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[id]
+	if !ok {
+		return Item{}, ErrNotFound
+	}
+	return it, nil
+}
+
+// Create stores a new item; the SKU must be unique.
+func (m *Memory) Create(_ context.Context, d Draft) (Item, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.skuTaken(d.SKU, 0) {
+		return Item{}, ErrDuplicateSKU
+	}
+	at := m.now().UTC()
+	it := Item{ID: m.next, SKU: d.SKU, Name: d.Name, Quantity: d.Quantity, CreatedAt: at, UpdatedAt: at}
+	m.items[it.ID] = it
+	m.next++
+	return it, nil
+}
+
+// Update replaces an item's fields, keeping its id and creation time.
+func (m *Memory) Update(_ context.Context, id int64, d Draft) (Item, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	it, ok := m.items[id]
+	if !ok {
+		return Item{}, ErrNotFound
+	}
+	if m.skuTaken(d.SKU, id) {
+		return Item{}, ErrDuplicateSKU
+	}
+	it.SKU, it.Name, it.Quantity, it.UpdatedAt = d.SKU, d.Name, d.Quantity, m.now().UTC()
+	m.items[id] = it
+	return it, nil
+}
+
+// Delete removes an item.
+func (m *Memory) Delete(_ context.Context, id int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.items[id]; !ok {
+		return ErrNotFound
+	}
+	delete(m.items, id)
+	return nil
+}
+
+func (m *Memory) skuTaken(sku string, except int64) bool {
+	for id, it := range m.items {
+		if id != except && it.SKU == sku {
+			return true
+		}
+	}
+	return false
+}

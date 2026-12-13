@@ -8,14 +8,14 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 389,
+      "height": 388,
       "shotAt": "2026-11-03T15:40:09.615Z",
       "text": "Безопасность правок Резервная копия перед записью Копия файла сохраняется в agentdeck/backups Показывать дифф перед записью в чужой CLI Перед сохранением в конфиг Codex, Gemini и других панель покажет, что именно окажется в файле. Для Claude предпросмотра нет: его разделы свои и проверены. Сколько копий хранить Глубина ротации: больше — дальше откат, меньше — меньше копий (в т.ч. секретов) на диске Следить за изменениями файлов Обновлять интерфейс, если конфиги правили мимо приложения Показывать секреты сразу Иначе значения скрыты за маской",
       "en": {
         "file": "01-safety.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 371,
+        "height": 370,
         "shotAt": "2026-11-03T15:54:47.218Z",
         "text": "Edit safety Back up before writing A copy is stored in agentdeck/backups Show a diff before writing to another CLI Before saving into a Codex, Gemini or other config the panel shows exactly what will land in the file. Claude has no preview: its sections are the panel’s own and verified. How many copies to keep Rotation depth: more means further rollback, fewer means fewer copies (incl. secrets) on disk Watch files for changes Refresh the interface when configs are edited outside the app Reveal secrets by default Otherwise values stay masked",
         "seal": {
@@ -27,7 +27,7 @@
         "file": "01-safety.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 389,
+        "height": 388,
         "shotAt": "2026-11-03T16:04:23.574Z",
         "text": "Безопасность правок Резервная копия перед записью Копия файла сохраняется в agentdeck/backups Показывать дифф перед записью в чужой CLI Перед сохранением в конфиг Codex, Gemini и других панель покажет, что именно окажется в файле. Для Claude предпросмотра нет: его разделы свои и проверены. Сколько копий хранить Глубина ротации: больше — дальше откат, меньше — меньше копий (в т.ч. секретов) на диске Следить за изменениями файлов Обновлять интерфейс, если конфиги правили мимо приложения Показывать секреты сразу Иначе значения скрыты за маской",
         "seal": {
@@ -39,7 +39,7 @@
         "file": "01-safety.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 371,
+        "height": 370,
         "shotAt": "2026-11-03T16:10:00.176Z",
         "text": "Edit safety Back up before writing A copy is stored in agentdeck/backups Show a diff before writing to another CLI Before saving into a Codex, Gemini or other config the panel shows exactly what will land in the file. Claude has no preview: its sections are the panel’s own and verified. How many copies to keep Rotation depth: more means further rollback, fewer means fewer copies (incl. secrets) on disk Watch files for changes Refresh the interface when configs are edited outside the app Reveal secrets by default Otherwise values stay masked",
         "seal": {
@@ -58,14 +58,14 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 350,
+      "height": 330,
       "shotAt": "2026-11-03T15:40:11.002Z",
       "text": "Резервные копии Копия делается перед каждой записью в конфигурацию. Откат возвращает файл целиком к выбранному состоянию, а текущее состояние сохраняет новой копией — так что откатить можно и сам откат. settings.json 3 нояб. 2026 г. · 1.3 KB Откатить settings.json 3 нояб. 2026 г. · 1.3 KB Откатить settings.json 3 нояб. 2026 г. · 1.2 KB Откатить settings.json 3 нояб. 2026 г. · 3 B Откатить",
       "en": {
         "file": "02-backups.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 330,
+        "height": 310,
         "shotAt": "2026-11-03T15:54:48.147Z",
         "text": "Backups A copy is made before every write to your configuration. Restoring replaces the file with the chosen state and saves the current one as a fresh copy — so even a restore can be undone. settings.json Nov 3, 2026 · 1.3 KB Restore settings.json Nov 3, 2026 · 1.3 KB Restore settings.json Nov 3, 2026 · 1.2 KB Restore settings.json Nov 3, 2026 · 3 B Restore",
         "seal": {
@@ -77,7 +77,7 @@
         "file": "02-backups.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 350,
+        "height": 330,
         "shotAt": "2026-11-03T16:04:24.489Z",
         "text": "Резервные копии Копия делается перед каждой записью в конфигурацию. Откат возвращает файл целиком к выбранному состоянию, а текущее состояние сохраняет новой копией — так что откатить можно и сам откат. settings.json 3 нояб. 2026 г. · 1.3 KB Откатить settings.json 3 нояб. 2026 г. · 1.3 KB Откатить settings.json 3 нояб. 2026 г. · 1.2 KB Откатить settings.json 3 нояб. 2026 г. · 3 B Откатить",
         "seal": {
@@ -89,7 +89,7 @@
         "file": "02-backups.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 330,
+        "height": 310,
         "shotAt": "2026-11-03T16:10:01.093Z",
         "text": "Backups A copy is made before every write to your configuration. Restoring replaces the file with the chosen state and saves the current one as a fresh copy — so even a restore can be undone. settings.json Nov 3, 2026 · 1.3 KB Restore settings.json Nov 3, 2026 · 1.3 KB Restore settings.json Nov 3, 2026 · 1.2 KB Restore settings.json Nov 3, 2026 · 3 B Restore",
         "seal": {
@@ -158,14 +158,14 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 147,
+      "height": 146,
       "shotAt": "2026-11-03T15:40:20.129Z",
       "text": "Расход Показывать в деньгах По умолчанию расход показывается в токенах",
       "en": {
         "file": "04-spend.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 147,
+        "height": 146,
         "shotAt": "2026-11-03T15:54:55.824Z",
         "text": "Spend Show in money Spend is shown in tokens by default",
         "seal": {
@@ -177,7 +177,7 @@
         "file": "04-spend.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 147,
+        "height": 146,
         "shotAt": "2026-11-03T16:10:08.354Z",
         "text": "Spend Show in money Spend is shown in tokens by default",
         "seal": {
@@ -189,7 +189,7 @@
         "file": "04-spend.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 147,
+        "height": 146,
         "shotAt": "2026-11-03T16:04:31.549Z",
         "text": "Расход Показывать в деньгах По умолчанию расход показывается в токенах",
         "seal": {

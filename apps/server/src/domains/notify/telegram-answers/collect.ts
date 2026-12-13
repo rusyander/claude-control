@@ -1,6 +1,7 @@
 import { CORE_PERMIT_TOOL } from '@agentdeck/contracts/chat-handoff';
 import type { ChatInbox, InboxAsk, InboxChat } from '@agentdeck/contracts/chat-inbox';
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
+import { cutHead } from './cut.ts';
 import { describeAsk } from './describe.ts';
 import type { AskSourceInfo, ChatRoute, PendingAskItem } from './telegram-answers.types.ts';
 
@@ -52,7 +53,7 @@ export function summaryOf(input: unknown): string {
     .find((value): value is string => typeof value === 'string' && value.trim() !== '');
   const raw = pick ?? (typeof input === 'string' ? input : JSON.stringify(input ?? {}));
   const flat = maskSecretsInText(raw).replace(/\s+/g, ' ').trim();
-  const text = flat.length > SUMMARY_MAX ? `${flat.slice(0, SUMMARY_MAX - 1)}…` : flat;
+  const text = flat.length > SUMMARY_MAX ? `${cutHead(flat, SUMMARY_MAX - 1)}…` : flat;
   return text === '{}' ? '' : text;
 }
 
@@ -86,6 +87,24 @@ function sourceOfChat(chat: InboxChat, defaultCli: string): AskSourceInfo {
 /** Вопросы одного вызова `AskUserQuestion` — одним ожиданием: ответ на них один. */
 function questionCallKey(ask: Extract<InboxAsk, { kind: 'question' }>): string {
   return ask.key.replace(/:\d+$/, '');
+}
+
+/**
+ * Вопрос, который держит хук панели (терминал, VS Code): диалог на компьютере
+ * уже открыт, и пауза `afterMinutes` только задержала бы ответ с телефона —
+ * уходит сразу и отдельным сообщением, с кнопками прямо в нём (так работал
+ * личный мост владельца). Пауза остаётся для чатов панели: человек у окна.
+ * Вопрос субагента помечается в первой строке.
+ */
+function relayHeld(
+  source: AskSourceInfo,
+  agentId: string | undefined,
+): Pick<PendingAskItem, 'immediate' | 'solo' | 'source'> {
+  return {
+    immediate: true,
+    solo: true,
+    source: agentId ? { ...source, subagent: true } : source,
+  };
 }
 
 function chatItems(chat: InboxChat, defaultCli: string): PendingAskItem[] {
@@ -123,6 +142,7 @@ function chatItems(chat: InboxChat, defaultCli: string): PendingAskItem[] {
     if (ask.relay) {
       items.push({
         ...base,
+        ...relayHeld(base.source, ask.agentId),
         key: `rp:${ask.toolUseId}`,
         target: { kind: 'relayPermission', toolUseId: ask.toolUseId },
         askedAt: ask.askedAt,
@@ -152,6 +172,7 @@ function chatItems(chat: InboxChat, defaultCli: string): PendingAskItem[] {
     if (first.relay && first.toolUseId) {
       items.push({
         ...base,
+        ...relayHeld(base.source, first.agentId),
         key: `rq:${first.toolUseId}`,
         target: { kind: 'relayQuestion', toolUseId: first.toolUseId },
         askedAt: first.askedAt,

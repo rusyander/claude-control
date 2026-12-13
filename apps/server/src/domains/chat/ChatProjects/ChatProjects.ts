@@ -3,6 +3,8 @@ import type { ChatSummary } from '@agentdeck/contracts';
 import { readChats } from '../ChatHistory/ChatHistory.ts';
 import { isSandboxPath } from '../ChatArtifacts/ChatArtifacts.ts';
 import { BRAND_SLUG, LEGACY_BRAND_SLUG } from '../../../lib/brand.mjs';
+import { WORKTREES_DIR_SUFFIX } from '../../project-git/worktrees.ts';
+import { workVolumeView } from '../../work-volume/work-volume.ts';
 
 /** Каталог чатов панели под нынешним или прежним именем. */
 const PANEL_CHATS_DIR = new RegExp(
@@ -43,6 +45,36 @@ export interface ProjectInfo {
   lastActivity: string;
   /** Сессии, которые велись в этом проекте, — свежие первыми. */
   chats: ProjectChatRef[];
+  /**
+   * Папка — копия ветки (`<проект>-worktrees/<копия>`, рядом или на рабочем томе): телефон
+   * приклеивает её разговоры к проекту по этому полю, не угадывая по строке пути.
+   */
+  copyOf?: ProjectCopyOf;
+}
+
+/** Чья копия: основная копия (путь рядом с репозиторием, косые `/`) и имя каталога копии. */
+export interface ProjectCopyOf {
+  main: string;
+  copy: string;
+}
+
+/**
+ * Копия ветки по пути папки: путь на рабочем томе сначала читается как копия рядом с
+ * репозиторием (`logicalPath`), затем последние два сегмента — `<имя>-worktrees/<копия>`.
+ */
+export function copyOfPath(
+  path: string,
+  logical: (path: string) => string = (p) => workVolumeView().logicalPath(p),
+): ProjectCopyOf | undefined {
+  const parts = logical(path).replace(/\\/g, '/').replace(/\/+$/, '').split('/');
+  if (parts.length < 3) return undefined;
+  const copy = parts[parts.length - 1] ?? '';
+  const holder = parts[parts.length - 2] ?? '';
+  if (!copy || !holder.endsWith(WORKTREES_DIR_SUFFIX) || holder === WORKTREES_DIR_SUFFIX) {
+    return undefined;
+  }
+  const main = [...parts.slice(0, -2), holder.slice(0, -WORKTREES_DIR_SUFFIX.length)].join('/');
+  return { main, copy };
 }
 
 /** Нормализация пути для дедупликации: один каталог пишется по-разному. */
@@ -109,12 +141,14 @@ export function listProjects(
     const key = normalizePath(path);
     let project = byPath.get(key);
     if (!project) {
+      const copyOf = copyOfPath(path);
       project = {
         path,
         name: shortName(path),
         exists: existsSync(path),
         lastActivity: chat.updatedAt,
         chats: [],
+        ...(copyOf ? { copyOf } : {}),
       };
       byPath.set(key, project);
     }

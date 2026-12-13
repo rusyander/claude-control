@@ -127,7 +127,9 @@ export type HealthReason =
   | { kind: 'answers'; state: TelegramAnswersState; detail?: string };
 
 export type CardHealth =
-  { tone: 'off' } | { tone: 'ok'; bot?: string } | { tone: 'error'; reason: HealthReason };
+  | { tone: 'off' }
+  | { tone: 'ok'; bot?: string }
+  | { tone: 'error'; reason: HealthReason };
 
 /** Опрос ответов в порядке или ещё не начинал — не беда. */
 const ANSWERS_FINE: readonly TelegramAnswersState[] = ['off', 'polling'];

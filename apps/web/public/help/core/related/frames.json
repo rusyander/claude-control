@@ -119,7 +119,7 @@
         "file": "03-refused.en.png",
         "masked": 0,
         "width": 852,
-        "height": 224,
+        "height": 223,
         "shotAt": "2026-11-09T18:47:09.611Z",
         "text": "Related cards Entries the core found related by ticket facts. Checked entries merge into this one: their tickets stay on it and go to work as one task. Nothing merges by itself. PROJ-11 Login errors same epic or parent, same path in both tickets Merge into this card (1) Merge refused: PROJ-11 has left the Inbox — only Inbox entries merge",
         "seal": {
@@ -143,7 +143,7 @@
         "file": "03-refused.dark.en.png",
         "masked": 0,
         "width": 852,
-        "height": 224,
+        "height": 223,
         "shotAt": "2026-11-09T18:47:19.561Z",
         "text": "Related cards Entries the core found related by ticket facts. Checked entries merge into this one: their tickets stay on it and go to work as one task. Nothing merges by itself. PROJ-11 Login errors same epic or parent, same path in both tickets Merge into this card (1) Merge refused: PROJ-11 has left the Inbox — only Inbox entries merge",
         "seal": {

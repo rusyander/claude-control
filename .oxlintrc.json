@@ -1,0 +1,267 @@
+// Линт монорепы — oxlint (`pnpm lint` → `tools/lint.mjs`); единственный источник правил линта.
+// Набор перенесён из прежнего `eslint.config.mjs` (`js.configs.recommended` +
+// `tseslint.configs.recommended` + блоки проекта) с теми же опциями: категории oxlint выключены,
+// всё включено поимённо. Где двойник oxlint ловит другое,
+// работает настоящая реализация ESLint / typescript-eslint через JS-плагин `eslint-js`
+// (`tools/eslint-rules/oxlint-plugins.mjs`) — отсюда префикс `eslint-js/` у части правил.
+// Директива отключения называет правило так, как его зовёт oxlint:
+// `eslint-disable-next-line eslint-js/no-unused-vars`, а не `@typescript-eslint/no-unused-vars`.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript"],
+  "jsPlugins": [
+    { "name": "agentdeck-core", "specifier": "./tools/eslint-rules/no-absent-in-catch.mjs" },
+    { "name": "eslint-js", "specifier": "./tools/eslint-rules/oxlint-plugins.mjs" }
+  ],
+  "categories": {
+    "correctness": "off",
+    "suspicious": "off",
+    "pedantic": "off",
+    "perf": "off",
+    "style": "off",
+    "restriction": "off",
+    "nursery": "off"
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "warn"
+  },
+  "env": {
+    "builtin": true
+  },
+  // Сборки, зависимости и рабочий мусор проверок — не исходный код. Отчёт покрытия —
+  // сгенерированный JS, vitest переписывает его посреди прохода линтера. `.*-tmp.mjs` — личные
+  // черновики в корне.
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/storybook-static/**",
+    "**/coverage/**",
+    "**/.vitest/**",
+    ".qa-screenshots/**",
+    ".agent/**",
+    ".*-tmp.mjs"
+  ],
+  "rules": {
+    "for-direction": "error",
+    "no-async-promise-executor": "error",
+    "no-case-declarations": "error",
+    "no-compare-neg-zero": "error",
+    "no-cond-assign": ["error", "except-parens"],
+    "no-constant-binary-expression": "error",
+    "no-constant-condition": ["error", { "checkLoops": "allExceptWhileTrue" }],
+    "no-control-regex": "error",
+    "no-debugger": "error",
+    "no-delete-var": "error",
+    "no-dupe-else-if": "error",
+    "no-duplicate-case": "error",
+    "no-empty": ["error", { "allowEmptyCatch": false }],
+    "no-empty-character-class": "error",
+    "no-empty-pattern": "error",
+    "no-empty-static-block": "error",
+    "no-ex-assign": "error",
+    "no-extra-boolean-cast": "error",
+    "no-fallthrough": [
+      "error",
+      { "allowEmptyCase": false, "reportUnusedFallthroughComment": false }
+    ],
+    "no-global-assign": "error",
+    "no-invalid-regexp": "error",
+    "no-irregular-whitespace": [
+      "error",
+      {
+        "skipComments": false,
+        "skipJSXText": false,
+        "skipRegExps": false,
+        "skipStrings": true,
+        "skipTemplates": false
+      }
+    ],
+    "no-loss-of-precision": "error",
+    "no-misleading-character-class": "error",
+    "no-nonoctal-decimal-escape": "error",
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "no-self-assign": ["error", { "props": true }],
+    "no-shadow-restricted-names": ["error", { "reportGlobalThis": true }],
+    "no-sparse-arrays": "error",
+    "no-unassigned-vars": "error",
+    "no-unexpected-multiline": "error",
+    "no-unsafe-finally": "error",
+    "eslint-js/no-unsafe-optional-chaining": ["error", { "disallowArithmeticOperators": false }],
+    "no-unused-labels": "error",
+    "no-unused-private-class-members": "error",
+    "eslint-js/no-useless-assignment": "error",
+    "no-useless-backreference": "error",
+    "no-useless-catch": "error",
+    "no-useless-escape": "error",
+    "preserve-caught-error": ["error", { "requireCatchParameter": false }],
+    "require-yield": "error",
+    "use-isnan": ["error", { "enforceForIndexOf": false, "enforceForSwitchCase": true }],
+    "valid-typeof": ["error", { "requireStringLiterals": false }],
+    "no-array-constructor": "error",
+    "no-unused-expressions": [
+      "error",
+      { "allowShortCircuit": false, "allowTaggedTemplates": false, "allowTernary": false }
+    ],
+    // Подчёркивание = «объявлено намеренно и не используется» — так же ведёт себя `tsc`
+    // (`noUnusedParameters`): форма функции задана извне, параметр обязан быть в списке.
+    "eslint-js/no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }
+    ],
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/prefer-namespace-keyword": "error",
+    "typescript/triple-slash-reference": "error"
+  },
+  "overrides": [
+    // Правила, которые `tseslint.configs.recommended` снимает с TS-файлов (их ловит tsc), — только
+    // для JS. `.cjs` oxlint разбирает как CommonJS (у ESLint он был модулем): `module` и
+    // `require` там объявлены, а `no-redeclare` видит переобъявление встроенных глобалов.
+    {
+      "files": ["**/*.js", "**/*.mjs", "**/*.cjs", "**/*.jsx"],
+      "rules": {
+        "constructor-super": "error",
+        "getter-return": ["error", { "allowImplicit": false }],
+        "no-class-assign": "error",
+        "no-const-assign": "error",
+        "eslint-js/no-dupe-args": "error",
+        "no-dupe-class-members": "error",
+        "no-dupe-keys": "error",
+        "no-func-assign": "error",
+        "no-import-assign": "error",
+        "no-new-native-nonconstructor": "error",
+        "no-obj-calls": "error",
+        "eslint-js/no-octal": "error",
+        "no-redeclare": ["error", { "builtinGlobals": true }],
+        "no-setter-return": "error",
+        "no-this-before-super": "error",
+        "eslint-js/no-undef": ["error", { "typeof": false }],
+        "no-unreachable": "error",
+        "no-unsafe-negation": ["error", { "enforceForOrderingRelations": false }],
+        "no-with": "error"
+      }
+    },
+    // А эти `tseslint.configs.recommended` добавляет именно для TS.
+    {
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
+      "rules": {
+        "no-var": "error",
+        "prefer-const": ["error", { "destructuring": "any", "ignoreReadBeforeAssign": false }],
+        "prefer-rest-params": "error",
+        "prefer-spread": "error"
+      }
+    },
+    // Служебные скрипты исполняются Node напрямую: генераторы схем в `docs/`, хуки набора панели
+    // (`apps/server/assets`), подставные процессы тестов ядра и сервера. `./*.mjs` — только корень:
+    // шаблон без `./` oxlint сопоставляет с именем файла на любой глубине.
+    {
+      "files": [
+        "tools/**/*.{mjs,js}",
+        "docs/**/*.{mjs,js}",
+        "apps/server/assets/**/*.mjs",
+        "apps/core/src/**/__fixtures__/**/*.mjs",
+        "apps/server/src/**/__fixtures__/**/*.mjs",
+        "./*.cjs",
+        "./*.mjs"
+      ],
+      "env": { "node": true },
+      "globals": {
+        "AsyncDisposableStack": "readonly",
+        "DisposableStack": "readonly",
+        "SuppressedError": "readonly"
+      }
+    },
+    // Код внутри page.evaluate() выполняется браузером, а не Node.
+    {
+      "files": ["tools/qa/**/*.mjs", "tools/docs/**/*.mjs", "tools/help-shots/**/*.mjs"],
+      "env": { "browser": true, "node": true },
+      "globals": {
+        "AsyncDisposableStack": "readonly",
+        "DisposableStack": "readonly",
+        "SuppressedError": "readonly"
+      }
+    },
+    // Конфигурация Metro — единственный CommonJS в приложении на телефоне: её читает сам сборщик
+    // до всякой транспиляции.
+    {
+      "files": ["apps/mobile/*.js"],
+      "env": { "node": true, "commonjs": true },
+      "globals": {
+        "AsyncDisposableStack": "readonly",
+        "DisposableStack": "readonly",
+        "SuppressedError": "readonly"
+      },
+      "rules": { "typescript/no-require-imports": "off" }
+    },
+    // Правила хуков на телефоне те же, что у фронта: иначе одна ошибка ловилась бы в браузере и
+    // проходила на телефоне. Экспорт по умолчанию здесь не запрещён — его требует expo-router.
+    {
+      "files": ["apps/mobile/{app,src}/**/*.{ts,tsx}"],
+      "plugins": ["react"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn"
+      }
+    },
+    // Хуки и доктрина фронта. Границы слоёв, барьер публичного API и циклы проверяет
+    // dependency-cruiser (`.dependency-cruiser.cjs`) — здесь то, для чего резолвер не нужен.
+    // Русская строка прямо в разметке видна и английскому интерфейсу. `exhaustive-deps` —
+    // предупреждение, чтобы существующие замечания не блокировали работу.
+    {
+      "files": ["apps/web/src/**/*.{ts,tsx}"],
+      "plugins": ["react", "import"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn",
+        "import/no-namespace": "warn",
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "ExportDefaultDeclaration",
+            "message": "Named-экспорты (ADR-003): default запрещён (кроме требуемых фреймворком мест)."
+          },
+          {
+            "selector": "JSXAttribute > Literal[value=/[А-Яа-яЁё]/], JSXAttribute > JSXExpressionContainer > Literal[value=/[А-Яа-яЁё]/], JSXText[value=/[А-Яа-яЁё]/]",
+            "message": "Текст интерфейса — через i18n (t/tr), не русской строкой в разметке."
+          }
+        ],
+        "max-lines": ["warn", { "max": 400, "skipBlankLines": true, "skipComments": true }],
+        "no-nested-ternary": "error",
+        "no-lonely-if": "warn"
+      }
+    },
+    // Ядро: «нет» из `catch` запрещено (01 §Facts, P44) — сбой чтения обязан стать `unknown`.
+    {
+      "files": ["apps/core/src/**/*.ts"],
+      "excludeFiles": ["apps/core/src/**/*.test.ts"],
+      "rules": { "agentdeck-core/no-absent-in-catch": "error" }
+    },
+    // Тесты, данные, наборы историй, словари i18n и тексты справки — не логика: порог строк к ним
+    // не применим, их размер задан объёмом интерфейса.
+    {
+      "files": [
+        "**/*.test.{ts,tsx}",
+        "**/*.constants.ts",
+        "**/*.mock.{ts,tsx}",
+        "**/*.stories.tsx",
+        "apps/web/src/shared/config/i18n/**/*.ts",
+        "apps/web/src/entities/Command/model/builtinCommands.ts"
+      ],
+      "rules": { "max-lines": "off", "eslint-js/no-restricted-syntax": "off" }
+    }
+  ]
+}

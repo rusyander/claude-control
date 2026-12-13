@@ -11,9 +11,10 @@ import type { SpawnedCore } from './core-supervisor.types.ts';
  *
  * - POSIX: `detached` — своя сессия и группа процессов; вывод — в файлы дома ядра, а не в трубы
  *   панели: труба умершей панели отдала бы ядру EPIPE на первой же строке журнала;
- * - Windows: PowerShell `Start-Process -WindowStyle Hidden` (`lib/hidden-launch`). Прямой
- *   `detached` дал бы ядру DETACHED_PROCESS без консоли, и каждый git/CLI под ним открывал бы
- *   своё окно; внук панели выходит из её задания (SILENT_BREAKAWAY_OK) и переживает панель.
+ * - Windows: промежуточный PowerShell запускает ядро со своей скрытой консолью
+ *   (`lib/hidden-launch`). Прямой `detached` дал бы ядру DETACHED_PROCESS без консоли, и каждый
+ *   git/CLI под ним открывал бы своё окно; ядро выходит из заданий панели и pnpm
+ *   (CREATE_BREAKAWAY_FROM_JOB) и переживает и панель, и закрытое окно `pnpm start`.
  *
  * Дом ядра — аргументом `--home` (так же его запускает автозапуск ОС): переменные окружения
  * Планировщик задач не несёт, а одна строка запуска на все пути проще сверять.

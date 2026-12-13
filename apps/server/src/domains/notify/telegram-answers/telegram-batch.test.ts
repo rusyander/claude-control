@@ -349,6 +349,52 @@ describe('пачка 25.10: ответы, сворачивание, тишина
     expect(sends(bot)).toHaveLength(2);
   });
 
+  /**
+   * Вопрос, который держит хук панели, тишина после старта не держит: `enabled` уже
+   * сказал другому мосту в Telegram «шлёт панель», и тот промолчал. Держи его тишина —
+   * две минуты вопроса не прислал бы никто. Сводка чатов панели ждёт тишину как раньше.
+   */
+  it('B7: вопрос хука в тишине после старта и после сна уходит сразу, сводка ждёт тишину', async () => {
+    now = Date.parse('2026-10-25T10:10:00.000Z');
+    const relay: PendingAskItem = {
+      ...permission,
+      key: 'rq:toolu_grace',
+      target: { kind: 'relayPermission', toolUseId: 'toolu_grace' },
+      solo: true,
+    };
+    const {
+      bot,
+      items,
+      service: svc,
+    } = await make({
+      items: [relay, question],
+      sendGraceMs: 2 * MIN,
+      scanMs: 5_000,
+    });
+    await svc.scan();
+    expect(sends(bot)).toHaveLength(1);
+    expect(String(sends(bot)[0]!.body.text)).toContain('git push');
+
+    // Сон машины: снова тишина, а новый вопрос хука уходит сразу.
+    items.push({
+      ...relay,
+      key: 'rq:toolu_wake',
+      target: { kind: 'relayPermission', toolUseId: 'toolu_wake' },
+    });
+    now += 10 * MIN;
+    await svc.scan();
+    const texts = () => sends(bot).map((call) => String(call.body.text));
+    expect(texts()).toHaveLength(2);
+    expect(texts().filter((text) => text.includes('Какой цвет'))).toHaveLength(0);
+    // Тишина после сна кончилась — сводка ушла.
+    for (let step = 0; step < 5; step++) {
+      now += 30_000;
+      await svc.scan();
+    }
+    expect(texts()).toHaveLength(3);
+    expect(texts().filter((text) => text.includes('Какой цвет'))).toHaveLength(1);
+  });
+
   it('A5: пауза опроса снимает свой слушатель отмены, когда кончилась сама', async () => {
     const signal = new AbortController().signal;
     await sleep(1, signal);

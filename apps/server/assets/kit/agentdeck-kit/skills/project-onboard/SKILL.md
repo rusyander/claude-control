@@ -1,6 +1,6 @@
 ---
 name: project-onboard
-description: "Use on the first substantive request in an unfamiliar project (no profile/rules/memory), or on 'study the project' / onboard — materializes .claude/project-profile.md."
+description: "Use on the first substantive request in an unfamiliar project (no profile/rules/memory) or on 'study the project' — writes .claude/project-profile.md."
 ---
 
 # Project onboarding for Claude

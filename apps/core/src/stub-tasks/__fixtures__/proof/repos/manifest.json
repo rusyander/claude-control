@@ -1,0 +1,121 @@
+{
+  "v": 1,
+  "identity": {
+    "name": "Ledgerly Proof",
+    "email": "proof@ledgerly.example",
+    "date": "1767225600 +0000"
+  },
+  "repos": {
+    "synthetic": {
+      "baseBranch": "main",
+      "baseSha": "1c218b89ca29c8f68456710c09637c0bc99f7fa9",
+      "message": "Ledgerly workspace: core-lib, api, cli, web, ledger service, report tool",
+      "files": { "min": 90, "max": 110 },
+      "anchors": [
+        {
+          "id": "currency-zero-minor",
+          "file": "packages/core-lib/src/currency.ts",
+          "hint": "currencies without minor units (JPY, KRW)"
+        },
+        {
+          "id": "rename-amount-minor",
+          "file": "packages/core-lib/src/money.ts",
+          "hint": "rename amountMinor to minor across every package"
+        },
+        {
+          "id": "money-bankers-rounding",
+          "file": "packages/core-lib/src/money.ts",
+          "hint": "banker's rounding for statement interest"
+        },
+        {
+          "id": "transfer-same-account",
+          "file": "packages/core-lib/src/validation.ts",
+          "hint": "reject a transfer to the same account"
+        },
+        {
+          "id": "api-error-shape",
+          "file": "packages/api/src/http.ts",
+          "hint": "RFC 9457 problem details for API errors"
+        },
+        {
+          "id": "api-pagination",
+          "file": "packages/api/src/handlers/accounts.ts",
+          "hint": "limit/cursor paging of the account list"
+        },
+        {
+          "id": "api-idempotency",
+          "file": "packages/api/src/handlers/transfers.ts",
+          "hint": "Idempotency-Key on POST /transfers"
+        },
+        {
+          "id": "cli-json-output",
+          "file": "packages/cli/src/format.ts",
+          "hint": "stable --json output"
+        },
+        {
+          "id": "cli-help-text",
+          "file": "packages/cli/src/index.ts",
+          "hint": "help lists every command with flags and an example"
+        },
+        {
+          "id": "i18n-sweep",
+          "file": "packages/web/src/i18n/index.ts",
+          "hint": "move hard-coded component strings into the catalogs"
+        },
+        {
+          "id": "web-empty-state",
+          "file": "packages/web/src/components/accountList.ts",
+          "hint": "empty state with a call to action"
+        },
+        {
+          "id": "web-form-validation",
+          "file": "packages/web/src/components/transferForm.ts",
+          "hint": "comma decimal separator for the ru locale"
+        },
+        {
+          "id": "ledger-overdraft-limit",
+          "file": "services/ledger/internal/ledger/balance.go",
+          "hint": "per-account overdraft limit in the Go service"
+        },
+        {
+          "id": "ledger-http-currency-filter",
+          "file": "services/ledger/internal/httpapi/handler.go",
+          "hint": "currency filter on GET /balances"
+        },
+        {
+          "id": "report-date-range",
+          "file": "tools/report/report/aggregate.py",
+          "hint": "from/to date range for the statement"
+        },
+        {
+          "id": "report-csv-output",
+          "file": "tools/report/report/render.py",
+          "hint": "CSV renderer beside the text one"
+        }
+      ]
+    },
+    "backend": {
+      "baseBranch": "main",
+      "baseSha": "493107a4a4aa397fb5b9aed28175b1d53e8dd128",
+      "message": "Inventory service: HTTP API, migrations, OpenAPI contract",
+      "files": { "min": 20, "max": 32 },
+      "anchors": [
+        {
+          "id": "backend-item-tags",
+          "file": "internal/items/item.go",
+          "hint": "item tags: migration with a down, store, API and contract"
+        },
+        {
+          "id": "backend-soft-delete",
+          "file": "internal/items/store.go",
+          "hint": "soft delete through deleted_at"
+        },
+        {
+          "id": "backend-search",
+          "file": "internal/httpapi/items.go",
+          "hint": "q search over sku and name on GET /items"
+        }
+      ]
+    }
+  }
+}

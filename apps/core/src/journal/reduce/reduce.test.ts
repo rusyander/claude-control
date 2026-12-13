@@ -225,6 +225,25 @@ describe('reduce', () => {
     expect(s.anomalies).toEqual([{ seq: 5, reason: 'step: unknown entity' }]);
   });
 
+  it('unit.owned adds the handed-over paths beside the planned ones: dedupes, keeps ownedPaths, an unknown unit is an anomaly', () => {
+    const unitId = newId();
+    const mate = newId();
+    const owned = (seq: number, id: string, paths: string[]) =>
+      line(seq, 'unit.owned', { unitId: id, paths, from: [mate], decisionId: newId() });
+    const s = fold([
+      line(1, 'unit.created', { unitId, repoKey: 'r', branch: 'feat', ownedPaths: ['a/**'] }),
+      owned(2, unitId, ['m.go', 'a/**', 'm.go']),
+      owned(3, unitId, ['m.go', 'n.go']),
+      owned(4, newId(), ['x.go']),
+    ]);
+    expect(s.units[unitId]?.ownedPaths).toEqual(['a/**']);
+    expect(s.units[unitId]?.handedOver).toEqual([
+      { path: 'm.go', from: [mate], seq: 2 },
+      { path: 'n.go', from: [mate], seq: 3 },
+    ]);
+    expect(s.anomalies).toEqual([{ seq: 4, reason: 'unit missing' }]);
+  });
+
   it('C step.claimed moves a running step to checking and keeps the claim; not running, missing or foreign step is an anomaly', () => {
     const unitId = newId();
     const stepId = newId();
@@ -386,5 +405,34 @@ describe('reduce', () => {
     expect(s.remoteRefs[remoteRefsKey('r1', 'origin')]?.refs).toEqual(a);
     expect(s.remoteRefs[remoteRefsKey('r2', 'origin')]?.refs).toEqual(b);
     expect(s.remoteRefs['origin']?.seq).toBe(3);
+  });
+});
+
+/**
+ * Строки передачи (этап 18) сворачивает общая `reduce`, а не только `reduceStage18` напрямую:
+ * без вызова из `reduceBase` передача в состоянии не появилась бы, а строка осела бы аномалией.
+ */
+describe('reduce folds the hand-off lines of stage 18', () => {
+  it('a request then its settle land in handOffs, with no anomaly', () => {
+    const s = fold([
+      line(1, 'handoff.requested', {
+        handOffId: 'h1',
+        parentStepId: 'p1',
+        unitId: 'u1',
+        defId: 'hand-off-1',
+        what: 'set a',
+        paths: ['src/a.ts'],
+        check: 'unit-tests',
+      }),
+      line(2, 'handoff.settled', {
+        handOffId: 'h1',
+        outcome: 'done',
+        childStepId: 'c1',
+        reason: 'ok',
+      }),
+    ]);
+    expect(s.anomalies).toEqual([]);
+    expect(s.handOffs?.h1).toMatchObject({ defId: 'hand-off-1', seq: 1 });
+    expect(s.handOffs?.h1?.settled).toMatchObject({ outcome: 'done', childStepId: 'c1', seq: 2 });
   });
 });

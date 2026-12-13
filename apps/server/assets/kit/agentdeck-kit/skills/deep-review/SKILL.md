@@ -1,6 +1,6 @@
 ---
 name: deep-review
-description: "Use when reviewing code — an MR/PR, own branch, working tree, a feature, a directory or the whole repo: 'review this', 'check my branch', 'look over the changes'."
+description: "Use when reviewing code — an MR/PR, own branch, working tree, a feature, a directory or the whole repo: 'review this', 'check my branch'."
 ---
 
 # Deep review
@@ -15,21 +15,21 @@ matters reports less, and the dropped ones are exactly the ones nobody re-finds.
 
 **Any repo, any scope.** The tools read only git and the filesystem; a project's layers (style
 profile, rules, a Tests block, a stand, a tracker) are used where present and named absent where not.
-Two modes, one procedure: **own code** ends in the fix loop (§8), **someone else's** in the report and,
-on request, forge threads (§9). Until the fix loop starts the reviewed tree stays untouched: every
+Two modes, one procedure: **own code** ends in the fix loop (§8), **someone else's** in the report and
+forge threads, posted unasked (§9). Until the fix loop starts the reviewed tree stays untouched: every
 probe, harness and stand runs from a scratch clone.
 
 ## 1. Frame the run
 
 **Scope** — read it off the prompt; ask only when it names none:
 
-| form                  | how to take it                                                                                                                                              |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MR / PR               | diff via forge MCP; description = frame; versions NOW; threads + pipeline first ([§1](references/gitlab-publish.md))                                        |
-| branch                | `git diff <base>...HEAD`; `git fetch`, then read from `origin/<branch>` — the checkout stays                                                                |
-| working tree          | `git diff` plus `git status` — uncommitted work counts                                                                                                      |
-| commits since `<sha>` | `git log --first-parent <sha>..HEAD`; a plain commit `git show`, a merge `git show --remerge-diff` (its conflict resolutions only); never `<target>...HEAD` |
-| feature / dir / repo  | file list first; no diff, so the baseline is the project's idiom                                                                                            |
+| form                  | how to take it                                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| MR / PR               | diff via forge MCP; description = frame; versions NOW; threads + pipeline first ([§1](references/gitlab-publish.md)) |
+| branch                | `git diff <base>...HEAD`; `git fetch`, then read from `origin/<branch>` — the checkout stays                         |
+| working tree          | `git diff` plus `git status` — uncommitted work counts                                                               |
+| commits since `<sha>` | `git log --first-parent <sha>..HEAD`; merge → `git show --remerge-diff` (resolutions only); never `<target>...HEAD`  |
+| feature / dir / repo  | file list first; no diff, so the baseline is the project's idiom                                                     |
 
 The diff is the **starting point, not the boundary**: every touched symbol is followed to its other
 call sites; findings outside the changed lines go to their own section, labelled pre-existing. A
@@ -66,10 +66,11 @@ that covered it; `review-plan check` computes it and prints the `**Ledger:**` li
 and "clean" are earned only by a ledger with no unread zone and a radius that was not truncated; short
 of that, the verdict names what stayed uncovered.
 
-**Quick request** ("quick", "just glance", "run through it") sets the depth, never whether the review runs: no
+**Quick request** ("just glance", "run through it") sets the depth, never whether the review runs: no
 lanes and no stand, but every changed file is read or named unread in the ledger, and docs, i18n and
 help are never cut to save time. T2, a single pass, a partial zone or a truncated radius → the verdict
 is "not fully checked" naming what stayed uncovered, never "no remarks".
+A "quick" / "surface" review is §2's critical preset, not this.
 
 Criterion: one line before the first finding — scope, files, the three shas, frame sources (tickets,
 spec, criteria counted), tier, zones, radius totals, lanes.
@@ -95,7 +96,20 @@ per lane-round, clones head into the scratchpad, runs `review-sweep lint` once, 
    slots free. End the turn: every hand-back is a notification that wakes you; a sleep loop is refused.
 3. `review-plan check --plan <plan.json> <lane files…>` — exit 1 prints `RERUN lane X: c… — why` → a
    fresh lane per line on exactly those chunks (`review-plan prompt … --chunks …`), never a hint from
-   another lane's finding; repeat to exit 0.
+   another lane's finding; `PASSES lane X rK: keys — <command>` → the short catch-up its stub names
+   ([lanes.md](references/lanes.md)), once per lane-round; repeat to exit 0.
+
+**Model mode** — a `[review-mode …]` tag in the brief (the panel core pins it per task) wins, else the
+user's words ([lanes.md](references/lanes.md) «Model mode»):
+
+| mode   | lanes              | claims twin    | provers 🔴🟡❓ | 🟢       |
+| ------ | ------------------ | -------------- | -------------- | -------- |
+| mixed  | `sonnet`           | Opus, `--twin` | Opus           | `sonnet` |
+| strict | Opus               | none           | Opus           | Opus     |
+| fast   | `sonnet`, critical | none           | Opus           | none     |
+
+fast = critical preset; economy words → `--preset breadth` (lanes.md). Opus = `model: 'opus'`; T2
+never upgrades the mode.
 
 **The orchestrator reads no chunk**: it plans, spawns, checks, merges, and runs the long checks once.
 Lanes, artifacts, sizing, continuation (`review-plan status --plan <plan.json>` first), the lane
@@ -145,11 +159,10 @@ each pass and each miss class under `## Passes` — the command, `file:line` or 
 6. **Claim vs actual** — trigger: a changed heuristic, regex, predicate, classifier, threshold. Build an
    input outside the scope its comment, name or commit claims and see if it still matches. A detector
    gets a base-vs-head differential over a grid (keys × separators × values) with lost/gained counted.
-7. **History** — trigger: removed lines, or a file with fix/security history. `git log -S'<removed
-expr>' --oneline`: removing what a fix commit added, with no cited replacement, is 🔴. Past MR threads
-   on the same files are hypotheses re-checked here. A removed or renamed name (route, env var, key,
-   event, metric, flag) is grepped repo-wide — CI, helm, docs, `.env*` too; a hit outside the diff is
-   the finding.
+7. **History** — trigger: removed lines, or a file with fix/security history. The sweep's `history`
+   rows: removing what a fix commit added, with no cited replacement, is 🔴. Past MR threads on the same
+   files are hypotheses re-checked here. Its `renames` rows: a removed or renamed name (route, env var,
+   key, event, metric, flag) with a hit outside the diff — CI, helm, docs, `.env*` too — is the finding.
 8. **Attacker** — trigger: any trust boundary. Name who, with what access, through which interface;
    then defeat the change: input long enough to hit a timeout, literals shaped like the system's own
    tokens, case and encoding variants (`%2F`, Unicode), a replay, two requests racing, the same request
@@ -165,9 +178,7 @@ Plus the six calibrated miss classes — siblings, parity both ways, hang with i
 before the gate, environment, contract ↔ validator: [references/axis-1.md](references/axis-1.md).
 
 **Candidates** — one line each, written as met: `- C<lane><n> · path:line · mechanism · sev · conf ·
-proof`. The site is the head file's own line, seen in a Read of that file; every other place the fix
-touches follows in the same field — `a.mdx:537 (also b.mdx:557 x.go:711)`: the merge places a candidate
-by its site field alone. A pack line, `~N` or a function name is no site, and a candidate without one is the one the merge cannot place. A pass reads
+proof`; what makes a site: [lanes.md](references/lanes.md) "Chunks and windows". A pass reads
 at most ~400 changed lines at a time — recall collapses past that, and the last file shown is found
 least. A chunk yielding 5+ candidates is saturated: halve it and read each half again.
 
@@ -197,8 +208,8 @@ It unions every lane's candidates by site and mechanism into clusters (`merged.m
 severity the worst of its members, and writes prover briefs — `prove-<k>.prompt.md`, ≤6 non-🟢 clusters
 each, and `prove-nits` for the 🟢. Agreement between lanes never raises a candidate, absence of
 agreement never kills one: only proof does. Spawn every prover in one message (`deep-review verify
-prove-<k>`, `lane-high`): each proves or refutes its clusters and writes F-blocks and `✗ Mxx — refuted:`
-lines. A cluster no prover answered stays a ❓ — nothing is dropped.
+prove-<k>`, `lane-high`, model per the §2 mode): each proves or refutes its clusters, re-rates severity
+from its own proof, and writes F-blocks and `✗ Mxx — refuted:` lines. A cluster no prover answered stays a ❓ — nothing is dropped.
 
 **The ladder** — a red gate is finding one. At T2 the exercise sweep follows: each changed entry point
 run on a happy and a hostile input. Then the cheapest rung that proves the claim: L0 cite · L1 scratch
@@ -228,6 +239,8 @@ the worst of them, so the consumer list is printed before rating. Radius not tra
 The worst reachable outcome sets the rating: a narrow trigger, the author's rationale and «nothing
 calls it yet» leave it where it stands; «nothing calls it» is its own finding against the frame. Rank
 within each axis and name the blocking ones: a review where everything blocks is applied nowhere.
+Text ≠ code (description, docs, README, help, schema; axis-2 §f, §h) and a red check are 🔴, owned
+up to or not — human reviewers block on them where an impact lens said 🟡.
 **Nits keep their own shelf** — every 🟢 recorded, none between the reader and a 🔴.
 
 ## 7. Report — assembled, never typed
@@ -241,17 +254,14 @@ node <kit>/tools/review-merge.mjs assemble --dir .agent/tmp/review-<slug> --plan
   --out .agent/reviews/<slug>.agent.md --fill .agent/tmp/review-<slug>/header.md
 ```
 
-`header.md` carries only what no tool computes — title, current head, `Radius`, `Coverage`, `Acceptance`,
-`Verified`, `Live`, `Taken on trust`, and the sections "What was checked", "Verdict on the stated",
-"Out of scope", "Done well". Assemble builds the skeleton, fills `Ledger`, `Passes` / `Classes`
-from the lanes, `Dropped` from the kills, renumbers F-01… (🔵 first), computes `Summary` / `Score`, and runs
-the report gate: refused → `<out>.draft.md` plus the problems; fix `header.md` and rerun. Shape, fields,
-statuses: [references/report-shape.md](references/report-shape.md). A second review of the scope opens
+`header.md` carries only what no tool computes; its fields, what assemble fills and what the gate
+refuses: [references/report-shape.md](references/report-shape.md). A second review of the scope opens
 with `review-sync --write` and updates the same file in place.
 
 Chat digest: scope, **raised · published · confirmed**, every 🔴/🟡/❓ as a
-[finding card](references/finding-card.md), never a list item; 🟢 as a count, kills as a result. Then
-check it against [references/red-flags.md](references/red-flags.md).
+[finding card](references/finding-card.md), never a list item; 🟢 as a count, kills as a result. Already
+published: each card is its id, thesis and thread link. Then check it against
+[references/red-flags.md](references/red-flags.md).
 
 ## 8. Own code — the fix loop
 
@@ -260,17 +270,14 @@ command), grep its shape in siblings and fix every copy, then review the fix dif
 attempted is not addressed. `Status: fixed` only after the rerun. A fix agent instead:
 [references/handoff.md](references/handoff.md). Someone else's code → the fix is theirs.
 
-## 9. Publish to the forge — on request
+## 9. Publish to the forge — unasked
 
-Summary note plus inline threads pinned to file and line, one confirmation before the batch, readback
-after: [references/gitlab-publish.md](references/gitlab-publish.md). Cards, anchors and the summary come
-from `review-publish.mjs prepare` / `index` over the report — exit 0 before the first write.
+Someone else's MR: summary note plus inline threads right after the report, never a "publish?" round —
+the review request is the yes; one line naming the batch goes first, and "don't publish" / "report only"
+skips it. Cards from `review-publish.mjs` (`prepare` / `index`, exit 0 before the first write). Publishing runs through the forge route of the
+session — in panel sessions the core publishes: [references/gitlab-publish.md](references/gitlab-publish.md).
 
 ## 10. Teach and measure
 
-Recurring patterns → «Review lessons» in the project's `code-style-profile.md` (the next plan embeds
-them via `--lessons`), plus what the project **consciously accepted** — re-raising it costs what a
-wrong finding costs. A miss others found (`review-sync` "Found by others") gets a class in §3 or axis-1,
-or a new one: a miss nobody classifies repeats. Every edit to this skill or its tools is measured
-before it ships — the seeded-defect bench and the human-truth cases:
-[references/eval.md](references/eval.md).
+Lessons, consciously accepted patterns, miss classes, and the bench every edit to this skill or its
+tools passes before it ships: [references/eval.md](references/eval.md).

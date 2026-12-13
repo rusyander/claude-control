@@ -17,7 +17,7 @@ import { platformMutateIo } from './io.ts';
 import { sha1 } from './journal.ts';
 import type { MutateIo, TestRunner } from './mutate.types.ts';
 import { runPlan } from './run.ts';
-import { parseVitestReport, vitestRunner } from './vitest-runner.ts';
+import { packageOf, parseVitestReport, vitestRunner } from './vitest-runner.ts';
 
 /**
  * Охрана дерева мутантом (G6): дерево занято с первого мгновения прогона (журнал на диске до базы),
@@ -82,7 +82,7 @@ describe('verifier/mutate tree guard (G6)', () => {
           io,
           pid: 222,
         }),
-      ).rejects.toThrow(/pid 111/);
+      ).rejects.toMatchObject({ busy: true, message: expect.stringMatching(/pid 111/) });
       expect(sum(dir)).toBe(SOURCE);
     } finally {
       release();
@@ -139,7 +139,7 @@ describe('verifier/mutate tree guard (G6)', () => {
         runner: fakeRunner(dir, byBehaviour),
         io: stuckIo,
       }),
-    ).rejects.toThrow(/НЕ ВЕРНУЛИСЬ/);
+    ).rejects.toMatchObject({ busy: false, message: expect.stringMatching(/did not come back/) });
     expect(journals(dir)).toEqual([`journal-${process.pid}.json`]);
     const lines: string[] = [];
     const results = await runPlan([row('a + b', 'a - b')], {
@@ -147,7 +147,7 @@ describe('verifier/mutate tree guard (G6)', () => {
       runner: fakeRunner(dir, byBehaviour),
       progress: (l) => lines.push(l),
     });
-    expect(lines.some((l) => /вернул 1 файл/.test(l))).toBe(true);
+    expect(lines.some((l) => /restored 1 file\(s\)/.test(l))).toBe(true);
     expect(results.map((r) => r.outcome)).toEqual(['killed']);
     expect(sum(dir)).toBe(SOURCE);
     expect(journals(dir)).toEqual([]);
@@ -157,7 +157,10 @@ describe('verifier/mutate tree guard (G6)', () => {
     const dir = repo();
     const a = runPlan([row('a + b', 'a - b')], { root: dir, runner: fakeRunner(dir, byBehaviour) });
     const b = runPlan([row('a + b', 'a - b')], { root: dir, runner: fakeRunner(dir, byBehaviour) });
-    await expect(b).rejects.toThrow(/уже идёт/);
+    await expect(b).rejects.toMatchObject({
+      busy: true,
+      message: expect.stringMatching(/already going/),
+    });
     expect((await a).map((r) => r.outcome)).toEqual(['killed']);
     expect(sum(dir)).toBe(SOURCE);
     expect(journals(dir)).toEqual([]);
@@ -208,7 +211,7 @@ describe('verifier/mutate tree guard (G6)', () => {
     });
     expect(results[0]).toMatchObject({
       outcome: 'not-applied',
-      detail: expect.stringMatching(/вне/),
+      detail: expect.stringMatching(/outside the tree/),
     });
     expect(seen.every((s) => s === 'secret = 1\n')).toBe(true);
     expect(readFileSync(outside, 'utf8')).toBe('secret = 1\n');
@@ -227,7 +230,9 @@ describe('verifier/mutate tree guard (G6)', () => {
     plantJournal(outsideFile, deadPid(), {
       [victim]: { backup: evil, before: evilSha, written: [sha1(Buffer.from('{"real":true}\n'))] },
     });
-    await expect(runPlan([row('a + b', 'a - b')], opts(outsideFile))).rejects.toThrow(/вне/);
+    await expect(runPlan([row('a + b', 'a - b')], opts(outsideFile))).rejects.toThrow(
+      /outside the tree/,
+    );
     expect(readFileSync(victim, 'utf8')).toBe('{"real":true}\n');
 
     const outsideBackup = repo();
@@ -235,13 +240,18 @@ describe('verifier/mutate tree guard (G6)', () => {
     plantJournal(outsideBackup, deadPid(), {
       [target]: { backup: evil, before: evilSha, written: [sha1(Buffer.from(SOURCE))] },
     });
-    await expect(runPlan([row('a + b', 'a - b')], opts(outsideBackup))).rejects.toThrow(/вне/);
+    await expect(runPlan([row('a + b', 'a - b')], opts(outsideBackup))).rejects.toThrow(
+      /outside the tree/,
+    );
     expect(sum(outsideBackup)).toBe(SOURCE);
 
     const foreign = repo();
     mkdirSync(stateDir(foreign), { recursive: true });
     writeFileSync(join(stateDir(foreign), 'journal-77.json'), JSON.stringify({ pid: '77/..' }));
-    await expect(runPlan([row('a + b', 'a - b')], opts(foreign))).rejects.toThrow(/не разбирается/);
+    await expect(runPlan([row('a + b', 'a - b')], opts(foreign))).rejects.toMatchObject({
+      busy: false,
+      message: expect.stringMatching(/cannot be parsed/),
+    });
   });
 
   it('a multi-line find written with \\n applies to a CRLF file; the file comes back byte-equal', async () => {
@@ -271,7 +281,7 @@ describe('verifier/mutate tree guard (G6)', () => {
     const results = await runPlan([row('a + b', 'a - b')], { root: dir, runner });
     expect(results[0]).toMatchObject({
       outcome: 'not-applied',
-      detail: expect.stringMatching(/изменился/),
+      detail: expect.stringMatching(/changed while/),
     });
     expect(calls).toBe(1);
     expect(sum(dir)).toBe(edited);
@@ -298,7 +308,7 @@ describe('verifier/mutate vitest runner report', () => {
     );
     expect(out).toMatchObject({
       kind: 'not-run',
-      reason: expect.stringMatching(/не записал отчёт/),
+      reason: expect.stringMatching(/wrote no report/),
     });
   });
 
@@ -320,5 +330,64 @@ describe('verifier/mutate vitest runner report', () => {
     expect(describe.kind === 'ran' && describe.tests).toEqual([
       { path: 'sum > adds', status: 'passed' },
     ]);
+  });
+});
+
+describe('verifier/mutate package of a delegate test', () => {
+  it('a fixture package.json under the test is passed over: vitest runs from the package that owns vitest', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mut-pkg-'));
+    const pkg = join(root, 'apps', 'app');
+    const fixture = join(pkg, 'src', '__fixtures__', 'demo');
+    mkdirSync(join(fixture, 'src'), { recursive: true });
+    writeFileSync(join(pkg, 'package.json'), '{}');
+    writeFileSync(join(pkg, 'vitest.config.mjs'), 'export default {};\n');
+    writeFileSync(join(fixture, 'package.json'), '{}');
+    expect(packageOf(root, 'apps/app/src/__fixtures__/demo/src/x.test.ts')).toBe(pkg);
+    // Фикстура со своим `vitest.config` — всё равно не пакет теста: конфиг фикстуры — данные теста.
+    writeFileSync(join(fixture, 'vitest.config.mjs'), 'export default {};\n');
+    expect(packageOf(root, 'apps/app/src/__fixtures__/demo/src/x.test.ts')).toBe(pkg);
+    // Ни у кого vitest не отмечен: фикстура не становится и ближайшим пакетом.
+    const plain = join(root, 'libs', 'plain');
+    const mock = join(plain, '__mocks__', 'm');
+    mkdirSync(mock, { recursive: true });
+    writeFileSync(join(plain, 'package.json'), '{}');
+    writeFileSync(join(mock, 'package.json'), '{}');
+    expect(packageOf(root, 'libs/plain/__mocks__/m/m.test.ts')).toBe(plain);
+    // Ближайший пакет без vitest уступает пакету выше, у которого vitest свой (`vitest.config` или `node_modules/vitest`).
+    const inner = join(pkg, 'tools', 'helper');
+    mkdirSync(inner, { recursive: true });
+    writeFileSync(join(inner, 'package.json'), '{}');
+    expect(packageOf(root, 'apps/app/tools/helper/h.test.ts')).toBe(pkg);
+    // Ни у кого vitest не отмечен — ближайший не-фикстурный пакет; пакета нет — корень.
+    const bare = join(root, 'libs', 'bare');
+    mkdirSync(join(bare, 'src'), { recursive: true });
+    writeFileSync(join(bare, 'package.json'), '{}');
+    expect(packageOf(root, 'libs/bare/src/b.test.ts')).toBe(bare);
+    expect(packageOf(root, 'loose/c.test.ts')).toBe(root);
+  });
+
+  it('F-80 a root with its own vitest wins over a nested package.json that has none', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mut-root-'));
+    const helper = join(root, 'tools', 'helper');
+    mkdirSync(helper, { recursive: true });
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(join(root, 'vitest.config.mjs'), 'export default {};\n');
+    writeFileSync(join(helper, 'package.json'), '{}');
+    expect(packageOf(root, 'tools/helper/h.test.ts')).toBe(root);
+    // Корень без своего vitest — по-прежнему ближайший пакет.
+    const bare = mkdtempSync(join(tmpdir(), 'mut-bare-'));
+    mkdirSync(join(bare, 'tools', 'helper'), { recursive: true });
+    writeFileSync(join(bare, 'package.json'), '{}');
+    writeFileSync(join(bare, 'tools', 'helper', 'package.json'), '{}');
+    expect(packageOf(bare, 'tools/helper/h.test.ts')).toBe(join(bare, 'tools', 'helper'));
+  });
+
+  it('F-361/F-362 a directory named "..x" inside the root is a directory, not a step out of the root', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mut-dots-'));
+    const pkg = join(root, '..hidden');
+    mkdirSync(join(pkg, 'src'), { recursive: true });
+    writeFileSync(join(pkg, 'package.json'), '{}');
+    writeFileSync(join(pkg, 'vitest.config.mjs'), 'export default {};\n');
+    expect(packageOf(root, '..hidden/src/h.test.ts')).toBe(pkg);
   });
 });

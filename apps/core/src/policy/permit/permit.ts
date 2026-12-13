@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { toolPlanFor } from '@agentdeck/contracts/core/model-tools';
 import type { PermissionAsk } from '../../adapters/adapter.types.ts';
 import { FORGE_MCP_RULE, forgeMcpVerdict } from '../../adapters/forge/mcp-tools.ts';
@@ -7,14 +7,16 @@ import { CI_READ_COMMANDS } from '../../lib/publish-commands.ts';
 import { homeDir } from '../../platform/os-kind.ts';
 import { foldsCaseAt, isInside, pathKey } from '../../platform/paths.ts';
 import { analyzeExec, matchPrefix } from './exec-argv.ts';
+import { shownWord } from './exec-argv/marks.ts';
 import { type FoldedPaths, foldedPaths, unfoldableRoot } from './context-paths.ts';
-import { execPlatformPath } from './exec-paths.ts';
+import { execPlatformPath, namesSomePath, namesUnfoldableShare } from './exec-paths.ts';
 import { forgeFlagForms } from './forge-forms.ts';
+import { guardHoldFor } from './guard-hold.ts';
 import { skillVerdict, subagentVerdict } from './layer-permit.ts';
 import { absolute, deny, underAny } from './judge-helpers.ts';
 import { readVerdict } from './read-scope.ts';
 import { canonicalTarget } from './target-path.ts';
-import type { GlobOps, PermitContext, PermitDecision } from './permit.types.ts';
+import type { GlobOps, PermitCall, PermitContext, PermitDecision } from './permit.types.ts';
 
 /**
  * Право сессии (06 §Session permissions, R:S2-01): одна функция на три дороги — запреты оверлея,
@@ -24,6 +26,29 @@ import type { GlobOps, PermitContext, PermitDecision } from './permit.types.ts';
  * Разрешение человека «всё автоматически» уважается внутри этих границ: всё, что не запрещено
  * здесь, разрешено, — ровно как оно было бы разрешено вне AgentDeck.
  */
+
+/**
+ * Как читать строку `exec`: какие оболочки читаются в полную силу (`strong`), первичная для
+ * типизированного argv и читаются ли ещё догадки чужих оболочек (cmd, PowerShell).
+ * `ask.shells` — каждая оболочка, что могла получить весь `display`; одна `bash` — доказанная,
+ * читается одна. Без поля — объединение, а инструмент `PowerShell` остаётся PowerShell-первичным.
+ * Без регулярных выражений: модуль не в списке P32.
+ */
+export function execReadings(ask: PermissionAsk): {
+  primary: 'bash' | 'ps';
+  strong: ('bash' | 'ps' | 'cmd')[];
+  foreign: boolean;
+} {
+  // Пустой список — оболочка не названа, а не «ни одной»: иначе ни одно чтение не было бы сильным.
+  const list = ask.shells?.length
+    ? ask.shells
+    : ask.tool === 'PowerShell'
+      ? ['powershell' as const]
+      : ['bash' as const];
+  const strong = list.map((shell) => (shell === 'powershell' ? 'ps' : shell));
+  const primary = strong.includes('bash') ? 'bash' : strong.includes('ps') ? 'ps' : 'bash';
+  return { primary, strong, foreign: !(ask.shells?.length === 1 && ask.shells[0] === 'bash') };
+}
 
 function relativeInCopy(paths: FoldedPaths, abs: string): string {
   return toSlashes(relative(pathKey(paths.copyRoot), pathKey(abs)));
@@ -50,12 +75,24 @@ function covered(
  * флагами CLI (`READ_ONLY_DENIED`). Здесь — второй замок на дороге `agentdeck-permit`: CLI,
  * который флаг пропустил или спросил в обход, всё равно получает отказ; неизвестный вид — тоже
  * только чтение. Без `stepKind` (запреты оверлея, хук ядра) правило вида не применяется.
+ *
+ * `call` — сам вызов CLI (вход и папка хука), если дорога его знает: разрешение, которое узнаёт
+ * защита бэкенда проекта, становится вопросом человеку с пунктом 3 (`guard-hold.ts`, исключение
+ * P04); отказ остаётся отказом — защита только добавляет вопросы.
  */
 export function decidePermit(
   ask: PermissionAsk,
   ctx: PermitContext,
   stepKind?: string,
+  call?: PermitCall,
 ): PermitDecision {
+  const decision = judgePermit(ask, ctx, stepKind);
+  if (!call || !decision.allow) return decision;
+  const hold = guardHoldFor(ask, call.input, ctx, call.cwd ?? null);
+  return hold ? { allow: false, code: 'backend-guard', humanPoint: 3, ...hold } : decision;
+}
+
+function judgePermit(ask: PermissionAsk, ctx: PermitContext, stepKind?: string): PermitDecision {
   if (stepKind !== undefined && (ask.action === 'edit' || ask.action === 'exec')) {
     const tools = toolPlanFor(stepKind)?.builtins ?? 'read-only';
     if (tools === 'read-only') {
@@ -140,7 +177,7 @@ export function decidePermit(
         heads: [...ctx.deny.commands, ...(ctx.scope?.denyCommands ?? [])].map(
           (prefix) => prefix[0] ?? '',
         ),
-        primary: ask.tool === 'PowerShell' ? 'ps' : 'bash',
+        ...execReadings(ask),
       });
       // Флаги форджа до глагола (`gh -R o/r pr create`) — ещё формы той же команды.
       const forms = analysis.forms.flatMap(forgeFlagForms);
@@ -187,7 +224,14 @@ export function decidePermit(
         home,
       });
       if (named !== null) {
-        return deny('platform-path', `command names the core home or its ancestor: ${named}`, null);
+        // Код тот же (`platform-path`): новый код разошёлся бы по переходникам и показу отказа.
+        return deny(
+          'platform-path',
+          namesUnfoldableShare(named, home)
+            ? `command names a network share path that cannot be resolved: ${shownWord(named)} — name paths inside the copy`
+            : `command names the core home or its ancestor: ${shownWord(named)} — closed to commands; name paths inside the copy`,
+          null,
+        );
       }
       // Файл учётных данных CLI словом команды — тот же замок, что у чтения (F-87). Прочие пути
       // вне области чтения оболочка не судит: что программа читает сама, судья не видит (06).
@@ -197,7 +241,58 @@ export function decidePermit(
         home,
       });
       if (credential !== null) {
-        return deny('credential-path', `command names a CLI credential file: ${credential}`, null);
+        return deny(
+          'credential-path',
+          `command names a CLI credential file: ${shownWord(credential)} — closed to commands`,
+          null,
+        );
+      }
+      // Настройки и хуки CLI копии — тот же замок, что у правки (F-12): `> .claude/settings.local.json`
+      // поменял бы модель подагента между судом и чтением CLI и добавил бы хуки. Сам CLI такую
+      // запись только спрашивает, а ответ даёт этот судья. Словом или целью перенаправления; предок
+      // (`rg x .`) не считается, но копия в предка судится по месту, куда ляжет источник
+      // (`cp -r x/.claude .` → `./.claude`, `copy-landing.ts`). Что программа пишет сама, судья
+      // не видит (06).
+      const cliConfig = execPlatformPath(analysis, {
+        copyRoot: paths.copyRoot,
+        platformPaths: [join(paths.copyRoot, '.claude')],
+        home,
+        descendantsOnly: true,
+      });
+      if (cliConfig !== null) {
+        return deny(
+          'cli-config',
+          `command names the CLI settings of the copy: ${shownWord(cliConfig)} — not editable. A removal target or redirect that is or starts with a glob (*), or has an unknown value right before .claude or a settings file, counts as naming it; write the path literally, outside .claude`,
+          null,
+        );
+      }
+      // Прочие пути, закрытые сеансу для правки (`deny.editPaths`: `.qwen` и служебный каталог git
+      // копии, каталоги шага): правку туда судья отказывает выше, а перенаправление оболочки писало
+      // бы туда же. Та же мера, что у `.claude`: сам путь и то, что под ним; `.git` — на любой
+      // глубине копии, как у правки (вложенный репозиторий). Несводимая запись списка может
+      // накрывать любой файл копии — отказ, как у правки (H7), но только команде, которая называет
+      // хоть какой-то путь: цель перенаправления, операнд, значение опции. Голая команда (`ls`,
+      // `git -v`) пути не называет — сверять нечего.
+      if (paths.unfoldable.editPaths !== undefined && namesSomePath(analysis)) {
+        return deny(
+          'denied-path',
+          `command: the edit-denied path ${paths.unfoldable.editPaths} is not comparable`,
+          null,
+        );
+      }
+      const editDenied = execPlatformPath(analysis, {
+        copyRoot: paths.copyRoot,
+        platformPaths: paths.editPaths,
+        home,
+        descendantsOnly: true,
+        segmentNames: ['.git'],
+      });
+      if (editDenied !== null) {
+        return deny(
+          'denied-path',
+          `command names a path denied for editing in this session: ${shownWord(editDenied)} — write the path literally, outside it`,
+          null,
+        );
       }
       // Fail-closed: слово с дырой может оказаться публикацией, неразобранное — тоже.
       if (

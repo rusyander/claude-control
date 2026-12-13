@@ -1,0 +1,35 @@
+import { formatAmount, LedgerError, money, postTransfer, type Ledger } from '@ledgerly/core-lib';
+import { parseAmount, type ParsedArgs } from '../args.ts';
+import { t } from '../messages.ts';
+
+export interface TransferResult {
+  ledger: Ledger;
+  output: string;
+  ok: boolean;
+}
+
+export function transferCommand(
+  ledger: Ledger,
+  args: ParsedArgs,
+  today: string,
+  nextId: () => string,
+): TransferResult {
+  const from = args.flags.from ?? '';
+  const to = args.flags.to ?? '';
+  const source = ledger.accounts.get(from);
+  if (!source) {
+    return { ledger, ok: false, output: t(args.lang, 'transfer.rejected', { reason: `unknown account ${from}` }) };
+  }
+  const amount = money(parseAmount(args.flags.amount ?? ''), source.currency);
+  try {
+    const next = postTransfer(
+      ledger,
+      { from, to, amount, bookedOn: args.flags.date ?? today, memo: args.flags.memo ?? '' },
+      nextId,
+    );
+    return { ledger: next, ok: true, output: t(args.lang, 'transfer.done', { amount: formatAmount(amount), from, to }) };
+  } catch (error) {
+    if (!(error instanceof LedgerError)) throw error;
+    return { ledger, ok: false, output: t(args.lang, 'transfer.rejected', { reason: error.message }) };
+  }
+}

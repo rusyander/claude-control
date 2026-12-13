@@ -12,6 +12,7 @@ import {
   type RunLike,
 } from '../../../domains/chat/ChatRunRegistry/ChatRunRegistry.ts';
 import { ChatSession } from '../../../domains/chat/ChatSession/ChatSession.ts';
+import { OutsideRelay } from '../../../domains/chat/outside-relay/outside-relay.ts';
 import type { ChatEvent, RawEvent } from '../../../domains/chat/chat-events.ts';
 import type { PermissionRequest } from '../../../domains/chat/ChatPermissions/ChatPermissions.ts';
 import { cliEvents } from '../../../domains/chat/__fixtures__/cli-line.ts';
@@ -31,6 +32,8 @@ describe('GET /api/chat/inbox', () => {
   let app: FastifyInstance;
   let registry: ChatRunRegistry;
   let session: ChatSession;
+  /** Ретранслятор хука панели (сессии вне панели): настоящий, без папки флагов. */
+  let relay: OutsideRelay;
   const CHAT = 'new-inbox-chat';
   const SESSION = 'inbox-session';
   let transcript: string;
@@ -119,7 +122,8 @@ describe('GET /api/chat/inbox', () => {
     } as unknown as ServerContext;
     app = Fastify();
     registerChatRunRoutes(app, ctx, registry, session);
-    registerChatInboxRoutes(app, ctx, registry, session);
+    relay = new OutsideRelay({ enabled: () => true, ownSession: () => false });
+    registerChatInboxRoutes(app, ctx, registry, session, relay);
     await app.ready();
     registry.start(
       CHAT,
@@ -343,6 +347,34 @@ describe('GET /api/chat/inbox', () => {
     });
     const answered = (await inbox()).chats.find((item) => item.id === SESSION);
     expect(answered?.asks).toEqual([]);
+  });
+
+  it('вопрос субагента, который держит хук панели, виден с agentId; вопрос основной сессии из хука не дублируется', async () => {
+    const questions = (text: string) => ({ questions: [{ question: text, options: [] }] });
+    relay.register({
+      toolUseId: 'main-q',
+      sessionId: SESSION,
+      toolName: 'AskUserQuestion',
+      input: questions('Вопрос основной сессии?'),
+    });
+    relay.register({
+      toolUseId: 'sub-q',
+      sessionId: SESSION,
+      toolName: 'AskUserQuestion',
+      input: questions('Какой стенд?'),
+      agentId: 'agent-7',
+    });
+
+    const chat = (await inbox()).chats.find((item) => item.id === SESSION);
+    expect(
+      chat?.asks.map((ask) => [
+        ask.key,
+        ask.relay,
+        ask.agentId,
+        ask.kind === 'question' && ask.question.question,
+      ]),
+    ).toEqual([['q:sub-q:0', true, 'agent-7', 'Какой стенд?']]);
+    expect(chat?.status).toBe('waiting');
   });
 
   it('запрос прав умершего прогона не показывается: ответить на него некуда', async () => {

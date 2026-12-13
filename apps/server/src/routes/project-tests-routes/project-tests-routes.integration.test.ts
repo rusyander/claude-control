@@ -75,6 +75,8 @@ describe('project-tests-routes', () => {
             integrations: { jira: { enabled: false }, confluence: { enabled: false } },
             provider: activeProvider,
           }),
+          // Закрепления подключений ищутся по привязкам проектов: ни один не привязан.
+          getAllIntegrationLinks: () => ({}),
         },
         // Каталог данных панели нужен источникам генерации: в нём лежит токен
         // трекера, и без него «покрыть требование» не собралось бы.

@@ -170,6 +170,12 @@ export interface ProbeReport {
   /** Имя бинаря, которым пробовали запустить цель. */
   readonly cliCommand: string;
   readonly cliInstalled: boolean;
+  /**
+   * Модель, которую цель назвала в первом запросе к заглушке. От неё зависит форма
+   * запроса (codex на GPT-6 и на gpt-5.x шлёт инструменты по-разному), так что отчёт
+   * говорит, что именно мерилось. Нет запроса или модели в теле — поля нет.
+   */
+  readonly targetModel?: string;
   readonly rows: readonly ProbeRow[];
   readonly summary: ProbeSummary;
 }

@@ -60,6 +60,8 @@ describe('TestsCoreRun — Tests block agent through core chat@1', () => {
       scope: 'task',
       scopeId: core.taskId,
       adapter: 'qwen',
+      // F-125: CLI прогона — провайдер по умолчанию, как у чата: чужие тройки с ролями остаются кандидатами.
+      mode: 'default',
     });
     expect(core.calls[2]!.fields).toEqual({ stepId: core.stepId });
     expect(run.taskId()).toBe(core.taskId);

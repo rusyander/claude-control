@@ -14,7 +14,9 @@ import {
   newUuidv7,
   pageLoadId,
 } from '@entities/CoreTask';
+import { coreConfigQueryOptions } from '@shared/api/coreConfigQuery';
 import { queryKeys } from '@shared/api/query-keys';
+import { announceWidening } from '@shared/ui/config-warnings';
 import { withInbox } from '../InboxSources/inboxSources.lib';
 import { createBody, searchParams } from '../InboxSearch/inboxSearch.lib';
 import { setPresetBody } from './entryPreset.lib';
@@ -25,14 +27,12 @@ import { setPresetBody } from './entryPreset.lib';
  * — с числом страницы от ядра (доказательство человека); задачу ни одна не создаёт.
  */
 
-/** Действующая настройка ядра с отпечатком — из неё строка над доской и окно источников. */
+/**
+ * Действующая настройка ядра с отпечатком — из неё строка над доской и окно источников. Параметры
+ * выборки общие со всеми копиями запроса (`coreConfigQueryOptions`): ошибка уходит сама.
+ */
 export function useInboxConfig() {
-  return useQuery({
-    queryKey: queryKeys.core.config,
-    queryFn: () => coreGet<ConfigView>('/config'),
-    retry: false,
-    meta: { silentError: true },
-  });
+  return useQuery(coreConfigQueryOptions(coreGet<ConfigView>));
 }
 
 export interface SaveInboxInput {
@@ -58,7 +58,10 @@ export function useSaveInbox() {
     },
     // Отказ (409, суд ядра) окно показывает само, с «Перечитать», — общий тост его бы удвоил.
     meta: { silentError: true },
-    onSuccess: (reply) => queryClient.setQueryData(queryKeys.core.config, reply.view),
+    onSuccess: (reply) => {
+      queryClient.setQueryData(queryKeys.core.config, reply.view);
+      announceWidening(reply);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.core.config }),
   });
 }

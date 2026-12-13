@@ -10,6 +10,7 @@ import {
   type KitItemKind,
   type KitProviderView,
   type KitResponse,
+  type KitWinner,
 } from '@agentdeck/contracts/kit';
 import type { KitMode } from '@agentdeck/contracts/local-models';
 import { readJsonFile, writeJsonFile, writeTextFile } from '../../lib/safe-io/safe-io.ts';
@@ -27,6 +28,7 @@ import {
   type TwinDirs,
 } from './global-twin.ts';
 import { describe, kitFiles, readText, type KitFile } from './items.ts';
+import { kitWinnerLine } from './winner-line.ts';
 
 /**
  * Встроенный набор панели (В2): режим на провайдер, копии «моё», выключенные
@@ -106,6 +108,15 @@ export const GUARD_HOOKS = {
     'Bash|PowerShell|Write|Edit|NotebookEdit|mcp__.*(gitlab|github|atlassian|jira|confluence).*',
 } as const;
 
+/**
+ * Модель субагентов по умолчанию — Sonnet: страж набора (`spawn-cost-guard`) отказывает субагенту,
+ * который по предсказанию пойдёт на верхнюю модель без названной причины, а субагенту без
+ * `model` и без своей модели в описании (general-purpose, `agent()` воркфлоу) её даёт именно эта
+ * переменная. Едет в «только наш» и «оба набора» (набор подключён), не на локальную модель (у неё
+ * псевдонима `sonnet` нет, а страж там молчит) и не в «глобальные».
+ */
+export const KIT_CLAUDE_MODEL_ENV = { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' };
+
 export const OURS_CLAUDE_CAPS = {
   BASH_MAX_OUTPUT_LENGTH: '8000',
   CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: '10000',
@@ -167,7 +178,7 @@ function hasOwnLayer(home: string): boolean {
 interface KitState {
   modes: Record<string, KitMode>;
   disabled: string[];
-  winners: Record<string, 'user' | 'kit'>;
+  winners: Record<string, KitWinner>;
 }
 
 const EMPTY: KitState = { modes: {}, disabled: [], winners: {} };
@@ -336,6 +347,7 @@ export class KitService {
               conflict: {
                 userPath: twin,
                 winner: state.winners[file.id] ?? 'user',
+                chosen: state.winners[file.id] !== undefined,
                 same: sameText(own, readText(twin)),
               },
             }
@@ -462,7 +474,7 @@ export class KitService {
     this.writeState({ ...state, disabled: [...disabled].sort() });
   }
 
-  setWinner(id: string, winner: 'user' | 'kit'): void {
+  setWinner(id: string, winner: KitWinner): void {
     this.fileById(id);
     const state = this.readState();
     this.writeState({ ...state, winners: { ...state.winners, [id]: winner } });
@@ -504,6 +516,24 @@ export class KitService {
       yielded,
       target: join(this.root, 'effective', mode, 'agentdeck-kit'),
     });
+  }
+
+  /**
+   * Строка выбора сеансу (`kitWinnerLine`): включённые элементы набора, у которых есть одноимённый
+   * у человека и явный выбор «набор». Только «оба набора» — в «только наш» источника `user` нет,
+   * спорить не с кем.
+   */
+  private winnerLine(): string {
+    const state = this.readState();
+    const won = this.files().flatMap((file) =>
+      isTwinKind(file.kind) &&
+      state.winners[file.id] === 'kit' &&
+      !state.disabled.includes(file.id) &&
+      this.userTwin(file)
+        ? [{ kind: file.kind, name: file.name }]
+        : [],
+    );
+    return kitWinnerLine(won);
   }
 
   /**
@@ -557,7 +587,10 @@ export class KitService {
   runExtras(input: { provider: string; local: boolean; hasSources: boolean }): {
     args: string[];
     env: Record<string, string>;
-    /** Дописка к системному промпту: только блок дисциплины локальной модели при режиме «глобальные». */
+    /**
+     * Дописка к системному промпту: блок дисциплины локальной модели при «глобальных», строка
+     * выбора одноимённых при «оба набора» у Claude, набор Codex текстом.
+     */
     append?: string;
   } {
     const mode = this.modeOf(input.provider);
@@ -578,8 +611,17 @@ export class KitService {
       // что и у слоёв контура; вход в аккаунт живёт не в настройках и остаётся.
       if (mode === 'ours' && !input.hasSources) args.push('--setting-sources', 'project,local');
       const caps = mode === 'ours' ? OURS_CLAUDE_CAPS : {};
-      if (!input.local) return { args, env: { [KIT_VARIANT_ENV]: 'standard', ...caps } };
-      return { args, env: { [KIT_VARIANT_ENV]: 'local', ...LOCAL_CLAUDE_ENV, ...caps } };
+      // «Оба набора» и спор решён в пользу набора: в сеансе оба одноимённых — строка называет,
+      // какой звать, иначе выбор человека модель не услышит.
+      const winners = mode === 'hybrid' ? this.winnerLine() : '';
+      const append = winners ? { append: winners } : {};
+      if (!input.local)
+        return {
+          args,
+          env: { [KIT_VARIANT_ENV]: 'standard', ...KIT_CLAUDE_MODEL_ENV, ...caps },
+          ...append,
+        };
+      return { args, env: { [KIT_VARIANT_ENV]: 'local', ...LOCAL_CLAUDE_ENV, ...caps }, ...append };
     }
     if (input.provider === 'qwen' && mode === 'ours' && input.local) {
       const home = composeQwenHome(

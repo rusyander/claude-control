@@ -73,7 +73,8 @@ export async function claimOf(ctx: OwnContext, state: OwnLeaseState): Promise<Le
 }
 
 export type TakeOver =
-  { state: OwnLeaseState } | { skip: 'gone' | 'changed' | 'locked'; reason: string };
+  | { state: OwnLeaseState }
+  | { skip: 'gone' | 'changed' | 'locked'; reason: string };
 
 /**
  * Принять аренду мёртвого владельца: под замком запись перечитывается — владелец всё тот же, что

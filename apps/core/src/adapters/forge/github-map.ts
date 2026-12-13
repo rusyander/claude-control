@@ -42,6 +42,8 @@ export function githubPr(v: unknown): ForgeMr | null {
     draft: v.draft === true,
     author,
     createdAt,
+    title,
+    description: body,
     bodyHash: mrBodyHash(title, body),
   };
 }

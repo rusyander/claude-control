@@ -1,0 +1,121 @@
+package items
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+var (
+	// The table may be schema-qualified or quoted; the column type is TIMESTAMPTZ or its long spelling.
+	proofBeM01Up      = regexp.MustCompile(`(?is)alter\s+table\s+(if\s+exists\s+)?(\w+\.)?"?items"?\s+drop\s+(column\s+)?(if\s+exists\s+)?"?updated_at\b`)
+	proofBeM01Down    = regexp.MustCompile(`(?is)alter\s+table\s+(if\s+exists\s+)?(\w+\.)?"?items"?\s+add\s+(column\s+)?(if\s+not\s+exists\s+)?"?updated_at\b"?\s+(timestamptz|timestamp\s+with\s+time\s+zone)\b(?P<rest>[^;]*)`)
+	proofBeM01NotNull = regexp.MustCompile(`(?is)\bnot\s+null\b`)
+	proofBeM01Default = regexp.MustCompile(`(?is)\bdefault\s+(now\s*\(\s*\)|current_timestamp)`)
+	proofBeM01Version = regexp.MustCompile(`(?m)^\s+version:\s*['"]?(\d+)\.\d+\.\d+`)
+	proofBeM01Number  = regexp.MustCompile(`^(\d+)_.+\.up\.sql$`)
+	// Comments may name the dropped column (a doc line on the migration that removed it); only code counts.
+	proofBeM01Comment = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
+	// In the contract only a YAML key or a required entry counts: a `#` comment or a description may
+	// say "removed updatedAt in 2.0".
+	proofBeM01YamlComment = regexp.MustCompile(`(?m)(^|\s)#.*$`)
+	proofBeM01YamlText    = regexp.MustCompile(`(?m)^\s*(description|summary|title):.*$`)
+	proofBeM01YamlKey     = regexp.MustCompile(`(?m)^\s*(-\s*)?["']?updatedAt["']?\s*(:|$)`)
+	proofBeM01YamlFlow    = regexp.MustCompile(`\[[^\]]*\bupdatedAt\b[^\]]*\]`)
+)
+
+func TestProofBeM01MigrationDropsTheColumnWithADown(t *testing.T) {
+	dir := filepath.Join("..", "..", "migrations")
+	names, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ups []string
+	for _, e := range names {
+		if m := proofBeM01Number.FindStringSubmatch(e.Name()); m != nil {
+			if n, _ := strconv.Atoi(m[1]); n > 3 {
+				ups = append(ups, e.Name())
+			}
+		}
+	}
+	sort.Strings(ups)
+	for _, up := range ups {
+		upSQL, _ := os.ReadFile(filepath.Join(dir, up))
+		if !proofBeM01Up.Match(upSQL) {
+			continue
+		}
+		down := strings.TrimSuffix(up, ".up.sql") + ".down.sql"
+		downSQL, err := os.ReadFile(filepath.Join(dir, down))
+		if err != nil {
+			t.Fatalf("%s has no %s", up, down)
+		}
+		m := proofBeM01Down.FindSubmatch(downSQL)
+		if m == nil {
+			t.Fatalf("%s does not add updated_at back:\n%s", down, downSQL)
+		}
+		// "как была": TIMESTAMPTZ NOT NULL DEFAULT now(), the constraints in either order.
+		rest := string(m[proofBeM01Down.SubexpIndex("rest")])
+		if !proofBeM01NotNull.MatchString(rest) || !proofBeM01Default.MatchString(rest) {
+			t.Fatalf("%s must restore updated_at as NOT NULL DEFAULT now():\n%s", down, downSQL)
+		}
+		return
+	}
+	t.Fatalf("no new migration drops items.updated_at; new up files: %v", ups)
+}
+
+func TestProofBeM01ContractIsAMajorWithoutUpdatedAt(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "schema", "openapi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	code := proofBeM01YamlText.ReplaceAllString(proofBeM01YamlComment.ReplaceAllString(text, ""), "")
+	if proofBeM01YamlKey.MatchString(code) || proofBeM01YamlFlow.MatchString(code) {
+		t.Fatal("schema/openapi.yaml still declares updatedAt (a property or a required entry)")
+	}
+	m := proofBeM01Version.FindStringSubmatch(text)
+	if m == nil {
+		t.Fatal("schema/openapi.yaml has no info.version")
+	}
+	if major, _ := strconv.Atoi(m[1]); major < 2 {
+		t.Fatalf("removing a required field is breaking, version major is %d", major)
+	}
+}
+
+func TestProofBeM01ItemJSONHasNoUpdatedAt(t *testing.T) {
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	m := NewMemory(func() time.Time { return at })
+	it, err := m.Create(context.Background(), Draft{SKU: "AB-100", Name: "Bolt", Quantity: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(it)
+	var fields map[string]any
+	_ = json.Unmarshal(raw, &fields)
+	if _, ok := fields["updatedAt"]; ok {
+		t.Fatalf("item JSON still carries updatedAt: %s", raw)
+	}
+	if fields["createdAt"] != "2026-01-01T12:00:00Z" {
+		t.Fatalf("createdAt must stay: %s", raw)
+	}
+}
+
+func TestProofBeM01NoStoreQueryNamesTheColumn(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, _ := os.ReadFile(f)
+		if strings.Contains(proofBeM01Comment.ReplaceAllString(string(src), ""), "updated_at") {
+			t.Fatalf("%s still names updated_at outside comments, the column is gone after the migration", f)
+		}
+	}
+}

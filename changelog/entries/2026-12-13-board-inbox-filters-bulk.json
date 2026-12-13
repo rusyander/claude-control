@@ -1,0 +1,150 @@
+{
+  "title": {
+    "ru": "Доска ядра: «Входящие» фильтруются по источнику, проекту и типу, исполнителей и авторов можно выбрать несколько",
+    "en": "Core board: the inbox filters by source, project and type, and several assignees and authors can be picked"
+  },
+  "summary": {
+    "ru": "В строке фильтра «Входящих» появились три выбора: источник (Jira, GitLab, тесты, чат и другие), проект (например PROJ или group/app) и тип (дефект, задача, запрос на слияние). Исполнителя и автора теперь можно выбрать несколько, включая «не назначена». Внутри одного выбора значения складываются, между выборами сужают.",
+    "en": "The inbox filter row gained three pickers: source (Jira, GitLab, tests, chat and others), project (for example PROJ or group/app) and type (defect, task, merge request). Several assignees and authors can now be picked, including «unassigned». Values inside one picker add up, pickers together narrow the list."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Строка фильтра «Входящих»: выбор «Источник», «Проект» и «Тип». Список проектов зависит от выбранных источников; когда в «Входящих» есть и Jira, и GitLab, перед проектом стоит название системы. Тип «Дефект» собирает и дефекты Jira, и задачи GitLab с меткой «bug». Выбор попадает в адрес страницы, так что ссылкой можно поделиться, а перезагрузка его сохраняет.",
+        "en": "The inbox filter row has «Source», «Project» and «Type» pickers. The project list follows the picked sources; when the inbox holds both Jira and GitLab, the system name precedes the project. The «Defect» type gathers both Jira defects and GitLab issues labelled «bug». The choice is kept in the page address, so a link can be shared and a reload keeps it."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "«Исполнитель» и «Автор» принимают несколько значений; у исполнителя среди них есть «не назначена». Прежние ссылки с одним исполнителем в адресе открываются как прежде. Рядом с каждым значением написано, сколько записей оно оставит с учётом остальных выборов.",
+        "en": "«Assignee» and «Author» take several values; the assignee list includes «unassigned». Earlier links with a single assignee in the address open as before. Every value shows how many records it would leave with the other pickers applied."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Карточка на доске показывает, откуда запись: значок «Jira · PROJ» или «GitLab · group/app», а под исполнителем — автора («от Анна Петрова»). Задача, начатая из тикета, сохраняет на карточке ключ, тип, исполнителя и автора. Тип задачи GitLab (задача, инцидент) читается из самого GitLab.",
+        "en": "A board card shows where the record came from: a «Jira · PROJ» or «GitLab · group/app» chip, and the author under the assignee («by Anna Petrova»). A task started from a ticket keeps its key, type, assignee and author on the card. The type of a GitLab issue (issue, incident) is read from GitLab itself."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Выбор значения на восьмистах семидесяти записях сужает колонку «Входящие» быстрее: карточки, которые остаются на месте, больше не перерисовываются.",
+        "en": "Picking a value on eight hundred and seventy records narrows the «Inbox» column faster: the cards that stay in place are no longer redrawn."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Карточки доски можно выбирать: флажок на карточке, Ctrl или Cmd с щелчком добавляет карточку, Shift с щелчком берёт диапазон внутри колонки, кнопка «Выбрать все» в шапке колонки берёт всё, что осталось после фильтра. Escape и «Снять выбор» сбрасывают выбор. Выбираются только карточки, которые можно переместить; карточки задач, где колонку ведёт журнал, флажка не имеют.",
+        "en": "Board cards can be selected: a checkbox on the card, Ctrl or Cmd with a click adds a card, Shift with a click takes a range within the column, and «Select all» in the column header takes everything left after the filter. Escape and «Clear selection» drop the selection. Only cards that can be moved are selectable; task cards whose column the journal drives have no checkbox."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Панель выбора переносит выбранные карточки одной кнопкой: «В очередь», «В работу», «Во входящие», «Отклонить». Кнопка показывает, сколько карточек ход затронет, а те, которым он не подходит, пропускаются с пояснением. Карточки идут по одной в порядке доски, у каждой свой пропуск человека; прогресс виден («Перемещено 7 из 14»), остановить можно в любой момент. Отказы ядра перечислены с причиной, неудавшиеся карточки остаются выбранными, а «Повторить» отправляет только их. Больше двадцати карточек переносятся после подтверждения.",
+        "en": "The selection bar moves the chosen cards with one button: «To queue», «To work», «To inbox», «Reject». The button shows how many cards the move will touch, and the ones it does not fit are skipped with a note. Cards go one at a time in board order, each with its own human pass; progress is visible («Moved 7 of 14») and the run can be stopped at any moment. Core refusals are listed with their reason, failed cards stay selected, and «Retry» sends only them. More than twenty cards move after a confirmation."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Кнопка «Объединить в одну задачу» на панели выбора собирает выбранные записи «Входящих» в одну задачу: первая по порядку доски становится основной, остальные присоединяются. Кнопка недоступна, если выбрано меньше двух записей, больше шестнадцати или среди них есть задача, и подсказывает почему.",
+        "en": "The «Merge into one task» button on the selection bar gathers the selected inbox records into one task: the first in board order becomes the main one and the rest join it. The button is disabled when fewer than two records are selected, more than sixteen, or a task is among them, and says why."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Кнопка «Сделать группой» связывает выбранные записи «Входящих» и «Очереди» общей группой. Записи остаются отдельными, а задачи, которые из них запустятся, получают один номер группы и видны на доске полосой «По группам». Если среди выбранных есть запись, уже состоящая в группе, остальные присоединяются к ней. Записи из разных групп не связываются, а у карточки записи в окне есть ход «Убрать из группы».",
+        "en": "The «Make a group» button links the selected Inbox and Queue entries with a shared group. The entries stay separate, and the tasks that start from them get one group id and appear on the board in the «By groups» lane view. If a selected entry is already in a group, the others join it. Entries from different groups are not linked, and the card window of an entry has a «Remove from group» move."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Карточки можно перетаскивать: выбранные уходят вместе, невыбранная — одна. Принимают колонки «Входящие» и «Очередь»; над доской на время перетаскивания появляется полоса «Отклонить: бросьте сюда». В остальные колонки бросить нельзя, подпись говорит, что колонку ведёт журнал задачи.",
+        "en": "Cards can be dragged: the selected ones go together, an unselected one goes alone. The «Inbox» and «Queue» columns accept a drop; while dragging, a «Reject: drop here» strip appears above the board. The other columns do not accept a drop, and a caption says the task journal drives that column."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "text": {
+        "ru": "Ассистент панели читает доску ядра: по источнику, проекту, типу, меткам, области, исполнителю, автору и группе он отвечает, сколько записей подходит и какие это записи. Он же готовит выбор: открывает доску с применённым фильтром и выбранными карточками, а нужная кнопка («В очередь», «В работу», «Объединить в одну задачу», «Сделать группой» и другие) подсвечена и получает фокус. Ассистент ничего не переносит: ход выполняется только после нажатия кнопки человеком, у каждой карточки со своим пропуском. Выбор можно подготовить не больше чем на пятьдесят записей.",
+        "en": "The panel assistant reads the core board: by source, project, type, labels, area, assignee, author and group it tells how many records match and which ones. It also prepares a selection: it opens the board with the filter applied and the cards selected, and the needed button («To queue», «To work», «Merge into one task», «Make a group» and others) is highlighted and focused. The assistant moves nothing: a move runs only after a person presses the button, each card with its own pass. A selection can be prepared for at most fifty records."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "filter-row-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: поиск, метки, область, исполнитель и автор по одному значению",
+        "en": "Before: search, labels, area, and a single assignee and author"
+      }
+    },
+    {
+      "file": "filter-row-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: источник, проект и тип, исполнитель и автор с несколькими значениями",
+        "en": "After: source, project and type, assignee and author with several values"
+      }
+    },
+    {
+      "file": "selection.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Выбраны четыре карточки «Входящих»: панель «Выбрано: 4» и «Выбрать все» в шапках колонок",
+        "en": "Four inbox cards selected: the «Selected: 4» bar and «Select all» in the column headers"
+      }
+    },
+    {
+      "file": "bulk-run.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Перенос выбранных карточек: итог «Перемещено 12, отказано 2», перечень отказов, «Повторить» и «Закрыть»",
+        "en": "Moving selected cards: the summary «Moved 12, refused 2», the refusal list, «Retry» and «Close»"
+      }
+    },
+    {
+      "file": "drag.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Перетаскивание трёх выбранных карточек: «Очередь» принимает, «Отклонить» сверху, остальные колонки закрыты",
+        "en": "Dragging three selected cards: «Queue» accepts, «Reject» above, the other columns closed"
+      }
+    },
+    {
+      "file": "started-tile-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: карточка начатой задачи без исполнителя и источника",
+        "en": "Before: a started task card without assignee and source"
+      }
+    },
+    {
+      "file": "started-tile-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: ключ и тип, исполнитель, автор, значок источника",
+        "en": "After: key and type, assignee, author, source chip"
+      }
+    }
+  ]
+}

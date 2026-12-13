@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро: недоставленное слово больше не останавливает задачу",
+    "en": "Core: an undelivered word no longer stops the task"
+  },
+  "summary": {
+    "ru": "Если слово человека, напоминание или продолжение после сбоя маршрута не доходило до CLI, исполнитель задачи падал или шаг оставался в работе без хода. Теперь такой отказ ведёт себя как отказ вводной: сессия снимается, в журнале появляется отказ сессии, а шаг продолжается новой сессией.",
+    "en": "When a human word, a reminder or a continuation after a route failure never reached the CLI, the task loop died or the step stayed running with no move. Such a failure now behaves like a brief failure: the session is ended, the journal gets a session refusal, and the step continues with a new session."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Отказ отправки слова в открытую сессию записывается в журнал задачи как отказ сессии «send-undelivered» и не роняет цикл исполнителя. Сессия снимается, тот же шаг открывает новую; после трёх отказов подряд шаг завершается без результата. Сбой пинга прогрева кеша только попадает в заметки ядра: сессия остаётся, следующий тик пингует её снова.",
+        "en": "A failure to send a word into an open session is recorded in the task journal as a session refusal «send-undelivered» and no longer kills the task loop. The session is ended and the same step opens a new one; after three refusals in a row the step ends without an outcome. A failed cache keep-warm ping is only noted in the core log: the session stays and the next tick pings it again."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Запись в сессию после сбоя канала больше не теряется и не дублируется: запись в свежую сессию повторяется тем же номером команды, поздно подключившийся канал освобождается, а мёртвый канал хоста не используется повторно. Сессия, прикреплённая после перезапуска ядра, чья вводная уже дошла, не снимается из-за отказа повтора вводной.",
+        "en": "A write to a session after a channel failure is no longer lost or duplicated: a write to a fresh session is retried under the same command number, a late-connected channel is released, and a dead host channel is not reused. A session reattached after a core restart whose brief was already delivered is not ended because the resend of the brief failed."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Вопрос исчерпанного числа кругов задаётся, даже если список открытых требований прочитать не удалось: он уходит без этого списка.",
+        "en": "The question about an exhausted round count is asked even when the list of open requirements could not be read: it goes out without that list."
+      }
+    }
+  ]
+}

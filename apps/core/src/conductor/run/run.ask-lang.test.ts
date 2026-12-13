@@ -112,8 +112,8 @@ describe('conductor questions follow the task language', () => {
     await s.until(() => s.port.sessions.size === 1);
     const [stepId] = workStep(s)!;
     s.port.usage(stepId, { input: 90, output: 20 });
-    await s.until(() => openAsk(s.task, 'budget-tokens:') !== undefined);
-    const askId = openAsk(s.task, `budget-tokens:${stepId}:100`)!;
+    await s.until(() => openAsk(s.task, 'budget-tok:') !== undefined);
+    const askId = openAsk(s.task, `budget-tok:${stepId}:100`)!;
     const a = asked(s, askId);
     expect(a.question).toBe('Step “Work” ran over its token budget (110 of 100). Extend it?');
     expect(a.options).toEqual(['Extend the limit', 'Stop the step']);

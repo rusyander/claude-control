@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { accountLabel } from '../src/account.ts';
+import { currencyOf, isCurrencyCode } from '../src/currency.ts';
+import { createIdSource } from '../src/ids.ts';
+
+describe('currency and labels', () => {
+  it('knows the supported currency codes', () => {
+    expect(isCurrencyCode('EUR')).toBe(true);
+    expect(isCurrencyCode('eur')).toBe(false);
+    expect(isCurrencyCode('toString')).toBe(false);
+    expect(currencyOf('GBP').symbol).toBe('£');
+    expect(() => currencyOf('XYZ')).toThrow('unknown currency: XYZ');
+  });
+
+  it('labels accounts with kind and currency', () => {
+    const account = { id: 'a', name: 'Rainy day', kind: 'savings', currency: 'RUB' } as const;
+    expect(accountLabel({ ...account, archived: false })).toBe('Rainy day (Savings, RUB)');
+    expect(accountLabel({ ...account, archived: true })).toBe('Rainy day (Savings, RUB) [archived]');
+  });
+
+  it('issues sequential padded ids', () => {
+    const ids = createIdSource('acc', 9);
+    expect([ids.next(), ids.next()]).toEqual(['acc-0009', 'acc-0010']);
+  });
+});

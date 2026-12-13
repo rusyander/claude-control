@@ -1,0 +1,157 @@
+diff --git a/packages/cli/src/commands/balance.ts b/packages/cli/src/commands/balance.ts
+index 1d2ed71..ac4b51c 100644
+--- a/packages/cli/src/commands/balance.ts
++++ b/packages/cli/src/commands/balance.ts
+@@ -1,14 +1,24 @@
+-import { accountLabel, balanceOf, formatAmount, type Ledger } from '@ledgerly/core-lib';
+-import type { ParsedArgs } from '../args.ts';
++import { balanceOf, formatAmount, type Account, type Ledger } from '@ledgerly/core-lib';
++import type { Lang, ParsedArgs } from '../args.ts';
+ import { renderJson, renderTable } from '../format.ts';
+ import { t } from '../messages.ts';
+ 
++/** `Wallet (Cash, EUR)` with the account kind in the chosen language. */
++function label(account: Account, lang: Lang): string {
++  return t(lang, 'account.label', {
++    name: account.name,
++    kind: t(lang, `kind.${account.kind}`),
++    currency: account.currency,
++  });
++}
++
+ export function balanceCommand(ledger: Ledger, args: ParsedArgs): string {
+   const accounts = [...ledger.accounts.values()].filter((a) => !a.archived);
+   if (args.json) {
+     return renderJson(accounts.map((a) => ({ id: a.id, balance: balanceOf(ledger, a.id) })));
+   }
+   if (accounts.length === 0) return t(args.lang, 'balance.empty');
+-  const rows = accounts.map((a) => [accountLabel(a), formatAmount(balanceOf(ledger, a.id))]);
+-  return `${t(args.lang, 'balance.header')}\n\n${renderTable(['Account', 'Balance'], rows)}`;
++  const rows = accounts.map((a) => [label(a, args.lang), formatAmount(balanceOf(ledger, a.id))]);
++  const header = [t(args.lang, 'balance.col.account'), t(args.lang, 'balance.col.balance')];
++  return `${t(args.lang, 'balance.header')}\n\n${renderTable(header, rows)}`;
+ }
+diff --git a/packages/cli/src/commands/report.ts b/packages/cli/src/commands/report.ts
+index 50e2712..4c909a5 100644
+--- a/packages/cli/src/commands/report.ts
++++ b/packages/cli/src/commands/report.ts
+@@ -22,5 +22,9 @@ export function reportCommand(ledger: Ledger, args: ParsedArgs): string {
+     const [month, account] = key.split(' ');
+     return [month ?? '', account ?? '', formatAmount(sum)];
+   });
+-  return `${t(args.lang, 'report.header')}\n\n${renderTable(['Month', 'Account', 'Inflow'], rows)}`;
++  const header = ['report.col.month', 'report.col.account', 'report.col.inflow'] as const;
++  return `${t(args.lang, 'report.header')}\n\n${renderTable(
++    header.map((key) => t(args.lang, key)),
++    rows,
++  )}`;
+ }
+diff --git a/packages/cli/src/commands/transfer.ts b/packages/cli/src/commands/transfer.ts
+index 4166f85..a4cf37f 100644
+--- a/packages/cli/src/commands/transfer.ts
++++ b/packages/cli/src/commands/transfer.ts
+@@ -18,7 +18,8 @@ export function transferCommand(
+   const to = args.flags.to ?? '';
+   const source = ledger.accounts.get(from);
+   if (!source) {
+-    return { ledger, ok: false, output: t(args.lang, 'transfer.rejected', { reason: `unknown account ${from}` }) };
++    const reason = t(args.lang, 'transfer.unknownAccount', { id: from });
++    return { ledger, ok: false, output: t(args.lang, 'transfer.rejected', { reason }) };
+   }
+   const amount = money(parseAmount(args.flags.amount ?? ''), source.currency);
+   try {
+diff --git a/packages/cli/src/messages.ts b/packages/cli/src/messages.ts
+index 073653a..05d265d 100644
+--- a/packages/cli/src/messages.ts
++++ b/packages/cli/src/messages.ts
+@@ -3,9 +3,20 @@ import type { Lang } from './args.ts';
+ const EN = {
+   'balance.header': 'Balances',
+   'balance.empty': 'No accounts yet.',
++  'balance.col.account': 'Account',
++  'balance.col.balance': 'Balance',
++  'account.label': '{name} ({kind}, {currency})',
++  'kind.cash': 'Cash',
++  'kind.card': 'Card',
++  'kind.savings': 'Savings',
++  'kind.external': 'External',
+   'transfer.done': 'Transferred {amount} from {from} to {to}.',
+   'transfer.rejected': 'Transfer rejected: {reason}',
++  'transfer.unknownAccount': 'unknown account {id}',
+   'report.header': 'Monthly totals',
++  'report.col.month': 'Month',
++  'report.col.account': 'Account',
++  'report.col.inflow': 'Inflow',
+   'help.usage': 'Usage: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
+ } as const;
+ 
+@@ -14,9 +25,20 @@ export type MessageKey = keyof typeof EN;
+ const RU: Record<MessageKey, string> = {
+   'balance.header': 'Остатки',
+   'balance.empty': 'Счетов пока нет.',
++  'balance.col.account': 'Счёт',
++  'balance.col.balance': 'Остаток',
++  'account.label': '{name} ({kind}, {currency})',
++  'kind.cash': 'Наличные',
++  'kind.card': 'Карта',
++  'kind.savings': 'Накопительный',
++  'kind.external': 'Внешний',
+   'transfer.done': 'Переведено {amount} со счёта {from} на {to}.',
+   'transfer.rejected': 'Перевод отклонён: {reason}',
++  'transfer.unknownAccount': 'неизвестный счёт {id}',
+   'report.header': 'Итоги по месяцам',
++  'report.col.month': 'Месяц',
++  'report.col.account': 'Счёт',
++  'report.col.inflow': 'Поступления',
+   'help.usage': 'Запуск: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
+ };
+ 
+diff --git a/packages/web/src/components/accountList.ts b/packages/web/src/components/accountList.ts
+index 423bbe7..6cebabc 100644
+--- a/packages/web/src/components/accountList.ts
++++ b/packages/web/src/components/accountList.ts
+@@ -7,7 +7,7 @@ export function accountList(ledger: Ledger, locale: Locale): string {
+   const accounts = [...ledger.accounts.values()];
+   if (accounts.length === 0) {
+     // TODO(proof:web-empty-state): show an empty state with a call to action instead of a bare line.
+-    return '<p class="accounts accounts--empty">No accounts</p>';
++    return `<p class="accounts accounts--empty">${translate(locale, 'accounts.empty')}</p>`;
+   }
+   const items = accounts.map((a) => {
+     const archived = a.archived ? ` <em>${translate(locale, 'accounts.archived')}</em>` : '';
+diff --git a/packages/web/src/i18n/en.ts b/packages/web/src/i18n/en.ts
+index 8f88e83..3aa5260 100644
+--- a/packages/web/src/i18n/en.ts
++++ b/packages/web/src/i18n/en.ts
+@@ -2,6 +2,7 @@ export const en = {
+   'app.title': 'Ledgerly',
+   'accounts.heading': 'Accounts',
+   'accounts.archived': 'archived',
++  'accounts.empty': 'No accounts',
+   'transfer.heading': 'New transfer',
+   'transfer.from': 'From',
+   'transfer.to': 'To',
+diff --git a/packages/web/src/i18n/index.ts b/packages/web/src/i18n/index.ts
+index 05c9201..5c68c75 100644
+--- a/packages/web/src/i18n/index.ts
++++ b/packages/web/src/i18n/index.ts
+@@ -6,7 +6,6 @@ export type { MessageKey };
+ 
+ const CATALOGS: Record<Locale, Record<MessageKey, string>> = { en, ru };
+ 
+-// TODO(proof:i18n-sweep): move the hard-coded component strings (empty list, form errors) into the catalogs.
+ export function translate(locale: Locale, key: MessageKey): string {
+   return CATALOGS[locale][key];
+ }
+diff --git a/packages/web/src/i18n/ru.ts b/packages/web/src/i18n/ru.ts
+index d42daf1..6538d63 100644
+--- a/packages/web/src/i18n/ru.ts
++++ b/packages/web/src/i18n/ru.ts
+@@ -4,6 +4,7 @@ export const ru: Record<MessageKey, string> = {
+   'app.title': 'Ledgerly',
+   'accounts.heading': 'Счета',
+   'accounts.archived': 'в архиве',
++  'accounts.empty': 'Счетов пока нет',
+   'transfer.heading': 'Новый перевод',
+   'transfer.from': 'Откуда',
+   'transfer.to': 'Куда',

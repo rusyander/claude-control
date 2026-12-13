@@ -11,18 +11,11 @@
  * сверху, как писал прежний шлюз.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-
-async function freePort() {
-  const server = createServer();
-  await new Promise((done) => server.listen(0, '127.0.0.1', () => done()));
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
-  await new Promise((done) => server.close(() => done()));
-  return port;
-}
+// Порт шлюза называется хосту звеньев номером ДО привязки: вне эфемерного диапазона, иначе
+// освобождённый порт 0 ОС отдала бы соседу раньше, чем шлюз его займёт.
+import { freePort } from './throwaway-stand.mjs';
 
 export function coreGateway() {
   let host;
@@ -53,7 +46,10 @@ export function coreGateway() {
     const deadline = Date.now() + 5_000;
     for (;;) {
       const status = await control({ op: 'status' });
-      if (status.ok && status.status.userGateway?.state === 'listening') return;
+      const gateway = status.ok ? status.status.userGateway : undefined;
+      if (gateway?.state === 'listening') return;
+      if (gateway?.state === 'waiting' && gateway.lastError === 'EADDRINUSE')
+        throw Object.assign(new Error(`порт ${port} шлюза занят`), { code: 'EADDRINUSE' });
       if (Date.now() > deadline) throw new Error('шлюз ядра не начал слушать порт');
       await new Promise((done) => setTimeout(done, 30));
     }
@@ -69,8 +65,17 @@ export function coreGateway() {
       const read = readToken(join(home, 'hops', 'control.token'));
       if (!('value' in read)) throw new Error('токен управления хоста звеньев не читается');
       token = read.value;
-      port = wanted || (await freePort());
-      await apply();
+      // Свой номер занят всё же (сосед назвал тот же) — другой, не больше пяти раз; названный
+      // вызывающим порт не подменяется.
+      for (let attempt = 1; ; attempt += 1) {
+        port = wanted || (await freePort());
+        try {
+          await apply();
+          break;
+        } catch (error) {
+          if (wanted || error.code !== 'EADDRINUSE' || attempt >= 5) throw error;
+        }
+      }
       running = true;
     },
     /** Контур поменялся в `state.json` — пересобрать маршруты, как ядро по наблюдателю. */

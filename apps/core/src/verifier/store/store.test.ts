@@ -302,4 +302,22 @@ describe('verifier/store', () => {
     expect(loadVerifyKey(broken)).toEqual({ unknown: expect.stringContaining('garbage') });
     expect(storeRoot(join('x', '.git'))).toBe(join('x', '.git', 'agentdeck-verify', 'v2'));
   });
+
+  it('namedPresent (rr-l-01 residual): the field is signed and read back; a record without it still reads', () => {
+    const store = fresh('named-present');
+    const red = { verdict: { kind: 'fail', reason: 'red' }, exit: 1 } as const;
+    const withField = idOf(store.write(draft({ ...red, namedPresent: ['.env.local'] }), 'r'));
+    const without = idOf(store.write(draft({ ...red, startedAt: 2_000 }), 'r'));
+    const got = store.byKey(draft().key);
+    const byId = new Map('value' in got ? got.value.map((r) => [r.id, r]) : []);
+    expect(byId.get(withField)?.namedPresent).toEqual(['.env.local']);
+    expect(byId.get(without)).toBeDefined();
+    expect(byId.get(without)).not.toHaveProperty('namedPresent');
+    // Подпись покрывает поле: подмена списка — запись с плохой подписью, не зелёная.
+    const file = join(store.root, 'records', withField.slice(0, 2), `${withField}.json`);
+    const rec = JSON.parse(readFileSync(file, 'utf8')) as CheckRecord;
+    rmSync(file);
+    writeFileSync(file, JSON.stringify({ ...rec, namedPresent: ['other.txt'] }));
+    expect(store.record(withField)).toEqual({ unknown: expect.stringContaining('bad signature') });
+  });
 });

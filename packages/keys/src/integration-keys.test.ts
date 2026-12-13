@@ -8,4 +8,11 @@ describe('integration key id', () => {
     expect(integrationKeyId('gitlab')).toBe('int:gitlab');
     expect(integrationKeyId('github')).toBe('int:github');
   });
+
+  it('primary connection (id = kind) keeps the old key; an extra connection gets its own', () => {
+    expect(integrationKeyId('jira', 'jira')).toBe('int:jira');
+    expect(integrationKeyId('jira', '')).toBe('int:jira');
+    expect(integrationKeyId('jira', 'client-b')).toBe('int:jira:client-b');
+    expect(integrationKeyId('gitlab', 'client-b')).not.toBe(integrationKeyId('jira', 'client-b'));
+  });
 });

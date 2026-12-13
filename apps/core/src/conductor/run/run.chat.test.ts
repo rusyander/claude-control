@@ -5,7 +5,7 @@ import type { CommandProof } from '../../policy/authority/authority.ts';
 import { processCommand } from '../commands.ts';
 import { commandEnv } from '../commands/__fixtures__/command-env.ts';
 import { presetStep } from '../scenario/presets.ts';
-import { stand, type Stand } from './__fixtures__/run-harness.ts';
+import { stand, type Script, type Stand } from './__fixtures__/run-harness.ts';
 
 /**
  * Пресет `chat@1` (этап 10) на настоящем цикле дирижёра, свёртке и входе команд: шаг чата открыт
@@ -67,6 +67,38 @@ describe('preset chat@1: the chat step stays open between turns', () => {
     expect(s.task.state.steps[stepId]!.reason).toBe(`end-chat: ${end.cmdId}`);
     expect(s.port.ends).toEqual([{ sessionId: [...s.port.sessions.keys()][0], mode: 'soft' }]);
     expect(s.task.state.ended).toBe('done');
+    await s.stop();
+  });
+
+  it('F-21 end-chat whose session end the host refuses (host unreachable): the step still closes done/human and the task ends on that pass — no other wake needed, no perform.failed, the failed end named session.end-failed with its reason cut to 300 chars, no second end', async () => {
+    const notes: { event: string; data: Record<string, unknown> }[] = [];
+    const script: Script = {
+      model: { 'chat:0': 'silent' },
+      note: (event, data) => notes.push({ event, data }),
+    };
+    const s = await stand({ id: 'chat', version: 1 }, script);
+    await s.until(() => s.port.sessions.size === 1);
+    const stepId = Object.keys(s.task.state.steps)[0]!;
+    const [sessionId] = [...s.port.sessions.keys()];
+    s.port.turnEnd(stepId);
+    s.run.wake();
+    await settle();
+    script.endRejects = new Error(`host unreachable ${'z'.repeat(400)}`);
+    const end = await command(s, 'end-chat', { stepId });
+    expect(end).toMatchObject({ status: 'applied' });
+    s.run.wake();
+    await s.until((t) => t.state.ended !== null, 2_000);
+    expect(s.task.state.steps[stepId]).toMatchObject({ state: 'done', basis: 'human' });
+    expect(s.task.state.ended).toBe('done');
+    expect(s.port.ends).toEqual([{ sessionId, mode: 'soft' }]);
+    const failed = notes.filter((n) => n.event === 'session.end-failed');
+    expect(failed).toEqual([
+      {
+        event: 'session.end-failed',
+        data: { stepId, sessionId, reason: `host unreachable ${'z'.repeat(300 - 17)}` },
+      },
+    ]);
+    expect(notes.map((n) => n.event)).not.toContain('perform.failed');
     await s.stop();
   });
 

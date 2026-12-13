@@ -43,23 +43,49 @@ export interface RuntimeDeps {
   home: string;
 }
 
-const EXEC_TIMEOUT_MS = 5000;
+/**
+ * Срок пробы утилиты и срок единственного повтора после снятия по сроку. `go version` в
+ * спокойной машине — 0,1 с, но под насыщенной нагрузкой (десятки процессов на всех ядрах) не
+ * укладывался в 5 с: проба отдавала «нет такой утилиты», шаг подготовки молча пропускался
+ * («go не найден»), а `go.mod` оставался нетронутым (замер 23.11: 24 параллельных `go version`
+ * при 64 занятых потоках — 24 из 24 снято по сроку). Отказ запуска (нет файла, код ≠ 0)
+ * приходит сразу и не повторяется, поэтому повтор стоит времени только там, где проба зависла.
+ */
+export interface ExecLimits {
+  timeoutMs: number;
+  retryTimeoutMs: number;
+}
+const EXEC_LIMITS: ExecLimits = { timeoutMs: 5000, retryTimeoutMs: 30_000 };
 
-export function realRuntimeDeps(env: NodeJS.ProcessEnv = process.env): RuntimeDeps {
+export function realRuntimeDeps(
+  env: NodeJS.ProcessEnv = process.env,
+  limits: ExecLimits = EXEC_LIMITS,
+): RuntimeDeps {
+  const attempt = (
+    file: string,
+    args: string[],
+    runEnv: NodeJS.ProcessEnv,
+    timeout: number,
+  ): Promise<{ out?: string; timedOut: boolean }> =>
+    new Promise((done) => {
+      try {
+        execFile(file, args, { env: runEnv, timeout, windowsHide: true }, (error, stdout, stderr) =>
+          done(
+            error
+              ? { timedOut: error.killed === true }
+              : { out: `${stdout}${stderr}`.trim(), timedOut: false },
+          ),
+        );
+      } catch {
+        done({ timedOut: false });
+      }
+    });
   return {
-    exec: (file, args, runEnv) =>
-      new Promise((done) => {
-        try {
-          execFile(
-            file,
-            args,
-            { env: runEnv, timeout: EXEC_TIMEOUT_MS, windowsHide: true },
-            (error, stdout, stderr) => done(error ? undefined : `${stdout}${stderr}`.trim()),
-          );
-        } catch {
-          done(undefined);
-        }
-      }),
+    exec: async (file, args, runEnv) => {
+      const first = await attempt(file, args, runEnv, limits.timeoutMs);
+      if (!first.timedOut) return first.out;
+      return (await attempt(file, args, runEnv, limits.retryTimeoutMs)).out;
+    },
     env,
     platform: process.platform,
     home: homedir(),

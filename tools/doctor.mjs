@@ -1,9 +1,12 @@
 /**
- * Проверка окружения перед запуском: `pnpm run doctor` (голое `pnpm doctor` — встроенная
- * команда pnpm 10: ничего не печатает и выходит 0, этот скрипт не запускается).
+ * Проверка окружения перед запуском: `pnpm run doctor` или `node tools/doctor.mjs` (голое
+ * `pnpm doctor` — встроенная команда pnpm, с 11.14 — своя диагностика pnpm; этот скрипт она не
+ * запускает). Глобальный pnpm, что не переключается на прибитый, роняет и `pnpm run doctor` —
+ * тогда только `node tools/doctor.mjs`.
  *
  * Одна команда на любой системе отвечает на вопрос «почему не работает».
- * Ничего не чинит и ничего не пишет на диск — только смотрит и объясняет.
+ * Ничего не чинит и ничего не пишет на диск — только смотрит и объясняет (кроме пробы удаления
+ * во временном каталоге: её каталоги убираются тут же).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,8 +14,11 @@ import { homedir, platform, release } from 'node:os';
 import { join, dirname } from 'node:path';
 import { BRAND_SLUG, panelHomeDirPath, panelHomeFile } from '../apps/server/src/lib/brand.mjs';
 import { keychainServiceNames } from '../apps/server/src/lib/keychain-names.mjs';
+import { nodeVersionVerdict } from '../apps/server/src/lib/node-floor.mjs';
 import { posixPathMatches } from '../apps/server/src/lib/path-lookup.mjs';
+import { pnpmPinOf, pnpmSwitchVerdict } from '../apps/server/src/lib/pnpm-switch.mjs';
 import { PROVIDER_CLI_NAMES } from '../apps/server/src/lib/provider-cli-names.mjs';
+import { probeRmSync } from '../packages/fs-repair/src/rm-sync.mjs';
 
 const OS_NAME = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[platform()] ?? platform();
 
@@ -23,15 +29,33 @@ const ok = (title, detail) => add('ok', title, detail);
 const warn = (title, detail) => add('warn', title, detail);
 const fail = (title, detail) => add('fail', title, detail);
 
-// === Node ===
-const [major, minor] = process.versions.node.split('.').map(Number);
-const nodeOk = major > 22 || (major === 22 && minor >= 6);
-(nodeOk ? ok : fail)(
-  `Node.js ${process.versions.node}`,
-  nodeOk
-    ? undefined
-    : 'Нужен 22.6 или новее: сервер запускается с --experimental-strip-types. Поставьте через nvm (в проекте есть .nvmrc).',
-);
+// === Node === (граница и её причины — apps/server/src/lib/node-floor.mjs, там же тест)
+const nodeVerdict = nodeVersionVerdict(process.versions.node);
+add(nodeVerdict.status, `Node.js ${process.versions.node}`, nodeVerdict.detail);
+
+// === Удаление файлов: Node 23.0–24.13 на Windows молча не удаляет нелатинские пути ===
+//
+// Проба та же, что у сервера и ядра на старте (`packages/fs-repair`): настоящее удаление во
+// временном каталоге и чтение назад; свои каталоги проба убирает сама. Не блокирует: панель
+// чинит удаление у себя в процессе.
+const RM_FAULTS = {
+  'non-ascii': 'пути с нелатинскими буквами (молча)',
+  'dir-link': 'ссылки на каталоги (битую оставляет молча, живую без recursive — с ошибкой)',
+};
+const rmProbe = probeRmSync();
+if (rmProbe.state === 'healthy') {
+  ok('Удаление файлов (fs.rmSync) работает, в том числе с нелатинскими путями');
+} else if (rmProbe.state === 'broken') {
+  warn(
+    `Node.js ${process.versions.node}: fs.rmSync не удаляет ${rmProbe.faults.map((f) => RM_FAULTS[f]).join(' и ')}`,
+    'Панель, ядро и команды pnpm из tools/ чинят это у себя в процессе (удаление поштучно). Рекомендуется Node 22 LTS или 24.14+.',
+  );
+} else {
+  warn(
+    'Проверить удаление файлов не удалось',
+    `${rmProbe.reason ?? 'временный каталог недоступен'} — панель оставит стандартное удаление Node.`,
+  );
+}
 
 // === Провайдеры: какой выбран и чьи CLI есть в PATH ===
 //
@@ -130,6 +154,29 @@ for (const [label, port] of ports) {
 // === Зависимости ===
 if (existsSync(join(process.cwd(), 'node_modules'))) ok('Зависимости установлены');
 else fail('Зависимости не установлены', 'Выполните: pnpm install');
+
+// === pnpm: глобальный переключается на прибитый в packageManager ===
+//
+// Версия спрашивается из домашнего каталога: там пин проекта не действует, и отвечает сам
+// глобальный pnpm, а не прибитый, на который он переключился бы. Граница и причины —
+// apps/server/src/lib/pnpm-switch.mjs, там же тест.
+const pnpmPin = pnpmPinOf(readRootPackageManager());
+if (pnpmPin) {
+  let globalPnpm;
+  try {
+    globalPnpm = execFileSync(platform() === 'win32' ? 'pnpm.cmd --version' : 'pnpm --version', {
+      cwd: homedir(),
+      encoding: 'utf8',
+      timeout: 20_000,
+      shell: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    globalPnpm = undefined;
+  }
+  const verdict = pnpmSwitchVerdict(globalPnpm, pnpmPin);
+  add(verdict.status, verdict.title, verdict.detail);
+}
 
 // === Длинные пути Windows: без них параллельные копии показывают ложные удаления ===
 //
@@ -316,6 +363,16 @@ function readChosenProvider() {
 
 function cliName(item) {
   return platform() === 'win32' ? item.windowsCommand : item.command;
+}
+
+/** Поле `packageManager` корневого package.json репозитория; не прочиталось — undefined. */
+function readRootPackageManager() {
+  try {
+    return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+      .packageManager;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Первая копия CLI в PATH (`where` / обход PATH) или undefined. */

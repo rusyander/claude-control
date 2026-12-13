@@ -54,12 +54,16 @@ const LOCAL_LIMIT_ENV: readonly string[] =
  * набора, проект тестов группы. С маршрута локальной модели — её окно и сроки (`LOCAL_LIMIT_ENV`) и
  * поиск инструментов через шлюз (`LOCAL_GATEWAY_RUN_ENV`, L7): без них Claude Code считает окно
  * облачным, не сжимает историю вовремя и рвёт законный разбор длинного промпта (s10 G13 p7).
- * Прочие (адрес контура, рычаги экономии группы) ядро решает само.
+ * Модель субагентов набора (`KIT_CLAUDE_MODEL_ENV`: Sonnet в «только набор» и «ваши и набор») —
+ * тоже: без неё сеанс ядра пускал субагентов на модели сеанса, вопреки справке (F-04). Судья ядра
+ * видит её в окружении запуска сеанса. Прочие (адрес контура, рычаги экономии группы) ядро решает само.
  */
 export const CARRIED_ENV: readonly string[] = [
   ...new Set([
     KIT_VARIANT_VAR,
     TESTS_PROJECT_ENV,
+    'CLAUDE_CODE_SUBAGENT_MODEL',
+    'CLAUDE_CODE_SUBAGENT_MODEL_FORCE',
     'BASH_MAX_OUTPUT_LENGTH',
     'CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS',
     'CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY',

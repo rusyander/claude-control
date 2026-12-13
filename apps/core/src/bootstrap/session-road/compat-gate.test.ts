@@ -1,6 +1,6 @@
-import { createServer } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import type { CompatPolicy } from '@agentdeck/contracts/core/routes';
+import { deadPort } from '../../__fixtures__/dead-port.ts';
 import type { CliAdapter } from '../../adapters/index.ts';
 import { createPlaceholderAdapter } from '../../adapters/placeholder/placeholder.ts';
 import { claudeRunFacts } from '@agentdeck/providers/claude';
@@ -20,16 +20,6 @@ import {
  * (`preToolHooks`/`denyOverlay`) и причина «сервер человека лежит» доходят до решения настоящим
  * путём — настоящий маршрут `local:user` на порту, где никто не слушает, его проба, судья, запись.
  */
-
-async function deadPort(): Promise<number> {
-  return new Promise((resolve) => {
-    const server = createServer();
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as { port: number };
-      server.close(() => resolve(port));
-    });
-  });
-}
 
 const policy = (route: string): CompatPolicy => ({
   allowed: [{ adapter: 'claude', route, modelPattern: '*' }],
@@ -109,7 +99,7 @@ describe('compat gate — facts the session road feeds the judge (stage 10)', ()
 
   it('a model outside the route list is refused model_absent, and the step reason names the model and the route', async () => {
     const stub = createStubRoute({ name: 'x', script: ['x'] });
-    const facts = await compatFactsOf(stub, 'gpt-4o');
+    const facts = await compatFactsOf(stub, 'gpt-6.1-sol');
     const decision = compat(
       compatAdapterOf(adapterWith(true, true)),
       facts.route,
@@ -118,9 +108,11 @@ describe('compat gate — facts the session road feeds the judge (stage 10)', ()
     );
     expect(decision).toMatchObject({ kind: 'refused', code: 'model_absent' });
     const code = decision.kind === 'refused' ? decision.code : '';
-    expect(compatRefusalReason(code, 'gpt-4o', stub.id)).toBe(
-      `compat refused: model_absent: model gpt-4o is not in the model list of route ${stub.id}`,
+    expect(compatRefusalReason(code, 'gpt-6.1-sol', stub.id)).toBe(
+      `compat refused: model_absent: model gpt-6.1-sol is not in the model list of route ${stub.id}`,
     );
-    expect(compatRefusalReason('no_channel', 'gpt-4o', stub.id)).toBe('compat refused: no_channel');
+    expect(compatRefusalReason('no_channel', 'gpt-6.1-sol', stub.id)).toBe(
+      'compat refused: no_channel',
+    );
   });
 });

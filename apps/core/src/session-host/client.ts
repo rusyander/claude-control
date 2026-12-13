@@ -42,7 +42,18 @@ export type AttachOutcome =
 export interface AttachDeps {
   probe?: LivenessProbe;
   helloTimeoutMs?: number;
+  /** Срок подтверждения одной записи ввода (`HostConnection.send`); по умолчанию `HOST_ACK_TIMEOUT_MS`. */
+  ackTimeoutMs?: number;
 }
+
+/**
+ * Срок подтверждения записи ввода (D4). Хост шлёт ack, когда ОС приняла запись в stdin CLI
+ * (F-22): CLI, который stdin не читает, держит запись больше буфера канала — и ack — без конца, и
+ * отправка (а с ней шаг) висела. Обычный ack — миллисекунды; 30 с, как у подключения, не спутают
+ * его с остановкой цикла событий (до 17 с в прогоне 20.11). Срок вышел — неудача записи: канал
+ * закрывается (ждущие на нём получают отказ), повтор решает насос новым подключением.
+ */
+export const HOST_ACK_TIMEOUT_MS = 30_000;
 
 type Read<T> = { value: T } | { absent: true } | { unknown: string };
 
@@ -166,13 +177,16 @@ export class HostConnection {
   private readonly acks = new Map<string, PendingAck>();
   private stopping: Promise<HostStopReport> | undefined;
   private stopWaiter:
-    { done: (report: HostStopReport) => void; fail: (e: Error) => void } | undefined;
+    | { done: (report: HostStopReport) => void; fail: (e: Error) => void }
+    | undefined;
   private exitListeners: ((exit: ExitRecord) => void)[] = [];
   private closedError: Error | undefined;
+  private readonly ackTimeoutMs: number;
   exit: ExitRecord | null = null;
 
-  constructor(socket: Socket) {
+  constructor(socket: Socket, options: { ackTimeoutMs?: number } = {}) {
     this.socket = socket;
+    this.ackTimeoutMs = options.ackTimeoutMs ?? HOST_ACK_TIMEOUT_MS;
     // Канал закрылся — ждущие ответа получают отказ, а не вечное ожидание: ввод без ack
     // ядро повторит тем же cmdId после нового подключения (хост отбросит дубль).
     socket.on('close', () => {
@@ -189,6 +203,11 @@ export class HostConnection {
   private gone(): Error | undefined {
     if (this.closedError) return this.closedError;
     return this.socket.destroyed ? new Error('host channel closed') : undefined;
+  }
+
+  /** Канал закрыт (с любой стороны): отправка на нём упадёт, держать его незачем. */
+  get isGone(): boolean {
+    return this.gone() !== undefined;
   }
 
   /** Сообщение хоста (вызывает подключение; снаружи не нужен). */
@@ -215,7 +234,8 @@ export class HostConnection {
   /**
    * Ввод в stdin CLI; `dup: true` — этот cmdId уже применён, второго ввода не было. Хост ввод
    * не записал — `InputRefused` (core-s2 F-22). Тот же cmdId, пока ответа нет, получает тот же
-   * исход, а не второе ожидание, затирающее первое (F-99).
+   * исход, а не второе ожидание, затирающее первое (F-99). Ack нет `ackTimeoutMs` — отказ записи и
+   * закрытый канал (D4): поздний ack приходит в закрытый канал, второго исхода нет.
    */
   send(cmdId: string, data: string): Promise<{ dup: boolean }> {
     const pending = this.acks.get(cmdId);
@@ -223,9 +243,27 @@ export class HostConnection {
     const gone = this.gone();
     if (gone) return Promise.reject(gone);
     let settle: Pick<PendingAck, 'done' | 'fail'> | undefined;
+    // Исход приходит не раньше следующего тика — `timer` к нему уже задан ниже. Любой исход (ack,
+    // отказ, ошибка записи, закрытие канала) снимает таймер здесь.
     const promise = new Promise<{ dup: boolean }>((resolve, reject) => {
-      settle = { done: (dup) => resolve({ dup }), fail: reject };
+      settle = {
+        done: (dup) => {
+          clearTimeout(timer);
+          resolve({ dup });
+        },
+        fail: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      };
     });
+    // Ожидание снимается с карты сразу, не обработчиком закрытия (тот приходит позже): повтор того же
+    // cmdId до него получил бы уже решённый срок ack, а не закрытый канал (F-76). Поздний ack — ничто.
+    const timer = setTimeout(() => {
+      if (this.acks.get(cmdId) === ack) this.acks.delete(cmdId);
+      ack.fail(new Error(`host ack for ${cmdId} timed out after ${this.ackTimeoutMs} ms`));
+      this.socket.destroy();
+    }, this.ackTimeoutMs);
     const ack: PendingAck = { promise, ...(settle as Pick<PendingAck, 'done' | 'fail'>) };
     this.acks.set(cmdId, ack);
     this.socket.write(encode({ t: 'input', cmdId, data }), (error) => {
@@ -285,14 +323,24 @@ function open(
   record: HostRecord,
   token: string,
   timeoutMs: number,
+  ackTimeoutMs: number | undefined,
 ): Promise<{ connection: HostConnection } | { error: string }> {
   return new Promise((done) => {
     const socket = connect(record.channel);
-    const connection = new HostConnection(socket);
+    const connection = new HostConnection(
+      socket,
+      ackTimeoutMs === undefined ? {} : { ackTimeoutMs },
+    );
     let welcomed = false;
+    // Срок судится после чтения канала (`setImmediate` — за фазой ввода того же круга): по выходе
+    // из остановки цикла событий (ядро под нагрузкой замирало на 7–10 с, dry11) таймеры идут раньше
+    // ввода, и приветствие, уже лежащее в канале, проигрывало сроку — сессия выходила `unknown`.
     const timer = setTimeout(() => {
-      socket.destroy();
-      done({ error: 'no welcome from host' });
+      setImmediate(() => {
+        if (welcomed) return;
+        socket.destroy();
+        done({ error: 'no welcome from host' });
+      });
     }, timeoutMs);
     socket.on('error', (error) => {
       clearTimeout(timer);
@@ -363,7 +411,7 @@ export async function attachSession(dir: string, deps: AttachDeps = {}): Promise
   } catch (error) {
     return { state: 'unknown', reason: `token: ${reasonOf(error)}` };
   }
-  const opened = await open(record, token, deps.helloTimeoutMs ?? 5_000);
+  const opened = await open(record, token, deps.helloTimeoutMs ?? 5_000, deps.ackTimeoutMs);
   if ('error' in opened) {
     // Уходящий хост пишет исход и закрывает канал, пока его pid ещё жив.
     const finished = readJson<ExitRecord>(sessionFile(dir, 'exit'));

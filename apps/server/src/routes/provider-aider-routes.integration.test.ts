@@ -38,7 +38,7 @@ function makeCtx(root: string, provider: string): ServerContext {
 }
 
 const CONFIG = `## Модель
-model: gpt-4o
+model: gpt-6.1-sol
 
 ## Файлы-конвенции
 read:
@@ -132,7 +132,7 @@ describe('aider: инструкции-список и проектный уро�
 
     const after = readFileSync(configPath, 'utf8');
     expect(after).toContain('## Файлы-конвенции');
-    expect(after).toContain('model: gpt-4o');
+    expect(after).toContain('model: gpt-6.1-sol');
     expect(after).toContain('OPENAI_API_TYPE=azure');
 
     const res = await app.inject({ method: 'GET', url: '/api/provider-instructions' });

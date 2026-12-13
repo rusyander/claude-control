@@ -15,6 +15,7 @@ import { SECRET_MASK } from '@agentdeck/dlp/secret-mask';
 import { maskSink } from '../../context/sinks/sinks.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
+import { clip } from '../../lib/clip.ts';
 import { projectRootOf } from '../../platform/paths.ts';
 import type { ModelToolDeps, SessionBinding } from './model-tools.types.ts';
 
@@ -71,7 +72,7 @@ export function handleWalkTool(
       stepId: b.stepId,
       action: call.action,
       ...(call.target ? { target: maskTarget(call.target, mask) } : {}),
-      why: cut(mask(call.why), 2000),
+      why: clip(mask(call.why), 2000),
     });
     return refuse(
       BROWSE_REFUSALS.unsupported,
@@ -219,9 +220,9 @@ async function offStand(
     stepId: b.stepId,
     action: 'other',
     ...(target ? { target: maskTarget(target, mask) } : {}),
-    why: cut(mask(why), 2000),
+    why: clip(mask(why), 2000),
   });
-  return refuse(gate.code, cut(mask(why), 2000));
+  return refuse(gate.code, clip(mask(why), 2000));
 }
 
 /** Секрет стенда: значение — в маску сессии ДО действия, чтобы любое его эхо уже пряталось. */
@@ -292,9 +293,6 @@ function maskTarget(target: BrowseTarget, mask: Mask): BrowseTarget {
   return { text: mask(target.text) };
 }
 
-const cut = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text;
-
 function nextN(task: LiveTask, stepId: string): number {
   let byStep = counters.get(task);
   if (!byStep) {
@@ -320,7 +318,7 @@ function stepRow(
   call: Record<string, unknown>,
   mask: Mask,
 ): BrowseStep {
-  const problems = outcome.problems.map((p) => cut(mask(p), PROBLEM_MAX)).slice(0, 20);
+  const problems = outcome.problems.map((p) => clip(mask(p), PROBLEM_MAX)).slice(0, 20);
   // Значение строки — то, что модель прислала (клавиша, опция, ожидаемое, адрес), не подставленное.
   let value: string | undefined;
   if (act.action === 'open') value = act.url;
@@ -333,10 +331,10 @@ function stepRow(
     n: nextN(task, b.stepId),
     action: act.action,
     ...(target ? { target } : {}),
-    ...(value !== undefined ? { value: cut(mask(value), VALUE_MAX) } : {}),
+    ...(value !== undefined ? { value: clip(mask(value), VALUE_MAX) } : {}),
     ...(secretName ? { secret: { name: secretName } } : {}),
     ...(act.action === 'expect' ? { expect: act.expect } : {}),
-    url: cut(mask(outcome.url), VALUE_MAX),
+    url: clip(mask(outcome.url), VALUE_MAX),
     checks: outcome.checks,
     ...(problems.length > 0 ? { problems } : {}),
     ok: outcome.ok,

@@ -4,6 +4,8 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(220px, 1fr);
+  // Колонка высотой со свой список: длинные «Входящие» не тянут за собой пустые соседние.
+  align-items: start;
   gap: var(--spacing-sm);
   overflow-x: auto;
   padding-bottom: var(--spacing-xs);
@@ -18,6 +20,25 @@
   border: 1px solid var(--color-border);
   border-radius: 10px;
   background: var(--color-surface-sunken);
+}
+
+// Список карточек колонки прокручивается сам: триста записей «Входящих» не растягивают доску.
+.columnList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  max-height: 72vh;
+  overflow-y: auto;
+  // Кольцо фокуса карточки (outline-offset 2px) не срезается краем прокрутки.
+  padding: 3px;
+  margin: -3px;
+}
+
+.columnFiltered {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-3xs);
 }
 
 .columnHead {
@@ -51,6 +72,62 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+}
+
+// Обёртка плитки: кнопка карточки и рядом с ней чекбокс выбора (внутрь кнопки его не положить).
+.cardWrap {
+  position: relative;
+
+  &:hover .cardSelect,
+  &:focus-within .cardSelect {
+    opacity: 1;
+  }
+}
+
+.cardSelect {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  opacity: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+
+  // Выбор начат — чекбоксы видны у всех, не только под курсором; на сенсорном экране — всегда.
+  [data-board-selecting] & {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+
+// Место справа под чекбокс: название и строка ключа не уходят под него.
+.cardPickable {
+  padding-right: 30px;
+}
+
+.cardSelected .card {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.columnSelectAll {
+  padding: 0 var(--spacing-3xs);
+}
+
+// Колонка-приёмник на время перетаскивания: рамка там, куда бросать можно.
+.columnDrop {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: -2px;
+}
+
+.columnNoDrop {
+  opacity: 0.6;
 }
 
 .cardWaiting {

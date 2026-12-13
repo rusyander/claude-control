@@ -53,6 +53,8 @@ export interface RpcAdapterDef<I extends object = object> {
   caps: AdapterCaps;
   command: string;
   ladder?: CliAdapter['ladder'];
+  /** Класс модели CLI (этап 18, `CliAdapter.capability`); нет фактов — поля нет. */
+  capability?: CliAdapter['capability'] | undefined;
   /** `false` — только маршрут с адресом модели, входа CLI нет (`CliAdapter.cliLogin`). */
   cliLogin?: false;
   readLayer(pin: Record<string, string>): ReadLayer;
@@ -122,6 +124,7 @@ export function createRpcAdapter<I extends object>(
       return commandNow();
     },
     ...(def.ladder ? { ladder: def.ladder } : {}),
+    ...(def.capability ? { capability: def.capability } : {}),
     ...(def.cliLogin === false ? { cliLogin: false as const } : {}),
     caps: def.caps,
     ...(def.ownsTranscript ? { ownsTranscript: def.ownsTranscript } : {}),

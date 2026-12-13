@@ -9,7 +9,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { shortNameRoot } from './__fixtures__/short-name-root.ts';
 import { ensureExecBit, usableShortPath, windowsShortPath, writeExecutable } from './exec-bit.ts';
 import { spawnResolved } from './spawn.ts';
 
@@ -81,7 +82,10 @@ describe('P105 exec bit — core-installed hooks and wrappers', () => {
 
 describe.skipIf(!isWin)('Windows short path for hook command words', () => {
   it('a path with spaces and an apostrophe gives a space-free 8.3 name of the same file; a missing path gives none', () => {
-    const spaced = join(dir, "dir with space's");
+    // Под корнем, где у нового каталога есть имя 8.3: temp прогона бывает на томе без 8.3 (ReFS).
+    const holder = mkdtempSync(join(shortNameRoot(), 'exec-bit-'));
+    onTestFinished(() => rmSync(holder, { recursive: true, force: true }));
+    const spaced = join(holder, "dir with space's");
     mkdirSync(spaced, { recursive: true });
     const file = join(spaced, 'probe file.txt');
     writeFileSync(file, 'same file');

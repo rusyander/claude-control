@@ -7,6 +7,7 @@ import type { LearnedStats, LearnedTable, TaskSample } from '../learned/learned.
 import {
   ESTIMATE_MIN_SAMPLES,
   LEARNED_BUDGET_FACTOR,
+  LEARNED_BUDGET_MIN_RUNS,
   budgetState,
   decideBudget,
   estimateFromHistory,
@@ -63,6 +64,19 @@ describe('G10 decideBudget', () => {
       limits: { tokens: { value: null, source: 'none' } },
     });
     expect(decideBudget(input({ learned: null })).numbers.tokensLimit).toBe(-1);
+  });
+
+  it('fewer than LEARNED_BUDGET_MIN_RUNS runs → no learned limit (p90 of one run is not a p90)', () => {
+    expect(LEARNED_BUDGET_MIN_RUNS).toBe(3);
+    for (const runs of [1, 2])
+      expect(decideBudget(input({ learned: stats({ runs }) })).limits.tokens).toEqual({
+        value: null,
+        source: 'none',
+      });
+    expect(decideBudget(input({ learned: stats({ runs: 3 }) })).limits.tokens).toEqual({
+      value: 15_000,
+      source: 'learned',
+    });
   });
 
   it('over a limit → the scenario action; active minutes, not wall time', () => {

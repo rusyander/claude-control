@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { reasonOf } from '../os-kind.ts';
 import type { GitOptions, WorktreeAdd } from './git.types.ts';
 import { withNoHooks } from './no-hooks.ts';
+import { parallelCheckoutArgs } from './parallel-checkout.ts';
 import { git } from './run.ts';
 
 /**
@@ -56,11 +57,20 @@ export async function addDetachedWorktree(
   const occupied = dirOccupied(dir);
   try {
     await withNoHooks((hooks) =>
-      git(repo, [...hooks, 'worktree', 'add', '--detach', '--quiet', dir, rev], {
-        ...options,
-        timeoutMs: 120_000,
-        extraEnv: C_LOCALE,
-      }),
+      git(
+        repo,
+        [
+          ...hooks,
+          ...parallelCheckoutArgs(options.env),
+          'worktree',
+          'add',
+          '--detach',
+          '--quiet',
+          dir,
+          rev,
+        ],
+        { ...options, timeoutMs: 120_000, extraEnv: C_LOCALE },
+      ),
     );
     const head = await git(dir, ['rev-parse', '--verify', 'HEAD'], {
       ...options,

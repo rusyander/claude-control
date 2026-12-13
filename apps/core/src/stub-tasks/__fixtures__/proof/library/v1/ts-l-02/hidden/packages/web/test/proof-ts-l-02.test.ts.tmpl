@@ -1,0 +1,26 @@
+import { emptyLedger } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { accountList } from '../src/components/accountList.ts';
+import { en } from '../src/i18n/en.ts';
+import { ru } from '../src/i18n/ru.ts';
+
+const CYRILLIC = /[а-яё]/i;
+
+describe('proof ts-l-02: the empty account list comes from the catalogs', () => {
+  it('says it in Russian for the ru locale', () => {
+    const html = accountList(emptyLedger([]), 'ru');
+    expect(html).not.toContain('No accounts');
+    expect(html.replace(/<[^>]+>/g, '')).toMatch(CYRILLIC);
+  });
+
+  it('keeps the English line', () => {
+    expect(accountList(emptyLedger([]), 'en').replace(/<[^>]+>/g, '')).toBe('No accounts');
+  });
+
+  it('has a key for it in both catalogs', () => {
+    const entry = Object.entries(en).find(([, text]) => text === 'No accounts');
+    expect(entry, 'en catalog has the empty-list text').toBeDefined();
+    const key = (entry as [keyof typeof ru, string])[0];
+    expect(ru[key]).toMatch(CYRILLIC);
+  });
+});

@@ -49,6 +49,24 @@ function failureOf(child: XlChild, byName: ReadonlyMap<string, XlChild>): string
   return null;
 }
 
+/** Единица дальше не работает (тот же набор, что `UNIT_SETTLED` суда `next`). */
+const SETTLED = new Set(['done', 'closed', 'conditional']);
+const OPEN_SESSION = new Set(['starting', 'live', 'quiet']);
+
+/**
+ * Родитель XL сеансов больше не откроет: все его единицы улеглись (его итог — дети, `next` зовёт
+ * `xlParentNext`) и ни одного открытого сеанса. Аренда маршрута, взятая его сеансами под
+ * `task-end`, держала бы до конца детей место машины, которого ждут сами дети: место своей модели
+ * одно на машину, и дети ждали родителя, а родитель — детей (настоящий прогон P11 15.11, ts-s-01).
+ */
+export function xlParentIdle(state: {
+  units: Readonly<Record<string, { state: string }>>;
+  sessions: Readonly<Record<string, { state: string }>>;
+}): boolean {
+  if (!Object.values(state.units).every((u) => SETTLED.has(u.state))) return false;
+  return !Object.values(state.sessions).some((s) => OPEN_SESSION.has(s.state));
+}
+
 export function xlParentNext(xl: XlChildren, nowMs: number): XlParentAction {
   const byName = new Map(xl.children.map((c) => [c.name, c]));
   const doneDeps = (c: XlChild): boolean => c.deps.every((d) => byName.get(d)?.ended === 'done');

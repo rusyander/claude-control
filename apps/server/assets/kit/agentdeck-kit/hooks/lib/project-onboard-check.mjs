@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { instructionChoice } from './doc-policy.mjs';
+import { skillRef } from './kit-paths.mjs';
 
 // Marks of a code project (otherwise stay out — home/temp/empty dirs are skipped).
 // Stack-agnostic; .git alone catches almost any repository.
@@ -53,11 +54,12 @@ export default function projectOnboardCheck(input) {
   const has = (rel) => existsSync(join(cwd, rel));
   if (!PROJECT_MARKERS.some(has)) return null;
   const out = [];
-  if (!AGENT_CONTEXT.some(has)) {
+  const onboard = skillRef('project-onboard');
+  if (onboard && !AGENT_CONTEXT.some(has)) {
     out.push(
       'Project not onboarded (no project-profile.md / CLAUDE.md / AGENTS.md / .cursor/rules). ' +
         'On the FIRST substantive request — before refactor/audit/tests — run the ' +
-        'agentdeck-kit:project-onboard skill: map stack, subprojects, conventions, verify commands, ' +
+        `${onboard} skill: map stack, subprojects, conventions, verify commands, ` +
         'read-only backend zones; materialise .claude/project-profile.md + rules + skill bindings. ' +
         'Do not duplicate existing locations.',
     );

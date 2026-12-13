@@ -4,6 +4,6 @@
 import agentDocLocation from './lib/agent-doc-location.mjs';
 import { runIfMain, TOOLS } from './lib/items.mjs';
 
-export const hooks = { pre: { tools: TOOLS.EDIT, run: agentDocLocation } };
+export const hooks = { pre: { tools: TOOLS.DOC_EDIT, run: agentDocLocation } };
 
 await runIfMain(import.meta.url, 'agent-doc-location', { hooks });

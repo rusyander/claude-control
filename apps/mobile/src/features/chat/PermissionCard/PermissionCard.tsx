@@ -4,6 +4,7 @@ import { Button, Mono, Row, Title } from '../../../shared/ui';
 import { space } from '../../../shared/config/theme';
 import { useT } from '../../../shared/config/i18n';
 import { decidePermission, type PendingPermission } from '../../../shared/lib/runs';
+import { visibleControls } from '@agentdeck/contracts/visible-controls';
 import { corePermitQuestion, decideCorePermit } from '../../../entities/core-task';
 import { styles } from './PermissionCard.styles';
 
@@ -57,7 +58,9 @@ export function PermissionCard({
       ) : (
         <>
           <Mono style={styles.tool}>{permission.toolName}</Mono>
-          <Mono numberOfLines={12}>{JSON.stringify(permission.input, null, 2)}</Mono>
+          <Mono numberOfLines={12}>
+            {visibleControls(JSON.stringify(permission.input, null, 2))}
+          </Mono>
         </>
       )}
       {failed ? <Mono style={styles.failed}>{failed}</Mono> : null}

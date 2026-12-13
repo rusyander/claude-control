@@ -5,6 +5,7 @@ import { afterRecord, readQuarantine, writeQuarantine } from '../../verifier/fla
 import { runPlan } from '../../verifier/mutate/index.ts';
 import { classifyRed, decideRedBefore } from '../../verifier/red/index.ts';
 import { mainCheckoutOf, writeCaseRuns, type CaseScope } from '../../verifier/tests-block/index.ts';
+import { workVolumeFor } from '../work-volume/state.ts';
 
 /**
  * Зона B (мутанты, итог, флаки, красные классы, писатель блока тестов): по судье на класс
@@ -24,7 +25,8 @@ export interface OutcomesWiring {
   mutate: typeof runPlan;
 }
 
-export function outcomesWiring(): OutcomesWiring {
+/** `configPath` — настройка ядра: папка прогона мутантов ложится на рабочий том, если он годен. */
+export function outcomesWiring(configPath?: string): OutcomesWiring {
   return {
     compose,
     afterRecord,
@@ -36,6 +38,11 @@ export function outcomesWiring(): OutcomesWiring {
       if (!('value' in main)) return main;
       return writeCaseRuns(rec, main.value, scope);
     },
-    mutate: runPlan,
+    mutate: configPath
+      ? (rows, options) => {
+          const tempBase = workVolumeFor(configPath).tempBase();
+          return runPlan(rows, { ...(tempBase ? { tempBase } : {}), ...options });
+        }
+      : runPlan,
   };
 }

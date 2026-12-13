@@ -10,6 +10,12 @@ import type {
 import { summarize } from '@agentdeck/contracts/test-format';
 import { killChildTree } from '../../../lib/process-tree/process-tree.ts';
 import { PanelAgentProcesses } from '../../panel-agent/processes/processes.ts';
+import {
+  panelRunTemp,
+  panelScopeOf,
+  workVolumeView,
+  type WorkVolumeView,
+} from '../../work-volume/work-volume.ts';
 import { coded } from '../../../lib/server-text/server-text.ts';
 import { forgetOtherSpellings, ProjectTestsError, projectEntry } from '../files.ts';
 import { redactor } from '../env-secrets/env-secrets.ts';
@@ -193,9 +199,12 @@ export class E2eRunRegistry {
   /** Подпись записи истории последнего прогона проекта. */
   private readonly scopes = new Map<string, string>();
   private readonly spawnImpl: Spawner;
+  /** Вид рабочего тома (S6): по умолчанию общий вид панели, тест подставляет свой. */
+  private readonly volume: () => WorkVolumeView;
 
-  constructor(spawnImpl: Spawner = defaultSpawn) {
+  constructor(spawnImpl: Spawner = defaultSpawn, volume: () => WorkVolumeView = workVolumeView) {
     this.spawnImpl = spawnImpl;
+    this.volume = volume;
   }
 
   get(root: string): ProjectTestE2eRun | undefined {
@@ -264,15 +273,27 @@ export class E2eRunRegistry {
     forgetOtherSpellings(this.runs, root);
     this.runs.set(root, live);
 
+    // Временный каталог раннера (браузеры, кэш сборки) — на рабочем томе, если он годен (S6);
+    // своё TEMP проекта из automation.json или стенда сильнее.
+    const temp = panelRunTemp(`e2e-${randomUUID()}`, this.volume(), panelScopeOf(appData));
+    const releaseTemp = (): void => {
+      try {
+        temp.release();
+      } catch {
+        // Каталог держит переживший прогон браузер — его снимет уборка тома.
+      }
+    };
     let child: ChildProcess;
     try {
       child = this.spawnImpl(plan.line, plan.cwd, {
         ...process.env,
+        ...temp.env,
         ...secrets.values,
         ...standEnv(environment),
         ...plan.env,
       });
     } catch (error) {
+      releaseTemp();
       view.status = 'error';
       view.finishedAt = now();
       view.error = (error as Error).message;
@@ -297,6 +318,7 @@ export class E2eRunRegistry {
     child.on('close', (code) => {
       live.child = undefined;
       live.processes?.ledger.exited(live.processes.key);
+      releaseTemp();
       if (live.timer) clearTimeout(live.timer);
       this.finish(
         live,

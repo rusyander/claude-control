@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Слово вроде «constructor» или «__proto__» в тексте больше не останавливает задачу",
+    "en": "A word like «constructor» or «__proto__» in a text no longer stops a task"
+  },
+  "summary": {
+    "ru": "Сообщение коммита со словом, которое есть у любого объекта в JavaScript («__proto__», «constructor», «toString»), ронял сборку коммитов ядра: поиск в таблице отвечал не «нет записи», а встроенным значением, и задача встала с ошибкой ядра. Тот же вид поиска стоял в разборе команд для разрешений, в сопоставлении проверок, в определении раннера тестов по CI, в картах ответов адаптеров и в файле проекта с единицами. Теперь везде ищется только собственная запись таблицы. Ошибка самой программы при сборке коммитов больше не повторяется кругами правки: единица кончается сразу, причиной служит текст ошибки. Отказ хука коммита проекта (линтер, проверка сообщения), занятый замок индекса и таймаут git остаются красным кругом: агент видит вывод хука и правит, а тот же сбой над тем же деревом второй раз кончает единицу.",
+    "en": "A commit message with a word every JavaScript object has («__proto__», «constructor», «toString») crashed the core's commit composition: a table lookup answered with the built-in value instead of «no entry», and the task stopped with a core error. The same kind of lookup was used in command parsing for permits, check matching, CI test runner detection, adapter answer maps and the project file with units. Now only a table's own entry is looked up everywhere. A program error during composition is no longer repeated by correction rounds: the unit ends at once, with the error text as the reason. A refusal by the project commit hook (linter, message check), a busy index lock and a git timeout stay a red round: the agent sees the hook output and fixes it, and the same failure over the same tree a second time ends the unit."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Сито текста коммита и MR не бросает ошибку на словах из прототипа объекта («__proto__», «constructor», «toString»); такое слово обычное слово текста.",
+        "en": "The commit and MR text sieve no longer throws on words from the object prototype («__proto__», «constructor», «toString»); such a word is an ordinary word of the text."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Разбор команд для разрешений, сопоставление проверок, определение раннера тестов по CI, карты ответов адаптеров и файл проекта с единицами ищут только собственные записи таблицы: слово из прототипа объекта не считается ни командой, ни алиасом, ни единицей-родителем.",
+        "en": "Command parsing for permits, check matching, CI test runner detection, adapter answer maps and the project file with units look up only a table's own entries: a word from the object prototype counts neither as a command, nor as an alias, nor as a parent unit."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Ошибка программы при сборке коммитов единицы больше не гонит единицу по кругам правки с тем же результатом: единица кончается сразу, причина — текст ошибки. Отказ хука коммита проекта и временный сбой git (замок индекса, таймаут) остаются красным кругом правки; тот же сбой над тем же деревом второй раз кончает единицу.",
+        "en": "A program error during the composition of a unit's commits no longer sends the unit through correction rounds with the same result: the unit ends at once, with the error text as the reason. A refusal by the project commit hook and a transient git failure (index lock, timeout) stay a red correction round; the same failure over the same tree a second time ends the unit."
+      }
+    }
+  ]
+}

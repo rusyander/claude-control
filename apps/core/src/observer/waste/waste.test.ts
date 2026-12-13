@@ -17,12 +17,18 @@ import {
   lines,
   read,
   refused,
+  started,
   wait,
 } from './__fixtures__/selftests.ts';
 import { BIG_READ_BYTES, WASTE_BIG_READ } from './big-read.ts';
 import { WASTE_FAIL_REPEAT } from './fail-repeat.ts';
 import { WASTE_POLL } from './poll.ts';
-import { REFUSAL_SAME_MS, WASTE_REFUSAL_REPEAT } from './refusal-repeat.ts';
+import {
+  MESSAGE_WINDOW,
+  REFUSAL_SAME_MS,
+  WASTE_REFUSAL_REPEAT,
+  refusalRepeatPredicate,
+} from './refusal-repeat.ts';
 import { WASTE_REREAD, covers } from './reread.ts';
 
 /**
@@ -409,6 +415,140 @@ describe('stage 8 waste predicates (observer fold)', () => {
       ]);
       expect(of(WASTE_REFUSAL_REPEAT, at(anon, [0, REFUSAL_SAME_MS]))).toEqual([]);
       expect(of(WASTE_REFUSAL_REPEAT, at(anon, [0, REFUSAL_SAME_MS + 1]))).toHaveLength(1);
+    });
+
+    it('calls asked in one model answer are one decision: their refusals count once; a call from a later answer repeats; an unknown answer counts as before', () => {
+      const SUB = 'user-layer:readonly-researcher';
+      const no = (toolUseId: string) =>
+        refused(SUB, { toolUseId, code: 'lead-worker', tool: 'Agent' });
+      // Форма настоящего прогона (журнал задачи, план под ведением): три вызова Agent одного
+      // ответа, каждый начат строкой `tool.started` и отказан судьёй до следующего.
+      const oneAnswer = [
+        started('toolu_a1', 'msg_A'),
+        no('toolu_a1'),
+        started('toolu_a2', 'msg_A'),
+        no('toolu_a2'),
+        started('toolu_a3', 'msg_A'),
+        no('toolu_a3'),
+      ];
+      expect(of(WASTE_REFUSAL_REPEAT, lines(oneAnswer))).toEqual([]);
+      // Следующий ответ модель писала, уже прочитав отказы: тот же вызов — повтор.
+      const later = lines([...oneAnswer, started('toolu_b1', 'msg_B'), no('toolu_b1')]);
+      const got = of(WASTE_REFUSAL_REPEAT, later);
+      expect(got).toHaveLength(1);
+      expect(got[0]).toMatchObject({ subject: SUB, stepId: STEP, inputs: [later.at(-1)!.seq] });
+      // Ответ не назван (другой CLI, строки без поля) или не назван у одного из двух — как прежде.
+      for (const [m1, m2] of [
+        [null, null],
+        [null, 'msg_A'],
+        ['msg_A', null],
+      ] as const)
+        expect(
+          of(
+            WASTE_REFUSAL_REPEAT,
+            lines([
+              started('toolu_a1', m1),
+              no('toolu_a1'),
+              started('toolu_a2', m2),
+              no('toolu_a2'),
+            ]),
+          ),
+          `${m1} ${m2}`,
+        ).toHaveLength(1);
+      // Ответ того же id в другой сессии — не тот же ответ: и вызов, и его отказ — из второй сессии.
+      const S2 = '01900000-0000-7000-8000-0000000000d3';
+      const base = started('toolu_a2', 'msg_A');
+      const other = { ...base, sessionId: S2, data: { ...(base.data as object), sessionId: S2 } };
+      const noInS2 = refused(SUB, {
+        toolUseId: 'toolu_a2',
+        code: 'lead-worker',
+        tool: 'Agent',
+        sessionId: S2,
+      });
+      expect(
+        of(
+          WASTE_REFUSAL_REPEAT,
+          lines([started('toolu_a1', 'msg_A'), no('toolu_a1'), other, noInS2]),
+        ),
+      ).toHaveLength(1);
+      // Тот же id вызова во второй сессии (заглушки нумеруют вызовы в каждой сессии) не подменяет
+      // ответ вызова первой: её второй отказ того же ответа — всё ещё одно решение.
+      const sameCallInS2 = {
+        ...started('toolu_a2', 'msg_Z'),
+        sessionId: S2,
+        data: { ...(started('toolu_a2', 'msg_Z').data as object), sessionId: S2 },
+      };
+      expect(
+        of(
+          WASTE_REFUSAL_REPEAT,
+          lines([
+            started('toolu_a1', 'msg_A'),
+            no('toolu_a1'),
+            started('toolu_a2', 'msg_A'),
+            sameCallInS2,
+            no('toolu_a2'),
+          ]),
+        ),
+      ).toEqual([]);
+      // Отказ самого CLI вызовов одного ответа (итог хода) — тоже один.
+      const denied = (toolUseId: string) =>
+        read('/copy/secret.txt', FP_A, { toolUseId, denied: true, isError: true });
+      expect(
+        of(
+          WASTE_REFUSAL_REPEAT,
+          lines([
+            started('toolu_c1', 'msg_C', '/copy/secret.txt'),
+            started('toolu_c2', 'msg_C', '/copy/secret.txt'),
+            denied('toolu_c1'),
+            denied('toolu_c2'),
+          ]),
+        ),
+      ).toEqual([]);
+    });
+
+    it('the call→answer memory holds only the last MESSAGE_WINDOW calls of the task; a recent call still keeps the one-answer rule, a call past the window counts as before', () => {
+      const SUB = 'user-layer:readonly-researcher';
+      const no = (toolUseId: string) =>
+        refused(SUB, { toolUseId, code: 'lead-worker', tool: 'Agent' });
+      const flood = Array.from({ length: MESSAGE_WINDOW * 3 }, (_, i) =>
+        started(`toolu_f${i}`, `msg_f${i}`, `/copy/f${i}.txt`),
+      );
+      const fold = (rows: Parameters<typeof lines>[0]) => {
+        let state = refusalRepeatPredicate.init();
+        const verdicts = [];
+        for (const line of lines(rows)) {
+          const out = refusalRepeatPredicate.step(state, line, CTX);
+          state = out.state;
+          verdicts.push(...out.verdicts);
+        }
+        return { state, verdicts };
+      };
+      // Длинная задача: память не растёт с числом вызовов (иначе — копия карты всех вызовов на строку).
+      expect(fold(flood).state.messageOf.size).toBe(MESSAGE_WINDOW);
+      // Вызовы одного ответа сразу после потока — всё ещё одно решение.
+      const recent = fold([
+        ...flood,
+        started('toolu_a1', 'msg_A'),
+        no('toolu_a1'),
+        started('toolu_a2', 'msg_A'),
+        no('toolu_a2'),
+      ]);
+      expect(recent.verdicts).toEqual([]);
+      expect(recent.state.messageOf.size).toBe(MESSAGE_WINDOW);
+      // Окно не уже большого параллельного ответа: 64 вызова начаты раньше первого отказа.
+      const batch = Array.from({ length: 64 }, (_, i) => `toolu_p${i}`);
+      expect(
+        fold([...batch.map((id) => started(id, 'msg_P')), ...batch.map((id) => no(id))]).verdicts,
+      ).toEqual([]);
+      // Отказ вызова, чья строка начала ушла за окно: ответ не назван — счёт как прежде, повтор.
+      const old = fold([
+        started('toolu_a1', 'msg_A'),
+        ...flood,
+        no('toolu_a1'),
+        started('toolu_a2', 'msg_A'),
+        no('toolu_a2'),
+      ]);
+      expect(old.verdicts).toHaveLength(1);
     });
 
     it('W P-c a refusal of the CLI itself (tool.event denied) counts: twice is a repeat; with the judge refusal of the same call (human point or not) it counts once; the denied row is no call for the other waste predicates', () => {

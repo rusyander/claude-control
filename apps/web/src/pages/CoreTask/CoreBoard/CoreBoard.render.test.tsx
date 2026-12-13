@@ -11,6 +11,7 @@ import {
 import type { BoardCard, BoardReply } from '@agentdeck/contracts/core/board';
 import { CORE_BOARD_KEY } from '@entities/CoreTask';
 import { i18n } from '@shared/config/i18n';
+import { card as ticketCard, inbox25 } from '../model/__fixtures__/inboxCards';
 import { CoreBoard } from './CoreBoard';
 
 /**
@@ -118,5 +119,38 @@ describe('core board render', () => {
       configIssues: [{ section: '*', reason: 'config.json not JSON' }],
     });
     expect(unreadable).toContain('Настройка ядра не читается — очередь стоит');
+  });
+
+  it('inbox filter counts follow the group chip: they name only cards the column can show', async () => {
+    // PROJ-21…25 — в другой группе; без исполнителя из них двое (PROJ-24, PROJ-25).
+    const cards = inbox25().map((c, i) => ({
+      ...c,
+      groupId: i < 20 ? 'grp-alpha-123456' : 'grp-beta-654321',
+    }));
+    // Карточка той же группы, уже взятая в очередь, со своим тикетом: в «Входящих» её нет, в счёт
+    // она не идёт, хотя группа её видит.
+    const queued = ticketCard(
+      90,
+      { assignees: ['Иван Смирнов'], labels: ['regress-run-07'] },
+      { column: 'queue', groupId: 'grp-alpha-123456' },
+    );
+    const data = { ...reply, cards: [...cards, queued] };
+    // Выбранные исполнители стоят чипами со счётом: счёт — по карточкам группы.
+    const people = ['none', 'p:Иван Смирнов'];
+    const alpha = await render(
+      <CoreBoard search={{ group: 'grp-alpha-123456', inassignee: people }} />,
+      data,
+    );
+    expect(alpha).toContain('Показано 10 из 20');
+    expect(alpha).toContain('>Не назначена · 0<');
+    // Иван — у нечётных: в alpha 1…19 (10), в beta 21 и 23 (2); без группы было бы 12.
+    expect(alpha).toContain('>Иван Смирнов · 10<');
+    const beta = await render(
+      <CoreBoard search={{ group: 'grp-beta-654321', inassignee: people }} />,
+      data,
+    );
+    expect(beta).toContain('Показано 4 из 5');
+    expect(beta).toContain('>Не назначена · 2<');
+    expect(beta).toContain('>Иван Смирнов · 2<');
   });
 });

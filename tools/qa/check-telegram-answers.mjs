@@ -16,13 +16,19 @@
  * применение ответа — настоящие.
  *
  * Ожидается:
- *   - два висящих запроса прав одной сессии уходят ОДНИМ сообщением владельцу
- *     (`afterMinutes: 0`), у каждого «✅ Разрешить» / «⛔ Запретить»;
+ *   - GET /outside/relay: `enabled` true, пока опрос слушает, false при same-bot при
+ *     `switchedOn` true (R-cover) — по нему уступает другой мост в Telegram;
+ *   - два висящих запроса прав, которые держит хук, уходят СРАЗУ (`afterMinutes: 3`),
+ *     каждый своим сообщением: «✅ Разрешить» / «⛔ Запретить» / «✍️ Свой ответ» (R-now);
+ *   - «✍️ Свой ответ» → reply → хук вывел CLI deny с текстом владельца (R-custom);
+ *   - вызов из файла субагента дошёл с «· субагент» в заголовке (R-subagent);
+ *   - ответ в окне (результат вызова в транскрипте) — «✅ Отвечено на компьютере» за
+ *     обход (R-pc); с AGENTDECK_TREE хук молчит и запрос не регистрирует (R-core);
  *   - нажатие не владельца (чужой чат или чужой отправитель) молча отброшено:
  *     ни всплывающей строки, ни решения;
  *   - нажатие владельца решает запрос: хук вывел CLI allow, сообщение
- *     переписано «✅ Разрешено»; повтор той же кнопки — «Уже отвечено», второго
- *     решения нет; «⛔ Запретить» второго — хук вывел deny, кнопки сняты;
+ *     свёрнуто в «✅ Разрешено»; повтор той же кнопки — «Уже отвечено», второго
+ *     решения нет; «⛔ Запретить» субагенту — хук вывел deny, кнопки сняты;
  *   - вопрос ядра (ядро стенда поднимает задачу с открытым вопросом), чат ядру не
  *     привязан — приходит в Telegram только уведомлением: «Ядро ждёт ответа», без кнопок, и
  *     сообщения с кнопками про него нет;
@@ -42,7 +48,15 @@
  * Запуск: node tools/qa/check-telegram-answers.mjs
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { REPO, runOnStand, wait } from './throwaway-stand.mjs';
 import { startBotStub } from './telegram-bot-stub.mjs';
@@ -54,13 +68,49 @@ const TOKEN = '7000001:QA_answers_token_secret_ABCDEFGH';
 const NOTIFY_TOKEN = '7000002:QA_notify_token_secret_ABCDEFGH';
 const CONNECTED = 555777;
 const SESSION = '5e551000-0000-4000-8000-0000000000a7';
-const COMMANDS = ['rm -rf build', 'rm -rf dist'];
+/** Вызовы сессии: два — пара сообщений, третий — ответ в окне (R-pc), четвёртый — сессия ядра (R-core). */
+const COMMANDS = ['rm -rf build', 'rm -rf dist', 'rm -rf coverage', 'rm -rf tmp'];
+/** Вызов субагента — только в его собственном файле (R-subagent). */
+const SUB_AGENT = 'a7c0ffee';
+const SUB_COMMAND = 'rm -rf .cache';
 /** Заголовок задачи ядра с открытым вопросом — по нему находится уведомление о ней. */
 const CORE_TITLE = 'Вопрос ядра посреди хода';
 /** Хук пересылки — тот самый файл, который панель ставит в настройки Claude Code. */
 const RELAY_HOOK = join(REPO, 'apps/server/src/domains/chat/outside-relay/outside-relay-hook.mjs');
 
-/** Транскрипт сессии вне панели, как его пишет CLI: два вызова Bash разом, результатов ещё нет. */
+/** Запись CLI о вызове Bash — так её пишет и сессия, и файл субагента. */
+function toolUseRecord(cwd, command, id) {
+  return (
+    JSON.stringify({
+      sessionId: SESSION,
+      cwd,
+      type: 'assistant',
+      uuid: `a-${id}`,
+      timestamp: new Date().toISOString(),
+      message: {
+        role: 'assistant',
+        stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }],
+      },
+    }) + '\n'
+  );
+}
+
+/** Результат вызова в транскрипте — CLI пишет его, когда в окне ответили. */
+function toolResultRecord(cwd, id) {
+  return (
+    JSON.stringify({
+      sessionId: SESSION,
+      cwd,
+      type: 'user',
+      uuid: `r-${id}`,
+      timestamp: new Date().toISOString(),
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] },
+    }) + '\n'
+  );
+}
+
+/** Транскрипт сессии вне панели, как его пишет CLI: вызовы Bash разом, результатов ещё нет. */
 function transcript(cwd, at) {
   const base = { sessionId: SESSION, cwd, version: '2.1.295', entrypoint: 'cli' };
   const records = [
@@ -98,9 +148,13 @@ const hooks = [];
  * Запуск хука так, как его запускает Claude Code на `PermissionRequest`: строка JSON во вход,
  * решение — JSON в выходе. Хук сам ждёт решения срезами `/wait`, поэтому живёт до нажатия.
  */
-function startHook({ apiUrl, tokenFile, transcriptPath, cwd, command }) {
+function startHook({ apiUrl, tokenFile, transcriptPath, cwd, command, agentId, env = {} }) {
+  // Проверку могут запустить из сессии ядра: её AGENTDECK_TREE заставил бы хук молчать.
+  const base = { ...process.env };
+  delete base.AGENTDECK_TREE;
   const child = spawn(process.execPath, [RELAY_HOOK, '--url', apiUrl, '--token-file', tokenFile], {
     stdio: ['pipe', 'pipe', 'pipe'],
+    env: { ...base, ...env },
   });
   let out = '';
   child.stdout.on('data', (chunk) => (out += chunk));
@@ -112,6 +166,7 @@ function startHook({ apiUrl, tokenFile, transcriptPath, cwd, command }) {
       cwd,
       tool_name: 'Bash',
       tool_input: { command },
+      ...(agentId ? { agent_id: agentId } : {}),
     }),
   );
   const hook = {
@@ -238,7 +293,7 @@ try {
       check('карточка Telegram включена', cardOn.status === 200, cardOn.text.slice(0, 300));
       const saved = await api('/integrations/telegram/answers', {
         method: 'PUT',
-        body: { enabled: true, afterMinutes: 0, ownerId: String(OWNER), token: TOKEN },
+        body: { enabled: true, afterMinutes: 3, ownerId: String(OWNER), token: TOKEN },
       });
       check('настройка сохранена', saved.status === 200, saved.text.slice(0, 300));
       const started = await until(async () => {
@@ -264,52 +319,77 @@ try {
         relay.text.slice(0, 300),
       );
 
-      // ── вопрос → сообщение ───────────────────────────────────────────
+      // ── R-cover: панель сама шлёт вопросы сессий вне панели ─────────
+      // Другой мост в Telegram (личный хук, канал агента) уступает по полю enabled.
+      const covered = await api('/outside/relay');
+      check(
+        'R-cover: GET /outside/relay — enabled true, пока опрос ответов слушает; токена в ответе нет',
+        covered.body?.enabled === true && !covered.text.includes(TOKEN.split(':')[1]),
+        covered.text.slice(0, 300),
+      );
+
+      // ── R-now: вопрос хука — сразу и своим сообщением ────────────────
+      // «Если не ответил в панели за 3 мин» — про чаты панели; запрос, который держит
+      // хук сессии вне панели, уходит в ближайший обход, каждый отдельным сообщением.
       const tokenFile = join(stand.home, '.agentdeck', 'api-token');
-      for (const command of COMMANDS) {
+      const hookAt = Date.now();
+      for (const command of [COMMANDS[0], COMMANDS[1]]) {
         startHook({ apiUrl: stand.apiUrl, tokenFile, transcriptPath, cwd: project, command });
       }
-      const message = await until(
-        () => callsOf('sendMessage').find((call) => call.body.reply_markup),
+      const withButtons = () => callsOf('sendMessage').filter((call) => call.body.reply_markup);
+      const pair = await until(
+        () => (withButtons().length >= 2 ? withButtons() : undefined),
         30_000,
       );
+      const pairMs = Date.now() - hookAt;
       check(
-        'сообщение с кнопками ушло владельцу',
-        message?.body?.chat_id === String(OWNER),
+        'сообщения с кнопками ушли владельцу',
+        Boolean(pair) && pair.every((call) => call.body.chat_id === String(OWNER)),
         JSON.stringify({
           sent: callsOf('sendMessage').map((call) => call.body),
           hooks: hooks.map((one) => ({ exited: one.exited(), out: one.output() })),
         }).slice(0, 900),
       );
-      if (!message) return;
-      const text = message.body.text ?? '';
-      const buttons = (message.body.reply_markup?.inline_keyboard ?? []).flat();
-      const button = (label) => buttons.find((one) => one.text === label);
-      const allow1 = button('1 · ✅ Разрешить');
-      const allow2 = button('2 · ✅ Разрешить');
-      const deny2 = button('2 · ⛔ Запретить');
+      if (!pair) return;
+      const messageOf = (command) =>
+        withButtons().find((call) => String(call.body.text ?? '').includes(command));
+      const buttonsOf = (call) => (call?.body.reply_markup?.inline_keyboard ?? []).flat();
+      const labelsOf = (call) => buttonsOf(call).map((one) => one.text);
+      const buttonOf = (call, label) => buttonsOf(call).find((one) => one.text === label);
+      const [first, second] = [COMMANDS[0], COMMANDS[1]];
+      const firstMessage = messageOf(first);
+      const secondMessage = messageOf(second);
       check(
-        'оба запроса — в одном сообщении, у каждого «Разрешить» и «Запретить»',
-        callsOf('sendMessage').length === 1 && allow1 && allow2 && deny2,
-        JSON.stringify(buttons.map((one) => one.text)),
+        `R-now: при «за 3 мин» оба запроса хука ушли за ${Math.round(pairMs / 1000)} с, каждый своим сообщением: «✅ Разрешить», «⛔ Запретить», «✍️ Свой ответ»`,
+        pair.length === 2 &&
+          pairMs < 30_000 &&
+          firstMessage !== secondMessage &&
+          [firstMessage, secondMessage].every(
+            (call) => labelsOf(call).join('|') === '✅ Разрешить|⛔ Запретить|✍️ Свой ответ',
+          ),
+        JSON.stringify(pair.map((call) => ({ text: call.body.text, buttons: labelsOf(call) }))),
       );
       check(
         'данные кнопок не длиннее 64 байт',
-        buttons.length > 0 &&
-          buttons.every((one) => Buffer.byteLength(one.callback_data, 'utf8') <= 64),
+        pair.every((call) =>
+          buttonsOf(call).every((one) => Buffer.byteLength(one.callback_data, 'utf8') <= 64),
+        ),
       );
-      // Какой команде принадлежит пункт 1 — по порядку в тексте сообщения.
-      const at = COMMANDS.map((command) => text.indexOf(command));
-      const first = at[0] >= 0 && at[1] >= 0 && at[1] < at[0] ? COMMANDS[1] : COMMANDS[0];
-      const second = first === COMMANDS[0] ? COMMANDS[1] : COMMANDS[0];
-      const messageId = message?.body ? bot.nextMessageId - 1 : 0;
+      const allow1 = buttonOf(firstMessage, '✅ Разрешить');
+      const custom2 = buttonOf(secondMessage, '✍️ Свой ответ');
 
       // ── чужие нажатия ────────────────────────────────────────────────
-      const strangerA = press(allow2.callback_data, messageId, { from: STRANGER, chat: STRANGER });
-      const strangerB = press(allow2.callback_data, messageId, { from: STRANGER, chat: OWNER });
+      const strangerA = press(allow1.callback_data, firstMessage.messageId, {
+        from: STRANGER,
+        chat: STRANGER,
+      });
+      const strangerB = press(allow1.callback_data, firstMessage.messageId, {
+        from: STRANGER,
+        chat: OWNER,
+      });
       await wait(3_000);
       const toasts = () => callsOf('answerCallbackQuery').map((call) => call.body);
-      const strangerOutcome = await Promise.all(COMMANDS.map(outcome));
+      const strangerOutcome = await Promise.all([first, second].map(outcome));
       check(
         'нажатие не владельца (чужой чат, чужой отправитель) отброшено молча',
         !toasts().some((one) => [strangerA, strangerB].includes(one.callback_query_id)) &&
@@ -318,30 +398,38 @@ try {
       );
 
       // ── нажатие владельца ────────────────────────────────────────────
-      const ownerPress = press(allow1.callback_data, messageId);
+      const ownerPress = press(allow1.callback_data, firstMessage.messageId);
       const allowed = await until(() => outcome(first));
       check(
-        `«1 · Разрешить» владельца решило запрос: ${first} → allow (${allowed?.via ?? 'нет решения'})`,
+        `«Разрешить» владельца решило запрос: ${first} → allow (${allowed?.via ?? 'нет решения'})`,
         allowed?.behavior === 'allow',
         JSON.stringify({ allowed, hooks: hooks.map((one) => one.output()) }),
       );
-      const editedAllowed = await until(() =>
-        callsOf('editMessageText').find((call) => call.body.text?.includes('✅ Разрешено')),
-      );
+      // Отвечено всё — сообщение свёрнуто: строка итога, без разметки и кнопок.
+      // Вид строки — `compose.ts`: «✅ Разрешено 15:54 · git push · 📁 shop · Терминал · сессия».
+      const collapsed = (mark, command) =>
+        new RegExp(`^${mark} \\d\\d:\\d\\d · ${command} · 📁 qa-tg-app · .+$`);
+      const editOf = (messageId, mark) =>
+        callsOf('editMessageText').find(
+          (call) => call.body.message_id === messageId && call.body.text?.includes(mark),
+        );
+      const editedAllowed = await until(() => editOf(firstMessage.messageId, '✅ Разрешено'));
       check(
-        'сообщение переписано «✅ Разрешено», у второго кнопки остались',
+        'сообщение первого свёрнуто в одну строку «✅ Разрешено …», без кнопок; второе не тронуто',
         Boolean(editedAllowed) &&
-          (editedAllowed.body.reply_markup?.inline_keyboard ?? [])
-            .flat()
-            .some((one) => one.text.startsWith('2 ·')),
-        JSON.stringify(callsOf('editMessageText').map((call) => call.body.text)),
+          collapsed('✅ Разрешено', first).test(editedAllowed.body.text) &&
+          (editedAllowed.body.reply_markup?.inline_keyboard ?? []).length === 0 &&
+          !callsOf('editMessageText').some(
+            (call) => call.body.message_id === secondMessage.messageId,
+          ),
+        JSON.stringify(callsOf('editMessageText').map((call) => call.body)),
       );
       check(
         'всплывающая строка на нажатие владельца есть',
         Boolean(await until(() => toasts().find((one) => one.callback_query_id === ownerPress))),
       );
 
-      const replay = press(allow1.callback_data, messageId);
+      const replay = press(allow1.callback_data, firstMessage.messageId);
       const replayToast = await until(() =>
         toasts().find((one) => one.callback_query_id === replay),
       );
@@ -355,38 +443,136 @@ try {
         JSON.stringify({ replayToast, allowed, afterReplay: afterReplay.body }),
       );
 
-      press(deny2.callback_data, messageId);
+      // ── R-custom: «✍️ Свой ответ» на разрешение — отказ с текстом владельца ──
+      const ownText = 'собери только dist, build не трогай';
+      const promptsBefore = callsOf('sendMessage').length;
+      press(custom2.callback_data, secondMessage.messageId);
+      const prompt = await until(() =>
+        callsOf('sendMessage')
+          .slice(promptsBefore)
+          .find((call) => call.body.reply_markup?.force_reply),
+      );
+      if (prompt) say(ownText, { replyTo: prompt.messageId });
       const denied = await until(() => outcome(second));
+      const deniedWith = (() => {
+        try {
+          return JSON.parse(hooks.find((one) => one.command === second)?.output() ?? '')
+            .hookSpecificOutput?.decision;
+        } catch {
+          return undefined;
+        }
+      })();
+      const editedOwn = await until(() => editOf(secondMessage.messageId, '⛔ Ответ:'));
       check(
-        `«2 · Запретить» владельца решило запрос: ${second} → deny (${denied?.via ?? 'нет решения'})`,
-        denied?.behavior === 'deny',
-        JSON.stringify({ denied, hooks: hooks.map((one) => one.output()) }),
+        `R-custom: «✍️ Свой ответ» → reply → хук вывел CLI deny с текстом владельца; строка «⛔ Ответ: …»`,
+        Boolean(prompt) &&
+          denied?.behavior === 'deny' &&
+          String(deniedWith?.message ?? '').includes(ownText) &&
+          Boolean(editedOwn) &&
+          (editedOwn.body.reply_markup?.inline_keyboard ?? []).length === 0,
+        JSON.stringify({
+          prompt: prompt?.body?.text,
+          decision: deniedWith,
+          edit: editedOwn?.body?.text,
+        }).slice(0, 900),
       );
-      const closed = await until(() =>
-        callsOf('editMessageText').find(
-          (call) =>
-            call.body.text?.includes('Запрещено') &&
-            (call.body.reply_markup?.inline_keyboard ?? []).length === 0,
-        ),
+
+      // ── R-subagent: вызов субагента — из его собственного файла ──────
+      // Claude Code пишет вызов субагента в `<транскрипт>/subagents/agent-<id>.jsonl`;
+      // в транскрипте сессии его нет. Хук ищет там первым и метит запрос субагентом.
+      const subDir = join(transcriptPath.replace(/\.jsonl$/, ''), 'subagents');
+      mkdirSync(subDir, { recursive: true });
+      writeFileSync(
+        join(subDir, `agent-${SUB_AGENT}.jsonl`),
+        toolUseRecord(project, SUB_COMMAND, 'toolu_qa_tg_sub'),
+        'utf8',
       );
-      // Отвечено всё — сообщение свёрнуто: строка итога на ожидание, без разметки и кнопок.
-      // Вид строки — `compose.ts`: «✅ Разрешено 15:54 · git push · 📁 shop · Терминал · сессия».
-      const lines = closed?.body.text.split('\n') ?? [];
-      const collapsed = (mark, command) =>
-        new RegExp(`^${mark} \\d\\d:\\d\\d · ${command} · 📁 qa-tg-app · .+$`);
+      startHook({
+        apiUrl: stand.apiUrl,
+        tokenFile,
+        transcriptPath,
+        cwd: project,
+        command: SUB_COMMAND,
+        agentId: SUB_AGENT,
+      });
+      const subMessage = await until(() => messageOf(SUB_COMMAND), 30_000);
+      const subHead = String(subMessage?.body?.text ?? '').split('\n')[0];
       check(
-        'закрытое сообщение свёрнуто: две строки итога, без подробностей и кнопок',
-        lines.length === 2 &&
-          collapsed('✅ Разрешено', first).test(lines[0]) &&
-          collapsed('⛔ Запрещено', second).test(lines[1]) &&
-          !closed.body.text.includes('<'),
-        JSON.stringify(callsOf('editMessageText').at(-1)?.body ?? {}),
+        'R-subagent: вызов из файла субагента дошёл до Telegram, в заголовке «· субагент»',
+        Boolean(subMessage) && subHead.includes('· субагент'),
+        JSON.stringify({ head: subHead, hooks: hooks.map((one) => one.output()) }).slice(0, 600),
+      );
+      if (subMessage)
+        press(buttonOf(subMessage, '⛔ Запретить').callback_data, subMessage.messageId);
+      const subDenied = await until(() => outcome(SUB_COMMAND));
+      const subClosed = subMessage
+        ? await until(() => editOf(subMessage.messageId, '⛔ Запрещено'))
+        : undefined;
+      check(
+        `«⛔ Запретить» владельца решило запрос субагента: ${SUB_COMMAND} → deny, строка «⛔ Запрещено …»`,
+        subDenied?.behavior === 'deny' &&
+          Boolean(subClosed) &&
+          (subClosed.body.reply_markup?.inline_keyboard ?? []).length === 0,
+        JSON.stringify({ subDenied, edit: subClosed?.body?.text }),
+      );
+
+      // ── R-pc: ответили в окне на компьютере — сообщение закрыто за обход ──
+      const pcCommand = COMMANDS[2];
+      startHook({
+        apiUrl: stand.apiUrl,
+        tokenFile,
+        transcriptPath,
+        cwd: project,
+        command: pcCommand,
+      });
+      const pcMessage = await until(() => messageOf(pcCommand), 30_000);
+      // CLI записал результат вызова — значит, в окне уже ответили.
+      appendFileSync(transcriptPath, toolResultRecord(project, toolUseOf(pcCommand)), 'utf8');
+      const pcAt = Date.now();
+      const pcClosed = pcMessage
+        ? await until(() => editOf(pcMessage.messageId, '✅ Отвечено на компьютере'), 20_000)
+        : undefined;
+      const pcMs = Date.now() - pcAt;
+      check(
+        `R-pc: ответ в окне — «✅ Отвечено на компьютере» за ${Math.round(pcMs / 1000)} с (срез хука 3 с + обход 5 с), без кнопок; хук вышел без решения`,
+        Boolean(pcClosed) &&
+          pcMs <= 10_000 &&
+          (pcClosed.body.reply_markup?.inline_keyboard ?? []).length === 0 &&
+          outcome(pcCommand)?.behavior === 'нет',
+        JSON.stringify({ edit: pcClosed?.body?.text, ms: pcMs, outcome: outcome(pcCommand) }),
+      );
+
+      // ── R-core: сессия ядра — хук панели молчит ──────────────────────
+      const coreCommand = COMMANDS[3];
+      const coreSent = callsOf('sendMessage').length;
+      const coreHook = startHook({
+        apiUrl: stand.apiUrl,
+        tokenFile,
+        transcriptPath,
+        cwd: project,
+        command: coreCommand,
+        env: { AGENTDECK_TREE: 'qa-core-task' },
+      });
+      await until(() => coreHook.exited(), 5_000);
+      await wait(6_000);
+      const coreAsk = await api(
+        `/outside/asks/${encodeURIComponent(toolUseOf(coreCommand))}/wait?ms=1000`,
+      );
+      check(
+        'R-core: с AGENTDECK_TREE хук вышел сразу и молча — запрос не зарегистрирован, в Telegram ничего',
+        coreHook.exited() &&
+          coreHook.output() === '' &&
+          coreAsk.body?.state === 'unknown' &&
+          !callsOf('sendMessage')
+            .slice(coreSent)
+            .some((call) => String(call.body.text ?? '').includes(coreCommand)),
+        JSON.stringify({ exited: coreHook.exited(), out: coreHook.output(), ask: coreAsk.body }),
       );
 
       // ── маршрута «ответить за Telegram» нет ──────────────────────────
       const local = await Promise.all(
         ['/integrations/telegram/answers/answer', '/integrations/telegram/answers/press'].map(
-          (path) => api(path, { method: 'POST', body: { data: allow2.callback_data } }),
+          (path) => api(path, { method: 'POST', body: { data: allow1.callback_data } }),
         ),
       );
       check(
@@ -448,6 +634,13 @@ try {
           status: same?.status,
           calls: bot.calls.slice(before).map((c) => c.method),
         }),
+      );
+      // Файл ответов по-прежнему «включено», а опроса нет: другой мост узнаёт это только по полю.
+      const refused = await api('/outside/relay');
+      check(
+        'R-cover: при same-bot GET /outside/relay — enabled false при switchedOn true, другой мост шлёт сам',
+        refused.body?.enabled === false && refused.body?.switchedOn === true,
+        refused.text.slice(0, 300),
       );
       rmSync(join(channel, '.env'), { force: true });
 

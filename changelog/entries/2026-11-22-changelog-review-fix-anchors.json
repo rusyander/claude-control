@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Что нового: поправка по ревью, затрагивающая несколько тем, входит в каждую из них",
+    "en": "What's new: a review fix that touches several themes belongs to each of them"
+  },
+  "summary": {
+    "ru": "Коммит, правивший сразу две записи «Что нового», считался разовой уборкой: он не привязывался ни к одной теме и выходил отдельной карточкой, а даты и числа тем оставались прежними. Теперь так читаются только коммиты, правящие пять записей и больше.",
+    "en": "A commit that edited two What's new entries at once was read as a one-off cleanup: it was bound to no theme and came out as a card of its own, while the dates and counts of the themes stayed as before. Now only commits that edit five entries or more are read that way."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "История изменений", "en": "Change history" },
+      "text": {
+        "ru": "Поправка по ревью, которая правит от двух до четырёх записей вместе с кодом, попадает в карточку каждой из них и двигает её дату. Массовая правка пяти записей и больше (форматирование, переименование поля) по-прежнему никуда не привязывается.",
+        "en": "A review fix that edits two to four entries together with code goes into the card of each of them and moves its date. A bulk edit of five entries or more (formatting, a field rename) is still bound to nothing."
+      }
+    }
+  ]
+}

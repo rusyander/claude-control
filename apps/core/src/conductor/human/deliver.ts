@@ -1,8 +1,8 @@
 import { HUMAN_ORIGIN_MARK } from '@agentdeck/contracts/core/session-stream';
-import { STEP_MACHINE } from '@agentdeck/contracts/core/states';
+import { STEP_MACHINE, UNIT_MACHINE } from '@agentdeck/contracts/core/states';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { Outgoing } from '../run/run.types.ts';
-import type { HumanLedger } from './human.types.ts';
+import type { HumanLedger, MessageEntry } from './human.types.ts';
 
 /**
  * Доставка человека в сессию шага на границе хода (02 §User interventions, F26): сообщения шагу,
@@ -22,13 +22,47 @@ function marked(head: string, body: string): string {
   return `${HUMAN_MARK} ${head}\n${body}`;
 }
 
+const terminal = (state: string): boolean =>
+  (STEP_MACHINE.terminal as readonly string[]).includes(state);
+
+/**
+ * Единица слова, которое едет дальше своего шага (`carry`): шаг-адресат кончился (или его не было),
+ * а слово не доставлено. `null` — слово ещё ждёт свой шаг или не едет вовсе.
+ */
+function carriedUnit(ledger: HumanLedger, m: MessageEntry): string | null {
+  if (!m.carry) return null;
+  const own = m.stepId === null ? undefined : ledger.steps[m.stepId];
+  if (own && !terminal(own.state)) return null;
+  return m.carry.unitId ?? own?.unitId ?? null;
+}
+
+/** Слово идёт этому шагу: адресовано ему, или это едущее слово его единицы. */
+function addressedTo(ledger: HumanLedger, m: MessageEntry, stepId: string): boolean {
+  if (m.stepId === stepId) return true;
+  const unitId = carriedUnit(ledger, m);
+  return unitId !== null && ledger.steps[stepId]?.unitId === unitId;
+}
+
 /** Ждущие доставки этому шагу, в порядке журнала. Чисто: на входе только проекция журнала. */
 export function pendingDeliveries(ledger: HumanLedger, stepId: string): Outgoing[] {
+  return pendingBySeq(ledger, stepId).map((o) => o.item);
+}
+
+/**
+ * seq самого раннего слова или ответа, ждущего доставки этому шагу; ждущих нет — `null`. Смена
+ * модели живой сессии (фаза N) по нему уступает слову, сказанному раньше правки: ход этого слова
+ * идёт прежней моделью, новая — со следующего хода.
+ */
+export function firstPendingSeq(ledger: HumanLedger, stepId: string): number | null {
+  return pendingBySeq(ledger, stepId)[0]?.seq ?? null;
+}
+
+function pendingBySeq(ledger: HumanLedger, stepId: string): { seq: number; item: Outgoing }[] {
   const step = ledger.steps[stepId];
-  if (!step || (STEP_MACHINE.terminal as readonly string[]).includes(step.state)) return [];
+  if (!step || terminal(step.state)) return [];
   const out: { seq: number; item: Outgoing }[] = [];
   for (const m of Object.values(ledger.messages)) {
-    if (m.stepId !== stepId || ledger.deliveries[m.cmdId]) continue;
+    if (!addressedTo(ledger, m, stepId) || ledger.deliveries[m.cmdId]) continue;
     out.push({
       seq: m.seq,
       item: {
@@ -51,7 +85,7 @@ export function pendingDeliveries(ledger: HumanLedger, stepId: string): Outgoing
       : `The human answered «${ask.question}»:`;
     out.push({ seq: first.seq, item: { text: marked(head, first.text), ref } });
   }
-  return out.sort((a, b) => a.seq - b.seq).map((o) => o.item);
+  return out.sort((a, b) => a.seq - b.seq);
 }
 
 /**
@@ -96,4 +130,62 @@ export function recordDelivery(
   });
   ledger.deliveries[ref.id] = { stepId: at.stepId, seq: line.seq };
   return true;
+}
+
+/** Сигнал: сообщение шагу так и не ушло — шаг кончился раньше ближайшей границы хода. */
+export const MESSAGE_UNDELIVERED = 'message-undelivered';
+
+/**
+ * Сообщения, которые уже не доставить: их шаг в конце машины, строки доставки нет, сигнала о них
+ * ещё не было. Команду шагу, который уже кончился, отказ не пускает, но шаг может кончиться в
+ * последнем ходе после приёма — слово человека тогда пропало бы молча. Едущее слово (`carry`)
+ * пропало, только когда ехать некуда: его единица в конце машины или кончилась задача.
+ */
+export function undeliveredMessages(ledger: HumanLedger, taskEnded = false): MessageEntry[] {
+  const signaled = new Set(
+    ledger.signals.filter((s) => s.signal === MESSAGE_UNDELIVERED).map((s) => s.subject),
+  );
+  return Object.values(ledger.messages)
+    .filter((m) => {
+      if (ledger.deliveries[m.cmdId] || signaled.has(m.cmdId)) return false;
+      const unitId = carriedUnit(ledger, m);
+      if (unitId !== null) {
+        const unit = ledger.units[unitId];
+        return (
+          taskEnded || !unit || (UNIT_MACHINE.terminal as readonly string[]).includes(unit.state)
+        );
+      }
+      const step = m.stepId === null ? undefined : ledger.steps[m.stepId];
+      return step !== undefined && terminal(step.state);
+    })
+    .sort((a, b) => a.seq - b.seq);
+}
+
+/** Именованный сигнал `warn` на каждое пропавшее сообщение — раз на сообщение (тема — cmdId). */
+export function signalUndelivered(task: LiveTask, ledger: HumanLedger, taskEnded = false): number {
+  const lost = undeliveredMessages(ledger, taskEnded);
+  for (const m of lost) {
+    const step = m.stepId === null ? undefined : ledger.steps[m.stepId];
+    const unitId = step?.unitId ?? m.carry?.unitId ?? undefined;
+    const where =
+      m.stepId === null
+        ? `unit ${unitId ?? 'unknown'} had no live step`
+        : `step ${m.stepId} ended (${step?.state ?? 'unknown'})`;
+    task.append({
+      kind: 'signal',
+      actor: 'core',
+      ...(unitId ? { unitId } : {}),
+      ...(m.stepId ? { stepId: m.stepId } : {}),
+      cause: m.seq,
+      data: {
+        signal: MESSAGE_UNDELIVERED,
+        severity: 'warn',
+        subject: m.cmdId,
+        detail: m.carry
+          ? `${where} and no later step of the unit took the word; the message was not delivered`
+          : `${where} before a turn boundary; the message was not delivered`,
+      },
+    });
+  }
+  return lost.length;
 }

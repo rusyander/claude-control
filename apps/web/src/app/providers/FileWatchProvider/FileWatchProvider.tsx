@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DOMAIN_KEYS } from '@shared/api/query-keys';
 import { publishPanelAgentEvent } from '@entities/PanelAgent';
 import { refreshSettingsFromServer } from '@entities/AppConfig';
 import { reportLinkError, reportLinkUp } from '@shared/lib/server-link';
 import type { FileWatchProviderProps } from './FileWatchProvider.types';
+import { keysForDomain } from './keysForDomain';
 import { shouldReconnectOnWake } from './shouldReconnectOnWake';
 
 /** Через сколько пробовать снова поток, который браузер закрыл окончательно, мс. */
@@ -43,11 +43,8 @@ export function FileWatchProvider({ children }: FileWatchProviderProps) {
         }
         // Настройки сменили снаружи (соседняя вкладка, телефон): мало перечитать —
         // язык, тема, провайдер должны примениться так же, как после своего PATCH.
-        if (domain === 'settings') {
-          void refreshSettingsFromServer(queryClient);
-          continue;
-        }
-        for (const key of DOMAIN_KEYS[domain] ?? []) {
+        if (domain === 'settings') void refreshSettingsFromServer(queryClient);
+        for (const key of keysForDomain(domain)) {
           void queryClient.invalidateQueries({ queryKey: key });
         }
       }

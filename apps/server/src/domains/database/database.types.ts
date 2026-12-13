@@ -22,7 +22,8 @@ export interface DbTarget {
 
 /** Разбор адреса: Postgres — реквизиты, иначе — имя движка, который панель не читает. */
 export type ParsedTarget =
-  { kind: 'postgres'; target: DbTarget } | { kind: 'other'; engine: string };
+  | { kind: 'postgres'; target: DbTarget }
+  | { kind: 'other'; engine: string };
 
 /** Сервис Compose глазами вкладки «База данных»: состав из файла и живое состояние. */
 export interface ComposeDbService {

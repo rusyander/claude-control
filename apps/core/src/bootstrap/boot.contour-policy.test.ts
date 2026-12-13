@@ -81,6 +81,19 @@ async function setRoute(
   taskId: string,
   routes: string[],
 ): Promise<{ status: number; body: string }> {
+  return command(core, taskId, 'set-route', {
+    scope: 'task',
+    scopeId: taskId,
+    allowedRoutes: routes.map(triple),
+  });
+}
+
+async function command(
+  core: BootedCore,
+  taskId: string,
+  kind: 'set-route' | 'set-model' | 'set-cli',
+  fields: Record<string, unknown>,
+): Promise<{ status: number; body: string }> {
   const token = readFileSync(core.layout.token, 'utf8').trim();
   const auth = { authorization: `Bearer ${token}` };
   const page = newId();
@@ -91,9 +104,9 @@ async function setRoute(
     headers: { ...auth, 'content-type': 'application/json' },
     body: JSON.stringify({
       cmdId: newId(),
-      kind: 'set-route',
+      kind,
       target: { taskId },
-      fields: { scope: 'task', scopeId: taskId, allowedRoutes: routes.map(triple) },
+      fields,
       proof: { nonce, page },
     }),
   });
@@ -236,5 +249,105 @@ describe('boot: the panel active contour is the level-1 policy of set-route and 
       expect(tier.ok && tier.route, String(mode)).toEqual({ kind: 'api-key', id: OWN });
       expect((await setRoute(core, task.taskId, [OWN])).status, String(mode)).toBe(200);
     }
+  });
+});
+
+/**
+ * Пробы правок человека (`set-model`, `set-cli`) судят набор той же общей частью, что суд шага
+ * (`judgedSetOf` + `contourVerdict`): контур из портов маршрутов загрузки (`routePortsNow`). Проба
+ * мимо контура приняла бы правку, а следующий шаг кончился бы `no-route` (или пошёл другим
+ * маршрутом, чем назвал исход команды).
+ */
+describe('boot: the trials of set-model / set-cli judge the task set under the active contour, as the step judge does', () => {
+  it('required without the contour key (gateway down): set-model and set-cli are refused with the contour reason first — the same first reason as the step tier', async () => {
+    const core = await boot(panelData('required', false));
+    const task = await taskOn(core);
+    const fields = { scope: 'task', scopeId: task.taskId, timing: 'safe-point' };
+    const tier = tierOf(core, task);
+    expect(tier.ok).toBe(false);
+    const down = 'contour c1 is required and its gateway is down';
+    expect(tier.reasons[0]).toContain(down);
+    for (const [kind, extra] of [
+      ['set-model', { model: 'stub-model', effort: 'high' }],
+      ['set-cli', { adapter: claudeRunFacts.id }],
+    ] as const) {
+      const got = await command(core, task.taskId, kind, { ...fields, ...extra });
+      const body = JSON.parse(got.body) as { status: string; code: string; reason: string };
+      expect(body, kind).toMatchObject({ status: 'rejected', code: 'outside-allowed-set' });
+      expect(body.reason.startsWith(down), `${kind}: ${body.reason}`).toBe(true);
+    }
+  });
+
+  it('required + key, no model named: set-cli applies on the gateway with the contour default model — the route and model the step tier takes', async () => {
+    const core = await boot(panelData('required', true, 'contour-default-1'));
+    const task = await core.registry.create({
+      ...CREATED,
+      modelCeiling: null,
+      allowedRoutes: [triple(OWN)] as never,
+    });
+    const tier = tierOf(core, task);
+    expect(tier.ok && tier.route).toEqual({ kind: 'gateway', id: GATE });
+    expect(tier.ok && tier.model).toBe('contour-default-1');
+    const got = await command(core, task.taskId, 'set-cli', {
+      scope: 'task',
+      scopeId: task.taskId,
+      timing: 'safe-point',
+      adapter: claudeRunFacts.id,
+    });
+    expect(got.status, got.body).toBe(200);
+    const outcome = (JSON.parse(got.body) as { outcome: { route: string; model: string } }).outcome;
+    expect(outcome.route).toContain(GATE);
+    expect(outcome.model).toBe('contour-default-1');
+  });
+
+  it('required + key, a codex triple under a claude-rung task ceiling: set-cli names the contour default model the step runs, not the foreign rung (W3-D)', async () => {
+    const core = await boot(panelData('required', true, 'contour-default-1'));
+    const task = await core.registry.create({
+      ...CREATED,
+      modelCeiling: 'opus',
+      allowedRoutes: [{ adapter: 'codex', route: { kind: 'api-key', id: OWN }, modelPattern: '*' }],
+    });
+    const got = await command(core, task.taskId, 'set-cli', {
+      scope: 'task',
+      scopeId: task.taskId,
+      timing: 'safe-point',
+      adapter: 'codex',
+    });
+    expect(got.status, got.body).toBe(200);
+    const tier = tierOf(core, task);
+    expect(tier.ok && tier.route).toEqual({ kind: 'gateway', id: GATE });
+    expect(tier.ok && tier.model).toBe('contour-default-1');
+    const outcome = (JSON.parse(got.body) as { outcome: { route: string; model: string } }).outcome;
+    expect(outcome.route).toContain(GATE);
+    expect(outcome.model).toBe('contour-default-1');
+  });
+
+  it('F-182: best-effort with the gateway down does not refuse set-model / set-cli with the contour reason (the contour only prefers there)', async () => {
+    const core = await boot(panelData('best-effort', false));
+    const task = await taskOn(core);
+    const fields = { scope: 'task', scopeId: task.taskId, timing: 'safe-point' };
+    for (const [kind, extra] of [
+      ['set-model', { model: 'stub-model', effort: 'high' }],
+      ['set-cli', { adapter: claudeRunFacts.id }],
+    ] as const) {
+      const got = await command(core, task.taskId, kind, { ...fields, ...extra });
+      const body = JSON.parse(got.body) as { status: string; reason?: string };
+      // Положительная сторона: команда дошла до суда и получила ответ по существу, а не пустой разбор.
+      expect(got.status, `${kind}: ${got.body}`).toBe(200);
+      expect(body.status, `${kind}: ${got.body}`).not.toBe('rejected');
+      expect(body.reason ?? '', kind).not.toContain('is required and its gateway is down');
+    }
+    // Контроль: тот же набор команд под required с упавшим шлюзом отказывает именно этой причиной,
+    // значит проверка выше может покраснеть.
+    const strict = await boot(panelData('required', false));
+    const strictTask = await taskOn(strict);
+    const refused = await command(strict, strictTask.taskId, 'set-model', {
+      scope: 'task',
+      scopeId: strictTask.taskId,
+      timing: 'safe-point',
+      model: 'stub-model',
+      effort: 'high',
+    });
+    expect(refused.body).toContain('is required and its gateway is down');
   });
 });

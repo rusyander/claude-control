@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+
+function req(method: string, path: string, body?: unknown, query = ''): ApiRequest {
+  return { method, path, query: new URLSearchParams(query), body };
+}
+
+describe('accounts API', () => {
+  it('creates an account and lists it', () => {
+    const app = createApp();
+    const made = app.handle(req('POST', '/accounts', { name: ' Wallet ', kind: 'cash', currency: 'EUR' }));
+    expect(made.status).toBe(201);
+    expect(made.body).toEqual({
+      account: { id: 'acc-0001', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+    });
+    const { account } = made.body as { account: unknown };
+    expect(app.handle(req('GET', '/accounts')).body).toEqual({ accounts: [account] });
+  });
+
+  it('hides archived accounts unless asked', () => {
+    const app = createApp([
+      { id: 'a', name: 'Old', kind: 'savings', currency: 'EUR', archived: true },
+      { id: 'b', name: 'New', kind: 'card', currency: 'EUR', archived: false },
+    ]);
+    const ids = (q: string) =>
+      (app.handle(req('GET', '/accounts', undefined, q)).body as { accounts: { id: string }[] }).accounts.map(
+        (a) => a.id,
+      );
+    expect(ids('')).toEqual(['b']);
+    expect(ids('archived=true')).toEqual(['a', 'b']);
+  });
+
+  it('validates the new account', () => {
+    const app = createApp();
+    expect(app.handle(req('POST', '/accounts', [])).status).toBe(400);
+    expect(app.handle(req('POST', '/accounts', { name: '', kind: 'cash', currency: 'EUR' })).body).toEqual({
+      error: 'name is required',
+    });
+    expect(app.handle(req('POST', '/accounts', { name: 'x', kind: 'gold', currency: 'EUR' })).status).toBe(400);
+    expect(app.handle(req('POST', '/accounts', { name: 'x', kind: 'cash', currency: 'BTC' })).body).toEqual({
+      error: 'unsupported currency',
+    });
+  });
+
+  it('reports a balance with its formatted text', () => {
+    const app = createApp([{ id: 'a', name: 'Cash', kind: 'cash', currency: 'USD', archived: false }]);
+    expect(app.handle(req('GET', '/accounts/a/balance')).body).toEqual({
+      accountId: 'a',
+      balance: { amountMinor: 0, currency: 'USD' },
+      formatted: '$0.00',
+    });
+    expect(app.handle(req('GET', '/accounts/zz/balance')).status).toBe(404);
+  });
+});

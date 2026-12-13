@@ -7,9 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { builtinKitDir } from './service.ts';
 
 /**
- * lane-budget набора (PostToolUse, только субагент-полоса deep-review): одна строка у потолка контекста
- * из брифа, одна жёстче на потолке +25k, тишина при решении владельца в брифе; строка [lane-batch] после
- * трёх ходов по одному чтению, не чаще раза на 15 вызовов. Транскрипты разложены как у CLI:
+ * lane-budget набора (PostToolUse, субагент-полоса deep-review и одиночный агент `review:`): одна строка
+ * у потолка контекста из брифа, одна жёстче на потолке +25k, тишина при решении владельца в брифе; агенту
+ * `review:` — одна строка на 150k; строка [lane-batch] после трёх ходов по одному чтению, не чаще раза на
+ * 15 вызовов. Транскрипты разложены как у CLI:
  * `<tmp>/<сессия>.jsonl` (родитель) + `<tmp>/<сессия>/subagents/agent-<id>.{jsonl,meta.json}`.
  */
 
@@ -25,6 +26,7 @@ let lane: {
   capOf: (brief: string, env: Record<string, string>) => number | null;
   hasOverride: (brief: string) => boolean;
   isRead: (use: Use) => boolean;
+  SINGLE_CAP: number;
 };
 
 beforeAll(async () => {
@@ -164,10 +166,52 @@ describe('lane-budget: потолок контекста полосы', () => {
   });
 });
 
+/**
+ * Одиночный агент ревью (`review: …`) не знает ни потолка брифа, ни дозапусков: ему одна
+ * строка на SINGLE_CAP и та же строка серии чтений, без слов о полосах.
+ */
+describe('lane-budget: одиночный агент «review:»', () => {
+  const isSingle = (s: string | null) => /\[review-budget\] Context ≈150k/.test(s ?? '');
+  it('ниже 150k — тишина; на 150k — одна строка без полос; дальше — тишина и без строки жёстче', () => {
+    expect(lane.SINGLE_CAP).toBe(150_000);
+    const a = agent({
+      desc: 'review: fix F-01',
+      first: 'Fix review of the diff.',
+      turnsList: [probe(140_000)],
+    });
+    expect(lane.default(a.input)).toBeNull();
+    const at = lane.default(a.more(probe(150_000)));
+    expect(isSingle(at)).toBe(true);
+    expect(at).not.toMatch(/RERUN|lane/);
+    expect(lane.default(a.more(probe(155_000)))).toBeNull();
+    expect(lane.default(a.more(probe(190_000)))).toBeNull();
+  });
+  it('серия одиночных чтений — строка серии', () => {
+    const a = agent({
+      desc: 'review: style pass',
+      first: 'Style pass.',
+      turnsList: [turn([read('a')]), turn([read('b')]), turn([read('c')])],
+    });
+    expect(isBatch(lane.default(a.input))).toBe(true);
+  });
+  it('описание, где «review:» не в начале, — тишина', () => {
+    const a = agent({ desc: 'my review: notes', first: 'Notes.', turnsList: [probe(150_000)] });
+    expect(lane.default(a.input)).toBeNull();
+  });
+  it('полоса deep-review по-прежнему получает строки потолка полосы', () => {
+    const a = agent({ desc: 'deep-review r1 lane A', brief: BRIEF70, turnsList: [probe(72_000)] });
+    expect(isCap(lane.default(a.input))).toBe(true);
+  });
+});
+
 describe('lane-budget: вне полос молчит', () => {
-  it('субагент «review:» и планировщик, называющий файлы брифов', () => {
-    const r = agent({ desc: 'review: style pass', brief: BRIEF70, turnsList: [probe(150_000)] });
-    expect(lane.default(r.input)).toBeNull();
+  it('доказатель и планировщик, называющий файлы брифов', () => {
+    const v = agent({
+      desc: 'deep-review verify prove-1',
+      first: 'Prove.',
+      turnsList: [probe(150_000)],
+    });
+    expect(lane.default(v.input)).toBeNull();
     const p = agent({
       desc: 'deep-review plan prompt/pack/rounds',
       first: 'Write lane-A-r1.prompt.md and lane-B-r1.prompt.md for …',

@@ -33,7 +33,7 @@ findings HERE even where another language would call them best practice.
   (leak). `errgroup`/`sync.WaitGroup` for fan-out; worker pools bounded.
 - `context.Context` first parameter through every blocking/IO path; stored in a struct = P2.
 - Channel direction annotated in signatures; select with `ctx.Done()` in loops; data races: `go test
--race` clean is the gate.
+  -race` clean is the gate.
 - Shared state: choose mutex or channel deliberately; both on the same state = P2 confusion.
 
 ## E. API & data boundaries

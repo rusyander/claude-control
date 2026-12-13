@@ -172,7 +172,9 @@ async function shootInbox(page, variant) {
 
   await page.locator('[data-board-inbox-open="sources"]').click();
   await page.locator('[data-inbox-source-index="1"]').waitFor({ timeout: 20_000 });
-  // Окно целиком, с заголовком и прокруткой в начале: первым виден источник Jira.
+  // Полоса подключений приходит своим запросом: кадр — когда видны все её подключения.
+  await page.locator('[data-inbox-connection-chip="jira:ops"]').waitFor({ timeout: 20_000 });
+  // Окно целиком, с заголовком и прокруткой в начале: полоса подключений, под ней источник Jira.
   await shotArea(scenario, page, '02-sources', '[role="dialog"]');
   await page.keyboard.press('Escape');
   await page.locator('[data-inbox-sources]').waitFor({ state: 'detached', timeout: 10_000 });

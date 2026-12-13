@@ -1,0 +1,48 @@
+{
+  "title": {
+    "ru": "Аналитика: отчёт не пересчитывается заново, а неизменённые транскрипты не читаются повторно",
+    "en": "Analytics: the report is not recomputed, and unchanged transcripts are not reread"
+  },
+  "summary": {
+    "ru": "Страница аналитики за неделю и месяц при десятках гигабайт транскриптов считалась заново на каждое открытие, а сам обход занимал процессор сервера и тормозил остальную панель. Готовый отчёт теперь живёт минуту от момента готовности, разобранное из каждого файла запоминается на диске, а обход идёт в отдельном потоке.",
+    "en": "The analytics page for a week and a month over tens of gigabytes of transcripts was recomputed on every open, and the scan itself occupied the server processor and slowed the rest of the panel. A finished report now lives for a minute from the moment it is ready, what was extracted from each file is remembered on disk, and the scan runs in a separate thread."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Срок жизни кэша отчёта отсчитывается от конца обхода, а не от его начала: обход дольше минуты больше не считается просроченным в момент готовности. Одновременные запросы одного периода ждут общий обход, а кэш держит несколько периодов сразу, поэтому переключение «сегодня», 7 дней и 30 дней туда и обратно не пересчитывает уже посчитанное.",
+        "en": "The report cache lifetime is counted from the end of the scan, not from its start: a scan longer than a minute is no longer treated as expired the moment it is ready. Simultaneous requests for one period wait for a shared scan, and the cache keeps several periods at once, so switching between «today», 7 days and 30 days back and forth does not recompute what is already computed."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Разобранное из каждого транскрипта (токены, метки времени, инструменты, заголовки разговоров) запоминается на диске по ключу «путь, размер, время изменения». Файл, который не менялся, как правило, во второй раз не читается, а отчёт за любой период собирается из запомненного; разбираются новые и изменившиеся файлы, изменившийся читается заново целиком. Исключение — ответ, который граница периода режет между его строками: файл с таким ответом читается снова. Запомненные токены, а не деньги: правка тарифов или обновление прайса пересчитывает стоимость без нового чтения файлов.",
+        "en": "What was extracted from each transcript (tokens, timestamps, tools, conversation titles) is remembered on disk under the key «path, size, modification time». A file that has not changed is, as a rule, not read a second time, and a report for any period is assembled from what is remembered; new and changed files are parsed, and a changed file is read again in full. The exception is a response that the period boundary cuts between its lines: the file holding it is read again. Tokens are remembered, not money: editing the tariffs or updating the price list recomputes the cost without rereading the files."
+      },
+      "how": {
+        "ru": "Первое открытие после установки читает транскрипты целиком, как раньше, но несколькими потоками сразу: число потоков — половина ядер, не больше восьми. Память лежит в каталоге панели и безопасна к удалению: повреждённая, недописанная или записанная другой версией формата читается как отсутствующая, а файл разбирается заново.",
+        "en": "The first open after installation reads the transcripts in full, as before, but with several threads at once: half of the cores, at most eight. The memory lives in the panel directory and is safe to delete: a damaged, partial or other-version one is read as missing, and the file is parsed again."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Обход транскриптов идёт в отдельном потоке, а не в потоке сервера: разбор файлов не занимает поток сервера. Обходы идут по одному, чтобы второй не читал те же файлы заново.",
+        "en": "The transcript scan runs in a separate thread, not in the server thread: file parsing does not occupy the server thread. Scans run one at a time so that a second one does not reread the same files."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Потоки обхода и разбора чинят удаление файлов с нелатинскими буквами в пути так же, как сервер, а сбой потока обхода английская панель показывает по-английски.",
+        "en": "The scan and parse threads repair removal of files with non-Latin letters in the path the same way the server does, and the English panel shows a scan thread failure in English."
+      }
+    }
+  ]
+}

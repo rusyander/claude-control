@@ -1,7 +1,12 @@
 import type { IntegrationLink, IntegrationLinks } from '@agentdeck/contracts';
+import {
+  CONNECTION_ID_PATTERN,
+  type ConnectionKind,
+} from '@agentdeck/contracts/integration-connections';
 import type { AppStore } from '../../lib/app-store/app-store.ts';
+import { connectionsFor } from './connections/connections.ts';
 import { normalizeProjectPath } from '../../lib/app-store/projects.ts';
-import { WORKTREES_DIR_SUFFIX } from '../project-git/worktrees.ts';
+import { matchesProject } from '../group-activation/group-activation.ts';
 import { invalidField } from './errors.ts';
 
 /**
@@ -24,7 +29,54 @@ export function writeLink(
   groupId: string | undefined,
   link: IntegrationLink,
 ): IntegrationLinks {
-  return store.setIntegrationLink(requirePath(path), groupId, link);
+  const where = requirePath(path);
+  requireKnownPins(store, link);
+  return store.setIntegrationLink(where, groupId, link);
+}
+
+/** Поле закрепления → системы, среди подключений которых ищется id (P207). */
+const PIN_KINDS: Record<PinField, readonly ConnectionKind[]> = {
+  jiraConnection: ['jira'],
+  confluenceConnection: ['confluence'],
+  forgeConnection: ['gitlab', 'github'],
+};
+
+type PinField = 'jiraConnection' | 'confluenceConnection' | 'forgeConnection';
+
+/**
+ * Закрепление называет СУЩЕСТВУЮЩЕЕ подключение. Названное и пропавшее читатели считают отказом
+ * (никакого соседнего сайта), поэтому опечатка, принятая молча, выключила бы публикацию и дефекты
+ * проекта до первого «почему не работает». Удалённое позже — та же красная строка у читателя.
+ */
+function requireKnownPins(store: AppStore, link: IntegrationLink): void {
+  for (const field of Object.keys(PIN_KINDS) as PinField[]) {
+    const id = link[field];
+    if (id === undefined) continue;
+    const known =
+      CONNECTION_ID_PATTERN.test(id) &&
+      PIN_KINDS[field].some((kind) => connectionsFor(store, kind).some((c) => c.id === id));
+    if (!known) {
+      throw invalidField(
+        `link.${field}`,
+        `подключения «${id}» нет в настройках`,
+        'link-connection-unknown',
+        { field: `link.${field}`, id },
+      );
+    }
+  }
+}
+
+/** Закрепления подключений для рабочей папки — то, что передают читателям как `pin`. */
+export function pinsForCwd(
+  store: AppStore,
+  cwd: string | undefined,
+): { jira?: string; confluence?: string; forge?: string } {
+  const link = cwd ? linkForCwd(store, cwd)?.link : undefined;
+  return {
+    ...(link?.jiraConnection ? { jira: link.jiraConnection } : {}),
+    ...(link?.confluenceConnection ? { confluence: link.confluenceConnection } : {}),
+    ...(link?.forgeConnection ? { forge: link.forgeConnection } : {}),
+  };
 }
 
 export function dropLink(
@@ -45,15 +97,11 @@ export function linkForCwd(
   cwd: string,
   groupId?: string,
 ): { link: IntegrationLink; projectPath: string } | undefined {
-  const target = normalizeProjectPath(cwd);
-  if (!target) return undefined;
+  if (!normalizeProjectPath(cwd)) return undefined;
 
   for (const [projectPath, links] of Object.entries(store.getAllIntegrationLinks())) {
-    const inside =
-      target === projectPath ||
-      target.startsWith(`${projectPath}/`) ||
-      target.startsWith(`${projectPath}${WORKTREES_DIR_SUFFIX}/`);
-    if (!inside) continue;
+    // То же правило, что у привязки групп: сам проект, вложенное, копии рядом и на рабочем томе.
+    if (!matchesProject(projectPath, cwd)) continue;
 
     const group = groupId ? links.groups[groupId] : undefined;
     const link = { ...links.project, ...group };

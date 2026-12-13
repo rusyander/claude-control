@@ -116,6 +116,18 @@ describe('механика сит на настоящем git', () => {
     expect(facts.commits?.[0]?.paths).toEqual(['old.ts']);
   });
 
+  it('правка только комментариев — не «код без тестов»; код, заменённый комментарием, — код', async () => {
+    const { work } = repo({ 'a.ts': '// ref 06:64\nexport const a = 1;\n', 'b.ts': 'run();\n' });
+    commit(
+      work,
+      { 'a.ts': '// ref 06 §Gate\nexport const a = 1;\n', 'b.ts': '// run removed\n' },
+      STARTED,
+    );
+    const facts = await readSieveFacts({ cwd: work, startedAt: STARTED });
+    expect(facts.mechanics.untestedCode).toEqual(['b.ts']);
+    expect(facts.mechanics.behaviour).toEqual(['a.ts', 'b.ts']);
+  });
+
   it('чужие «−»: ветка перенесена на свежую основную и удалила пришедшее после старта', async () => {
     const { main, work } = repo({ 'late.ts': 'export const a = 1;\n', 'old.ts': 'x\ny\n' });
     commit(work, { 'mine.ts': 'export const mine = 1;\n' }, STARTED);

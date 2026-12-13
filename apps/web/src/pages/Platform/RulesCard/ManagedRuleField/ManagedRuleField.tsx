@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { platformThinkingModes } from '@agentdeck/contracts';
 import type { Platform, PlatformThinkingMode } from '@agentdeck/contracts';
+import { FieldAction } from '@shared/ui/field-action';
 import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
 import { Button } from '@shared/ui/button';
@@ -26,7 +27,7 @@ export function ManagedRuleField({
   if (row.field === 'platformTools') {
     return (
       <Stack gap="var(--spacing-3xs)">
-        <Stack direction="row" align="end" gap="var(--spacing-xs)" wrap>
+        <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap>
           <TextField
             label={serverFieldText(row, 'title')}
             value={drafts.tools}
@@ -38,16 +39,18 @@ export function ManagedRuleField({
             hint={toolsLocked ? t('platform.rulesToolsBlocked') : serverFieldText(row, 'detail')}
             disabled={toolsLocked}
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={!drafts.toolsChanged || toolsLocked}
-            onClick={() =>
-              update(withRule(platform, 'platformTools', parseToolNames(drafts.tools)))
-            }
-          >
-            {t('platform.rulesApply')}
-          </Button>
+          <FieldAction>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!drafts.toolsChanged || toolsLocked}
+              onClick={() =>
+                update(withRule(platform, 'platformTools', parseToolNames(drafts.tools)))
+              }
+            >
+              {t('platform.rulesApply')}
+            </Button>
+          </FieldAction>
         </Stack>
       </Stack>
     );
@@ -80,7 +83,7 @@ export function ManagedRuleField({
 
   if (row.field === 'generationPreset') {
     return (
-      <Stack direction="row" align="end" gap="var(--spacing-xs)" wrap>
+      <Stack direction="row" align="start" gap="var(--spacing-xs)" wrap>
         <TextField
           label={serverFieldText(row, 'title')}
           value={drafts.preset}
@@ -88,14 +91,16 @@ export function ManagedRuleField({
           placeholder={t('platform.rulesPresetPlaceholder')}
           hint={serverFieldText(row, 'detail')}
         />
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!drafts.presetChanged}
-          onClick={() => update(withRule(platform, 'generationPreset', drafts.preset.trim()))}
-        >
-          {t('platform.rulesApply')}
-        </Button>
+        <FieldAction>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!drafts.presetChanged}
+            onClick={() => update(withRule(platform, 'generationPreset', drafts.preset.trim()))}
+          >
+            {t('platform.rulesApply')}
+          </Button>
+        </FieldAction>
       </Stack>
     );
   }

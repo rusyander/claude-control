@@ -9,6 +9,7 @@ import { AppStore } from '../../lib/app-store/app-store.ts';
 import type { ServerContext } from '../../context.ts';
 import { ProjectRunnerRegistry } from '../../domains/project-runner/project-runner.ts';
 import { spelledOnDisk } from '../../lib/disk-spelling/disk-spelling.ts';
+import { shortNameRoot, shortPathOf } from '../../lib/__fixtures__/short-name-root.ts';
 import { registerProjectRunnerRoutes } from './project-runner-routes.ts';
 
 /**
@@ -296,18 +297,32 @@ describe('project-runner-routes', () => {
     expect(inside.statusCode).toBe(403);
   });
 
-  // Реестр хранит путь как ввели — у временной папки Windows это короткое имя
-  // 8.3 (`RUSYAN~1`). Запрос в длинном написании — тот же каталог, не чужой.
-  it('проект в написании 8.3, запрос в длинном — граница пропускает', async (context) => {
-    const long = spelledOnDisk(project);
-    if (long === project) context.skip();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/project-runner/autostart',
-      payload: { path: long, enabled: true },
-    });
-    expect(res.statusCode).toBe(200);
-  });
+  // Реестр хранит путь как ввели — у временной папки Windows это бывает короткое имя
+  // 8.3 (`RUSYAN~1`). Запрос в длинном написании — тот же каталог, не чужой. Свой
+  // проект под корнем, где 8.3 заводят: temp на Dev Drive (ReFS) коротких имён не даёт.
+  it.runIf(process.platform === 'win32')(
+    'проект в написании 8.3, запрос в длинном — граница пропускает',
+    async () => {
+      const holder = mkdtempSync(join(shortNameRoot(), 'cc-runner-routes-'));
+      try {
+        const dir = join(holder, 'project with a long name');
+        writePkg(dir, { name: 'spelled', scripts: { dev: 'vite' } });
+        const long = spelledOnDisk(dir);
+        const short = shortPathOf(long);
+        expect(short.toLowerCase(), `короткое имя 8.3 для ${long}`).not.toBe(long.toLowerCase());
+        store.addProject({ id: 'spelled', name: 'spelled', path: short });
+
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/project-runner/autostart',
+          payload: { path: long, enabled: true },
+        });
+        expect(res.statusCode).toBe(200);
+      } finally {
+        dropTemp(holder);
+      }
+    },
+  );
 
   it('подпапка проекта панели проходит границу: автозапуск ставится', async () => {
     const res = await app.inject({

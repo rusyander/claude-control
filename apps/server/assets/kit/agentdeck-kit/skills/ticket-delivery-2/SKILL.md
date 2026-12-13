@@ -69,9 +69,9 @@ record (deep-review `lanes.md` step 0; a group once ran the same tests 5× on on
 git branch/checkout/commit/push/fetch · on a target CONFLICT only: `rebase` onto the trunk, then
 `push --force-with-lease` to this ticket's own branch · creating and updating the MR · tracker
 assign, comment, link and the §1 move to in-progress (every LATER status change asks — §12) · the
-frontend code the fix needs · **backend** (Go/Python/SQL/Helm/CI) only after ONE yes, asked in §1,
-or a project grant that already gives it — otherwise the frontend part ships and the backend fix is
-named at `file:line` · review subagents in §9 as `deep-review` plans them, nowhere else.
+frontend code the fix needs · **backend** code (Go/Python/SQL/Helm/CI) the fix needs, verified
+locally by its own tests (kit rule `rules/safety.md`) · review subagents in §9 as `deep-review` plans
+them, nowhere else.
 
 Never authorised: merging · deleting a branch, tag, issue or page · any other force-push · DDL or any
 data write (DB stays `SELECT`/`EXPLAIN`/schema). **No ticket means no standing grant.**

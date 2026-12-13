@@ -109,15 +109,17 @@ describe('estimate route', () => {
     const signals = lines
       .filter((l) => l.kind === 'signal')
       .map((l) => (l.data as { signal: string }).signal);
-    // Числа оценки из истории (03:157) — своей строкой, чтобы повтор `cmdId` ответил ими же.
-    expect(signals).toEqual(['base-pin', 'preflight', 'estimate-history']);
+    // Числа оценки из истории (03:157) и пол плана (P213: в сценарии есть шаг плана) — своими
+    // строками, чтобы повтор `cmdId` ответил ими же.
+    expect(signals).toEqual(['base-pin', 'preflight', 'estimate-history', 'estimate-plan-floor']);
     // Порядок строк: база, правки сценария, решение старшинства (P80), предпроверка, числа
-    // истории, оценка, единица 0.
+    // истории, пол плана, оценка, единица 0.
     expect(kinds(lines).filter((k) => k !== 'lease.acquired' && k !== 'lease.beat')).toEqual([
       'task.created',
       'signal',
       'scenario.overlay',
       'decision',
+      'signal',
       'signal',
       'signal',
       'task.transition',

@@ -349,6 +349,29 @@ describe('codex app-server dialect — permission asks', () => {
     });
   });
 
+  it('the command folder (cwd of the approval) rides in the ask input: the backend-guard allow key carries it', () => {
+    const d = dialect();
+    handshake(d);
+    const step = d.push(
+      JSON.stringify({
+        id: 3,
+        method: 'item/commandExecution/requestApproval',
+        params: { itemId: 'call_c', command: 'terraform destroy', cwd: '/srv/infra/eu-prod' },
+      }),
+    );
+    expect(step.events).toEqual([
+      {
+        type: 'permit.request',
+        requestId: 'codex:3',
+        raw: {
+          tool_name: 'Bash',
+          input: { command: 'terraform destroy', cwd: '/srv/infra/eu-prod' },
+          tool_use_id: 'call_c',
+        },
+      },
+    ]);
+  });
+
   it('a file change ask names the changes from its item', () => {
     const d = dialect();
     handshake(d);
@@ -403,13 +426,22 @@ describe('codex app-server dialect — permission asks', () => {
 
 describe('codex permission vocabulary', () => {
   it('unwraps pwsh and posix wrappers; an unknown quoting is inexact', () => {
-    expect(unwrapCodexShell(`${PWSH} 'echo it''s'`)).toEqual({ inner: "echo it's", exact: true });
+    // `image` — оболочка из обёртки: по ней `codexShells` знает, чью строку получил Codex.
+    expect(unwrapCodexShell(`${PWSH} 'echo it''s'`)).toEqual({
+      inner: "echo it's",
+      exact: true,
+      image: 'powershell',
+    });
     expect(unwrapCodexShell("/bin/bash -lc 'git push origin'")).toEqual({
       inner: 'git push origin',
       exact: true,
+      image: 'posix',
     });
     expect(unwrapCodexShell('git push')).toEqual({ inner: 'git push', exact: true });
-    expect(unwrapCodexShell('/bin/bash -lc "git push"').exact).toBe(false);
+    expect(unwrapCodexShell('/bin/bash -lc "git push"')).toMatchObject({
+      exact: false,
+      image: 'posix',
+    });
     // Не оболочка — не обёртка: строка как есть.
     expect(unwrapCodexShell("python -c 'x'")).toEqual({ inner: "python -c 'x'", exact: true });
   });

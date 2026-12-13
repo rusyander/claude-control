@@ -19,6 +19,12 @@ export function onUsage(fold: AgentsFold, l: JournalLine, touched: string[]): vo
   // Строка без поля у субагента — родитель не назван: расход узла неизвестен, а не сеанса.
   if (parent === undefined && u.subagent) return;
   const target = typeof parent === 'string' ? fold.nodes.get(parent) : fold.nodes.get(u.sessionId);
+  // Модель, на которой ход субагента шёл на деле (имя сообщения потока), — не параметр вызова:
+  // параметра нет, когда модель выбрали frontmatter, env или наследование, и он может не совпасть
+  // с ответившей. Остаток итога хода — не сообщение субагента, `unknown` — имени нет. Каждый ход
+  // перезаписывает модель узла (и ожидающего расхода ниже): стоит модель ПОСЛЕДНЕГО ответа — при
+  // переходе на резервный маршрут посреди работы виден он; до первого хода — модель из вызова.
+  const served = u.remainder || u.model === 'unknown' ? null : u.model;
   if (typeof parent === 'string' && (!target || target.sessionId !== u.sessionId || target.bg)) {
     const pk = `${u.sessionId}:${parent}`;
     const p = fold.pending.get(pk) ?? {
@@ -27,7 +33,9 @@ export function onUsage(fold: AgentsFold, l: JournalLine, touched: string[]): vo
       seqs: [],
       tokens: 0,
       usage: new Map<string, number>(),
+      model: null,
     };
+    p.model = served ?? p.model;
     p.usage.set(key, tokens);
     p.seqs.push(l.seq);
     p.tokens = sum(p.usage);
@@ -35,6 +43,7 @@ export function onUsage(fold: AgentsFold, l: JournalLine, touched: string[]): vo
     return;
   }
   if (!target) return;
+  if (typeof parent === 'string' && served) target.model = served;
   target.usage.set(key, tokens);
   if (u.contextWindow)
     target.windowShare = Math.min(1, (u.input + u.cacheRead + u.cacheWrite) / u.contextWindow);

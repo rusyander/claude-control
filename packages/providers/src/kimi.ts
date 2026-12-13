@@ -41,4 +41,6 @@ export const kimiRunFacts: CliRunFacts = {
   ],
   modelVendors: ['moonshotai'],
   // Лестницы нет: `-m` принимает имя записи из личной таблицы `models` человека.
+  // Класс модели Kimi Code по умолчанию (этап 18): приор, человек правит его настройкой.
+  defaultCapability: 'strong',
 };

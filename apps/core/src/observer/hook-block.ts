@@ -1,3 +1,4 @@
+import { clip } from '../lib/clip.ts';
 import type { SignalDecision } from './observer.types.ts';
 
 /**
@@ -54,9 +55,6 @@ export const hookCandidates = (
 ): string[] =>
   hooks.filter((h) => h.event === event && matcherMatches(h.matcher, tool)).map((h) => h.key);
 
-const clip = (text: string): string =>
-  text.length > REASON_MAX ? `${text.slice(0, REASON_MAX - 1)}…` : text;
-
 /** Решение класса `hook-block`: сигнал наблюдателя со своим классом — один судья на класс (P01). */
 export type HookBlockDecision = SignalDecision & { signal: typeof HOOK_BLOCK_SIGNAL };
 
@@ -68,7 +66,7 @@ export function judgeHookBlock(r: HookRefusal): HookBlockDecision {
     severity: 'warn',
     action: 'show',
     subject: hookSubject(r.hook),
-    detail: `${r.tool ?? 'no tool call'} on ${r.event}: ${clip(r.reason.trim()) || 'no reason given'}`,
+    detail: `${r.tool ?? 'no tool call'} on ${r.event}: ${clip(r.reason.trim(), REASON_MAX) || 'no reason given'}`,
     reasons: [
       r.hook === null
         ? `the CLI did not name the hook; candidates by matcher: ${candidates.join(', ') || 'none'}`

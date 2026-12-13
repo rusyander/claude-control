@@ -70,12 +70,13 @@ export function refused(
     humanPoint?: number | null;
     stepId?: string;
     tool?: string;
+    sessionId?: string;
   } = {},
 ): Row {
   return {
     kind: 'decision',
     stepId: over.stepId ?? STEP,
-    sessionId: S1,
+    sessionId: over.sessionId ?? S1,
     data: {
       decisionId: `01900000-0000-7000-8000-${String((n += 1)).padStart(12, '0')}`,
       class: 'permit',
@@ -95,6 +96,28 @@ export function refused(
     },
   };
 }
+
+/**
+ * Начало вызова, как его пишет кран вызовов (`tool.started`): `messageId` — ответ модели, в котором
+ * вызов попросили; `null` — CLI ответа не назвал (строки без поля).
+ */
+export const started = (
+  toolUseId: string,
+  messageId: string | null,
+  target = 'user-layer:readonly-researcher',
+): Row => ({
+  kind: 'tool.started',
+  stepId: STEP,
+  sessionId: S1,
+  data: {
+    sessionId: S1,
+    toolUseId,
+    parentToolUseId: null,
+    tool: 'Agent',
+    target,
+    ...(messageId === null ? {} : { messageId }),
+  },
+});
 
 export const lines = (rows: readonly Row[]): JournalLine[] => journalLines(rows);
 

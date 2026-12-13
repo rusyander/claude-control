@@ -1,17 +1,33 @@
+import { own } from '../../../lib/own.ts';
+import { isBatchFile } from '../../../platform/exec-resolve.ts';
+import { powershellPathWord } from '../../../platform/paths.ts';
 import { parseBash } from './bash.ts';
 import type {
   AnalyzeOptions,
   Dialect,
   Env,
   ExecAnalysis,
+  ParsedCommand,
   ParsedScript,
   Stdin,
   Visitor,
 } from './exec-argv.types.ts';
 import { parseCmd, parsePowerShell } from './foreign.ts';
 import { visitGit } from './git.ts';
-import { commandName, expandWord, isOpaque, isProcessSubstitution, onlyHoles } from './marks.ts';
-import { RUNNERS } from './runners.ts';
+import {
+  commandName,
+  expandWord,
+  hole,
+  isOpaque,
+  isProcessSubstitution,
+  onlyHoles,
+} from './marks.ts';
+import { cmdInertHead } from './cmd-chain.ts';
+import { cmdCompoundBodies } from './cmd-compound.ts';
+import { landingWords } from './copy-landing.ts';
+import { deleteTargets } from './delete-targets.ts';
+import { patternOperands } from './pattern-operands.ts';
+import { isCmdSwitch, RUNNERS } from './runners.ts';
 
 /**
  * Обход строки так, как её исполнит оболочка (P28, core-s2 F-01…F-03). Глубина растёт на каждый
@@ -262,8 +278,101 @@ function shellCall(args: readonly string[]): { script?: string; file?: string; s
   return { file: args[i] as string, stdin: false };
 }
 
+/** Цель перенаправления, которая файлом не является: копия дескриптора, `/dev/null`. */
+const NOT_A_FILE = /^(?:\d+|-|\/dev\/null|nul)$/i;
+
+/** Слово закрывает группу, чьи перенаправления относятся ко всем командам внутри. */
+const GROUP_END = new Set(['}', 'done', 'fi', 'esac']);
+
+/**
+ * Вывод команды `at` строки читает другая программа: труба после неё (в том числе из группы
+ * `{ …; } |`, `( … ) |`), её перенаправление в файл, перенаправление группы, которая её
+ * закрывает. Позднюю трубу без группы разбор от трубы группы не отличает — fail-closed.
+ */
+function outputRead(commands: readonly ParsedCommand[], at: number): boolean {
+  const own = commands[at] as ParsedCommand;
+  if (own.redirects.some((t) => !NOT_A_FILE.test(t))) return true;
+  for (let j = at; j < commands.length; j++) {
+    const c = commands[j] as ParsedCommand;
+    if (c.pipeOut) return true;
+    const closes = c.words.length === 0 || GROUP_END.has(c.words[0] as string);
+    if (j > at && closes && c.redirects.some((t) => !NOT_A_FILE.test(t))) return true;
+  }
+  return false;
+}
+
+/**
+ * Как чтение судит цели рекурсивного удаления (`ancestor`). `off` — чтение чужой оболочки: cmd и
+ * PowerShell не знают heredoc bash и приняли бы его тело (`rm -rf /` как текст файла) за команду —
+ * отказ по тексту, которого P04 не допускает. `as-parsed` — чтение bash: маску уже пометил разбор,
+ * `'*'` в кавычках — имя файла. `own-globs` — чтение PowerShell или cmd: `*` и `?` раскрывает сама
+ * команда (`Remove-Item -Path`, `del`), и в кавычках тоже, поэтому они судятся маской.
+ */
+type AncestorMode = 'off' | 'as-parsed' | 'own-globs';
+
+function ancestorMode(executing: boolean, dialect: Dialect): AncestorMode {
+  if (!executing) return 'off';
+  return dialect === 'ps' || dialect === 'cmd' ? 'own-globs' : 'as-parsed';
+}
+
+/** Слова команды и цели её перенаправлений — в находки для сверки с путями (`exec-paths.ts`). */
+function recordWords(
+  acc: ExecAnalysis,
+  words: readonly string[],
+  redirects: readonly string[],
+  read: boolean,
+  ancestors: AncestorMode,
+  inert: boolean,
+): void {
+  let i = 0;
+  while (i < words.length && ASSIGNMENT.test(words[i] as string)) i++;
+  const head = commandName(words[i] ?? '');
+  const patterns = patternOperands(head, words, read);
+  words.forEach((text, k) =>
+    acc.words.push({
+      text,
+      head,
+      prev: words[k - 1] ?? '',
+      redirect: false,
+      ...(patterns.has(k) ? { pattern: true as const } : {}),
+      ...(inert && k >= 1 ? { inert: true as const } : {}),
+    }),
+  );
+  for (const text of redirects) acc.words.push({ text, head, prev: '', redirect: true });
+  for (const text of landingWords(head, words, i, patterns)) {
+    acc.words.push({ text, head, prev: '', redirect: false, landing: true });
+  }
+  recordDeleteTargets(acc, head, words, i, ancestors);
+}
+
+/** Только цели рекурсивного удаления (`ancestor`): без простых слов, форм и хвостов. */
+function recordDeleteTargets(
+  acc: ExecAnalysis,
+  head: string,
+  words: readonly string[],
+  at: number,
+  ancestors: AncestorMode,
+  skip?: string,
+): void {
+  if (ancestors === 'off') return;
+  for (const target of deleteTargets(head, words, at)) {
+    if (target === skip) continue;
+    const text = ancestors === 'own-globs' ? target.replace(/[*?]+/g, hole()) : target;
+    acc.words.push({ text, head, prev: '', redirect: false, ancestor: true });
+  }
+}
+
+/**
+ * Откуда пришёл argv: `words` — слова простой команды, их `recordWords` уже записал под головой до
+ * снятия обёрток; `tail` — хвост аргументов неизвестной команды (не исполняется нами, предков не пишет).
+ * Без метки (раннер, дыра на месте команды) слова нигде не записаны: цели удаления пишет сам `argv`.
+ */
+type ArgvOrigin = 'words' | 'tail';
+
 class Walk implements Visitor {
   private capped = false;
+  /** Глубина вложения, чей вывод читает другая программа (подстановка, труба, файл). */
+  private readers = 0;
   readonly acc: ExecAnalysis;
   private readonly opts: AnalyzeOptions;
   /** Поиск команды в хвостах слов — только в чтении той оболочки, что исполнит строку. */
@@ -307,71 +416,109 @@ class Walk implements Visitor {
       this.script(text, 'lenient', env, aliases, depth);
     const parsed = parse(text, dialect);
     this.acc.unknown.push(...parsed.unknown);
-    for (const s of parsed.substitutions) this.script(s, dialect, env, aliases, depth + 1);
+    // Вывод подстановки читает команда, в чьё слово она встала.
+    for (const s of parsed.substitutions) {
+      this.readers++;
+      try {
+        this.script(s, dialect, env, aliases, depth + 1);
+      } finally {
+        this.readers--;
+      }
+    }
     // Окружение и псевдонимы строки переходят к следующим её командам.
     const scriptEnv = new Map(env);
     const shellAliases = new Map<string, string>();
-    for (const command of parsed.commands) {
-      let words = command.words.flatMap((w) => expandWord(w, scriptEnv, this.opts.home));
-      const redirects = command.redirects.flatMap((w) => expandWord(w, scriptEnv, this.opts.home));
-      this.record(words, redirects);
-      if (words[0] === 'function') words = words.slice(2);
-      const first = commandName(words[0] ?? '');
-      if (
-        first === 'export' ||
-        first === 'declare' ||
-        first === 'local' ||
-        first === 'readonly' ||
-        words.every((w) => ASSIGNMENT.test(w))
-      ) {
-        for (const w of words) {
-          const m = ASSIGNMENT.exec(w);
-          if (m) scriptEnv.set(m[1] as string, m[2] as string);
-        }
-        if (words.every((w) => ASSIGNMENT.test(w))) continue;
+    parsed.commands.forEach((command, at) => {
+      // Вывод читают — и всё, что эта команда исполнит внутри (`sh -c "find …" | xargs rm`).
+      const read = this.readers > 0 || outputRead(parsed.commands, at);
+      if (read) this.readers++;
+      try {
+        this.command(command, read, dialect, scriptEnv, shellAliases, aliases, depth);
+      } finally {
+        if (read) this.readers--;
       }
-      if (dialect === 'cmd' && first === 'set') {
-        const m = ASSIGNMENT.exec(words.slice(1).join(' '));
-        if (m) scriptEnv.set((m[1] as string).toUpperCase(), m[2] as string);
-        continue;
-      }
-      if (first === 'alias') {
-        for (const w of words.slice(1)) {
-          const m = /^([^=]+)=(.*)$/s.exec(w);
-          if (m) shellAliases.set(m[1] as string, m[2] as string);
-        }
-        continue;
-      }
-      if (['set-alias', 'new-alias', 'sal', 'nal'].includes(first)) {
-        const [name, value] = words.slice(1).filter((w) => !w.startsWith('-'));
-        if (name && value) shellAliases.set(name.toLowerCase(), value);
-        continue;
-      }
-      if (CD.has(first)) this.cd(words.slice(1));
-      const alias = shellAliases.get(dialect === 'ps' ? first : (words[0] ?? ''));
-      if (alias !== undefined) {
-        const rest = words.slice(1).map((w) => `'${w.replace(/'/g, `'\\''`)}'`);
-        this.script(
-          [alias, ...rest].join(' '),
-          dialect === 'ps' ? 'ps' : 'bash',
-          scriptEnv,
-          aliases,
-          depth + 1,
-        );
-        continue;
-      }
-      this.argv(words, scriptEnv, aliases, depth, command.stdin);
-    }
+    });
   }
 
-  private record(words: readonly string[], redirects: readonly string[]): void {
-    let i = 0;
-    while (i < words.length && ASSIGNMENT.test(words[i] as string)) i++;
-    const head = commandName(words[i] ?? '');
-    words.forEach((text, k) =>
-      this.acc.words.push({ text, head, prev: words[k - 1] ?? '', redirect: false }),
+  /** Одна простая команда строки; `read` — её вывод читает другая программа. */
+  private command(
+    command: ParsedCommand,
+    read: boolean,
+    dialect: Dialect,
+    scriptEnv: Env,
+    shellAliases: Map<string, string>,
+    aliases: Aliases,
+    depth: number,
+  ): void {
+    let words = command.words.flatMap((w) => expandWord(w, scriptEnv, this.opts.home));
+    let redirects = command.redirects.flatMap((w) => expandWord(w, scriptEnv, this.opts.home));
+    // Чтение PowerShell читает как PowerShell: вне Windows `\` у него разделитель пути, и
+    // `Remove-Item -Recurse -Force \` стирает `/`. Перенос `\`⏎ из строки bash сюда не доходит —
+    // догадки рядом с сильным bash читают склеенный текст (be-m-01f).
+    if (dialect === 'ps') {
+      words = words.map((w) => powershellPathWord(w));
+      redirects = redirects.map((w) => powershellPathWord(w));
+    }
+    recordWords(
+      this.acc,
+      words,
+      redirects,
+      read,
+      ancestorMode(this.scan, dialect),
+      dialect === 'cmd' && cmdInertHead(words),
     );
-    for (const text of redirects) this.acc.words.push({ text, head, prev: '', redirect: true });
+    if (words[0] === 'function') words = words.slice(2);
+    const first = commandName(words[0] ?? '');
+    if (
+      first === 'export' ||
+      first === 'declare' ||
+      first === 'local' ||
+      first === 'readonly' ||
+      words.every((w) => ASSIGNMENT.test(w))
+    ) {
+      for (const w of words) {
+        const m = ASSIGNMENT.exec(w);
+        if (m) scriptEnv.set(m[1] as string, m[2] as string);
+      }
+      if (words.every((w) => ASSIGNMENT.test(w))) return;
+    }
+    // Тело `if`/`for` cmd — своя команда: без этого цель `rd /s /q .` за условием не видна.
+    if (dialect === 'cmd') {
+      for (const body of cmdCompoundBodies(words)) {
+        this.script(body, 'cmd', scriptEnv, aliases, depth + 1);
+      }
+    }
+    if (dialect === 'cmd' && first === 'set') {
+      const m = ASSIGNMENT.exec(words.slice(1).join(' '));
+      if (m) scriptEnv.set((m[1] as string).toUpperCase(), m[2] as string);
+      return;
+    }
+    if (first === 'alias') {
+      for (const w of words.slice(1)) {
+        const m = /^([^=]+)=(.*)$/s.exec(w);
+        if (m) shellAliases.set(m[1] as string, m[2] as string);
+      }
+      return;
+    }
+    if (['set-alias', 'new-alias', 'sal', 'nal'].includes(first)) {
+      const [name, value] = words.slice(1).filter((w) => !w.startsWith('-'));
+      if (name && value) shellAliases.set(name.toLowerCase(), value);
+      return;
+    }
+    if (CD.has(first)) this.cd(words.slice(1));
+    const alias = shellAliases.get(dialect === 'ps' ? first : (words[0] ?? ''));
+    if (alias !== undefined) {
+      const rest = words.slice(1).map((w) => `'${w.replace(/'/g, `'\\''`)}'`);
+      this.script(
+        [alias, ...rest].join(' '),
+        dialect === 'ps' ? 'ps' : 'bash',
+        scriptEnv,
+        aliases,
+        depth + 1,
+      );
+      return;
+    }
+    this.argv(words, scriptEnv, aliases, depth, command.stdin, 'words');
   }
 
   /** Цель `cd`: видимая — в `cwds`, с дырой или `cd -` — каталог не виден. */
@@ -391,6 +538,7 @@ class Walk implements Visitor {
     aliases: Aliases,
     depth: number,
     stdin?: Stdin,
+    origin?: ArgvOrigin,
   ): void {
     if (this.over(depth)) return;
     const unwrapped = this.unwrap(argv, inherited, aliases, depth);
@@ -398,6 +546,7 @@ class Walk implements Visitor {
     const { env } = unwrapped;
     const [head, ...args] = unwrapped.argv as [string, ...string[]];
     const name = commandName(head);
+    this.recordUnwrapped(argv, unwrapped.argv, origin);
     if (name === 'git') return visitGit(args, env, aliases, depth, this);
     const dashed = /^git-(.+)$/.exec(name);
     if (dashed) return visitGit([dashed[1] as string, ...args], env, aliases, depth, this);
@@ -410,9 +559,56 @@ class Walk implements Visitor {
       }
       return;
     }
-    const runner = RUNNERS[name];
+    if (isBatchFile(head)) this.batch(args, env, aliases, depth);
+    const runner = own(RUNNERS, name);
     if (runner) runner(args, env, aliases, depth, stdin, this);
     if (this.scan && !PRINT.has(name)) this.tails(args, env, aliases, depth);
+  }
+
+  /**
+   * Цели удаления команды, что осталась после снятия обёрток (`env|sudo|nohup|timeout rm -rf .`) или
+   * пришла из раннера (`start rm -rf .`, `xargs rm -rf`): `recordWords` видел слова под головой
+   * обёртки, и `deleteTargets` их не находил. Пишутся только предки, тем же режимом, что у argv
+   * верхнего уровня, и только исполняющим обходом.
+   */
+  private recordUnwrapped(
+    original: readonly string[],
+    unwrapped: readonly string[],
+    origin?: ArgvOrigin,
+  ): void {
+    if (!this.scan || origin === 'tail') return;
+    if (origin === 'words') {
+      // Слова записаны под головой как есть (присваивания в начале `recordWords` пропускает сам):
+      // если после снятия осталось столько же слов, обёрток не было и нового нечего писать.
+      let skip = 0;
+      while (skip < original.length && ASSIGNMENT.test(original[skip] as string)) skip++;
+      if (unwrapped.length === original.length - skip) return;
+    }
+    recordDeleteTargets(
+      this.acc,
+      commandName(unwrapped[0] ?? ''),
+      unwrapped,
+      0,
+      ancestorMode(true, this.opts.primary === 'ps' ? 'ps' : 'bash'),
+      // Слова из stdin (`xargs rm -rf`, `parallel`, `find -exec`) раннер подставляет дырой без метки:
+      // судья не видит их так же, как `rm -rf $X`, и ответ у них тот же — иначе обычный конвейер
+      // `find … | xargs rm -rf` отказался бы глобом, которого в строке нет.
+      hole(),
+    );
+  }
+
+  /**
+   * Командный файл: cmd заново читает строку его аргументов (`x.bat a "&" git push` — `&` в
+   * `.bat` разделитель команд). Склейка слов — простая и намеренная, fail-closed: перекодировку
+   * кавычек MSYS не моделируем, а слово с `"` cmd разберёт иначе, чем мы склеили, — неизвестно.
+   * Только аргументы: сам файл не перечитывается, самовызова нет.
+   */
+  private batch(args: readonly string[], env: Env, aliases: Aliases, depth: number): void {
+    if (args.some((w) => w.includes('"'))) {
+      this.acc.unknown.push('batch file argument with a quote: cmd re-reads the line');
+      return;
+    }
+    this.script(args.join(' '), 'cmd', env, aliases, depth + 1);
   }
 
   private shell(
@@ -454,10 +650,10 @@ class Walk implements Visitor {
         n.startsWith('git-') ||
         heads.includes(n) ||
         SHELLS.has(n) ||
-        WRAPPERS[n] !== undefined ||
-        (RUNNERS[n] !== undefined && !['find', 'rg', 'start'].includes(n)) ||
+        own(WRAPPERS, n) !== undefined ||
+        (own(RUNNERS, n) !== undefined && !['find', 'rg', 'start'].includes(n)) ||
         n === 'eval';
-      if (runs) this.argv(args.slice(j), env, aliases, depth);
+      if (runs) this.argv(args.slice(j), env, aliases, depth, undefined, 'tail');
     }
   }
 
@@ -477,14 +673,20 @@ class Walk implements Visitor {
       }
       if (!rest.length) return null;
       // Слово из одних дыр на месте команды может оказаться пустым: команда — следующее слово.
-      if (onlyHoles(rest[0] as string) && rest.length > 1)
-        this.argv(rest.slice(1), env, aliases, depth);
+      if (onlyHoles(rest[0] as string) && rest.length > 1) {
+        const tail = rest.slice(1);
+        this.argv(tail, env, aliases, depth);
+        // Дыра на месте команды — `$COMSPEC`, `$SHELL`: ключ cmd или `-c` в хвосте значит, что
+        // следом строка оболочки; читается как `cmd …` и `sh …` (всё, что неизвестно, — fail-closed).
+        if (tail.some(isCmdSwitch)) this.argv(['cmd', ...tail], env, aliases, depth);
+        if (tail.includes('-c')) this.argv(['sh', ...tail], env, aliases, depth);
+      }
       const name = commandName(rest[0] as string);
       if (RESERVED.has(name)) {
         rest = rest.slice(1);
         continue;
       }
-      const wrapper = WRAPPERS[name];
+      const wrapper = own(WRAPPERS, name);
       if (!wrapper) return { argv: rest, env };
       // `command -v git push` только печатает путь — это не вызов git.
       if (name === 'command' && (rest[1] === '-v' || rest[1] === '-V')) return { argv: rest, env };
@@ -525,6 +727,10 @@ class Walk implements Visitor {
  * Разбор вызова: типизированный argv первой команды плюс вся строка оболочки (`display`
  * переходника). Строка читается так, как её прочтёт любая оболочка, которая могла её получить:
  * bash, bash с путями Windows (если в строке есть `\`), cmd и PowerShell — судья берёт объединение.
+ * `strong` — оболочки, читаемые в полную силу (первичный обход: хвосты и предки удаления); остальные
+ * читаются догадкой. `foreign: false` — догадок нет, только сильные (по умолчанию одна `primary`),
+ * с тем же вторым чтением bash. Входы cmd, до которых оболочка доходит сама (`cmd //c`, `.bat`),
+ * читают раннеры.
  */
 export function analyzeExec(
   argv: readonly string[],
@@ -541,21 +747,79 @@ export function analyzeExec(
   };
   const primary = new Walk(acc, opts, true);
   if (argv.length) {
-    argv.forEach((text, k) =>
-      acc.words.push({
-        text,
-        head: commandName(argv[0] as string),
-        prev: argv[k - 1] ?? '',
-        redirect: false,
-      }),
+    // Труб и подстановок у argv нет: строку с ними судит её же разбор ниже.
+    recordWords(
+      acc,
+      argv,
+      [],
+      false,
+      ancestorMode(true, opts.primary === 'ps' ? 'ps' : 'bash'),
+      false,
     );
-    primary.argv(argv, new Map(), new Map(), 0);
+    primary.argv(argv, new Map(), new Map(), 0, undefined, 'words');
   }
   if (!script) return acc;
-  const ps = opts.primary === 'ps';
-  const guess = new Walk(acc, opts, false);
-  (ps ? guess : primary).script(script, 'bash', new Map(), new Map(), 0);
-  guess.script(script, 'cmd', new Map(), new Map(), 0);
-  (ps ? primary : guess).script(script, 'ps', new Map(), new Map(), 0);
+  // Сильные чтения (`strong`): оболочки, что могли получить строку, читаются первичным обходом —
+  // с хвостами и предками. Без поля сильна одна первичная оболочка (как и было).
+  // Пустой `strong` — как его отсутствие: без сильного чтения не было бы ни хвостов, ни предков удаления.
+  const strong = new Set<ReadingDialect>(
+    opts.strong?.length ? opts.strong : [opts.primary === 'ps' ? 'ps' : 'bash'],
+  );
+  // Оболочку строки доказал переходник: чужие чтения только выдумали бы слова (`'a, b'` под cmd).
+  // Второе чтение bash (путь Windows с `\`) идёт внутри самого скрипта и остаётся.
+  const guess = opts.foreign === false ? null : new Walk(acc, opts, false);
+  // Строку исполнит bash, а он склеивает перенос (`\` словом вплотную перед переводом строки) до
+  // всякого разбора. Чтения cmd и PowerShell без склейки видели бы слово `\` — корень диска, предок
+  // дома ядра: настоящий прогон be-m-01f, шаг остановлен отказом за `cd … && \` в две строки.
+  // Текст, который может быть и bash, склеивается до всякого разбора: сильное чтение cmd или
+  // PowerShell рядом с сильным bash видит склеенный текст (иначе `\` перед переводом строки —
+  // корень диска, та же ошибка be-m-01f). Сырым оно читается, только когда bash строку получить не
+  // мог. Сильное чтение bash склеивает само.
+  const joined = strong.has('bash') ? script.replace(BASH_CONTINUATION, '$1') : script;
+  for (const dialect of READING_ORDER) {
+    const text = dialect === 'bash' ? script : joined;
+    if (!strong.has(dialect)) {
+      guess?.script(text, dialect, new Map(), new Map(), 0);
+      continue;
+    }
+    // Измерено на Windows 11 (`cmd.exe /d /s /c`, LF и CRLF, дословные и взятые в кавычки аргументы,
+    // `spawnSync(cmd, { shell: true })`): `cmd /c` исполняет только первую строку, остальные
+    // отбрасывает. Сильное чтение cmd читает ту же первую строку; следующие строки читает сильный
+    // bash (он есть в каждом списке, где назван cmd) и, как прежде, догадка cmd — на случай, если
+    // CLI исполнит строку не через `/c`, а командным файлом, где идут все строки.
+    if (dialect === 'cmd') guess?.script(text, dialect, new Map(), new Map(), 0);
+    primary.script(dialect === 'cmd' ? firstLine(text) : text, dialect, new Map(), new Map(), 0);
+    if (dialect !== 'bash' && strong.has('bash')) {
+      // Осторожное чтение: PowerShell или cmd лишь могли получить строку, bash — тоже, поэтому слова
+      // читаются по склеенному тексту (be-m-01f). Но если строку получил он, `\` перед переводом
+      // строки — корень диска, и `rd /s /q \`⏎`x` стирает его: склейка bash этого не отменяет. Сырой
+      // текст читается ещё раз, но пишет ТОЛЬКО предков целей удаления: простые слова вернули бы
+      // be-m-01f, формы, хвосты и находки — лишние отказы. cmd читает первую строку (`cmd /c`).
+      const read = dialect === 'cmd' ? firstLine(text) : text;
+      const rawText = dialect === 'cmd' ? firstLine(script) : script;
+      if (rawText !== read) {
+        const raw = new Walk(emptyAnalysis(), opts, true);
+        raw.script(rawText, dialect, new Map(), new Map(), 0);
+        acc.words.push(...raw.acc.words.filter((w) => w.ancestor === true));
+      }
+    }
+  }
   return acc;
 }
+
+function emptyAnalysis(): ExecAnalysis {
+  return { forms: [], hazards: [], unknown: [], words: [], cwds: [], cwdUnknown: false };
+}
+
+/** Текст до первого перевода строки (CR или LF): всё, что исполнит cmd. */
+function firstLine(text: string): string {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '\n' || text[i] === '\r') return text.slice(0, i);
+  }
+  return text;
+}
+
+type ReadingDialect = 'bash' | 'cmd' | 'ps';
+const READING_ORDER: readonly ReadingDialect[] = ['bash', 'cmd', 'ps'];
+
+const BASH_CONTINUATION = /(^|[ \t])\\\r?\n/g;

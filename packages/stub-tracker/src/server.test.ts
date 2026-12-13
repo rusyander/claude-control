@@ -159,6 +159,72 @@ describe('stub-tracker: поиск по JQL', () => {
     expect(reply.body!.errorMessages[0]).toMatch(/JQL/);
   });
 
+  it('key in (…) с несуществующим ключом: своя установка — 400 на весь запрос, облако его пропускает', async () => {
+    const jql = 'key in ("PROJ-2", "PROJ-404")';
+    const server = await start({ deployment: 'server' });
+    const refused = await get(
+      server,
+      `/rest/api/2/search?jql=${encodeURIComponent(jql)}`,
+      `Bearer ${agent.token}`,
+    );
+    expect(refused.status).toBe(400);
+    expect(refused.body!.errorMessages).toEqual([
+      "An issue with key 'PROJ-404' does not exist for field 'key'.",
+    ]);
+    const known = await get(
+      server,
+      `/rest/api/2/search?jql=${encodeURIComponent('key in ("PROJ-2", "PROJ-3")')}`,
+      `Bearer ${agent.token}`,
+    );
+    expect(known.body!.issues.map((i) => i.key).sort()).toEqual(['PROJ-2', 'PROJ-3']);
+    const cloud = await start();
+    const skipped = await get(
+      cloud,
+      `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}`,
+      basic(agent.email, agent.token),
+    );
+    expect(skipped.status).toBe(200);
+    expect(skipped.body!.issues.map((i) => i.key)).toEqual(['PROJ-2']);
+  });
+
+  it('ключ внутри группы OR своя установка проверяет так же: несуществующий — 400 на весь запрос', async () => {
+    const server = await start({ deployment: 'server' });
+    const bearer = `Bearer ${agent.token}`;
+    const refused = await get(
+      server,
+      `/rest/api/2/search?jql=${encodeURIComponent('key = PROJ-2 OR key = PROJ-404')}`,
+      bearer,
+    );
+    expect(refused.status).toBe(400);
+    expect(refused.body!.errorMessages).toEqual([
+      "An issue with key 'PROJ-404' does not exist for field 'key'.",
+    ]);
+    const known = await get(
+      server,
+      `/rest/api/2/search?jql=${encodeURIComponent('key = PROJ-2 OR key = PROJ-3')}`,
+      bearer,
+    );
+    expect(known.status).toBe(200);
+    expect(known.body!.issues.map((i) => i.key).sort()).toEqual(['PROJ-2', 'PROJ-3']);
+  });
+
+  it('автор и компоненты: поля reporter и components, reporter в JQL', async () => {
+    const stub = await start({ deployment: 'server' });
+    stub.upsertIssue({ key: 'PROJ-3', reporter: agent.name, components: ['Платежи', 'Вход'] });
+    const auth = `Bearer ${agent.token}`;
+    const reply = await get(stub, '/rest/api/2/issue/PROJ-3?fields=reporter,components', auth);
+    expect(reply.body!.fields.reporter).toMatchObject({ name: agent.name });
+    expect(reply.body!.fields.components).toEqual([
+      { id: '10000', name: 'Платежи' },
+      { id: '10001', name: 'Вход' },
+    ]);
+    const bare = await get(stub, '/rest/api/2/issue/PROJ-2?fields=reporter,components', auth);
+    expect(bare.body!.fields).toEqual({ reporter: null, components: [] });
+    const jql = `reporter = "${agent.name}"`;
+    const found = await get(stub, `/rest/api/2/search?jql=${encodeURIComponent(jql)}`, auth);
+    expect(found.body!.issues.map((i) => i.key)).toEqual(['PROJ-3']);
+  });
+
   it('разбор JQL: not in, is EMPTY, !=, кавычки с экранированием', () => {
     expect(
       parseJql('key not in (PROJ-1, "PROJ-2") AND parent is EMPTY AND status != Done'),
@@ -250,6 +316,49 @@ describe('stub-tracker: задача', () => {
     expect(server.state().issues.find((i) => i.key === 'PROJ-2')?.comments).toHaveLength(1);
   });
 
+  it('список комментариев: страница с total, тело ADF у облака и строкой у своей установки', async () => {
+    interface CommentPage {
+      startAt: number;
+      maxResults: number;
+      total: number;
+      comments: { id: string; author: Record<string, unknown>; body: unknown; created: string }[];
+    }
+    const list = async (stub: StubTracker, path: string, auth: string) => {
+      const reply = await get(stub, path, auth);
+      return { status: reply.status, page: reply.body as unknown as CommentPage };
+    };
+
+    const server = await start({ deployment: 'server' });
+    const bearer = `Bearer ${agent.token}`;
+    const empty = await list(server, '/rest/api/2/issue/PROJ-2/comment', bearer);
+    expect(empty).toEqual({
+      status: 200,
+      page: { startAt: 0, maxResults: 0, total: 0, comments: [] },
+    });
+    await post(server, '/rest/api/2/issue/PROJ-2/comment', { body: 'первый' }, bearer);
+    await post(server, '/rest/api/2/issue/PROJ-2/comment', { body: 'второй' }, bearer);
+    const filled = await list(server, '/rest/api/2/issue/PROJ-2/comment', bearer);
+    expect(filled.status).toBe(200);
+    expect(filled.page).toMatchObject({ startAt: 0, maxResults: 2, total: 2 });
+    expect(filled.page.comments.map((c) => c.body)).toEqual(['первый', 'второй']);
+    expect(filled.page.comments[0]).toMatchObject({ author: { name: 'agent' } });
+    expect(typeof filled.page.comments[0]!.id).toBe('string');
+    expect(Number.isNaN(Date.parse(filled.page.comments[0]!.created))).toBe(false);
+
+    const cloud = await start();
+    const auth = basic(agent.email, agent.token);
+    const doc = {
+      type: 'doc',
+      version: 1,
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'облачный' }] }],
+    };
+    await post(cloud, '/rest/api/3/issue/PROJ-2/comment', { body: doc }, auth);
+    const adf = await list(cloud, '/rest/api/3/issue/PROJ-2/comment', auth);
+    expect(adf.page.total).toBe(1);
+    expect(adf.page.comments[0]!.body).toMatchObject({ type: 'doc', version: 1 });
+    expect(JSON.stringify(adf.page.comments[0]!.body)).toContain('облачный');
+  });
+
   it('переход меняет статус и категорию; неизвестный переход — 400', async () => {
     const stub = await start({ deployment: 'server' });
     const bearer = `Bearer ${agent.token}`;
@@ -292,6 +401,18 @@ describe('stub-tracker: задача', () => {
 });
 
 describe('stub-tracker: управление и сбои', () => {
+  it('сбой самой заглушки — 500 с текстом ошибки, а не оборванное соединение', async () => {
+    const server = await start({ deployment: 'server' });
+    const broken = await fetch(`${server.url}/rest/api/2/issue/%E0%A4%A`, {
+      headers: { Authorization: `Bearer ${agent.token}` },
+    });
+    expect(broken.status).toBe(500);
+    const body = (await broken.json()) as { message: string };
+    expect(body.message).toMatch(/^URIError: /);
+    const after = await get(server, '/rest/api/2/issue/PROJ-2', `Bearer ${agent.token}`);
+    expect(after.status).toBe(200);
+  });
+
   it('правка «другим человеком» двигает updated; сбой по пути срабатывает заданное число раз', async () => {
     let clock = 1_000;
     const stub = await start({ deployment: 'server', now: () => clock });
@@ -338,5 +459,84 @@ describe('stub-tracker: управление и сбои', () => {
     expect((await fetch(`${stub.url}/rest/api/3/myself`)).status).toBe(503);
     await fetch(`${stub.url}/__stub/fault`, { method: 'DELETE' });
     expect((await fetch(`${stub.url}/__stub/nope`)).status).toBe(404);
+  });
+});
+
+/**
+ * Каталоги источников входящих (P212): проекты страницами, доски agile и их фильтры, OR и скобки
+ * в JQL — то, на чём клиент каталогов и опрос ядра проверяются по настоящему HTTP.
+ */
+describe('stub-tracker: каталоги и JQL источников', () => {
+  const auth = basic(agent.email, agent.token);
+  const keysOf = (body: Reply | null) => body!.issues.map((i) => i.key).sort();
+
+  it('проекты облака идут страницами: startAt, maxResults, isLast', async () => {
+    const projects = Array.from({ length: 5 }, (_, n) => ({
+      id: String(100 + n),
+      key: `P${n}`,
+      name: `Project ${n}`,
+    }));
+    const stub = await start({ projects });
+    const first = await get(stub, '/rest/api/3/project/search?startAt=0&maxResults=2', auth);
+    const last = await get(stub, '/rest/api/3/project/search?startAt=4&maxResults=2', auth);
+    const page = (body: unknown) => body as { values: { key: string }[]; isLast: boolean };
+    expect(page(first.body).values.map((p) => p.key)).toEqual(['P0', 'P1']);
+    expect(page(first.body).isLast).toBe(false);
+    expect(page(last.body).values.map((p) => p.key)).toEqual(['P4']);
+    expect(page(last.body).isLast).toBe(true);
+  });
+
+  it('OR и скобки: (A OR B) AND C отбирает по группе; чистый AND остаётся плоским', async () => {
+    const stub = await start();
+    const jql = '(key = PROJ-2 OR key = PROJ-3) AND assignee = owner';
+    const reply = await get(stub, `/rest/api/3/search?jql=${encodeURIComponent(jql)}`, auth);
+    expect(keysOf(reply.body)).toEqual(['PROJ-3']);
+    const either = await get(
+      stub,
+      `/rest/api/3/search?jql=${encodeURIComponent('key = PROJ-1 OR key = PROJ-3')}`,
+      auth,
+    );
+    expect(keysOf(either.body)).toEqual(['PROJ-1', 'PROJ-3']);
+    expect(parseJql('key = x').clauses).toEqual([{ field: 'key', op: '=', values: ['x'] }]);
+    expect(() => parseJql('(key = PROJ-1')).toThrow(/\) expected/);
+  });
+
+  it('filter = id: выдача сохранённого фильтра; неизвестный фильтр — пусто', async () => {
+    const stub = await start({ filters: [{ id: 10010, jql: 'type = Bug' }] });
+    const hit = await get(
+      stub,
+      `/rest/api/3/search?jql=${encodeURIComponent('filter = 10010')}`,
+      auth,
+    );
+    expect(keysOf(hit.body)).toEqual(['PROJ-2']);
+    const miss = await get(
+      stub,
+      `/rest/api/3/search?jql=${encodeURIComponent('filter = 9')}`,
+      auth,
+    );
+    expect(keysOf(miss.body)).toEqual([]);
+  });
+
+  it('доски agile: страницы, поиск по имени, конфигурация с фильтром; без Software — 404', async () => {
+    const boards = [
+      { id: 1, name: 'Team board', filterId: 10010, projectKey: 'PROJ' },
+      { id: 2, name: 'Ops board' },
+    ];
+    const stub = await start({ boards, filters: [{ id: 10010, jql: 'type = Bug' }] });
+    const list = await get(stub, '/rest/agile/1.0/board?name=team', auth);
+    expect(list.body).toMatchObject({
+      values: [{ id: 1, name: 'Team board', location: { projectKey: 'PROJ' } }],
+      isLast: true,
+    });
+    const config = await get(stub, '/rest/agile/1.0/board/1/configuration', auth);
+    expect(config.body).toMatchObject({ filter: { id: '10010' } });
+    expect(
+      (await get(stub, '/rest/agile/1.0/board/2/configuration', auth)).body,
+    ).not.toHaveProperty('filter');
+    expect((await get(stub, '/rest/agile/1.0/board/9/configuration', auth)).status).toBe(404);
+    expect((await get(stub, '/rest/agile/1.0/board')).status).toBe(401);
+
+    const plain = await start({ agile: false });
+    expect((await get(plain, '/rest/agile/1.0/board', auth)).status).toBe(404);
   });
 });

@@ -68,7 +68,7 @@ const probe = (overrides: Partial<PlatformProbeResult> = {}): PlatformProbeResul
   reachable: true,
   url: 'https://api.dev.example.ru/v1/models',
   detail: '',
-  models: [{ id: 'gpt-4o' }],
+  models: [{ id: 'gpt-6.1-sol' }],
   capabilities: [],
   limits: {},
   notes: [],

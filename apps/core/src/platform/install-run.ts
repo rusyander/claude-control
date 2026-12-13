@@ -28,6 +28,11 @@ export interface InstallSpec {
   stopDeps?: TreeStopDeps;
   /** Признак строки, первую из которых вернуть (`firstLine`) — по всему потоку, не по хвосту. */
   firstLineOf?: (line: string) => boolean;
+  /**
+   * Версия установщика, прибитая проектом (`packageManager` того же менеджера); запуск её не
+   * читает — по ней очередь прогрева (`serialInstallsUntilWarm`) различает доставляемые версии.
+   */
+  pinned?: string;
 }
 
 export interface InstallOutcome {

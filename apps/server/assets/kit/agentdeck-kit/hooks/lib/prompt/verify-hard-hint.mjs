@@ -8,6 +8,7 @@
 //     Without it the effort drifts both ways: a copy fix gets a two-hour protocol, an RBAC change
 //     gets a glance. The full procedures arrive from rule-injector at their trigger; this is the
 //     one line that makes sure the command is known before the work starts.
+import { rulePointer } from '../kit-paths.mjs';
 
 export default function verifyHardHint(input, prompt) {
   if (!prompt) return null;
@@ -68,7 +69,8 @@ export default function verifyHardHint(input, prompt) {
         'a value that must fail. Data against a specification runs both directions — everything the spec demands is ' +
         'present, AND everything the artifact changed was authorised, the allowed set built from exactly the rows ' +
         'that grant permission. Report what the run printed, never a number from memory; a non-zero missing/skipped/' +
-        'unparsed count is a failure. Detail: skill agentdeck-kit:situational-rules → verification-depth.',
+        'unparsed count is a failure.' +
+        rulePointer('Detail', 'verification-depth'),
     );
   }
   if (WANTS_REVIEW.test(prompt) || WANTS_LIVE.test(prompt)) {
@@ -79,7 +81,8 @@ export default function verifyHardHint(input, prompt) {
         '`node <kit>/tools/mustfail.mjs --cmd "<package test script>"` (every critical changed file, judged only by its ' +
         'own @covers/sibling/folder tests, 10-min budget per package; a file whose revert leaves them green is untested), ' +
         'two review entry points rather than two copies of one pass, and two live variations — delay one of N ' +
-        'requests · a role without the right · empty state · bad input. Procedures: skill agentdeck-kit:situational-rules → review-depth, live-check.',
+        'requests · a role without the right · empty state · bad input.' +
+        rulePointer('Procedures', 'review-depth, live-check'),
     );
   }
 

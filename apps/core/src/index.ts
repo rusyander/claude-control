@@ -1,3 +1,6 @@
+// Первым: починка fs.rmSync до загрузки остального кода (platform/fs-repair.ts).
+import './platform/fs-repair.ts';
+import { pathExists } from './platform/safe-io/files.ts';
 import { bootCore, CoreHomeBusy } from './bootstrap/boot.ts';
 import { runCaptureCommand } from './bootstrap/capture-command.ts';
 import { CAPTURE_COMMAND, MUTATE_COMMAND } from './bootstrap/dev-commands.ts';
@@ -79,4 +82,17 @@ if (argv[0] === KEEPALIVE_COMMAND) {
   };
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
+  // Windows не доставляет процессу сигнал остановки (`kill()` — TerminateProcess, обработчики не
+  // идут), и чистой остановки у ядра там нет. Запускающий, которому она нужна (стенд проверки),
+  // называет файл в `AGENTDECK_CORE_STOP_FILE` и кладёт его — ядро останавливается тем же путём, что
+  // по SIGTERM: идущие проверки снимаются вместе с деревом, хосты сессий и серверы маршрутов уходят.
+  const stopFile = process.env.AGENTDECK_CORE_STOP_FILE;
+  if (stopFile) {
+    const watch = setInterval(() => {
+      if (!pathExists(stopFile)) return;
+      clearInterval(watch);
+      stop('stop-file');
+    }, 250);
+    watch.unref();
+  }
 }

@@ -21,15 +21,15 @@ const CATALOG = {
   anthropic: {
     id: 'anthropic',
     models: {
-      'claude-opus-4-8': {
-        id: 'claude-opus-4-8',
-        name: 'Claude Opus 4.8',
+      'claude-opus-5-5': {
+        id: 'claude-opus-5-5',
+        name: 'Claude Opus 5.5',
         family: 'claude-opus',
         release_date: '2026-05-28',
       },
-      'claude-opus-5': {
-        id: 'claude-opus-5',
-        name: 'Claude Opus 5',
+      'claude-opus-6': {
+        id: 'claude-opus-6',
+        name: 'Claude Opus 6',
         family: 'claude-opus',
         release_date: '2026-07-24',
       },
@@ -79,7 +79,7 @@ describe('маршрут каталога моделей', () => {
     expect(body.vendors).toEqual(['anthropic']);
     expect(body.source).toBe('models.dev');
     expect(body.unsupported).toBe(false);
-    expect(body.models.map((model) => model.id)).toContain('claude-opus-5');
+    expect(body.models.map((model) => model.id)).toContain('claude-opus-6');
   });
 
   it('провайдер без объявленного вендора получает пустой каталог, а не чужой', async () => {
@@ -91,12 +91,12 @@ describe('маршрут каталога моделей', () => {
   });
 
   it('пришпиленный дефолт переезжает на новое поколение и сохраняется в настройках', async () => {
-    store.updateSettings({ chatModel: 'claude-opus-4-8' });
+    store.updateSettings({ chatModel: 'claude-opus-5-5' });
 
     const body = await get();
 
-    expect(body.promoted).toMatchObject({ from: 'claude-opus-4-8', to: 'claude-opus-5' });
-    expect(store.getSettings().chatModel).toBe('claude-opus-5');
+    expect(body.promoted).toMatchObject({ from: 'claude-opus-5-5', to: 'claude-opus-6' });
+    expect(store.getSettings().chatModel).toBe('claude-opus-6');
 
     // Второй запрос менять уже нечего — сообщение о замене не повторяется.
     expect((await get()).promoted).toBeUndefined();
@@ -110,14 +110,14 @@ describe('маршрут каталога моделей', () => {
   });
 
   it('при выключенном автообновлении в сеть не ходим и дефолт не трогаем', async () => {
-    store.updateSettings({ autoUpdateModels: false, chatModel: 'claude-opus-4-8' });
+    store.updateSettings({ autoUpdateModels: false, chatModel: 'claude-opus-5-5' });
 
     const body = await get();
 
     expect(vi.mocked(globalThis.fetch)).not.toHaveBeenCalled();
     expect(body.source).toBe('none');
     expect(body.promoted).toBeUndefined();
-    expect(store.getSettings().chatModel).toBe('claude-opus-4-8');
+    expect(store.getSettings().chatModel).toBe('claude-opus-5-5');
   });
 
   it('кнопка «обновить» ходит в сеть даже при выключенном автообновлении', async () => {

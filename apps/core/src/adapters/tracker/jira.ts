@@ -1,6 +1,7 @@
 import { isTrackerError, type TrackerError, type TrackerSend } from '@agentdeck/trackers';
 import { sendOver } from '@agentdeck/trackers/client';
 import { commentIssue, searchIssues } from '@agentdeck/trackers/jira';
+import { boardFilterId } from '@agentdeck/trackers/jira-catalog';
 import { coreTransport, describeTransport } from './transport.ts';
 import type { CoreTracker, TrackerAccess } from './tracker.types.ts';
 
@@ -57,6 +58,19 @@ export function createJiraTracker(access: TrackerAccess): CoreTracker {
         return { value: { issues, truncated: issues.length >= limit } };
       } catch (error) {
         const reason = reasonOf('search', error);
+        const after = isTrackerError(error) ? error.retryAfterMs : undefined;
+        if (after !== undefined) return { unknown: reason, retryAfterMs: after };
+        if (isTrackerError(error) && error.status === 400) return { unknown: reason, status: 400 };
+        return { unknown: reason };
+      }
+    },
+    async boardFilter(boardId) {
+      if (!send) return { unknown: `jira board ${boardId}: ${missing}` };
+      try {
+        const id = await boardFilterId(access.site, send, boardId);
+        return id === undefined ? { unknown: `jira board ${boardId}: no filter` } : { value: id };
+      } catch (error) {
+        const reason = reasonOf(`board ${boardId}`, error);
         const after = isTrackerError(error) ? error.retryAfterMs : undefined;
         return after === undefined ? { unknown: reason } : { unknown: reason, retryAfterMs: after };
       }

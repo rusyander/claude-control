@@ -1,0 +1,140 @@
+{
+  "mirroredHolder": [
+    {
+      "main": "C:\\work\\shop",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\c\\work\\shop-worktrees"
+    },
+    {
+      "main": "c:/work/agentdeck/",
+      "root": "V:/wt/",
+      "out": "V:\\wt\\c\\work\\agentdeck-worktrees"
+    },
+    {
+      "main": "D:\\Work\\Cursor\\app",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\d\\Work\\Cursor\\app-worktrees"
+    },
+    {
+      "main": "\\\\?\\C:\\work\\app",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\c\\work\\app-worktrees"
+    },
+    {
+      "main": "C:\\work\\app",
+      "root": "V:\\",
+      "out": "V:\\c\\work\\app-worktrees"
+    },
+    {
+      "main": "C:\\work\\app",
+      "root": "V:",
+      "out": "V:\\c\\work\\app-worktrees"
+    },
+    {
+      "main": "C:\\Users\\Иван\\my app",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\c\\Users\\Иван\\my app-worktrees"
+    },
+    {
+      "main": "V:\\repos\\app",
+      "root": "V:\\wt",
+      "out": null
+    },
+    {
+      "main": "v:\\repos\\app",
+      "root": "V:\\wt",
+      "out": null
+    },
+    {
+      "main": "\\\\server\\share\\app",
+      "root": "V:\\wt",
+      "out": null
+    },
+    {
+      "main": "C:\\",
+      "root": "V:\\wt",
+      "out": null
+    },
+    {
+      "main": "work\\app",
+      "root": "V:\\wt",
+      "out": null
+    },
+    {
+      "main": "C:\\work\\app",
+      "root": "wt",
+      "out": null
+    }
+  ],
+  "logicalCopyPath": [
+    {
+      "path": "V:\\wt\\c\\work\\shop-worktrees\\fix-x",
+      "root": "V:\\wt",
+      "out": "C:\\work\\shop-worktrees\\fix-x"
+    },
+    {
+      "path": "V:/wt/c/work/shop-worktrees/fix-x/src/a.ts",
+      "root": "V:\\wt",
+      "out": "C:\\work\\shop-worktrees\\fix-x\\src\\a.ts"
+    },
+    {
+      "path": "v:\\WT\\d\\Work\\app-worktrees\\b",
+      "root": "V:\\wt",
+      "out": "D:\\Work\\app-worktrees\\b"
+    },
+    {
+      "path": "V:\\c\\work\\app-worktrees\\b",
+      "root": "V:\\",
+      "out": "C:\\work\\app-worktrees\\b"
+    },
+    {
+      "path": "V:\\wt\\c\\work\\app-worktrees",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\c\\work\\app-worktrees"
+    },
+    {
+      "path": "V:\\wt\\c\\work\\app",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\c\\work\\app"
+    },
+    {
+      "path": "V:\\wt\\agentdeck\\x-worktrees\\y",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\agentdeck\\x-worktrees\\y"
+    },
+    {
+      "path": "V:\\wt",
+      "root": "V:\\wt",
+      "out": "V:\\wt"
+    },
+    {
+      "path": "V:\\wtx\\c\\work\\app-worktrees\\b",
+      "root": "V:\\wt",
+      "out": "V:\\wtx\\c\\work\\app-worktrees\\b"
+    },
+    {
+      "path": "C:\\work\\app-worktrees\\b",
+      "root": "V:\\wt",
+      "out": "C:\\work\\app-worktrees\\b"
+    },
+    {
+      "path": "V:\\wt\\c\\-worktrees\\b",
+      "root": "V:\\wt",
+      "out": "V:\\wt\\c\\-worktrees\\b"
+    }
+  ],
+  "roundTrip": [
+    {
+      "main": "C:\\work\\shop",
+      "root": "V:\\wt",
+      "dir": "fix-x",
+      "sibling": "C:\\work\\shop-worktrees\\fix-x"
+    },
+    {
+      "main": "D:\\Work\\Cursor\\app",
+      "root": "V:\\",
+      "dir": "feature-a",
+      "sibling": "D:\\Work\\Cursor\\app-worktrees\\feature-a"
+    }
+  ]
+}

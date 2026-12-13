@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CoreDlpProxyReply } from '@agentdeck/contracts/core/hops';
 import { startStubModel, type RouteRequest, type StubModel } from '@agentdeck/stub-model';
+import { portTaken, stablePort, withStablePort } from '../__fixtures__/stable-port.ts';
 import { startHopHost, type RunningHopHost } from '../hop-host/host.ts';
 import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import { bootCore, type BootedCore } from './boot.ts';
@@ -43,12 +43,23 @@ function writeRules(rules: unknown[]): void {
 
 const placeholderIn = (raw: string): string => /\[ПОЧТА_\d+\]/.exec(raw)?.[0] ?? 'NO-PLACEHOLDER';
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen({ host: '127.0.0.1', port: 0 }, () => done()));
-  const { port: free } = server.address() as { port: number };
-  await new Promise<void>((done) => server.close(() => done()));
-  return free;
+const portTakenIn = (reply: CoreDlpProxyReply): boolean =>
+  reply.proxy?.state === 'waiting' && reply.proxy.lastError === 'EADDRINUSE';
+
+/**
+ * Порт прокси человек вписывает в CLI сам — его знают до запуска (вне эфемерного диапазона, см.
+ * beforeAll). Занят всё же (прокси «ждёт» с EADDRINUSE) — настройки с другим портом и apply снова.
+ */
+async function applyListening(): Promise<CoreDlpProxyReply> {
+  const reply = await api('/v1/dlp-proxy/apply', 'POST');
+  if (!portTakenIn(reply)) return reply;
+  return withStablePort(async (stable) => {
+    port = stable;
+    writeSettings({ enabled: true, port, upstreamUrl: stub.baseUrl, journal: true });
+    const again = await api('/v1/dlp-proxy/apply', 'POST');
+    if (portTakenIn(again)) throw portTaken(stable, 'dlp proxy is waiting for the port');
+    return again;
+  }, 4);
 }
 
 async function cli(path: string, body: unknown) {
@@ -132,7 +143,7 @@ beforeAll(async () => {
     },
   });
   appData = tempDir('dlpx-panel-');
-  port = await freePort();
+  port = await stablePort();
   writeRules(RULES);
   writeSettings({ enabled: true, port, upstreamUrl: stub.baseUrl, journal: true });
   const home = join(tempDir('dlpx-core-'), 'core');
@@ -155,7 +166,7 @@ afterAll(async () => {
 
 describe('прокси защиты данных человека: слушатель хоста звеньев по настройкам панели', () => {
   it('тумблер включён — прокси слушает порт из настроек, адрес наверх из настроек', async () => {
-    const state = await api('/v1/dlp-proxy/apply', 'POST');
+    const state = await applyListening();
     expect(state.problem).toBeNull();
     expect(state.proxy?.state).toBe('listening');
     expect(state.proxy?.port).toBe(port);

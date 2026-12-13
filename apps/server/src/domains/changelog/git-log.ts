@@ -70,10 +70,18 @@ export function parseLog(text: string): GitCommitRecord[] {
 }
 
 /**
+ * Коммит, который ПРАВИТ столько файлов описаний и больше, — разовая уборка
+ * (форматирование, переименование поля). Порог с запасом над настоящей историей:
+ * ни один из 185 коммитов, трогавших описания, не правил больше двух сразу, а
+ * уборка правит все записи.
+ */
+export const BULK_MODIFIED = 5;
+
+/**
  * Вывод `git log --name-status --format=%x1e%H -- changelog/entries` → id описания
- * → хэши коммитов. Коммит, который ПРАВИТ два файла описаний и больше, — разовая
- * уборка (форматирование, переименование поля): он не привязывает ничего из
- * правленого, иначе все записи разом получили бы одну дату.
+ * → хэши коммитов. Уборка (BULK_MODIFIED правок и больше) не привязывает ничего из
+ * правленого, иначе все записи разом получили бы одну дату. Меньше — поправка по
+ * ревью, затрагивающая несколько тем одного push: коммит входит в каждую из них.
  */
 export function parseAnchors(text: string): Map<string, string[]> {
   const anchors = new Map<string, string[]>();
@@ -94,7 +102,7 @@ export function parseAnchors(text: string): Map<string, string[]> {
     const modified = touched.filter((t) => t.status === 'M').length;
     for (const { id, status } of touched) {
       if (status === 'D') continue;
-      if (status === 'M' && modified >= 2) continue;
+      if (status === 'M' && modified >= BULK_MODIFIED) continue;
       anchors.set(id, [...(anchors.get(id) ?? []), hash]);
     }
   }

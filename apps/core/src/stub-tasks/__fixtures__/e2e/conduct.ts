@@ -75,7 +75,7 @@ function startedFacts(task: LiveTask, sessionId: string): { cwd: string; argv: s
 }
 
 /** Аренда заглушки из журнала: строка `resource.created` вида `stub-server`, ещё живая. */
-function journalLease(task: LiveTask, routeId: string): RouteLease | undefined {
+function journalLease(task: LiveTask, routeId: string, model: string): RouteLease | undefined {
   const lines = readJournalLines(task.dir, task.taskId).lines as JournalLine[];
   for (const line of lines) {
     if (line.kind !== 'resource.created') continue;
@@ -87,7 +87,7 @@ function journalLease(task: LiveTask, routeId: string): RouteLease | undefined {
       ref: data.ref,
       release: data.release,
     } as RouteResource;
-    return { leaseId: data.rid, routeId, model: STUB_MODEL, resources: [resource] };
+    return { leaseId: data.rid, routeId, model, resources: [resource] };
   }
   return undefined;
 }
@@ -133,6 +133,7 @@ export async function conduct(
   const adapter = core.adapters.get(cfg.adapter);
   if (!adapter) throw new Error(`adapter ${cfg.adapter} not registered`);
   const route = core.routes.require(cfg.routeId);
+  const sessionModel = cfg.sessionModel ?? STUB_MODEL;
 
   // ── задача ──
   let task: LiveTask | undefined;
@@ -159,6 +160,7 @@ export async function conduct(
       launchPolicy: 'confirm',
       ciWait: false,
       ...(cfg.lead ? { lead: cfg.lead } : {}),
+      ...(cfg.reviewMode ? { reviewMode: cfg.reviewMode } : {}),
     });
   }
   const live = task;
@@ -361,14 +363,14 @@ export async function conduct(
   // тройке задачи, аренда маршрута (живая из журнала после перезапуска), токен, PATH входа,
   // настоящий хук ядра, оверлей запретов, прикрепление и поиск ресурсов на остановке.
   const startOf = (stepId: string, sessionId: string): RoadStart => {
-    const lease = journalLease(live, route.id);
+    const lease = journalLease(live, route.id, sessionModel);
     return {
       task: live,
       stepId,
       stepKind: cfg.stepKind,
       adapterId: adapter.id,
       routeId: route.id,
-      model: STUB_MODEL,
+      model: sessionModel,
       sessionId,
       dir: sessionDir(sessionId),
       cwd: copy,

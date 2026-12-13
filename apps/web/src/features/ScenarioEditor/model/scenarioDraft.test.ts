@@ -103,6 +103,32 @@ describe('scenario draft: problems before the request', () => {
     ]);
     expect(draftProblems({ ...ok, id: 'bug-fix' })[0]?.path).toBe('id');
   });
+
+  it('F-384: a step id the core derives itself (hand-off-<n>, plan-fusion-<k>) is named before the request', () => {
+    const ok = scenarioOf(draftFrom(FEATURE, []), []);
+    const rename = (id: string) => ({
+      ...ok,
+      steps: chained(ok.steps.map((s, i) => (i === 1 ? { ...s, id } : s))),
+    });
+    for (const id of ['hand-off-1', 'hand-off-99999', 'plan-fusion-1', 'plan-fusion-9']) {
+      const problems = draftProblems(rename(id));
+      expect(problems.map((p) => p.path)).toContain('steps.1.id');
+      expect(problems.find((p) => p.path === 'steps.1.id')?.message).toContain(
+        `${id}: step id is reserved`,
+      );
+    }
+    // Не из этих шаблонов — свободный id: ведущий ноль, шесть цифр, две цифры слота, чужой префикс.
+    for (const id of [
+      'hand-off-0',
+      'hand-off-012',
+      'hand-off-100000',
+      'plan-fusion-10',
+      'plan-fusion-0',
+      'hand-offs',
+    ]) {
+      expect(draftProblems(rename(id)).map((p) => p.path)).not.toContain('steps.1.id');
+    }
+  });
 });
 
 describe('core refusal of a save or an edit', () => {

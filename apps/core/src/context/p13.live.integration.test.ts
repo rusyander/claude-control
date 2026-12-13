@@ -142,6 +142,8 @@ async function runKind(kind: string, layer: LayerSet) {
   let second: ReturnType<typeof wiring.opening>;
   try {
     await adapter.send(launched.handle, first.text, 'turn-1');
+    // `brief.sent` — после подтверждения доставки, как у дороги сессии (D4).
+    wiring.delivered(task, spec.sessionId, first);
     await tap.until((e) => e.type === 'turn.ended', 120_000);
     const moved: BriefPart[] = [
       ...parts,
@@ -150,6 +152,7 @@ async function runKind(kind: string, layer: LayerSet) {
     second = wiring.opening(task, spec.sessionId, moved, kind);
     if (second) {
       await adapter.send(launched.handle, second.text, 'turn-2');
+      wiring.delivered(task, spec.sessionId, second);
       await tap.until((e) => e.type === 'turn.ended', 120_000);
     }
   } finally {

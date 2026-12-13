@@ -7,9 +7,11 @@ import type { LimitKind } from '@agentdeck/contracts/core/routes';
  *
  * | вердикт   | когда                                         | ждут                          |
  * |-----------|-----------------------------------------------|-------------------------------|
- * | open      | фактов нет / доля < 90 % / сброс прошёл         | никто                         |
- * | warn      | CLI предупредил, доля < 90 %                     | никто (P19)                   |
- * | held      | доля ≥ 90 % (window, rate, budget, slot)         | work, review, background      |
+ * | open      | фактов нет / доля < 99 % / сброс прошёл         | никто                         |
+ * | warn      | CLI предупредил, доля < 99 %                     | никто (P19)                   |
+ * | held      | доля ≥ 99 % (window, rate, budget, slot)         | work, review, background      |
+ * |  ↳ long   | окно подписки, сброс дальше 5 ч или неизвестен   | никто: ступень модели ниже    |
+ * |           | (`stepDown`, P214)                              | на том же CLI и маршруте      |
  * | refused   | настоящий отказ (window, rate 429, slot занят)   | все сессии маршрута до сброса |
  * | exhausted | отказ бюджета (402)                              | все сессии; снимает человек   |
  * | offline   | сеть до маршрута (P116, вердикт ставит проводка) | все сессии маршрута           |
@@ -21,7 +23,48 @@ import type { LimitKind } from '@agentdeck/contracts/core/routes';
  */
 
 /** Порог отложения (03:157): с этой доли окна новые work/review/background на маршруте ждут. */
-export const DEFER_AT_PCT = 90;
+export const DEFER_AT_PCT = 99;
+
+/**
+ * Длинное окно (P214): сброс дальше этого — ждать его дольше рабочего дня, поэтому шаг на 99 %
+ * такого окна идёт ступенью модели ниже, а не ждёт. Ровно 5 ч — ещё короткое.
+ */
+export const LONG_WINDOW_MS = 5 * 60 * 60 * 1000;
+
+/** Наблюдение окна от CLI — только поля, которые судья читает (форма `AdapterEvent` `window`). */
+export interface WindowEventFact {
+  usedPct: number | null;
+  resetAt: number | null;
+  refusal: boolean;
+  window: string | null;
+  windows?: Record<string, { usedPct: number; resetAt: number | null }>;
+}
+
+/**
+ * Какое окно описывает факт (P214): CLI шлёт долю самого тесного окна, но короткое окно на 99 %
+ * (сброс ≤ 5 ч) держит шаг, даже когда длинное теснее, — иначе шаг ушёл бы ступенью ниже в окно,
+ * которое вот-вот откажет. Поэтому при окнах с долей и без отказа короткое на 99 % и выше
+ * побеждает (самое раннее по сбросу); иначе — собственные поля события.
+ */
+export function windowFactOf(
+  event: WindowEventFact,
+  now: number,
+): { usedPct: number | null; resetAt: number | null; window: string | null } {
+  const own = { usedPct: event.usedPct, resetAt: event.resetAt, window: event.window };
+  if (event.refusal || !event.windows) return own;
+  let best: { usedPct: number; resetAt: number; window: string } | null = null;
+  for (const [name, w] of Object.entries(event.windows)) {
+    if (w.usedPct < DEFER_AT_PCT || w.resetAt === null || w.resetAt - now > LONG_WINDOW_MS)
+      continue;
+    if (!best || w.resetAt < best.resetAt)
+      best = { usedPct: w.usedPct, resetAt: w.resetAt, window: name };
+  }
+  return best ?? own;
+}
+
+/** Окно подписки, чей сброс дальше 5 ч или неизвестен. */
+const isLong = (limitKind: LimitKind, fact: LimitFact, now: number): boolean =>
+  limitKind === 'window' && (fact.resetAt === null || fact.resetAt - now > LONG_WINDOW_MS);
 
 /** Что откладывает тесное окно; фикс, финальные ворота и публикация — никогда. */
 export const DEFERRABLE: readonly StepClass[] = ['work', 'review', 'background'];
@@ -75,10 +118,19 @@ export function decideWindow(
     return decision(routeId, limitKind, 'open', [], null, [`${why}: reset passed`]);
   if (fact.refusal)
     return decision(routeId, limitKind, 'refused', DEFERRABLE, fact.resetAt, [`${why}: refused`]);
-  if (fact.usedPct !== null && fact.usedPct >= DEFER_AT_PCT)
+  if (fact.usedPct !== null && fact.usedPct >= DEFER_AT_PCT) {
+    if (isLong(limitKind, fact, now))
+      return {
+        ...decision(routeId, limitKind, 'held', DEFERRABLE, fact.resetAt, [
+          `${why}: at or above ${DEFER_AT_PCT}% of a long window (${fact.window ?? 'unnamed'}, reset in >5h or unknown): next rung of the same CLI`,
+        ]),
+        stepDown: true,
+        window: fact.window ?? null,
+      };
     return decision(routeId, limitKind, 'held', DEFERRABLE, fact.resetAt, [
       `${why}: at or above ${DEFER_AT_PCT}%`,
     ]);
+  }
   if (fact.warning)
     return decision(routeId, limitKind, 'warn', [], null, [`${why}: warning holds nothing`]);
   return decision(routeId, limitKind, 'open', [], null, [why]);
@@ -115,8 +167,10 @@ export function waitsOn(d: WindowDecision, cls: StepClass): boolean {
 export function routeWait(
   decisions: readonly WindowDecision[],
   cls: StepClass,
+  opts?: { stepDown?: boolean },
 ): { wait: boolean; resumeAt: number | null; by: WindowDecision[] } {
-  const by = decisions.filter((d) => waitsOn(d, cls));
+  // Шаг уже назначен ступенью ниже (P214): длинное окно на 99 % его не держит.
+  const by = decisions.filter((d) => waitsOn(d, cls) && !(opts?.stepDown && d.stepDown));
   if (by.length === 0) return { wait: false, resumeAt: null, by };
   const open = by.some((d) => d.resumeAt === null);
   const resumeAt = open ? null : Math.max(...by.map((d) => d.resumeAt as number));

@@ -98,6 +98,8 @@ const CORE_READS: Readonly<Record<string, string>> = {
   'GET /api/core/tasks': 'action:core_tasks',
   'GET /api/core/tasks/:id': 'action:core_task',
   'GET /api/core/tasks/:id/report': 'action:core_report',
+  // Доска (этап 12): чтение с фильтром «Входящих»; ходы — человеку (`POST …/board/move`).
+  'GET /api/core/board': 'action:core_board',
   'GET /api/core/config': 'action:core_lead_settings',
   // Агенты ядра (W3-19): разговор, дерево задачи, узел подробно — одно действие.
   'GET /api/core/agents': 'action:core_agents',
@@ -140,8 +142,6 @@ const CORE_GAPS: readonly string[] = [
   // Распределитель и активность локальных моделей (этап 11, зона C).
   'GET /api/core/allocator',
   'GET /api/core/local/activity',
-  // Доска задач (этап 12): ведущему пока не нужна.
-  'GET /api/core/board',
   // Поиск во входящих (этап 12): ведущему пока не нужен.
   'GET /api/core/inbox/search',
   // Проход по стенду задачи (этап 12, P177): ведущему пока не нужен.
@@ -181,6 +181,7 @@ const CORE_ACTION_INPUTS: Readonly<Record<string, readonly unknown[]>> = {
   core_task: [{ taskId: TASK_ID }],
   core_report: [{ taskId: TASK_ID }],
   core_lead_settings: [{}],
+  core_board: [{}, { column: 'all', sources: ['jira'], groupId: 'group-1', limit: 10 }],
   core_agents: [
     { conversationId: 'conv-1' },
     { conversationId: 'conv-1', status: 'running' },

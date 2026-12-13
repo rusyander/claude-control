@@ -48,6 +48,28 @@ export {
   type SentMove,
   type WindowCard,
 } from './model/board';
+export {
+  BULK_TARGETS,
+  canBulk,
+  inDisplayOrder,
+  movableCount,
+  planBulk,
+  planGroup,
+  retryPlan,
+  tallyOf,
+  type BulkItem,
+  type BulkOutcome,
+  type BulkPlan,
+  type BulkResult,
+  type BulkTarget,
+  type BulkMoveTo,
+} from './model/bulkMove';
+export {
+  runBulkMoves,
+  useBoardBulkMove,
+  type BulkDeps,
+  type BulkRun,
+} from './api/useBoardBulkMove';
 export { adoptPhoneKeys, useAdoptPhoneKeys } from './api/adoptDevices';
 export { adoptDevicesBody, type AdoptSource } from './model/adopt';
 export { commandEnvelope, newUuidv7, pageLoadId, type CommandDraft } from './model/command';

@@ -1,5 +1,6 @@
 import { autoCapRank, modelRank, rungLabel, rungUp, type RungStep } from './tier-ladder.ts';
-import type { LearnedKey } from '@agentdeck/contracts/core/economy';
+import type { LearnedKey, LearnedRaiseQuery } from '@agentdeck/contracts/core/economy';
+import { capabilityOn } from './tier-delegate.ts';
 import type { EscalationCause, PickSource, TierInput, TierPick, TierRung } from './tier.types.ts';
 
 /**
@@ -22,6 +23,22 @@ function stepper(input: TierInput, pick: TierPick, matches: Matches) {
       baseEffort,
       lock,
     });
+}
+
+/**
+ * Класс способности модели выбора и трудность куска в запросе подъёма (этап 18, P201): холодный ключ
+ * потолка с названным классом судится совокупностью проекта × роли × класса. Класс неизвестен (нет
+ * фактов способности — вход до этапа 18) — полей нет, запрос прежний.
+ */
+export function raiseCapabilityOf(
+  input: TierInput,
+  pick: TierPick,
+): Pick<LearnedRaiseQuery, 'capability' | 'difficulty'> {
+  const capability = capabilityOn(input, pick.route, pick.model);
+  return {
+    ...(capability === 'unknown' ? {} : { capability }),
+    ...(input.delegation?.difficulty ? { difficulty: input.delegation.difficulty } : {}),
+  };
 }
 
 /** Ставит ступень; источник меняется только у поля, которое сдвинулось (иначе его назвал выбор). */
@@ -49,7 +66,14 @@ export function applyPromotion(
 ): { rungs: number; evidence: string[] } | null {
   if (input.escalation || !input.learnedRaise || key === null) return null;
   if (pick.modelHuman && pick.effortHuman) return null;
-  const raise = input.learnedRaise({ key, class: input.taskClass ?? null });
+  // Подъём судит руку, на которой стоит выбор (P223): пониженные пробы не двигают потолок. Рука
+  // потолка — умолчание запроса, её не пишут: вопрос потолка тот же, что до рук (P198).
+  const raise = input.learnedRaise({
+    key,
+    class: input.taskClass ?? null,
+    ...raiseCapabilityOf(input, pick),
+    ...(pick.applied === 'lowered' ? { arm: 'lowered' as const } : {}),
+  });
   if (!raise || raise.rungs <= 0) return null;
   const up = stepper(input, pick, matches);
   const base = pick.effort;
@@ -90,6 +114,14 @@ export function applyEscalation(
   if (!esc) return null;
   const cause = esc.cause;
   const at = `${cause.why} of step ${cause.stepId} (seq ${cause.seq}${cause.recordId ? `, record ${cause.recordId}` : ''})`;
+  // Этап 18 (§3.5): провал делегата — повтор на D на верхнем выборе, без шага по лестнице:
+  // ступень делегата на лестнице D не стоит, и ветка «потолок» (`atCeiling`) её бы не узнала.
+  if (cause.why === 'delegated-failure') {
+    reasons.push(
+      `escalation after ${at}: redone on the default provider at the top pick ${rungLabel({ model: pick.model, effort: pick.effort })}`,
+    );
+    return { cause, atCeiling: false };
+  }
   const from: TierRung = {
     model: pick.modelHuman ? pick.model : esc.from.model,
     effort: pick.effortHuman ? pick.effort : esc.from.effort,

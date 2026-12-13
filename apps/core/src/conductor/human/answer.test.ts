@@ -8,7 +8,8 @@ import type { CommandProof } from '../../policy/authority/authority.ts';
 import { processCommand } from '../commands.ts';
 import { commandEnv } from '../commands/__fixtures__/command-env.ts';
 import { seedSession, SEED_HUMAN_POLICY } from '../model-tools/__fixtures__/seed.ts';
-import { pendingDeliveries, recordDelivery } from './deliver.ts';
+import { humanHooks } from '../../bootstrap/conductor-wiring/human.ts';
+import { MESSAGE_UNDELIVERED, pendingDeliveries, recordDelivery } from './deliver.ts';
 import type { RaiseInput } from './human.types.ts';
 import { readHumanLedger } from './ledger.ts';
 import { raiseHumanPoint } from './raise.ts';
@@ -225,6 +226,50 @@ describe('answer, late answer, message, grant', () => {
       commandEnv(),
     );
     expect(ended).toMatchObject({ status: 'rejected', code: 'step-ended' });
+    s.task.close();
+  });
+
+  it('a message accepted while the step was live, whose step ended before a turn boundary, leaves one named warn signal; a delivered one leaves none', async () => {
+    const s = await setup();
+    const send = async (text: string) =>
+      processCommand(
+        s.task,
+        cmd(s.taskId, 'message-to-step', { stepId: s.stepId, text }),
+        proof,
+        commandEnv(),
+      );
+    const delivered = await send('delivered in time');
+    const ledger = readHumanLedger(s.task);
+    const first = pendingDeliveries(ledger, s.stepId)[0]!;
+    recordDelivery(s.task, ledger, { stepId: s.stepId, sessionId: s.sessionId }, first.ref);
+    const lost = await send('too late for this step');
+    expect(lost).toMatchObject({ status: 'applied' });
+    const hooks = humanHooks({ registry: { live: () => s.task }, note: () => {} } as never);
+    const undelivered = () =>
+      readJournalLines(s.task.dir, s.task.taskId).lines.filter(
+        (l) => l.kind === 'signal' && (l.data as { signal: string }).signal === MESSAGE_UNDELIVERED,
+      );
+    // Шаг ещё жив: сообщение ждёт границы хода, сигнала нет.
+    const turn = await hooks.onTurnEnd!(
+      { taskId: s.taskId, unitId: s.unitId, stepId: s.stepId, copyDir: null } as never,
+      { seq: 0, hadStepDone: false },
+    );
+    expect(turn.send.map((o) => o.ref.id)).toEqual([lost.cmdId]);
+    expect(undelivered()).toEqual([]);
+    failStep(s.task, s.stepId);
+    await hooks.onUnitEnd!({ taskId: s.taskId, unitId: s.unitId } as never);
+    await hooks.onUnitEnd!({ taskId: s.taskId, unitId: s.unitId } as never);
+    const signals = undelivered();
+    expect(signals).toHaveLength(1);
+    expect(signals[0]).toMatchObject({
+      stepId: s.stepId,
+      unitId: s.unitId,
+      data: { severity: 'warn', subject: lost.cmdId },
+    });
+    expect((signals[0]?.data as { detail: string }).detail).toContain('ended (failed)');
+    expect(signals.some((l) => (l.data as { subject: string }).subject === delivered.cmdId)).toBe(
+      false,
+    );
     s.task.close();
   });
 

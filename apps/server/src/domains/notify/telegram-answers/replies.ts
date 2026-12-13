@@ -1,6 +1,7 @@
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
 import { telegramApiBase } from '../telegram-api.ts';
 import { callBot } from './bot-api.ts';
+import { cutHead } from './cut.ts';
 import { escapeHtml } from './html.ts';
 import type { BotMessage, ChatRoute } from './telegram-answers.types.ts';
 
@@ -188,7 +189,7 @@ export const OUTSIDE_MEDIA_ONLY = 'Картинки сюда не передаю
 /** Имя чата в ответе бота: секреты закрыты, разметка экранирована. */
 export function chatName(route: ChatRoute): string {
   const title = maskSecretsInText(route.title?.trim() || 'чат');
-  return escapeHtml(title.length > 60 ? `${title.slice(0, 59)}…` : title);
+  return escapeHtml(title.length > 60 ? `${cutHead(title, 59)}…` : title);
 }
 
 /** Строка ответа бота после отправки в чат. */

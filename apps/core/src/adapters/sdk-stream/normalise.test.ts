@@ -183,6 +183,7 @@ describe('sdk-stream normaliser — cases no recording gives', () => {
         input: {},
         cliInitiated: true,
         parentToolUseId: null,
+        messageId: 'm1',
       },
     ]);
     expect(n.push(result(0))).toEqual([
@@ -218,6 +219,126 @@ describe('sdk-stream normaliser — cases no recording gives', () => {
     ]);
     // Эхо, которого никто не ждал, хода не открывает.
     expect(n.push(line({ type: 'user', isReplay: true, uuid: 'other' }))).toEqual([]);
+  });
+
+  it('command_lifecycle queued is not the word of the CLI: no event, no turn — only started opens our turn (queued waits for the start hooks like started, measured on a live Claude)', () => {
+    const n = new SdkNormaliser(CLAUDE);
+    n.expect(A, A);
+    expect(n.push(line({ type: 'command_lifecycle', state: 'queued', command_uuid: A }))).toEqual(
+      [],
+    );
+    expect(n.busy).toBe(false);
+    expect(n.push(line({ type: 'command_lifecycle', state: 'started', command_uuid: A }))).toEqual([
+      { type: 'turn.started', attribution: A, origin: 'echo' },
+    ]);
+  });
+
+  it('system hook_started (SessionStart hooks began) is the voice of a live CLI: one cli.alive event, no turn of ours or of the CLI opened, the waiting send still opens on started', () => {
+    const n = new SdkNormaliser(CLAUDE);
+    n.expect(A, A);
+    const hook = line({
+      type: 'system',
+      subtype: 'hook_started',
+      hook_id: 'h1',
+      hook_name: 'SessionStart:startup',
+      hook_event: 'SessionStart',
+      session_id: 'conv-1',
+    });
+    expect(n.push(hook)).toEqual([{ type: 'cli.alive', hook: 'started' }]);
+    expect(n.busy).toBe(false);
+    expect(n.cliBusy).toBe(false);
+    expect(n.push(line({ type: 'command_lifecycle', state: 'started', command_uuid: A }))).toEqual([
+      { type: 'turn.started', attribution: A, origin: 'echo' },
+    ]);
+  });
+
+  it('D4 system hook_response (a SessionStart hook finished) is the same voice with hook ended — no turn opened, the waiting send still waits for its echo', () => {
+    const n = new SdkNormaliser(CLAUDE);
+    n.expect(A, A);
+    const hook = (subtype: string, extra: Record<string, unknown> = {}) =>
+      line({
+        type: 'system',
+        subtype,
+        hook_id: 'h1',
+        hook_name: 'SessionStart:startup',
+        hook_event: 'SessionStart',
+        session_id: 'conv-1',
+        ...extra,
+      });
+    expect(n.push(hook('hook_started'))).toEqual([{ type: 'cli.alive', hook: 'started' }]);
+    expect(n.push(hook('hook_response', { outcome: 'success', exit_code: 0 }))).toEqual([
+      { type: 'cli.alive', hook: 'ended' },
+    ]);
+    expect(n.busy).toBe(false);
+    expect(n.cliBusy).toBe(false);
+    expect(n.waiting).toBe(1);
+  });
+
+  it('F-25 hooks after the first turn (PreToolUse and the rest) give no cli.alive — the voice is only for the start; a start hook still open when the turn begins closes its pair', () => {
+    const n = new SdkNormaliser(CLAUDE);
+    n.expect(A, A);
+    const hook = (subtype: string, id: string) =>
+      line({
+        type: 'system',
+        subtype,
+        hook_id: id,
+        hook_name: 'SessionStart:startup',
+        hook_event: 'SessionStart',
+        session_id: 'conv-1',
+      });
+    expect(n.push(hook('hook_started', 'h1'))).toEqual([{ type: 'cli.alive', hook: 'started' }]);
+    n.push(line({ type: 'command_lifecycle', state: 'started', command_uuid: A }));
+    // Посреди прогона: ни начала, ни ответа.
+    expect(n.push(hook('hook_started', 'h2'))).toEqual([]);
+    expect(n.push(hook('hook_response', 'h2'))).toEqual([]);
+    // Пару h1 (начатого до хода) закрывает только его собственный ответ; дальше тишина.
+    expect(n.push(hook('hook_response', 'h1'))).toEqual([{ type: 'cli.alive', hook: 'ended' }]);
+    expect(n.push(hook('hook_started', 'h3'))).toEqual([]);
+    expect(n.push(hook('hook_response', 'h3'))).toEqual([]);
+  });
+
+  it('F-43 a mid-run hook answering while a start hook is still open does not close the start pair early; lines without hook_id still pair by count', () => {
+    const n = new SdkNormaliser(CLAUDE);
+    n.expect(A, A);
+    const hook = (subtype: string, id?: string) =>
+      line({
+        type: 'system',
+        subtype,
+        ...(id ? { hook_id: id } : {}),
+        hook_event: 'SessionStart',
+        session_id: 'conv-1',
+      });
+    expect(n.push(hook('hook_started'))).toEqual([{ type: 'cli.alive', hook: 'started' }]);
+    n.push(line({ type: 'command_lifecycle', state: 'started', command_uuid: A }));
+    expect(n.push(hook('hook_response', 'p1'))).toEqual([]);
+    expect(n.push(hook('hook_response'))).toEqual([{ type: 'cli.alive', hook: 'ended' }]);
+    expect(n.push(hook('hook_response'))).toEqual([]);
+  });
+
+  it('F-42 every cli.alive started has exactly one ended: a repeated hook_started with one id opens no second pair, a repeated response before the turn closes nothing, and a start with hook_id answered by a line without it closes its pair after the turn began', () => {
+    const n = new SdkNormaliser(CLAUDE);
+    n.expect(A, A);
+    const hook = (subtype: string, id?: string) =>
+      line({
+        type: 'system',
+        subtype,
+        ...(id ? { hook_id: id } : {}),
+        hook_event: 'SessionStart',
+        session_id: 'conv-1',
+      });
+    const seen: string[] = [];
+    const feed = (raw: string): void => {
+      for (const e of n.push(raw)) if (e.type === 'cli.alive') seen.push(e.hook ?? '');
+    };
+    feed(hook('hook_started', 'h1'));
+    feed(hook('hook_started', 'h1'));
+    feed(hook('hook_started', 'h2'));
+    feed(hook('hook_response', 'h2'));
+    feed(hook('hook_response', 'h2'));
+    feed(line({ type: 'command_lifecycle', state: 'started', command_uuid: A }));
+    feed(hook('hook_response'));
+    feed(hook('hook_response'));
+    expect(seen).toEqual(['started', 'started', 'ended', 'ended']);
   });
 
   it('echo lines are ignored by the sequence rule; a stray user line opens nothing', () => {

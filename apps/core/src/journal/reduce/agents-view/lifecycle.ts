@@ -10,6 +10,7 @@ import { contextNode, data, node } from './base.ts';
 const SESSION_END: Readonly<Record<string, AgentStatus>> = {
   exited: 'completed',
   deadline: 'failed',
+  'mute-start': 'failed',
   'host-dead': 'lost',
 };
 
@@ -55,11 +56,13 @@ export function onAgent(fold: AgentsFold, l: JournalLine, touched: string[]): vo
       stepId: session?.stepId ?? null,
       unitId: session ? (fold.steps.get(session.stepId)?.unitId ?? null) : null,
       sessionId: d.sessionId,
+      // Просимая модель (параметр вызова, чаще `null`); ответившую вписывает расход субагента.
       model: d.model,
       effort: d.effort,
       background: d.background,
       startedAt: l.at,
       briefExcerpt: d.briefExcerpt,
+      label: d.label ?? null,
       returnExcerpt: null,
       bg: null,
       startSeq: l.seq,
@@ -69,6 +72,7 @@ export function onAgent(fold: AgentsFold, l: JournalLine, touched: string[]): vo
     const early = fold.pending.get(pk);
     if (early) {
       for (const [k, v] of early.usage) n.usage.set(k, v);
+      n.model = early.model ?? n.model;
       fold.pending.delete(pk);
     }
     touched.push(n.nodeId, n.parentId ?? '');
@@ -107,6 +111,7 @@ export function onBg(fold: AgentsFold, l: JournalLine, touched: string[]): void 
       background: true,
       startedAt: d.startedAt,
       briefExcerpt: d.excerpt,
+      label: null,
       returnExcerpt: null,
       bg: item,
       startSeq: l.seq,
@@ -153,6 +158,7 @@ export function onSession(fold: AgentsFold, l: JournalLine, touched: string[]): 
       background: false,
       startedAt: l.at,
       briefExcerpt: null,
+      label: null,
       returnExcerpt: null,
       bg: null,
       startSeq: l.seq,

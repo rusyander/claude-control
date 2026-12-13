@@ -1,0 +1,50 @@
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// Подключение — карточка: сверху точка состояния, имя и хост, под ними действие. Действие отдельной
+// строкой: справа от длинного имени сайта кнопка налезала на текст в колонке 260px.
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  min-width: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+
+  // Серое — GitHub (входящих нет) и выключенное / без ключа: видно, но читать из него нельзя.
+  &[data-grey='true'] {
+    background: var(--color-surface-sunken);
+    color: var(--color-fg-muted);
+  }
+}
+
+// Ссылка в Настройки — цветом акцента темы: синий браузера по умолчанию в тёмной теме на сером
+// фоне карточки не проходил контраст (axe, 10.11).
+.link {
+  color: var(--color-accent);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-xs);
+  width: 100%;
+  min-width: 0;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

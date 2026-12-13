@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: команда оболочки, которая пишет в настройки Claude Code копии, отклоняется",
+    "en": "Core: a shell command that writes into the Claude Code settings of the copy is refused"
+  },
+  "summary": {
+    "ru": "Правка файлов в .claude копии через Write и Edit отклонялась, но та же запись через Bash или PowerShell проходила: перенаправление, tee, cp или Set-Content могли подменить хуки и переменные следующих запусков, в том числе модель субагентов. Теперь такая команда отклоняется с той же причиной. Программа, которая пишет файлы сама (node -e, python -c, свой скрипт), этой проверке не видна; правка .claude через Write и Edit по-прежнему отклоняется.",
+    "en": "Editing files under the copy's .claude through Write and Edit was refused, but the same write through Bash or PowerShell went through: a redirect, tee, cp or Set-Content could swap the hooks and variables of later runs, the subagent model included. Such a command is now refused with the same reason. A program that writes files by itself (node -e, python -c, a script of its own) is not seen by this check; editing .claude through Write and Edit is still refused."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Команда оболочки, которая называет путь внутри .claude корня копии (цель перенаправления, аргумент, маска вроде .clau*), отклоняется с причиной cli-config. Цель перенаправления судится при любой команде, echo и printf тоже; путь с переменной отклоняется, если за ней стоит .claude или файл настроек ($D/.claude/…, $D/settings.local.json). Копирование в корень копии судится по месту, куда ляжет источник: cp -r x/.claude ., mv, ln, rsync, Copy-Item в «.» отклоняются, как и копирование содержимого каталога (cp -r x/. ., rsync -a x/ .). Распаковка архива (tar -x, unzip) по словам не видна. Рекурсивное удаление или перенос каталога, внутри которого лежит .claude, тоже отклоняется: rm -rf ., rm -rf *, Remove-Item -Recurse, rd /s, mv . ../x, find . -delete, в том числе find из корня с фильтром (find . -name '*.pyc' -delete; удалять — от подкаталога, find src …); rm -rf node_modules и rm -f *.log проходят. Строка внутри heredoc — текст, а не команда; в PowerShell и cmd звёздочку раскрывает сама команда, поэтому Remove-Item -Recurse -Path '*' отклоняется и в кавычках. Путь, который начинается с переменной (rm -rf $OUT), по месту не судится. Поиск по всей копии (rg x .), .claude во вложенном пакете и файлы с похожим именем (.claude-notes.md) не затронуты. Чтение этих файлов через оболочку тоже отклоняется; инструмент Read их по-прежнему читает.",
+        "en": "A shell command that names a path inside the copy root's .claude (a redirect target, an argument, a mask such as .clau*) is refused with reason cli-config. A redirect target is judged whatever the command, echo and printf included; a path with a variable is refused when .claude or a settings file follows it ($D/.claude/…, $D/settings.local.json). A copy into the copy root is judged where the source lands: cp -r x/.claude ., mv, ln, rsync and Copy-Item into the copy root (.) are refused, and so is a copy of a directory's contents (cp -r x/. ., rsync -a x/ .). Unpacking an archive (tar -x, unzip) is not visible from the words. A recursive delete or move of a directory that holds .claude is refused too: rm -rf ., rm -rf *, Remove-Item -Recurse, rd /s, mv . ../x, find . -delete, a find from the root with a filter included (find . -name '*.pyc' -delete; delete from a subfolder, find src …); rm -rf node_modules and rm -f *.log pass. A line inside a heredoc is text, not a command; in PowerShell and cmd the command expands the star itself, so Remove-Item -Recurse -Path '*' is refused even in quotes. A path that starts with a variable (rm -rf $OUT) is not judged by location. A search over the whole copy (rg x .), a .claude in a nested package and similarly named files (.claude-notes.md) are not affected. Reading those files through the shell is refused too; the Read tool still reads them."
+      }
+    }
+  ]
+}

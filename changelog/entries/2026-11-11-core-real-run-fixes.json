@@ -1,0 +1,438 @@
+{
+  "title": {
+    "ru": "Исправления ядра по настоящим прогонам задач",
+    "en": "Core fixes from real task runs"
+  },
+  "summary": {
+    "ru": "Задачи библиотеки доказательства прошли через ядро на настоящей модели. Найденные при этом дефекты исправлены, у каждого есть проверка, которая краснеет без исправления.",
+    "en": "Proof library tasks ran through the core on the real model. The defects found are fixed, each with a check that turns red without the fix."
+  },
+  "images": [
+    {
+      "file": "panel-agent-titles-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: след действий агента панели показывает служебные имена действий подключений",
+        "en": "Before: the panel agent's action trail shows internal names of the connection actions"
+      }
+    },
+    {
+      "file": "panel-agent-titles-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «Подключения интеграций», «Каталог подключения», «Проверить подключение», «Удалить подключение»",
+        "en": "After: «Integration connections», «Connection catalog», «Check a connection», «Remove a connection»"
+      }
+    }
+  ],
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вторая единица цепочки больше не снимается с шага как «публикация мимо ядра», когда её ветка растёт из уже опубликованной ветки первой: пуш, сделанный ядром для соседней единицы той же задачи, считается работой ядра.",
+        "en": "The second unit of a chain is no longer stopped as «published outside the core» when its branch grows from the first unit's published branch: a push the core made for a sibling unit of the same task counts as the core's own work."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Копии дочерних задач разбиения больше не записываются находками сеанса родителя и не показываются утечками в конце задачи: список копий живых задач читается в момент сверки, а не до остановки CLI.",
+        "en": "Copies of split child tasks are no longer recorded as the parent session's finds and no longer show as leaks at task end: the list of live tasks' copies is read at comparison time, not before the CLI stops."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Предупреждение «маршрут отдал другую модель» больше не появляется, когда сеанс просил короткое имя модели (например, opus), а вендор назвал полную модель того же семейства. Модель другого семейства по-прежнему предупреждает.",
+        "en": "The «route served another model» warning no longer appears when a session asked for a short model name (for example opus) and the vendor named the full model of the same family. A model of another family still warns."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Задача больше не останавливается «правкой защищённого каталога», когда человек в своей сессии Claude Code меняет файл навыка или настроек скриптом или командой оболочки: такая правка узнаётся по его разговору так же, как прямая правка файла. Правка в редакторе по-прежнему останавливает шаг.",
+        "en": "A task is no longer stopped as «a protected directory was changed» when the human changes a skill or settings file with a script or a shell command in their own Claude Code session: such an edit is recognised from their conversation the same way as a direct file edit. An edit made in an editor still stops the step."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Проверка контракта OpenAPI больше не краснеет на ломающем изменении, если мажорная версия документа (info.version) выросла против базы: изменение по-прежнему помечено как ломающее, а лог и запись проверки называют, что оно принято подъёмом мажора (например, 1.0.0 → 2.0.0). Без подъёма мажора или с подъёмом минора проверка красная, как раньше.",
+        "en": "The OpenAPI contract check no longer turns red on a breaking change when the document's major version (info.version) went up against the base: the change is still marked breaking, and the check log and record name it as accepted by the major bump (for example 1.0.0 → 2.0.0). Without a major bump, or with a minor bump, the check is red as before."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Копия единицы на Windows больше не остаётся на диске с предупреждением об утечке после закрытия единицы: если папку ещё несколько секунд держат завершающиеся процессы CLI, снятие ждёт их ухода до 10 секунд, а не сдаётся сразу.",
+        "en": "A unit copy on Windows no longer stays on disk with a leak warning after the unit closes: when the CLI's exiting processes still hold the folder for a few seconds, removal waits up to 10 seconds for them instead of giving up at once."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Дочерние задачи большого деления больше не показывают предупреждение о базе «… is a local branch»: их база — точный коммит родителя, он закрепляется как есть, без лишнего обращения к удалённому репозиторию, и строка базы — обычная, без предупреждения.",
+        "en": "Child tasks of a large split no longer show the base warning «… is a local branch»: their base is the parent's exact commit, it is pinned as is without a needless fetch of the remote, and the base line is a plain one with no warning."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Модель реже тратит ход на отклонённое завершение шага: инструмент завершения показывает ей только поля текущего вида шага, а описание доказательств называет правила ядра — номер записи проверки, а не путь к файлу; проверки типов и линтера требование не покрывают; после правки проверку нужно прогнать заново.",
+        "en": "The model wastes fewer turns on a refused step finish: the finish tool shows it only the fields of the current step kind, and the evidence description names the core's rules — a check record id, not a file path; type and lint checks never cover a requirement; after an edit the check has to run again."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Единица разделённой задачи больше не получает отказ публикации за требования соседней единицы: публикация, судья требований и бриф шага смотрят только на требования её куска плана, на добавленные к нему и на те, что не достались ни одному куску. Соседние единицы больше не возвращают друг другу правки по кругу, и проверка интеграции не исчерпывает круги из-за сдвинутых голов.",
+        "en": "A unit of a split task is no longer refused publishing over a sibling unit's requirements: publishing, the requirements judge and the step brief look only at the requirements of its plan piece, those added to it and those no piece took. Sibling units no longer send fixes back to each other in a loop, and the integration check no longer runs out of rounds over moved heads."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Красная проверка шага теперь называет причину: в ленте задачи появляется предупреждение с кодом и текстом вердикта, а следующий круг того же шага получает эту причину в брифе и знает, что чинить. Раньше шаг «Проверка интеграции» мог краснеть несколько кругов подряд без единого слова в журнале.",
+        "en": "A red step check now names its reason: the task feed shows a warning with the verdict code and text, and the next round of the same step gets that reason in its brief and knows what to fix. Before, the «Integration check» step could go red for several rounds without a word in the journal."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Задача из трекера больше не задаёт два вопроса «нет доступа к трекеру»: шаг модели «Статус в трекере» убран из сценария (новая версия), а у задач на прежних версиях пропускается с причиной в ленте. В тикет пишет только ядро — одну строку со ссылкой на MR при включённом «Ответ в тикет».",
+        "en": "A tracker ticket task no longer asks two «no access to the tracker» questions: the model step «Tracker status» is gone from the scenario (new version) and is skipped with a reason in the feed for tasks on earlier versions. Only the core writes to the ticket — one line with the MR link when «Reply in the ticket» is on."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "План из нескольких кусков больше не отказывается как слишком длинный: у шагов плана и деления свой предел заявления (48 тыс. знаков), у остальных шагов прежний. Описание инструмента называет оба предела, а повторный отказ говорит, что в заявлении всё ещё не так.",
+        "en": "A plan of several pieces is no longer refused as too long: plan and split steps have their own claim limit (48k characters), other steps keep the previous one. The tool description names both limits, and a repeated refusal says what is still wrong in the claim."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Шаг больше не спрашивает «вышел за бюджет токенов» после одного-двух прошлых прогонов того же вида: выученный предел ставится только с трёх прогонов. Раньше короткое первое ревью задавало предел каждому следующему, и любое свежее ревью поднимало вопрос.",
+        "en": "A step no longer asks «over the token budget» after one or two past runs of the same kind: a learned limit is set only from three runs. Before, a short first review set the limit for every next one, and any fresh review raised the question."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вопрос «Шаг вышел за бюджет токенов. Продлить?» больше не повторяется с теми же числами после ответа «Продлить срок»: ответ продлевает предел, и шаг идёт дальше. Раньше ключ вопроса записывался в журнал скрытым как секрет, ответ не находился, и шаг почти всё время стоял в ожидании человека: завершение шага моделью получало отказ.",
+        "en": "The question «The step ran over its token budget. Extend it?» no longer repeats with the same numbers after the «Extend» answer: the answer extends the limit and the step goes on. Before, the question's key was written to the journal hidden as a secret, the answer was not found, and the step spent most of its time waiting for a human, so the model's step finish was refused."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ревью больше не ссылается на устаревшую запись проверки: пакет ревью показывает только последний прогон каждой проверки единицы, а прогоны на прежнем дереве называет числом, без номеров записей. Раньше пакет перечислял все записи, и каждый круг ревью получал отказ завершения шага за ссылку на запись, дерево которой уже ушло.",
+        "en": "A review no longer cites a stale check record: the review pack shows only the latest run of each unit check and names runs on an earlier tree by count, without record ids. Before, the pack listed every record, and each review round had its step finish refused for citing a record whose tree had moved on."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ядро больше не отказывает в публикации задаче, которая сама просит разрушающую миграцию (удалить колонку или таблицу): такие файлы перечисляет раздел «Destructive changes» в описании MR, и человек видит их до слияния. Файлы миграций и схем больше не считаются кодом без тестов — их проверяет прогон миграции.",
+        "en": "The core no longer refuses to publish a task that itself asks for a destructive migration (dropping a column or table): such files are listed in a «Destructive changes» section of the MR description, so the human sees them before merging. Migration and schema files no longer count as code without tests — a migration run checks them."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Шаг правки теперь получает замечания ревью у любой задачи, а после отказа публикации — список несоблюдённых условий. Раньше замечания видела только задача ревью по ссылке, и правка после блокирующего ревью или отказа публикации не знала, что чинить.",
+        "en": "The fix step of every task now receives the review findings and, after a refused publish, the list of unmet conditions. Before, only review-by-link tasks got the findings, so a fix after a blocking review or a publish refusal did not know what to fix."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ядро больше не зацикливает часть разделённой задачи на требованиях. Требование, которое ревью признало неприменимым, не открывается заново, когда шаг правки повторяет то же заявление; собственное «не применимо» ревью засчитывается как подтверждение. Требование, отданное планом нескольким частям, проверяется у той, что выполняется последней, — более ранняя часть не получает отказов за работу, возможную только после неё.",
+        "en": "The core no longer loops a part of a split task on its requirements. A requirement a review accepted as not applicable is not reopened when a fix step repeats the same claim; a review's own «not applicable» counts as the confirmation. A requirement the plan gives to several parts is checked at the part that runs last, so an earlier part is no longer refused for work possible only after it."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "changed",
+      "text": {
+        "ru": "Изменение записи подключения через API панели требует подтверждения человека, как остальные действия с секретами.",
+        "en": "Changing a connection record through the panel API requires a human's confirmation, like other actions with secrets."
+      },
+      "area": {
+        "ru": "Подключения",
+        "en": "Connections"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Агент панели подписывает действия с подключениями интеграций — список, каталог, проверку и удаление — названиями на русском и английском, а не служебными именами.",
+        "en": "The panel agent labels the integration connection actions — list, catalog, check and remove — with Russian and English titles instead of internal names."
+      },
+      "area": {
+        "ru": "Подключения",
+        "en": "Connections"
+      },
+      "images": ["panel-agent-titles-before.png", "panel-agent-titles-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Записка при возврате перехваченной единицы больше не теряется, когда прерванный шаг уже сдал работу и стоял в проверке или кончился до возврата: записка приходит в первом сообщении следующего шага той же единицы. Если у единицы больше нет шагов, панель показывает сигнал «сообщение не доставлено». Так же ведёт себя доработка идущей задачи.",
+        "en": "The note given when handing a taken-over unit back is no longer lost when the interrupted step had already finished and was in checking, or ended before the hand-back: the note arrives in the first message of the unit's next step. If the unit has no more steps, the panel shows a «message not delivered» signal. Rework of a running task behaves the same way."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вопрос перед запуском разделённой задачи показывает части волнами: части, которые идут одновременно, стоят в одной волне, а не в цепочке «первая → вторая → третья», будто они ждут друг друга.",
+        "en": "The question before launching a split task shows the parts in waves: parts that run at the same time share one wave instead of a «first → second → third» chain that implied they wait for each other."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Проверка миграций называет файлы путём от корня репозитория (`migrations/0004_drop.up.sql`), а не голым именем: находка о разрушающем выражении и список применённых файлов совпадают с диффом задачи и не путаются, когда каталогов миграций несколько.",
+        "en": "The migration check names files by their path from the repository root (`migrations/0004_drop.up.sql`) instead of the bare name: the destructive-statement finding and the list of applied files match the task's diff and stay unambiguous when there are several migration folders."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Части разделённой задачи больше не делают работу друг друга. Бриф каждого шага части называет соседние части — их файлы, роль и порядок. Замечания ревью по файлам соседей и требования, которые называют только их файлы, не держат часть в правке и не попадают в бриф правки. Ворота части судят её собственное ревью и её прогоны проверок, а не последние по всей задаче. Целое проверяет часть интеграции.",
+        "en": "Parts of a split task no longer do each other's work. Every step brief of a part names the sibling parts with their files, role and order. Review findings on sibling files, and requirements that name only their files, no longer hold the part in a fix loop and stay out of its fix brief. A part's gates judge its own review and its own check runs, not the latest ones across the whole task. The integration part checks the whole."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Части разделённой задачи больше не получают отказ публикации «нет доказанного изменения» за требования соседней части, когда каждая часть сама проходит свой шаг плана: зона требований части берётся из плана, который разделил задачу, а не из плана внутри части. Раньше требования контракта одной части возвращались ко всем остальным.",
+        "en": "Parts of a split task are no longer refused publishing with «no proven change» over a sibling part's requirements when each part runs its own plan step: a part's requirement scope comes from the plan that split the task, not from a plan inside the part. Before, one part's contract requirements came back to every other part."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Журнал задачи ядра больше не прячет под «••••••» имя части с номером (например, U2-migration-0004-drop-updated-at) и id вызовов инструментов модели: после перезапуска ядро узнаёт уже записанные вызовы и строки истории агентов и не пишет их второй раз. Настоящие ключи по-прежнему маскируются.",
+        "en": "The core task journal no longer hides a part name with a number (for example U2-migration-0004-drop-updated-at) and the model's tool call ids under «••••••»: after a restart the core recognises calls and agent history rows it already wrote and does not write them again. Real keys are still masked."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Красная финальная проверка, которую лечит правка кода (например, красный линтер в изменённом коде), больше не гоняется по кругу до предела и не закрывает единицу. Шаг кончается причиной «gate-red» с перечнем несоблюдённых условий, дальше идёт шаг правки — в его брифе каждое условие с вызовом той же проверки и её командой из реестра, — затем проверка следующим кругом. Предел кругов проверки и вопрос о нём остаются. Красное одним окружением и сценарий без шага правки идут прежним путём.",
+        "en": "A red final check that a code change can fix (say, a red linter in the changed code) no longer loops to the round cap and closes the unit. The step ends with the reason «gate-red» listing the unmet conditions, then the fix step runs — its brief names each condition with a call to the same check and its registry command — and then the check runs its next round. The check's round cap and its question stay. An environment-only red and a scenario without a fix step keep the old path."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "После отказа публикации, снятого правкой или другой работой с кодом, перед повтором публикации снова идёт финальная проверка: раньше публикация шла мимо неё и отказывала «состав не совпадает», тратя лишнюю попытку. Средство без изменения кода (ответ на вопрос, ожидание форжа) по-прежнему сразу повторяет публикацию.",
+        "en": "After a publish refusal remedied by a fix or other code work, the final check runs again before publishing is retried: publishing used to skip it and be refused with «composition mismatch», wasting an attempt. A remedy that changes no code (an answer, waiting for the forge) still retries publishing at once."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Финальная проверка снова идёт после любой сданной правки, даже если следом правка была пропущена как ненужная (ревью чистое): раньше такой пропуск заслонял сданную правку, и проверка считалась свежей, хотя код после неё менялся.",
+        "en": "The final check runs again after any accepted fix, even when a later fix was skipped as unneeded (clean review): such a skip used to hide the accepted fix, so the check counted as fresh although the code had changed after it."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ядро не застывает под нагрузкой: журнал задачи дочитывается с места, где остановилось прошлое чтение, а не разбирается заново на каждый опрос панели, а проверка путей в командах считает ключи защищённых путей один раз на команду. Раньше при нескольких частях задачи ядро замирало на секунды, чтения git, ключ дерева и реестр проверок отваливались по сроку, и часть задачи останавливалась с ошибкой окружения. Срок чтения настроек git копии поднят с 5 до 15 секунд.",
+        "en": "The core no longer freezes under load: a task journal is read on from where the previous read stopped instead of being parsed again on every panel poll, and the command path check computes the protected path keys once per command. With several task parts the core used to stall for seconds, git reads, the tree key and the check registry timed out, and a part stopped with an environment error. The copy's git config read timeout is raised from 5 to 15 seconds."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ядро не тратит секунды на повторную работу при опросе доски и проверке команд: ключ доступа к GitLab, GitHub и трекеру расшифровывается один раз и читается заново только после того, как хранилище ключей панели изменилось, а проверка длинной команды читает с диска каждый путь один раз за решение. Раньше каждый опрос запросов на слияние заново расшифровывал хранилище, а команда с длинным текстом коммита проверялась десятки миллисекунд; вместе они отнимали у ядра около десятой части времени.",
+        "en": "The core no longer spends seconds redoing work while polling the board and checking commands: the GitLab, GitHub and tracker access key is decrypted once and read again only after the panel's key store changes, and checking a long command reads each path from disk once per decision. Every merge request poll used to decrypt the store again, and a command with a long commit message took tens of milliseconds to check; together they took about a tenth of the core's time."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Задача сборки частей больше не падает, не начав работу, когда её план называет свои куски сборочными (integrate): такие куски идут как обычная работа, причина видна в решении о делении. Раньше роль куска совпадала с ролью единицы, которая сливает готовые части, копия первого куска не создавалась («no open unit»), и вслед за ней падала вся задача.",
+        "en": "A task assembling the parts no longer fails before it starts when its plan labels its pieces as assembly (integrate): such pieces run as ordinary work, and the split decision names why. The piece role used to coincide with the role of the unit that merges finished parts, so the first piece's copy was never created («no open unit») and the whole task failed after it."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Команда, разбитая на строки переносом bash (обратная косая черта в конце строки), больше не получает отказ «command names the core home or its ancestor». Раньше проверка читала эту черту как корень диска, и после второго такого отказа шаг останавливался, а часть задачи закрывалась.",
+        "en": "A command split across lines with a bash line continuation (a backslash at the end of a line) is no longer refused with «command names the core home or its ancestor». The check used to read that backslash as the drive root, and after the second such refusal the step stopped and the task part was closed."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Часть задачи, которая идёт после нескольких параллельных частей того же репозитория, начинает с правками их всех: основа её копии — слияние их веток. Раньше она начинала только от ветки последней из них и не видела остальных правок, а суд владения называл чужими файлы, которые она не трогала. Если ветки не сливаются, копия не создаётся, а причина называет файлы и обе ветки.",
+        "en": "A task part that comes after several parallel parts in the same repository starts with all of their edits: its copy grows from the merge of their branches. It used to start from the last one's branch only and missed the rest, and the ownership check called files it never touched foreign. When the branches do not merge, no copy is made, and the reason names the files and both branches."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Часть задачи, которая ничего не изменила (например, сверка после других частей), при попытке закрыть требование записью проверки получает понятный отказ: правок у части нет, а требование, которое уже выполнено в дереве, отмечается «не применимо» с причиной и подтверждается ревью. Раньше отказ говорил только, что проверка не покрывает изменённые файлы, и не называл выхода.",
+        "en": "A task part that changed nothing (for example, a sweep after other parts) now gets a clear refusal when it cites a check record for a requirement: the part has no edits, and a requirement the tree already meets is reported as «not applicable» with a reason, which the review confirms. The refusal used to say only that the check covered none of the changed files, with no way forward."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Большая задача, разделённая на дочерние задачи, больше не теряет своих детей, если название части похоже на пару «ключ — значение» (например, «… body key minor»). Журнал прячет такие пары как секреты и вместе с ними прятал номер дочерней задачи, а родитель не находил ребёнка и завершался ошибкой «child task not found». Теперь журнал хранит часть по её месту в плане деления, а номера детей записывает раньше любого текста модели.",
+        "en": "A large task split into child tasks no longer loses its children when a part's name looks like a key–value pair (for example, «… body key minor»). The journal hides such pairs as secrets and used to hide the child task id along with them, so the parent could not find the child and failed with «child task not found». The journal now records a part by its place in the split plan and writes the child ids before any model text."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Часть большой задачи, разделённой на много частей, больше не падает на первом же ходе с ошибкой «brief over budget». Задание каждой части перечисляет соседние части и их файлы, и при большом делении этот список не помещался в общую с настройками копии долю задания. Теперь у списка своя доля: если соседей много, их файлы сокращаются до числа, и задание прямо говорит, что список укорочен, а ядро по-прежнему сверяет замечания с полными путями соседей.",
+        "en": "A part of a task split into many parts no longer fails on its very first turn with «brief over budget». Each part's brief lists the sibling parts and their files, and in a large split that list overflowed the share of the brief it shared with the copy settings. The list now has its own share: when there are many siblings, their files shrink to a count, the brief says plainly that the list is cut, and the core still checks findings against the siblings' full paths."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    }
+  ]
+}

@@ -47,7 +47,7 @@ Queue row: `| P-n | fix row id | files (primary path) | behaviour to mirror | st
 `<ISO time> P-n open <one-line behaviour>`; done line: `<ISO time> P-n ported|N/A <proof or reason>`; the
 coordinator's last feed line at watch end: `STOP`.
 
-Parity agent brief (one spawn, `lane-high`, model never weaker than the coordinator's):
+Parity agent brief (one spawn, `lane-high`, model never weaker than the coordinator's — `model: 'opus'` + `[opus: review-bar — parity proof]` when the coordinator runs Opus; lane-high alone is Sonnet):
 1. Read the queue; take every `open` row now.
 2. Per row, per target in the project's provider list: `ported + proof` (red→green on that adapter's real
    path) or `N/A — why`; an adapter with no CLI here → code + unit test, marked unverified with the reason.

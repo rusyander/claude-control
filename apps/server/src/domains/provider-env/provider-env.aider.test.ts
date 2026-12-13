@@ -23,7 +23,7 @@ import {
 
 /** Реалистичный конфиг Aider с комментариями и живыми ключами. */
 const CONFIG = `## Модель для основного чата
-model: gpt-4o
+model: gpt-6.1-sol
 
 ## Set an environment variable
 set-env:
@@ -79,7 +79,7 @@ describe('Aider env: ~/.aider.conf.yml, ключ set-env', () => {
     expect(text).toContain('## Модель для основного чата');
     expect(text).toContain('## Set an environment variable');
     expect(text).toContain('## Файлы-конвенции');
-    expect(text).toContain('model: gpt-4o');
+    expect(text).toContain('model: gpt-6.1-sol');
     expect(text).toContain('CONVENTIONS.md');
 
     expect(readProviderEnvVars(target())).toEqual([
@@ -128,7 +128,7 @@ describe('Aider env: ~/.aider.conf.yml, ключ set-env', () => {
 
     const text = readFileSync(filePath, 'utf8');
     expect(readProviderEnvVars(target())).toEqual([]);
-    expect(text).toContain('model: gpt-4o');
+    expect(text).toContain('model: gpt-6.1-sol');
     expect(text).toContain('## Файлы-конвенции');
   });
 

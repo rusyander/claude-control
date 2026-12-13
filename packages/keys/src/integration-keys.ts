@@ -5,9 +5,15 @@
  *
  * Префикс `int:` отделяет ключи интеграций от ключей провайдеров в том же файле: `int:gitlab`
  * не столкнётся с ключом провайдера и по файлу видно, где чей секрет.
+ *
+ * Несколько подключений одной системы (P207): основное подключение — id = вид, ключ прежний
+ * `int:<вид>` (старые файлы и старые сборки читают его как раньше, ничего не переезжает);
+ * дополнительное — `int:<вид>:<id подключения>`. Ни один код не перечисляет ключи `int:` — имя
+ * всегда собирается из пары «вид + подключение», поэтому третий сегмент не путает старых читателей.
  */
 export const INTEGRATION_KEY_PREFIX = 'int:';
 
-export function integrationKeyId(kind: string): string {
-  return `${INTEGRATION_KEY_PREFIX}${kind}`;
+export function integrationKeyId(kind: string, connectionId?: string): string {
+  const extra = connectionId && connectionId !== kind ? `:${connectionId}` : '';
+  return `${INTEGRATION_KEY_PREFIX}${kind}${extra}`;
 }

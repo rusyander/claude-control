@@ -7,7 +7,7 @@ import { createGroup, upsertCase } from './store/store.ts';
 import { readRuns } from './runs-store/runs-store.ts';
 
 /**
- * F3 (g0 27.10): кейс mod-llmbox на Windows идёт только с `--cmd "set PYTHONPATH=…"` —
+ * F3 (g0 27.10): кейс gateway-module на Windows идёт только с `--cmd "set PYTHONPATH=…"` —
  * группа переписывала строку в каждый `run`, а `--stale` и `--base` её не знали. Теперь
  * команда кейса задаётся раз (`tests-cli case-cmd`), лежит в `.agent/tests/case-commands.json`
  * копии вне git и берётся run, run --stale и run --base. Настоящий CLI, настоящий git.

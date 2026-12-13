@@ -174,9 +174,13 @@ beforeAll(async () => {
   });
 }, 240_000);
 
+/** Каталоги, которые держит задача ядра стенда: уходят только после остановки стенда. */
+const afterStand: string[] = [];
+
 afterAll(async () => {
   await stand?.stop();
-  if (project) rmSync(project, { recursive: true, force: true, maxRetries: 10 });
+  for (const dir of [project, ...afterStand])
+    if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 }, 60_000);
 
 /** Строки журнала задачи в доме ядра стенда. */
@@ -284,43 +288,42 @@ describe('recorded walk from a repo subfolder: the core task roots reach the pro
    */
   it('a project in a repo subfolder: the core task roots still reach that project, its secret resolves at its stand', async () => {
     const outer = realpathSync.native(mkdtempSync(join(tmpdir(), 'cc-recorded-walk-outer-')));
-    try {
-      const sub = join(outer, 'app');
-      git(outer, 'init', '-q', '-b', 'main');
-      writeFileSync(join(outer, '.git', 'info', 'exclude'), '.agent/\n');
-      mkdirSync(sub);
-      writeFileSync(join(sub, 'README.md'), 'sub\n');
-      git(outer, 'add', '.');
-      git(outer, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'main');
-      const added = await stand.api('/projects', {
-        method: 'POST',
-        body: { path: sub, name: 'recorded-walk-sub' },
-      });
-      expect(added.status, JSON.stringify(added.body)).toBeLessThan(300);
-      const env = saveEnvironment(sub, { title: 'QA', baseUrl: STAND_ORIGIN, isDefault: true }).id;
-      declareSecret(sub, env, { name: 'STAND_PASSWORD', title: 'Пароль стенда' });
-      writeSecretValue(panelData, sub, env, 'STAND_PASSWORD', MARKER);
-      const subWalk = await stand.api('/project-tests/recorded/walk', {
-        method: 'POST',
-        body: { path: sub, goal: 'войти на стенд', environmentId: env },
-      });
-      expect(subWalk.status, JSON.stringify(subWalk.body)).toBe(200);
-      const created = journalOf((subWalk.body as { taskId: string }).taskId).find(
-        (line) => line.kind === 'task.created',
-      )!.data;
-      const { roots, reads } = coreReads(panelData, created, [
-        ['STAND_PASSWORD', `${STAND_ORIGIN}/login`],
-      ]);
-      expect(reads, `корни задачи: ${JSON.stringify(roots)}`).toEqual([
-        {
-          name: 'STAND_PASSWORD',
-          url: `${STAND_ORIGIN}/login`,
-          environmentId: env,
-          matches: 'MARKER',
-        },
-      ]);
-    } finally {
-      rmSync(outer, { recursive: true, force: true, maxRetries: 10 });
-    }
+    // Задача прохода, запущенная ниже, живёт в ядре стенда и после ответа держит каталог открытым:
+    // удалённый сразу по концу теста он падал EBUSY на Windows. Уходит в afterAll после stop().
+    afterStand.push(outer);
+    const sub = join(outer, 'app');
+    git(outer, 'init', '-q', '-b', 'main');
+    writeFileSync(join(outer, '.git', 'info', 'exclude'), '.agent/\n');
+    mkdirSync(sub);
+    writeFileSync(join(sub, 'README.md'), 'sub\n');
+    git(outer, 'add', '.');
+    git(outer, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'main');
+    const added = await stand.api('/projects', {
+      method: 'POST',
+      body: { path: sub, name: 'recorded-walk-sub' },
+    });
+    expect(added.status, JSON.stringify(added.body)).toBeLessThan(300);
+    const env = saveEnvironment(sub, { title: 'QA', baseUrl: STAND_ORIGIN, isDefault: true }).id;
+    declareSecret(sub, env, { name: 'STAND_PASSWORD', title: 'Пароль стенда' });
+    writeSecretValue(panelData, sub, env, 'STAND_PASSWORD', MARKER);
+    const subWalk = await stand.api('/project-tests/recorded/walk', {
+      method: 'POST',
+      body: { path: sub, goal: 'войти на стенд', environmentId: env },
+    });
+    expect(subWalk.status, JSON.stringify(subWalk.body)).toBe(200);
+    const created = journalOf((subWalk.body as { taskId: string }).taskId).find(
+      (line) => line.kind === 'task.created',
+    )!.data;
+    const { roots, reads } = coreReads(panelData, created, [
+      ['STAND_PASSWORD', `${STAND_ORIGIN}/login`],
+    ]);
+    expect(reads, `корни задачи: ${JSON.stringify(roots)}`).toEqual([
+      {
+        name: 'STAND_PASSWORD',
+        url: `${STAND_ORIGIN}/login`,
+        environmentId: env,
+        matches: 'MARKER',
+      },
+    ]);
   }, 120_000);
 });

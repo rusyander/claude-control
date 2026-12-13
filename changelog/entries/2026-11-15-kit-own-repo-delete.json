@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Набор: удаление в своём репозитории, которое ничего не теряет, проходит без вопроса",
+    "en": "Kit: deleting in your own repository something that loses nothing goes through without a question"
+  },
+  "summary": {
+    "ru": "Охрана удаления в наборе спрашивала подтверждение на любое удаление, даже когда файл можно вернуть из git или он создан в этой же сессии. Теперь такое удаление проходит сразу, а всё, что может потерять данные, по-прежнему спрашивает.",
+    "en": "The kit's delete guard asked for confirmation on every delete, even when the file could be restored from git or had been created in the same session. Now such a delete goes through at once, while anything that could lose data still asks."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Удаление в своём репозитории, которое ничего не теряет, — чистый отслеживаемый файл или папка, файл, созданный в этой же сессии, игнорируемая сборка — проходит без подтверждения. Неотслеживаемые данные, правленые файлы, маски, корень, чужой репозиторий и каталоги настроек CLI по-прежнему спрашивают.",
+        "en": "Deleting in your own repository something that loses nothing — a clean tracked file or folder, a file created in the same session, an ignored build — goes through without confirmation. Untracked data, edited files, masks, the root, a foreign repository and CLI config directories still ask."
+      }
+    }
+  ]
+}

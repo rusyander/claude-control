@@ -106,6 +106,21 @@ function wordsOf(file: string): string[] {
     .filter((part) => part.length > 2);
 }
 
+const normalPath = (path: string): string =>
+  path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+
+/**
+ * Файл автотеста кейса от корня проекта. Его правку проверяет прогон этого кейса,
+ * даже если в `codePaths` файла нет (20.11: скрипт живой проверки звался «ничьим»,
+ * и конец хода требовал завести на него новый кейс). Сравнивается только точное
+ * совпадение с изменённым файлом: автотест-папка (`apps/core/`) не привязывает кейс
+ * к каждому файлу в ней — это дело `codePaths`.
+ */
+export function automationFileOf(testCase: { automation?: { file?: string } }): string | undefined {
+  const file = testCase.automation?.file;
+  return file ? normalPath(file) || undefined : undefined;
+}
+
 /** Кейсы, задетые изменениями рабочей копии. */
 export function impactOf(root: string, groups: ProjectTestGroup[]): ProjectTestImpact {
   return casesTouching(changedFiles(root), groups);
@@ -135,7 +150,7 @@ export function casesTouching(
 
       const byPath = (testCase.codePaths ?? []).find((path) => {
         // `src/help/` — та же папка, что `src/help`: без среза черты кейс не задевался
-        const needle = path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+        const needle = normalPath(path);
         return files.some((file) => file === needle || file.startsWith(`${needle}/`));
       });
       if (byPath) {
@@ -144,6 +159,17 @@ export function casesTouching(
           caseId: testCase.id,
           title: testCase.title,
           reason: `изменён ${byPath}`,
+        });
+        continue;
+      }
+
+      const script = automationFileOf(testCase);
+      if (script && files.includes(script)) {
+        cases.push({
+          groupId: group.id,
+          caseId: testCase.id,
+          title: testCase.title,
+          reason: `изменён автотест ${script}`,
         });
         continue;
       }

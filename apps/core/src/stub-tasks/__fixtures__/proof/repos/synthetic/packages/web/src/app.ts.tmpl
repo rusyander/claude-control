@@ -1,0 +1,43 @@
+import { money } from '@ledgerly/core-lib';
+import { accountList } from './components/accountList.ts';
+import { readAmount, transferForm } from './components/transferForm.ts';
+import { translate } from './i18n/index.ts';
+import type { StateStore } from './state.ts';
+
+export function render(store: StateStore): string {
+  const { ledger, locale, lastError } = store.get();
+  return [
+    `<h1>${translate(locale, 'app.title')}</h1>`,
+    accountList(ledger, locale),
+    transferForm([...ledger.accounts.values()], locale, lastError),
+  ].join('');
+}
+
+/** Wires the form to the store; returns the unsubscribe function for tests and hot reload. */
+export function mount(root: HTMLElement, store: StateStore, today: () => string): () => void {
+  const paint = () => {
+    root.innerHTML = render(store);
+  };
+  const onSubmit = (event: Event) => {
+    event.preventDefault();
+    const form = new FormData(event.target as HTMLFormElement);
+    const from = String(form.get('from') ?? '');
+    const account = store.get().ledger.accounts.get(from);
+    const amount = readAmount(String(form.get('amount') ?? ''));
+    if (!account || amount === null) return;
+    store.transfer({
+      from,
+      to: String(form.get('to') ?? ''),
+      amount: money(amount, account.currency),
+      bookedOn: today(),
+      memo: String(form.get('memo') ?? ''),
+    });
+  };
+  root.addEventListener('submit', onSubmit);
+  const unsubscribe = store.subscribe(paint);
+  paint();
+  return () => {
+    unsubscribe();
+    root.removeEventListener('submit', onSubmit);
+  };
+}

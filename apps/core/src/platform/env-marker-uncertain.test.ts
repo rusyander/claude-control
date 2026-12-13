@@ -181,4 +181,27 @@ describe('F-55 env-marker sweep — uncertainty is unknown, never «none marked�
     },
     60_000,
   );
+
+  // 20.11: консольный ребёнок, запущенный скрытым (windowsHide), получает свой conhost.exe с копией
+  // окружения — поиск находил два процесса вместо одного (F-55 и P86 краснели под предзагрузкой,
+  // которая ставит windowsHide всем детям).
+  it.runIf(process.platform === 'win32')(
+    'F-55 Windows: the console host of a hidden child copies its marker but is not a marked process',
+    async () => {
+      const value = `f55c-${process.pid}-${Date.now()}`;
+      const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+        env: { ...process.env, AGENTDECK_TREE_F55C: value },
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const found = await sweepMarker('AGENTDECK_TREE_F55C', value);
+        expect(found).toMatchObject({ value: [expect.objectContaining({ pid: child.pid })] });
+      } finally {
+        child.kill();
+      }
+    },
+    60_000,
+  );
 });

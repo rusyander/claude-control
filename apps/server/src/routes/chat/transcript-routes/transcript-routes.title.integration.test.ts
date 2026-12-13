@@ -78,7 +78,7 @@ describe('GET /api/chats — название звена группы', () => {
   // Задание звена ревью — как лежит в транскриптах на диске: построитель уехал в
   // ядро вместе с планировщиком звеньев (этап 10), первая строка — его дословно.
   const REVIEW = [
-    'This is a new session: the work was done by the model claude-opus-4-8 on the branch fix/login; you do not have its context — read the code and the diff.',
+    'This is a new session: the work was done by the model claude-opus-5-5 on the branch fix/login; you do not have its context — read the code and the diff.',
     'Task of the work:',
     'Поправь вход',
   ].join('\n');

@@ -21,8 +21,6 @@ export const integrationsRu: Record<IntegrationsMessageCode, string> = {
   'request-forge-kind-missing':
     'Запрос не принят: не выбран вид форджа (github или gitlab) ({{field}}).',
   'request-title-missing': 'Запрос не принят: не указан заголовок ({{field}}).',
-  'request-url-not-merge-request':
-    'Запрос не принят: ссылка не похожа на запрос на слияние ({{field}}).',
   'request-project-dir-missing': 'Запрос не принят: не указан каталог проекта ({{field}}).',
   'request-run-missing': 'Запрос не принят: не указан прогон ({{field}}).',
   'request-publish-target':
@@ -82,6 +80,12 @@ export const integrationsRu: Record<IntegrationsMessageCode, string> = {
     'Запрос не принят: для «{{id}}» выбрано два сервера — оставьте один ({{field}}).',
   'integration-not-connected':
     '{{title}} не подключена: включите её и сохраните токен в настройках панели.',
+  'link-connection-unknown':
+    'Запрос не принят: подключения «{{id}}» нет в Настройках — выберите другое ({{field}}).',
+  'request-connections-extra-max':
+    'Запрос не принят: не больше {{max}} дополнительных подключений ({{field}}).',
+  'integration-primary-not-removable':
+    '{{title}}: основное подключение не удаляется — его можно только забыть.',
   'tms-not-connected':
     'Тест-менеджмент не подключён: включите его и сохраните токен в настройках панели.',
   'tms-system-not-chosen':

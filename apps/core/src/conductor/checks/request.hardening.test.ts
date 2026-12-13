@@ -47,6 +47,7 @@ function ctx(h: Harness, over: Partial<ModelCheckContext> = {}): ModelCheckConte
     registryUnits: ['app', 'admin', 'shared'],
     changedUnits: ['app'],
     packageChecks: ['tests', 'lint'],
+    registryChecks: ['tests', 'lint', 'whole'],
     ...over,
   };
 }
@@ -81,6 +82,19 @@ describe('conductor/checks requestCheck hardening', () => {
     expect(leased.kind).toBe('leased');
     if (leased.kind === 'leased')
       await h.service.completeCheck(leased.checkRunId, { exit: 0, ms: 1, log: '' });
+  });
+
+  it('a refused argv and an unknown checkId both name the registry checks the model may call (real run 001g)', async () => {
+    const h = await harness();
+    // Настоящий прогон: модель угадала id «test», получила «absent» без списка и решила, что реестр пуст.
+    const refused = await modelCheck(h.service, { argv: ['pnpm', 'test'] }, ctx(h), 30_000);
+    expect(refused.verdict).toBe('refused');
+    expect(refused.reason).toContain('registry checks: tests, lint, whole');
+    const absent = await modelCheck(h.service, { checkId: 'test' }, ctx(h), 30_000);
+    expect(absent.verdict).toBe('fail');
+    expect(absent.reason).toContain('absent: not in the registry');
+    expect(absent.reason).toContain('registry checks: tests, lint, whole');
+    expect(h.spawns()).toEqual([]);
   });
 
   it('the check tool description the model reads states the registry rule and names the refusal the core gives', async () => {

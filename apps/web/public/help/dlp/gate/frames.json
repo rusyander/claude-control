@@ -158,14 +158,14 @@
       "file": "04-foreign-cli.png",
       "masked": 0,
       "width": 1116,
-      "height": 452,
+      "height": 451,
       "shotAt": "2026-11-03T15:45:46.469Z",
       "text": "Гейт на промпте установлен Хук UserPromptSubmit проверяет ТОЛЬКО то, что человек набрал руками. Прочитанные агентом файлы, вывод команд и промпты подагентов мимо него проходят — это видит прокси (вкладка «Прокси»). Заменить текст промпта хук не может: событие такого не позволяет, поэтому действий два — отклонить или предупредить. Гейт у активного CLI (Codex (OpenAI)) отыгрывает сама панель в своём запуске: в файлы чужого CLI она его не пишет — те же правила, тот же журнал, тот же скрипт. CLI, запущенный вами из терминала, его не увидит. Что делать при совпадении отклонить промпт предупредить и отправить Правило со своим действием «отклонить» остановит промпт в любом случае — общая настройка его не понижает. Правила общие с прокси: включено 21, из них с запретом 2. Скрипт хука C:\\work\\claude-demo-providers\\.claude\\hooks\\agentdeck-prompt-gate.mjs",
       "dark": {
         "file": "04-foreign-cli.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 452,
+        "height": 451,
         "shotAt": "2026-11-03T16:08:52.434Z",
         "text": "Гейт на промпте установлен Хук UserPromptSubmit проверяет ТОЛЬКО то, что человек набрал руками. Прочитанные агентом файлы, вывод команд и промпты подагентов мимо него проходят — это видит прокси (вкладка «Прокси»). Заменить текст промпта хук не может: событие такого не позволяет, поэтому действий два — отклонить или предупредить. Гейт у активного CLI (Codex (OpenAI)) отыгрывает сама панель в своём запуске: в файлы чужого CLI она его не пишет — те же правила, тот же журнал, тот же скрипт. CLI, запущенный вами из терминала, его не увидит. Что делать при совпадении отклонить промпт предупредить и отправить Правило со своим действием «отклонить» остановит промпт в любом случае — общая настройка его не понижает. Правила общие с прокси: включено 21, из них с запретом 2. Скрипт хука C:\\work\\claude-demo-providers\\.claude\\hooks\\agentdeck-prompt-gate.mjs",
         "seal": {
@@ -177,7 +177,7 @@
         "file": "04-foreign-cli.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 452,
+        "height": 451,
         "shotAt": "2026-11-03T16:14:25.350Z",
         "text": "Prompt gate installed The UserPromptSubmit hook checks ONLY what a human typed by hand. Files the agent read, command output and subagent prompts go past it — that is what the proxy sees (the “Proxy” tab). The hook cannot rewrite the prompt: the event does not allow it, so there are two actions — reject or warn. For the active CLI (Codex (OpenAI)) the panel plays the gate itself, inside its own run — it writes nothing into the foreign CLI’s files: same rules, same journal, same script. A CLI you start from the terminal yourself will not see it. On a match reject the prompt warn and send A rule whose own action is “reject” stops the prompt regardless — the shared setting never downgrades it. Rules are shared with the proxy: 21 enabled, 2 of them blocking. Hook script C:\\work\\claude-demo-providers\\.claude\\hooks\\agentdeck-prompt-gate.mjs",
         "seal": {
@@ -189,7 +189,7 @@
         "file": "04-foreign-cli.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 452,
+        "height": 451,
         "shotAt": "2026-11-03T15:59:51.917Z",
         "text": "Prompt gate installed The UserPromptSubmit hook checks ONLY what a human typed by hand. Files the agent read, command output and subagent prompts go past it — that is what the proxy sees (the “Proxy” tab). The hook cannot rewrite the prompt: the event does not allow it, so there are two actions — reject or warn. For the active CLI (Codex (OpenAI)) the panel plays the gate itself, inside its own run — it writes nothing into the foreign CLI’s files: same rules, same journal, same script. A CLI you start from the terminal yourself will not see it. On a match reject the prompt warn and send A rule whose own action is “reject” stops the prompt regardless — the shared setting never downgrades it. Rules are shared with the proxy: 21 enabled, 2 of them blocking. Hook script C:\\work\\claude-demo-providers\\.claude\\hooks\\agentdeck-prompt-gate.mjs",
         "seal": {

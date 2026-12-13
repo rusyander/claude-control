@@ -14,6 +14,10 @@
  *     несёт `lead.projects[X].profile = economy`, а `lead.defaults` не тронут (отрицательный:
  *     область проекта не ушла — провал);
  *   - следующая оценка называет «Экономно» и параллельность 2;
+ *   - пол модели плана: по профилю отмечен «Стандартный»; «Сильнейший» на уровне машины →
+ *     «Сохранить» → `config.json` несёт `lead.defaults.planFloor = strongest`, проект не тронут
+ *     (отрицательный: поля нет — провал); следующая оценка называет пол «Сильнейший» из настройки
+ *     машины — Fable · xhigh у Claude, и ответ ядра несёт тот же пол;
  *   - источник «Задача трекера»: ключ → снимок панели (заголовок, критерии) → в оценку уходит
  *     `source.kind = tracker` с отпечатком;
  *   - сброс ключа обучения уходит через прокладку (`POST /api/core/learned/reset`) и ложится
@@ -36,6 +40,7 @@ import {
   checkTrackerReRead,
   checkTrackerSecrets,
   ISSUES,
+  SAVE_TIMEOUT,
   startJiraStub,
 } from './core-lead-source-steps.mjs';
 import { runOnStand } from './throwaway-stand.mjs';
@@ -234,7 +239,7 @@ try {
         await card.locator('[data-lead-save]').click();
         const saved = await card
           .locator('[data-lead-saved]')
-          .waitFor({ timeout: 20_000 })
+          .waitFor({ timeout: SAVE_TIMEOUT })
           .then(() => true)
           .catch(() => false);
         const refused = saved
@@ -269,6 +274,52 @@ try {
         );
         await shoot(page, 'lead-estimate-economy');
 
+        // ── пол модели плана: «Сильнейший» на уровне машины → config.json → оценка ─────────
+        await card.locator('[data-lead-scope] select').selectOption('');
+        const floor = card.locator('[data-lead-plan-floor]');
+        if (!(await floor.isVisible().catch(() => false)))
+          await card.locator('[data-lead-advanced]').click();
+        await floor.waitFor({ timeout: 10_000 });
+        const floorChecked = await floor
+          .locator('[data-lead-plan-floor-option]:checked')
+          .getAttribute('data-lead-plan-floor-option')
+          .catch(() => '');
+        check(
+          `пол плана по профилю — «Стандартный» (${floorChecked})`,
+          floorChecked === 'standard',
+        );
+        await floor.locator('[data-lead-plan-floor-option="strongest"]').check();
+        await card.locator('[data-lead-save]').click();
+        const floorSaved = await card
+          .locator('[data-lead-saved]')
+          .waitFor({ timeout: SAVE_TIMEOUT })
+          .then(() => true)
+          .catch(() => false);
+        const floorDoc = onDisk();
+        check(
+          `«Сильнейший» → config.json: lead.defaults.planFloor = strongest, проект не тронут (${JSON.stringify(floorDoc.lead)})`,
+          floorSaved &&
+            floorDoc.lead?.defaults?.planFloor === 'strongest' &&
+            floorDoc.lead?.projects?.[scope]?.planFloor === undefined,
+        );
+        await shoot(page, 'lead-plan-floor');
+        const fifth = await estimateOnce('Ведущий: план на сильнейшей модели');
+        const floorFact = page.locator('[data-estimate-plan-floor]');
+        await floorFact.waitFor({ timeout: 60_000 }).catch(() => undefined);
+        const floorText = (await floorFact.innerText().catch(() => '')).replace(/\s+/g, ' ');
+        check(
+          `оценка (${fifth.label}) называет пол плана «Сильнейший» из настройки машины: ${floorText} (ответ ${JSON.stringify(fifth.reply?.planFloor)})`,
+          (await floorFact.getAttribute('data-estimate-plan-floor').catch(() => '')) ===
+            'strongest' &&
+            (await floorFact.getAttribute('data-estimate-plan-floor-source').catch(() => '')) ===
+              'defaults' &&
+            floorText.includes('Fable · xhigh') &&
+            fifth.reply?.planFloor?.floors?.some(
+              (f) => f.adapter === 'claude' && f.model === 'fable' && f.effort === 'xhigh',
+            ) === true,
+        );
+        await shoot(page, 'lead-estimate-plan-floor');
+
         // ── источник «Задача трекера»: снимок панели уходит в оценку ───────────────────────
         const put = await stand.api('/integrations/jira', {
           method: 'PUT',
@@ -284,7 +335,7 @@ try {
         const snapshot = form.locator('[data-source-snapshot]');
         const read = await snapshot
           .first()
-          .waitFor({ timeout: 20_000 })
+          .waitFor({ timeout: SAVE_TIMEOUT })
           .then(() => true)
           .catch(() => false);
         const snapText = read ? (await snapshot.first().innerText()).replace(/\s+/g, ' ') : '';

@@ -64,6 +64,11 @@ export interface HookCall {
    * наблюдатель (этап 8) не считает один и тот же отказ дважды. Нет — поля нет.
    */
   toolUseId?: string;
+  /**
+   * Папка, где CLI исполнит вызов (`cwd` stdin хука — у Claude Code с учётом `cd` прошлых команд):
+   * ключ разрешения защиты бэкенда несёт её (`policy/permit/guard-hold.ts`). Нет — поля нет.
+   */
+  cwd?: string;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -88,6 +93,7 @@ export function readHookCall(stdin: string): HookCall | undefined {
     tool: doc.tool_name,
     input,
     ...(typeof id === 'string' && id !== '' ? { toolUseId: id } : {}),
+    ...(typeof doc.cwd === 'string' && doc.cwd !== '' ? { cwd: doc.cwd } : {}),
   };
 }
 

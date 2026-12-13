@@ -6,7 +6,7 @@
  * уходит через `.cmd`-обёртку npm, то есть через `cmd.exe` с его пределом 8191
  * символа. Партия из 191 файла (`da720d6`) на этом и умерла — не на правиле, а на
  * длине, — и коммит прошёл только с `--no-verify`, то есть без проверок вовсе.
- * Измерено на партии из 232 файлов: одной командой это 10769 символов у eslint и
+ * Измерено на партии из 232 файлов: одной командой это 10769 символов у линтера и
  * 17222 у `check-lf.mjs`; пачками — не больше 5977. Функция вместо строки
  * возвращает НЕСКОЛЬКО команд, поэтому число файлов в коммите перестаёт быть
  * ограничением.
@@ -36,11 +36,19 @@ function chunk(files) {
 const perChunk = (command) => (files) =>
   chunk(files).map((batch) => `${command} ${batch.map((file) => `"${file}"`).join(' ')}`);
 
+/**
+ * Форматтер — oxfmt. Файл из его `ignorePatterns` (`.oxfmtrc.jsonc`) или lock-файл oxfmt пропускает сам;
+ * без флага пачка из одних таких файлов падала бы с «Expected at least one target file».
+ */
+const FORMAT_CHECK = 'oxfmt --check --no-error-on-unmatched-pattern';
+
 export default {
-  '*.{ts,tsx,js,mjs,cjs}': (files) => [
-    ...perChunk('eslint --no-warn-ignored')(files),
-    ...perChunk('prettier --check --ignore-unknown')(files),
+  '*.{ts,tsx,mts,cts,js,mjs,cjs,jsx}': (files) => [
+    // Файл из `ignorePatterns` oxlint пропускает; без флага пачка из одних таких файлов падала бы
+    // с «No files found to lint».
+    ...perChunk('oxlint --no-error-on-unmatched-pattern')(files),
+    ...perChunk(FORMAT_CHECK)(files),
   ],
-  '*.{json,md,scss,css,yml,yaml,html}': perChunk('prettier --check --ignore-unknown'),
+  '*.{json,jsonc,json5,md,mdx,scss,css,less,yml,yaml,html,toml}': perChunk(FORMAT_CHECK),
   '*': perChunk('node tools/check-lf.mjs'),
 };

@@ -1,0 +1,32 @@
+{
+  "title": {
+    "ru": "Ядро задач на Windows переживает закрытое окно `pnpm start`",
+    "en": "On Windows the task core survives a closed `pnpm start` window"
+  },
+  "summary": {
+    "ru": "Панель запускает ядро задач отдельным процессом, который должен пережить и саму панель, и терминал, из которого её подняли. На Windows нативный pnpm 12 держит своих детей в задании (job object), которое при закрытии убивает всё внутри и не отпускает потомков без явной просьбы. Ядро оставалось в этом задании: закрытое окно `pnpm start` или `pnpm dev` снимало его вместе с панелью, а следующая панель поднимала второе ядро. Теперь ядро выходит из задания явно и продолжает работать, а следующая панель подхватывает его. Отдельно английская справка «Интеграции» берёт русские названия кнопок в английские кавычки.",
+    "en": "The panel starts the task core as a separate process that must outlive both the panel and the terminal it was started from. On Windows native pnpm 12 keeps its children in a job object that kills everything inside on close and lets descendants out only on an explicit request. The core stayed in that job: closing the `pnpm start` or `pnpm dev` window took it down with the panel, and the next panel started a second core. Now the core leaves the job explicitly and keeps running, and the next panel adopts it. Separately, the English Integrations help quotes Russian button names in English quotation marks."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Закрытое окно терминала с `pnpm start` или `pnpm dev` больше не останавливает ядро задач; новая панель подключается к работающему ядру, а не запускает второе.",
+        "en": "Closing the terminal window running `pnpm start` or `pnpm dev` no longer stops the task core; a new panel connects to the running core instead of starting a second one."
+      },
+      "how": {
+        "ru": "Промежуточный PowerShell запускает ядро через CreateProcess с флагом CREATE_BREAKAWAY_FROM_JOB и той же скрытой консолью; если задание выход запрещает, запуск идёт без флага, а без Add-Type — прежним Start-Process.",
+        "en": "The intermediate PowerShell starts the core through CreateProcess with CREATE_BREAKAWAY_FROM_JOB and the same hidden console; if the job forbids leaving, the launch goes without the flag, and without Add-Type it falls back to the former Start-Process."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Английская справка «Интеграции», раздел о Telegram: кнопки «✍️ Свой ответ» и «В работу» взяты в английские кавычки “…” вместо русских ёлочек.",
+        "en": "English Integrations help, Telegram section: the “✍️ Свой ответ” and “В работу” buttons are quoted in English quotation marks instead of Russian guillemets."
+      }
+    }
+  ]
+}

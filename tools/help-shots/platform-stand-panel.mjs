@@ -20,12 +20,28 @@ import {
   standKey,
   waitText,
 } from './platform-shots-lib.mjs';
+import { DEFAULT_MASKS } from './kit.mjs';
 
 export const STAND_TITLE = L('Платформа компании · стенд', 'Company · stand');
 export const STAND_ID = 'company-stand';
 const MODEL = process.env.PLATFORM_MODEL ?? 'qwen2.5:0.5b';
 
+/**
+ * Дом одноразовой панели съёмки (`…\Temp\cc-guide-XXXXXX\home`). Умолчания кита закрывают в нём
+ * только профиль с именем, и хвост `\AppData\Local\Temp\cc-guide-…\home` выходил в кадр
+ * activate/02 — путь, которого у человека не бывает. Закрывается весь дом: в кадре остаётся
+ * `••••\.qwen\.env`, то есть «файл в домашнем каталоге», как и на машине человека.
+ */
+const STAND_HOME = String.raw`[A-Za-z]:[\\/][^\s"]*?[\\/]cc-guide-[^\\/\s"]+[\\/]home`;
+
 const button = (page, ru, en) => page.getByRole('button', { name: exact(ru, en) }).first();
+
+/** Сколько запросов контура стенда записал шлюз за всё время (маршрут расхода панели). */
+async function spentRequests(panel) {
+  const res = await fetch(`${panel}/api/platforms/${STAND_ID}/spend`);
+  if (!res.ok) throw new Error(`расход контура не прочитан: ${res.status}`);
+  return (await res.json())?.total?.requests ?? 0;
+}
 
 /** Подключение: мастер от пустого раздела до карточки. Кадры 09–16. */
 export async function shootConnect({ page, web, shots, contourUrl }) {
@@ -122,6 +138,7 @@ export async function shootActivate({ page, web, panel, shots }) {
   // потратить бюджет. Адрес берётся у шлюза — занятый порт он отдаёт соседу.
   const gateway = await fetch(`${panel}/api/platforms/gateway`).then((r) => r.json());
   const address = gateway?.status?.address || '';
+  const before = await spentRequests(panel);
   if (!address) throw new Error(`шлюз ядра не поднят: ${JSON.stringify(gateway).slice(0, 300)}`);
   const answer = await fetch(`${address}/${STAND_ID}/v1/chat/completions`, {
     method: 'POST',
@@ -137,19 +154,25 @@ export async function shootActivate({ page, web, panel, shots }) {
   if (!answer.ok) throw new Error('контур не ответил через шлюз ядра');
 
   // Расход шлюз копит и сбрасывает на диск раз в несколько секунд
-  // (`SPEND_FLUSH_MS`): снятый сразу кадр совпадал с кадром до запроса. Цены у
-  // локальной модели нет, поэтому след запроса — строка «цены нет у».
-  // Не появился — кадра нет, а причина напечатана: карточка без расхода под
+  // (`SPEND_FLUSH_MS`): снятый сразу кадр совпадал с кадром до запроса. Ждём,
+  // пока счёт запросов контура вырастет: строка «цены нет у» на карточке есть
+  // уже после пробного запроса мастера, и по ней одной этот запрос не отличить.
+  // Не вырос — кадра нет, а причина напечатана: карточка без расхода под
   // подписью «расход после запроса» была бы неправдой (13.09.2026 так и было:
   // кадр `usage` стенда приходит с непустым `choices`, и шлюз его не узнаёт).
   const spent = new RegExp(L('цены нет у', 'no price for'));
   let seen = false;
-  for (let i = 0; i < 5 && !seen; i += 1) {
-    await page.goto(`${web}/platform`, { waitUntil: 'domcontentloaded' });
-    await pause(3500);
-    seen = spent.test(await page.locator('body').innerText());
+  for (let i = 0; i < 8 && !seen; i += 1) {
+    await pause(2000);
+    seen = (await spentRequests(panel)) > before;
   }
+  console.log(`  запросов в расходе контура: было ${before}, стало ${await spentRequests(panel)}`);
   if (seen) {
+    await page.goto(`${web}/platform`, { waitUntil: 'domcontentloaded' });
+    await waitText(page, spent, 20);
+    // Строка расхода приходит раньше остальной карточки: снятый сразу кадр мерил её до
+    // догрузки и срезал низ («Чьи правила действуют» по пояс, 10.11).
+    await pause(3500);
     area = await frameArea(page, await mark(page, STAND_TITLE, 'stand-card'));
     await connect.shot(page, '17-panel-spend', { clip: area });
   } else {
@@ -171,7 +194,11 @@ export async function shootActivate({ page, web, panel, shots }) {
   // Лист — подпись внутри кнопки: кнопка — первый шаг вверх, строка — второй.
   area = await frameArea(page, await mark(page, back, 'return', 2), { min: 600, margin: 140 });
   // Поле в 4px: стандартные 16 захватывали край строки над областью.
-  await activate.shot(page, '02-return-settings', { clip: area, padding: 4 });
+  await activate.shot(page, '02-return-settings', {
+    clip: area,
+    padding: 4,
+    maskText: [...DEFAULT_MASKS, STAND_HOME],
+  });
 }
 
 /** Маршрут: модель на потребителя и то, что шапка чата говорит до отправки. */
@@ -226,19 +253,40 @@ export async function shootRules({ page, web, shots }) {
 export async function shootAgent({ page, web, shots }) {
   const { agent } = shots;
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`${web}/chat`, { waitUntil: 'domcontentloaded' });
-  await pause(3500);
-  const box = page.locator('textarea').first();
-  await box.fill(
-    L('Создай файл hello.txt с одним словом: привет', 'Create hello.txt with one word: hello'),
-  );
-  await box.press('Enter');
-  for (let i = 0; i < 60; i += 1) {
-    await pause(3000);
-    const running = await page.getByRole('button', { name: /Остановить|Stop/ }).count();
-    if (i > 2 && !running) break;
+  // Справка рассказывает НАСТОЯЩИЙ вызов живой модели, а qwen2.5:7b делает его не с каждой
+  // попытки: 10.11 одна попытка дала вызов и файл, другая — тот же вызов текстом и строку «ни
+  // одного вызова». Кадр снимается только с ходом, где вызов был (строки-предупреждения под ходом
+  // нет, плашка Write есть); попытка — новый чат, их число печатается.
+  const noCall = page.getByRole('status').filter({
+    hasText:
+      /ни одного вызова инструмента|no tool calls at all|tool call written as text|вызов инструмента, написанный текстом/,
+  });
+  const ATTEMPTS = 4;
+  for (let attempt = 1; ; attempt += 1) {
+    await page.goto(`${web}/chat`, { waitUntil: 'domcontentloaded' });
+    await pause(3500);
+    if (attempt > 1) {
+      await button(page, 'Новый чат', 'New chat').click();
+      await pause(1500);
+    }
+    const box = page.locator('textarea').first();
+    await box.fill(
+      L('Создай файл hello.txt с одним словом: привет', 'Create hello.txt with one word: hello'),
+    );
+    await box.press('Enter');
+    for (let i = 0; i < 60; i += 1) {
+      await pause(3000);
+      const running = await page.getByRole('button', { name: /Остановить|Stop/ }).count();
+      if (i > 2 && !running) break;
+    }
+    await pause(1500);
+    const called =
+      (await noCall.count()) === 0 && (await page.getByText('Write', { exact: true }).count()) > 0;
+    console.log(`  агент: попытка ${attempt} — ${called ? 'вызов Write был' : 'вызова не было'}`);
+    if (called) break;
+    if (attempt === ATTEMPTS)
+      throw new Error(`модель стенда не сделала вызова за ${ATTEMPTS} попытки — кадр 01 не снят`);
   }
-  await pause(1500);
   await agent.shot(page, '01-chat-run');
 
   // Карточка прослойки — вкладка «Инструменты и проверки».

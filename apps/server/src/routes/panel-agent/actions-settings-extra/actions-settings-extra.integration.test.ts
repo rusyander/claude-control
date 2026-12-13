@@ -43,15 +43,15 @@ const CATALOG = {
   anthropic: {
     id: 'anthropic',
     models: {
-      'claude-opus-5': {
-        id: 'claude-opus-5',
-        name: 'Claude Opus 5',
+      'claude-opus-5-5': {
+        id: 'claude-opus-5-5',
+        name: 'Claude Opus 5.5',
         family: 'claude-opus',
         release_date: '2026-07-24',
       },
-      'claude-sonnet-5': {
-        id: 'claude-sonnet-5',
-        name: 'Claude Sonnet 5',
+      'claude-sonnet-5-5': {
+        id: 'claude-sonnet-5-5',
+        name: 'Claude Sonnet 5.5',
         family: 'claude-sonnet',
         release_date: '2026-07-24',
       },
@@ -182,8 +182,8 @@ describe('panel-agent actions: settings extra', () => {
     };
     expect(second.nextOffset).toBeUndefined();
     expect([page.models[0]!.id, second.models[0]!.id].sort()).toEqual([
-      'claude-opus-5',
-      'claude-sonnet-5',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
     ]);
 
     expect((await call('list_models', { limit: 0 })).outcome).toBe('invalid');

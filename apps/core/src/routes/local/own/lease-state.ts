@@ -36,6 +36,14 @@ export interface OwnLeaseState {
   baselineUsedBytes?: number;
   /** Та же база по каждой карте (id → занятое): сирота на одной карте не прячется за другой. */
   baselineDevices?: Record<string, number>;
+  /**
+   * Чтение сразу после подтверждённой загрузки (всего и по картам) и оценка модели по подбору —
+   * след для сверки освобождения (`driftVerdict`). Нет — запись прежнего вида или загрузки ещё не
+   * было: возвращённая аренда сверяется по-старому, любой излишек сверх допуска.
+   */
+  loadedUsedBytes?: number;
+  loadedDevices?: Record<string, number>;
+  footprintCapBytes?: number;
   /** Нет — сервер ещё не поднимался: держать нечего, слот свободен. */
   server?: { identity: ProcessIdentity; origin: string; port: number; marker: string };
   /**

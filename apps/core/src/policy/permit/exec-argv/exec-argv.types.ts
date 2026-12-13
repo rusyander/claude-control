@@ -12,6 +12,8 @@ export interface ParsedCommand {
   words: string[];
   stdin?: Stdin;
   redirects: string[];
+  /** Вывод команды уходит по `|` следующему звену: его читает другая программа. */
+  pipeOut?: true;
 }
 
 export interface ParsedScript {
@@ -32,6 +34,20 @@ export interface ExecWord {
   /** Предыдущее слово команды (опция перед значением). */
   prev: string;
   redirect: boolean;
+  /** Образец имени, а не цель (`--exclude-dir=.git`, `find -path …` без действия): `pattern-operands.ts`. */
+  pattern?: true;
+  /** Место, куда ляжет источник копирования (`cp -r x/.claude .` → `./.claude`): `copy-landing.ts`. */
+  landing?: true;
+  /**
+   * Цель рекурсивного удаления или переноса (`rm -rf .`, `mv . ../x`): суд записи считает и её
+   * предка — с ней уходит всё, что под ней (`delete-targets.ts`).
+   */
+  ancestor?: true;
+  /**
+   * Операнд встроенной команды cmd, что ничего не пишет (`cd`, `echo`, …), в чтении cmd: суд потомков
+   * его пропускает. Не ставится на цель перенаправления, место посадки и предка: `cmd-chain.ts`.
+   */
+  inert?: true;
 }
 
 export interface ExecAnalysis {
@@ -85,4 +101,15 @@ export interface AnalyzeOptions {
   heads?: readonly string[];
   /** Оболочка, которой CLI исполнит строку: `ps` — инструмент PowerShell, иначе bash. */
   primary?: 'bash' | 'ps';
+  /**
+   * `false` — строка идёт одной первичной оболочке (её доказал переходник): догадки cmd и
+   * PowerShell не читаются. По умолчанию `true`: строку читают все оболочки, что могли её получить.
+   */
+  foreign?: boolean;
+  /**
+   * Оболочки, что могли получить всю строку: каждая читается первичным обходом на сыром тексте, с
+   * хвостами и предками удаления. Остальные — догадкой (без них при `foreign: false`). Нет поля —
+   * сильна одна `primary`.
+   */
+  strong?: readonly ('bash' | 'ps' | 'cmd')[];
 }

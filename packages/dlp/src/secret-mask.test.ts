@@ -6,6 +6,7 @@ import {
   maskSecretsInText,
   restoreMaskedSecrets,
   SECRET_MASK,
+  type MaskOptions,
 } from './secret-mask.ts';
 
 /**
@@ -312,6 +313,23 @@ describe('имена со словами и случайным хвостом', 
     expect(hidden).toEqual([]);
   });
 
+  // Имя единицы плана с номером отдельным куском (настоящий прогон be-m-01e, 12.11): журнал ядра
+  // прятал его «••••••», и деление теряло имя единицы.
+  it.each([
+    'U2-migration-0004-drop-updated-at',
+    'release-2026-11-12-notes-draft',
+    'Step_0003_rename_column_tail',
+  ])('%s — имя с номером, не ключ', (name) => {
+    expect(maskSecretsInText(`unit ${name} done`)).toBe(`unit ${name} done`);
+  });
+
+  it.each([
+    ['слово, два числа и хвост', 'prod-123456-654321-Hf3Jg0R'],
+    ['число и слово с длинным хвостом', '2026-prod-Hf3Jg0Rs5Yu2Kp9W'],
+  ])('%s — по-прежнему ключ', (_name, key) => {
+    expect(maskSecretsInText(`token here ${key} end`)).not.toContain(key.slice(-7));
+  });
+
   it.each([
     ['слово и длинный случайный кусок', j('prod-', 'q8ZrLk2Wm9Xa7Tb4Nc1PdVe6')],
     ['слово с цифрой и длинный кусок', j('v2-', 'q8ZrLk2Wm9Xa7Tb4Nc1PdVe6')],
@@ -380,6 +398,180 @@ describe('непрозрачный ключ с малым числом цифр'
     // Предусловие: в выборке есть ключи, которые прежнее правило пропускало.
     expect(lowDigit).toBeGreaterThan(50);
     expect(leaked).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('keepCallIds: a vendor call or message id is a name, not a key', () => {
+  const IDS = [
+    'toolu_01XFDUDYJgAACzvnptvVoYEL',
+    'toolu_vrtx_01Ab3CdEfGhIjKlMnOpQrStUv',
+    'msg_01XFDUDYJgAACzvnptvVoYEL',
+    'call_Hf3Jg0Rs5Yu2Kp9Lm4Zx7Cv1',
+  ];
+
+  it.each(IDS)('%s is masked by default (other consumers keep the old behaviour)', (id) => {
+    expect(maskSecretsInText(`"toolUseId":"${id}"`)).not.toContain(id);
+  });
+
+  it.each(IDS)('%s is kept with keepCallIds', (id) => {
+    const text = `"toolUseId":"${id}"`;
+    expect(maskSecretsInText(text, { keepCallIds: true })).toBe(text);
+  });
+
+  it.each([
+    ['vendor key with an underscore prefix', j('rk_live_', 'Hf3Jg0Rs5Yu2Kp9Lm4Zx7Cv1')],
+    ['call-like prefix glued to a word', j('mycall_', 'Hf3Jg0Rs5Yu2Kp9Lm4Zx7Cv1')],
+    ['key after a call id prefix with a dash', j('call-', 'Hf3Jg0Rs5Yu2Kp9Lm4Zx7Cv1')],
+    ['base64url key with - and _ after a call prefix', j('resp_', 'Hf3Jg0-Rs5Yu2_Kp9Lm4Zx7Cv1')],
+  ])('%s stays masked with keepCallIds', (_name, key) => {
+    expect(maskSecretsInText(`k ${key} k`, { keepCallIds: true })).not.toContain(key.slice(-10));
+  });
+});
+
+describe('keepCopyDirs: a <repo>-worktrees copy folder is a folder name, not a key', () => {
+  // Каталог копий проекта во временной папке (`mkdtemp` дал `NnJaFr`) шёл за непрозрачный ключ,
+  // журнал ядра писал путь копии с «••••••», и ядро, читая путь обратно, звало git в
+  // несуществующую папку — 18 % живых прогонов (замер 16.11).
+  const OPT: MaskOptions = { keepCopyDirs: true };
+  const ACME = 'ACME-CRM-v2-API-worktrees';
+  const WIN = String.raw`C:\Users\u\AppData\Local\Temp\vt-nxJ4nr\cc-core-chat-launch-NnJaFr-worktrees\agentdeck-0c438f11`;
+  const KEEP: [string, string][] = [
+    ['a Windows copy path', WIN],
+    ['a POSIX copy path', `/home/u/work/${ACME}/agentdeck-0c438f11`],
+    ['the folder followed by .git', `/home/u/work/${ACME}.git`],
+    ['a space in a parent folder', `/home/u/My Work/${ACME}/a`],
+    ['a space in the profile folder', `C:\\Users\\John Smith\\work\\${ACME}\\U1-chat`],
+    ['a space right before the folder', `/home/u/My ${ACME}/a`],
+    ['Cyrillic glued to the folder', `/home/u/Проект-${ACME}/a`],
+    ['Cyrillic and a space in the parent', `/home/u/Мой проект/${ACME}/a`],
+    ['a drive-relative path', `C:${ACME}\\a`],
+    ['forward slashes on Windows', `C:/Users/u/${ACME}/a`],
+    ['a JSON-escaped ref', JSON.stringify({ worktree: `C:\\Users\\u\\${ACME}\\a` })],
+    ['a double JSON-escaped ref', JSON.stringify(JSON.stringify({ worktree: WIN }))],
+    ['cd in a command', `cd 'C:\\Users\\u\\${ACME}' && git status`],
+    ['git -C', `git -C /home/u/${ACME}/a status`],
+    ['a cwd= pair', `cwd=/home/u/${ACME}/a`],
+    ['a --cwd flag', `--cwd /home/u/${ACME}/a`],
+    ['path:line', `/home/u/${ACME}/a.ts:12`],
+    ['folder:line', `/home/u/${ACME}:12`],
+    ['quoted, then a colon', `'/home/u/${ACME}':`],
+    ['end of a sentence', `in /home/u/${ACME}.`],
+    ['a file URL', `file:///home/u/${ACME}/a`],
+    ['an @scope folder earlier in the path', `/home/u/node_modules/@scope/${ACME}/a`],
+    ['a C# folder earlier in the path', `/home/u/C#/${ACME}/a`],
+    ['a \\\\?\\ long path', `\\\\?\\C:\\Users\\u\\${ACME}\\a`],
+    ['a WSL path', `/mnt/c/Users/u/${ACME}/a`],
+    ['a WORKDIR= pair', `WORKDIR=/home/u/${ACME}/a`],
+    ['= in a parent folder', `/home/u/a=b/${ACME}/a`],
+    ['a mkdtemp copy folder', '/tmp/cc-core-chat-launch-NnJaFr-worktrees/x'],
+    // Имя репозитория из 20–23 знаков само по себе не кандидат (кандидату нужно от 24), а с
+    // суффиксом копий судилось как ключ: путь репозитория цел, путь копии — «••••••» (ревью r2).
+    ['a 22-char opaque-looking repo name', '/home/u/iOS-App-QA-Build-2024X-worktrees/b'],
+    [
+      'a 22-char repo name under a profile with a space',
+      'C:\\Users\\John Smith\\iOS-App-QA-Build-2024X-worktrees\\U1-chat',
+    ],
+    ['a 21-char opaque-looking repo name', '/home/u/proj-Xy7Qw2Lp9Zr4Mn3B-worktrees/b'],
+    [
+      'a 21-char repo name under a profile with a space',
+      'C:\\Users\\John Smith\\proj-Xy7Qw2Lp9Zr4Mn3B-worktrees\\U1-chat',
+    ],
+  ];
+
+  it.each([KEEP[0]!, KEEP[1]!, KEEP[4]!])(
+    '%s is masked by default (other consumers keep the old behaviour)',
+    (_name, text) => {
+      expect(maskSecretsInText(text)).toContain(SECRET_MASK);
+    },
+  );
+
+  it.each(KEEP)('%s is kept with keepCopyDirs', (_name, text) => {
+    expect(maskSecretsInText(text, OPT)).toBe(text);
+  });
+
+  // Утечки, которые находило правило «сегмент пути» (ревью 16.11): ключ между разделителями пути
+  // остаётся ключом — секретный файл, путь API, вебхук, корень, диск, UNC, экранированный JSON.
+  const K = j('Hf3Jg0Rs5Yu2', 'Kp9Lm4Zx7Cv1Qw8E');
+  const K64 = j('Mx3pQ9vL_2kR7tYw-ZcN8bH4jF6dS1aE0gU5iO', '-yTqWrXvBnMlKjHgFdSa_ZxCvBnM1234QwEr');
+  const LEAK: [string, string, string][] = [
+    ['a secrets file', `cat /run/secrets/${K}`, K],
+    ['a non-secret flag value', `--data /x/${K}`, K],
+    ['a Windows profile segment', `C:\\Users\\u\\${K}\\x`, K],
+    ['a Windows profile segment, last', `C:\\Users\\u\\${K}`, K],
+    ['a UNC share segment', `\\\\host\\share\\${K}`, K],
+    ['a WSL segment', `/mnt/c/Users/${K}/x`, K],
+    ['a JSON-escaped Windows segment', JSON.stringify({ p: `C:\\x\\${K}\\y` }), K],
+    ['a double JSON-escaped segment', JSON.stringify(JSON.stringify({ p: `C:\\x\\${K}\\y` })), K],
+    ['an API path without a query', `GET /api/v1/${K} 200`, K],
+    ['an API path in a request line', `POST /api/v1/tokens/${K}/revoke HTTP/1.1`, K],
+    ['a webhook token in fetch', `fetch('/api/webhooks/123/${K64}')`, K64.slice(5, 30)],
+    ['a Slack-shaped services path', `/services/T01ABCDEF/B01ABCDEF/${K}`, K],
+    ['a base64url segment', `/x/${K64}`, K64.slice(5, 30)],
+    ['a quoted path argument', `"/x/${K}"`, K],
+    ['a markdown link', `[a](/x/${K})`, K],
+    ['an angle-bracketed path', `</x/${K}>`, K],
+    ['a parenthesised root', `(/${K})`, K],
+    ['a bare root', `/${K}`, K],
+    ['a colon in a parent folder', `C:/a:b/${K}`, K],
+    ['a service-account token path', `/var/run/secrets/kubernetes.io/serviceaccount/${K}`, K],
+    ['a tab before the path', `\t/x/${K}`, K],
+    ['a reset link', `Open /reset-password/${K} to continue`, K],
+    ['curl -u with a path-like value', `curl -u /${K}`, K],
+    ['token before a path in prose', `token /x/${K}`, K],
+    ['a JSON url field', JSON.stringify({ url: `/v1/keys/${K}` }), K],
+    ['a presigned object path', `/bucket/${K}/obj.bin`, K],
+    ['a + inside the segment', `/x/${K.slice(0, 14)}+${K.slice(14)}/y`, K.slice(0, 14)],
+    ['a key glued to the copy suffix', `/home/u/${K}-worktrees/a`, K],
+    [
+      'a key as the copy folder base in JSON',
+      JSON.stringify({ worktree: `C:\\w\\${K}-worktrees` }),
+      K,
+    ],
+    // С суффиксом вся строка проходила за имя из слов (`worktrees` добавлял слово), хотя само имя
+    // репозитория маска прячет: каталог копий судится по имени до суффикса, а не вместе с ним.
+    [
+      'an opaque base that reads as words only with the suffix',
+      '/home/u/proj-OSDtasFYgn97rfnASdb-worktrees/a',
+      'OSDtasFYgn97rfnASdb',
+    ],
+  ];
+
+  it.each(LEAK)('%s stays masked with keepCopyDirs', (_name, text, secret) => {
+    expect(maskSecretsInText(text, OPT)).not.toContain(secret);
+  });
+
+  it('the copy folder is masked exactly when its repo name is, over generated names', () => {
+    const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let seed = 11;
+    const next = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const tail = (n: number): string =>
+      Array.from({ length: n }, () => ALPHABET[Math.floor(next() * ALPHABET.length)]).join('');
+    const prefixes = ['cc-core-chat-launch-', 'proj-', 'ACME-CRM-', 'x', 'my-app-', 'iOS-App-QA-'];
+    const parents = ['C:\\Users\\John Smith\\', '/home/u/'];
+    const sep = (parent: string): string => (parent.startsWith('/') ? '/' : '\\');
+    const masked = (text: string): boolean => maskSecretsInText(text, OPT) !== text;
+    const disagree: string[] = [];
+    let repoMaskedCount = 0;
+    let total = 0;
+    for (const prefix of prefixes) {
+      for (let length = 4; length <= 28; length++) {
+        for (let i = 0; i < 40; i++) {
+          const name = prefix + tail(Math.max(1, length - prefix.length));
+          for (const parent of parents) {
+            const repo = `${parent}${name}`;
+            const copy = `${parent}${name}-worktrees${sep(parent)}U1-chat`;
+            const repoMasked = masked(repo);
+            total++;
+            if (repoMasked) repoMaskedCount++;
+            if (repoMasked !== masked(copy)) disagree.push(`${name} repo=${repoMasked}`);
+          }
+        }
+      }
+    }
+    // Генератор даёт обе стороны: без замаскированных имён проверка равенства ничего не стоила бы.
+    expect(repoMaskedCount).toBeGreaterThan(total / 10);
+    expect(repoMaskedCount).toBeLessThan(total);
+    expect(disagree).toEqual([]);
   });
 });
 

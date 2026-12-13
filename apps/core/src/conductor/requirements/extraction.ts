@@ -3,6 +3,7 @@ import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { requirementsInputOf, type JudgedInput } from './journal-view.ts';
+import { FROM_SOURCE } from './decide.ts';
 import type { RequirementRow } from './requirements.types.ts';
 
 /**
@@ -13,6 +14,8 @@ import type { RequirementRow } from './requirements.types.ts';
  *
  * Строки пишутся после `step.claimed` того же шага и только раз: шаг, по которому они уже есть,
  * второй раз не извлекает — повтор после краха (крючок после шага) их дописывает, а не удваивает.
+ * Один раз и на задачу: когда строки из источника уже есть от другого шага, `extracted` позднего
+ * шага не пишется (`extractedBefore`); недостающий пункт возвращается только через `added` сверки.
  */
 
 export interface ExtractionPlan {
@@ -20,11 +23,31 @@ export interface ExtractionPlan {
   reviewed: { stepId: string; complete: boolean; added: string[] } | null;
 }
 
+/**
+ * Первая строка из источника, которую извлёк ДРУГОЙ шаг (02:63, P134: извлечение одно на задачу).
+ * Строки ядра без шага (карточка трекера, estimate-seed) закрывают извлечение всем, кроме разбора.
+ */
+export function extractedBefore(
+  existing: Pick<JudgedInput, 'requirements'>,
+  stepId: string,
+  stepKind: string,
+): JudgedInput['requirements'][number] | null {
+  return (
+    existing.requirements.find(
+      (r) =>
+        FROM_SOURCE.has(r.source) &&
+        r.stepId !== stepId &&
+        (r.stepId !== null || stepKind !== 'intake'),
+    ) ?? null
+  );
+}
+
 export function extractionPlan(
   call: StepDoneCall,
   stepId: string,
   existing: JudgedInput,
   mint: () => string,
+  stepKind: string,
 ): ExtractionPlan {
   const done =
     existing.requirements.some((r) => r.stepId === stepId) ||
@@ -32,7 +55,9 @@ export function extractionPlan(
   if (done) return { extracted: [], reviewed: null };
   let ordinal = Math.max(0, ...existing.requirements.map((r) => r.ordinal));
   const extracted: ExtractionPlan['extracted'] = [];
-  for (const point of call.extracted ?? [])
+  // Извлечение уже сделал другой шаг — повторное не пишется (крючок после шага, повтор после краха).
+  const points = extractedBefore(existing, stepId, stepKind) ? [] : (call.extracted ?? []);
+  for (const point of points)
     extracted.push({
       id: mint(),
       ordinal: ++ordinal,
@@ -59,7 +84,13 @@ export function applyExtraction(
   call: StepDoneCall,
 ): Omit<RequirementRow, 'seq'>[] {
   const existing = requirementsInputOf(readJournalLines(task.dir, task.taskId).lines);
-  const plan = extractionPlan(call, stepId, existing, newId);
+  const plan = extractionPlan(
+    call,
+    stepId,
+    existing,
+    newId,
+    task.state.steps[stepId]?.stepKind ?? '',
+  );
   for (const r of plan.extracted)
     task.append({
       kind: 'requirement.extracted',

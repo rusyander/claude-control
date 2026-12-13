@@ -32,7 +32,7 @@ export interface EnvLayers {
   pin: Record<string, string>;
   /** Переменные сессии от переходника. */
   session?: Record<string, string>;
-  /** Файлы, которые node обязан подгрузить (`--require`, перехват проверок 03 §Process capture). */
+  /** Файлы, которые node обязан подгрузить (`--require`, перехват проверок 03b §Process capture). */
   nodeRequires?: string[];
 }
 

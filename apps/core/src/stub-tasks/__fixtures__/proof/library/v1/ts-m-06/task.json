@@ -1,0 +1,14 @@
+{
+  "id": "ts-m-06",
+  "title": "Archive an account only when its balance is zero",
+  "prompt": "Добавить архивирование счёта. В core-lib — `archiveAccount(ledger, accountId)`: возвращает новый журнал со счётом `archived: true`; если на счёте ненулевой остаток — `LedgerError` с новым кодом `account-not-empty`, неизвестный счёт — `unknown-account`. В API — `POST /accounts/:id/archive`: 200 с `{ account }`, 409 при ненулевом остатке, 404 для неизвестного счёта; хранилище получает свой метод. Архивный счёт пропадает из обычного списка, как и сейчас.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 2,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 1000000, "minutes": 140 },
+  "overBudget": "ask"
+}

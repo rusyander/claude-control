@@ -13,10 +13,7 @@ import {
   parseReviewFindings,
   scanReviewBlocks,
   EFFORT_RANK,
-  KIND_PLAN,
   MODEL_RANK,
-  planAssignment,
-  TASK_KINDS,
 } from '@agentdeck/contracts/model-cascade';
 
 /**
@@ -26,7 +23,7 @@ import {
  */
 
 /** Потолки, которые встречаются живьём: алиас, конкретное имя, пусто, чужое. */
-const CEILINGS = ['opus', 'sonnet', 'haiku', 'fable', 'claude-opus-5', 'claude-opus-5[1m]', ''];
+const CEILINGS = ['opus', 'sonnet', 'haiku', 'fable', 'claude-opus-5-5', 'claude-opus-5-5[1m]', ''];
 const EFFORT_CEILINGS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
 /** Всё, что модель может написать в поле: своё, чужое, запрещённое, мусор. */
 const WANTED = [
@@ -81,13 +78,13 @@ describe('clampAssignment', () => {
   });
 
   it('модель ниже потолка уходит алиасом, равная и выше — самим потолком', () => {
-    const ceiling = { model: 'claude-opus-5', effort: 'high' };
+    const ceiling = { model: 'claude-opus-5-5', effort: 'high' };
     expect(clampAssignment({ model: 'sonnet' }, ceiling).model).toBe('sonnet');
     expect(clampAssignment({ model: 'haiku' }, ceiling).model).toBe('haiku');
     // Равная потолку — это и есть потолок: подменять выбранное человеком имя
     // алиасом семейства незачем.
-    expect(clampAssignment({ model: 'opus' }, ceiling).model).toBe('claude-opus-5');
-    expect(clampAssignment({ model: 'fable' }, ceiling).model).toBe('claude-opus-5');
+    expect(clampAssignment({ model: 'opus' }, ceiling).model).toBe('claude-opus-5-5');
+    expect(clampAssignment({ model: 'fable' }, ceiling).model).toBe('claude-opus-5-5');
   });
 
   it('чужое, неизвестное и незаполненное — на потолок, группа не теряется', () => {
@@ -135,115 +132,9 @@ describe('clampAssignment', () => {
   });
 });
 
-describe('planAssignment — подбор под класс задачи', () => {
-  const ceiling = { model: 'claude-opus-5', effort: 'high' };
-
-  it('класс решает, чем делать; удешевлять нельзя — значит потолок', () => {
-    expect(planAssignment({ kind: 'mechanical' }, ceiling)).toMatchObject({
-      model: 'sonnet',
-      effort: 'medium',
-      kind: 'mechanical',
-      lowered: true,
-    });
-    // Правка кода и тесты — пол opus high (владелец, 12.10.2026): при потолке
-    // opus high это и есть потолок, понижения нет.
-    expect(planAssignment({ kind: 'implementation' }, ceiling)).toMatchObject({
-      model: 'claude-opus-5',
-      effort: 'high',
-      lowered: false,
-    });
-    expect(planAssignment({ kind: 'tests' }, ceiling).model).toBe('claude-opus-5');
-
-    for (const kind of ['design', 'investigation', 'review'] as const) {
-      expect(planAssignment({ kind }, ceiling)).toMatchObject({
-        model: 'claude-opus-5',
-        effort: 'high',
-        kind,
-        lowered: false,
-      });
-    }
-  });
-
-  it('класса нет или он незнаком — работа идёт на потолке', () => {
-    expect(planAssignment({}, ceiling)).toEqual({
-      model: 'claude-opus-5',
-      effort: 'high',
-      lowered: false,
-    });
-    expect(planAssignment({ kind: 'рефакторинг' }, ceiling).model).toBe('claude-opus-5');
-    expect(planAssignment({ kind: 'mechanical' }, { model: 'sonnet', effort: 'high' })).toEqual({
-      model: 'sonnet',
-      effort: 'high',
-      lowered: false,
-    });
-    expect(planAssignment({ kind: 'mechanical' }, { model: '', effort: '' }).model).toBe('');
-  });
-
-  /**
-   * Просьба агента — только вверх. Иначе «мне хватит haiku» стало бы решением
-   * модели о самой себе, а понижение должно быть решением панели.
-   */
-  it('агент может просить больше, но не меньше', () => {
-    // Модель поднялась до потолка, а глубина осталась классовой — работа всё
-    // равно слабее потолка, и проверять её есть чем.
-    expect(planAssignment({ kind: 'mechanical', model: 'opus' }, ceiling)).toMatchObject({
-      model: 'claude-opus-5',
-      effort: 'medium',
-      lowered: true,
-    });
-    expect(planAssignment({ kind: 'implementation', effort: 'xhigh' }, ceiling).effort).toBe(
-      'high',
-    );
-    expect(planAssignment({ kind: 'implementation', model: 'haiku' }, ceiling).model).toBe(
-      'claude-opus-5',
-    );
-    expect(planAssignment({ kind: 'mechanical', effort: 'low' }, ceiling).effort).toBe('medium');
-    expect(planAssignment({ kind: 'design', model: 'haiku' }, ceiling).model).toBe('claude-opus-5');
-  });
-
-  it('большая группа механикой не бывает: ранг поднимается по фактам', () => {
-    expect(planAssignment({ kind: 'mechanical', tasks: 5 }, ceiling)).toMatchObject({
-      model: 'claude-opus-5',
-      effort: 'high',
-    });
-    expect(planAssignment({ kind: 'mechanical', length: 4_001 }, ceiling).model).toBe(
-      'claude-opus-5',
-    );
-    expect(planAssignment({ kind: 'mechanical', tasks: 4, length: 4_000 }, ceiling).model).toBe(
-      'sonnet',
-    );
-  });
-
-  it('перебором: план не ниже класса, не выше потолка и без max', () => {
-    for (const model of CEILINGS) {
-      for (const effort of EFFORT_CEILINGS) {
-        const ceilingRank = ceilingModelRank(model);
-        for (const kind of [...TASK_KINDS, 'нет такого', undefined]) {
-          for (const wanted of WANTED) {
-            const plan = planAssignment({ kind, model: wanted, tasks: 3 }, { model, effort });
-
-            expect(plan.effort).not.toBe('max');
-
-            const chosen = MODEL_RANK[plan.model as keyof typeof MODEL_RANK];
-            if (chosen !== undefined && ceilingRank !== undefined) {
-              expect(chosen).toBeLessThanOrEqual(ceilingRank);
-              // Понижение только там, где панель сама так решила по классу.
-              const floor = KIND_PLAN[kind as keyof typeof KIND_PLAN];
-              if (chosen < ceilingRank)
-                expect(chosen).toBeGreaterThanOrEqual(MODEL_RANK[floor!.model]);
-            }
-            // Пометка «проверить работу» и есть признак понижения.
-            if (plan.lowered) expect(ceilingRank).not.toBeUndefined();
-          }
-        }
-      }
-    }
-  });
-});
-
 describe('наборы для инструкции и карточки', () => {
   it('предлагать можно только то, что не выше потолка', () => {
-    expect(assignableModelsUpTo('claude-opus-5')).toEqual(['haiku', 'sonnet', 'opus']);
+    expect(assignableModelsUpTo('claude-opus-5-5')).toEqual(['haiku', 'sonnet', 'opus']);
     expect(assignableModelsUpTo('sonnet')).toEqual(['haiku', 'sonnet']);
     expect(assignableModelsUpTo('fable')).toEqual(['haiku', 'sonnet', 'opus', 'fable']);
     expect(assignableEffortsUpTo('high')).toEqual(['low', 'medium', 'high']);
@@ -262,36 +153,32 @@ describe('наборы для инструкции и карточки', () => {
    */
   it('ранг потолка по имени модели', () => {
     expect(ceilingModelRank('claude-haiku-4-5-20251001')).toBe(MODEL_RANK.haiku);
-    expect(ceilingModelRank('claude-sonnet-5')).toBe(MODEL_RANK.sonnet);
-    expect(ceilingModelRank('claude-fable-5-1')).toBe(MODEL_RANK.fable);
+    expect(ceilingModelRank('claude-sonnet-5-5')).toBe(MODEL_RANK.sonnet);
+    expect(ceilingModelRank('claude-fable-5-2')).toBe(MODEL_RANK.fable);
     expect(ceilingModelRank('opus-sonnet-mix')).toBe(MODEL_RANK.sonnet);
     expect(ceilingModelRank('gemini-3-pro')).toBeUndefined();
   });
 });
 
 /**
- * Выбор ЧЕЛОВЕКА на карточке. Он отличается от просьбы агента ровно одним и в
- * этом весь смысл: агент может только поднимать (иначе «мне хватит haiku» стало
- * бы решением модели о самой себе), человек — и понижать тоже, потому что он
- * видел задачи группы и отвечает за результат.
+ * Выбор ЧЕЛОВЕКА на карточке: он и понижает, потому что человек видел задачи
+ * группы и отвечает за результат; модель себе ступень не выбирает.
  */
 describe('ручная замена на карточке', () => {
-  const ceiling = { model: 'claude-opus-5', effort: 'high' };
+  const ceiling = { model: 'claude-opus-5-5', effort: 'high' };
 
-  it('понижает — то, чего подбор не делает никогда', () => {
+  it('понижает ниже потолка и помечает работу как пониженную', () => {
     expect(manualAssignment({ model: 'haiku', effort: 'low' }, ceiling, 'design')).toEqual({
       model: 'haiku',
       effort: 'low',
       kind: 'design',
       lowered: true,
     });
-    // Тот же класс через подбор остаётся на потолке: понижать `design` нельзя.
-    expect(planAssignment({ kind: 'design' }, ceiling).model).toBe('claude-opus-5');
   });
 
   it('выше потолка не поднимает даже человека', () => {
     expect(manualAssignment({ model: 'fable', effort: 'xhigh' }, ceiling)).toEqual({
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       effort: 'high',
       lowered: false,
     });
@@ -309,8 +196,8 @@ describe('ручная замена на карточке', () => {
  */
 describe('семейство модели', () => {
   it('имя и алиас сводятся к одному', () => {
-    expect(modelAlias('claude-opus-5')).toBe('opus');
-    expect(modelAlias('claude-opus-5[1m]')).toBe('opus');
+    expect(modelAlias('claude-opus-5-5')).toBe('opus');
+    expect(modelAlias('claude-opus-5-5[1m]')).toBe('opus');
     expect(modelAlias('sonnet')).toBe('sonnet');
     expect(modelAlias('gpt-5')).toBeUndefined();
     expect(modelAlias('')).toBeUndefined();

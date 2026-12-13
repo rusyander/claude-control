@@ -1,0 +1,69 @@
+package items
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func fixedClock() func() time.Time {
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	return func() time.Time { return at }
+}
+
+func TestMemoryCreateAndList(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory(fixedClock())
+	for _, sku := range []string{"AB-200", "AB-100"} {
+		if _, err := m.Create(ctx, Draft{SKU: sku, Name: "Bolt", Quantity: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := m.List(ctx)
+	if len(got) != 2 || got[0].ID != 1 || got[1].SKU != "AB-100" {
+		t.Fatalf("List() = %+v", got)
+	}
+}
+
+func TestMemoryRejectsDuplicateSKU(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory(fixedClock())
+	_, _ = m.Create(ctx, Draft{SKU: "AB-100", Name: "Bolt"})
+	if _, err := m.Create(ctx, Draft{SKU: "AB-100", Name: "Nut"}); !errors.Is(err, ErrDuplicateSKU) {
+		t.Fatalf("Create() duplicate = %v", err)
+	}
+	second, _ := m.Create(ctx, Draft{SKU: "AB-101", Name: "Nut"})
+	if _, err := m.Update(ctx, second.ID, Draft{SKU: "AB-100", Name: "Nut"}); !errors.Is(err, ErrDuplicateSKU) {
+		t.Fatalf("Update() onto a taken sku = %v", err)
+	}
+}
+
+func TestMemoryUpdateKeepsCreatedAt(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory(fixedClock())
+	it, _ := m.Create(ctx, Draft{SKU: "AB-100", Name: "Bolt", Quantity: 1})
+	m.now = func() time.Time { return it.CreatedAt.Add(time.Hour) }
+	up, err := m.Update(ctx, it.ID, Draft{SKU: "AB-100", Name: "Bolt", Quantity: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !up.CreatedAt.Equal(it.CreatedAt) || !up.UpdatedAt.After(it.UpdatedAt) || up.Quantity != 5 {
+		t.Fatalf("Update() = %+v", up)
+	}
+}
+
+func TestMemoryDelete(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemory(fixedClock())
+	it, _ := m.Create(ctx, Draft{SKU: "AB-100", Name: "Bolt"})
+	if err := m.Delete(ctx, it.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Get(ctx, it.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Get() after delete = %v", err)
+	}
+	if err := m.Delete(ctx, it.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second Delete() = %v", err)
+	}
+}

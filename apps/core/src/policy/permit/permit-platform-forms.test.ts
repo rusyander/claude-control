@@ -5,6 +5,7 @@ import { join, relative } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../adapters/adapter.types.ts';
 import { mapClaudePermission } from '../../adapters/claude/permission.ts';
+import { shortNameRoot } from '../../platform/__fixtures__/short-name-root.ts';
 import { decidePermit } from './permit.ts';
 import type { PermitContext } from './permit.types.ts';
 
@@ -49,7 +50,11 @@ const base = (platformPaths: string[], copyRoot = process.cwd()): PermitContext 
 const refused = { allow: false, code: 'platform-path' };
 
 describe.runIf(isWin)('H7 platform paths in another Windows spelling', () => {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'permit-h7-')));
+  // Под корнем, где есть имена 8.3: temp прогона бывает на томе без 8.3 (ReFS). Тело набора
+  // исполняется и на Linux при сборе — там temp.
+  const root = realpathSync.native(
+    mkdtempSync(join(isWin ? shortNameRoot() : tmpdir(), 'permit-h7-')),
+  );
   const home = join(root, 'agentdeck-core-home-long');
   mkdirSync(home);
   const token = join(home, 'token');

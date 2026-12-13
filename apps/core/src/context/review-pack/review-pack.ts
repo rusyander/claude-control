@@ -1,17 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { TaskFoldState } from '../../journal/reduce/reduce.types.ts';
 import { maskSink } from '../sinks/index.ts';
-import type {
-  PackFile,
-  PackRecord,
-  PackRequirement,
-  ReviewPack,
-  ReviewPackInput,
-} from './review-pack.types.ts';
+import type { PackFile, PackRecord, ReviewPack, ReviewPackInput } from './review-pack.types.ts';
 
 /**
- * Пакет ревью (03 §Context, порт `tools/review-pack.mjs` панели): дифф единицы против базы,
- * требования с вердиктами, сводка записей проверок — собран ядром один раз, ревьюер читает его
+ * Пакет ревью (03 §Context, порт `tools/review-pack.mjs` панели): дифф единицы против базы и
+ * сводка записей проверок (требования с вердиктами несёт секция брифа `requirements`, второй
+ * раз пакет их не повторяет) — собран ядром один раз, ревьюер читает его
  * один раз (замер панели 16.10: шесть ревьюеров сделали 57 вызовов `git diff`, треть всего, что им
  * вернули инструменты). Дифф больше предела — пакет называет файлы списком, тело файла модель
  * берёт инструментом `unit_diff(file)`: срез посреди диффа ревьюер не отличил бы от конца.
@@ -67,21 +62,21 @@ function filesBlock(files: readonly PackFile[], cap: number): { block: string; i
   return { block, inline };
 }
 
-function requirementsBlock(requirements: readonly PackRequirement[]): string {
-  const lines = ['## requirements'];
-  if (requirements.length === 0) lines.push('(none extracted)');
-  for (const r of [...requirements].sort((a, b) => a.ordinal - b.ordinal))
-    lines.push(`- R${r.ordinal} [${r.verdict}] id ${r.id}: ${r.text}`);
-  return lines.join('\n');
-}
-
 function recordsBlock(records: readonly PackRecord[]): string {
   const lines = ['## check records'];
   if (records.length === 0) lines.push('(no check ran for this unit)');
-  for (const r of records)
+  for (const r of records) {
+    const stale = r.stale ?? 0;
+    const note =
+      stale === 0
+        ? ''
+        : stale === 1
+          ? '; 1 earlier run on another tree — its record is stale, never cite it'
+          : `; ${stale} earlier runs on another tree — their records are stale, never cite them`;
     lines.push(
-      `- ${r.checkId} on ${r.unit}: ${r.state}${r.recordId ? ` (record ${r.recordId})` : ''}`,
+      `- ${r.checkId} on ${r.unit}: ${r.state}${r.recordId ? ` (record ${r.recordId})` : ''}${note}`,
     );
+  }
   return lines.join('\n');
 }
 
@@ -93,7 +88,6 @@ export function reviewPack(input: ReviewPackInput): ReviewPack {
       'review-pack:diff',
       `# Review pack — unit ${input.unitId} against ${input.baseRef}\n\n${files.block}`,
     ],
-    ['review-pack:requirements', requirementsBlock(input.requirements)],
     ['review-pack:records', recordsBlock(input.records)],
   ];
   let masked = 0;
@@ -114,29 +108,34 @@ export function reviewPack(input: ReviewPackInput): ReviewPack {
 }
 
 /**
- * Требования и записи единицы из свёртки — только они: ни строк хода, ни инструментов, ни
- * заявления автора. Запись — прогон шага этой единицы.
+ * Записи единицы из свёртки — только они: ни строк хода, ни инструментов, ни заявления автора.
+ * Запись — прогон шага этой единицы. Проверка, прогнанная на единице не раз, — одной строкой,
+ * последним прогоном (свёртка хранит прогоны в порядке журнала); прогоны с другим ключом названы
+ * числом, без номеров записей: их дерево ушло, ссылка на них — отказ `stale-evidence`. Пакет
+ * перечислял все записи, и каждый из трёх кругов ревью be-m-01 ссылался на устаревшую.
  */
 export function reviewInputsOf(
-  state: Pick<TaskFoldState, 'requirements' | 'checks' | 'steps'>,
+  state: Pick<TaskFoldState, 'checks' | 'steps'>,
   unitId: string,
-): { requirements: PackRequirement[]; records: PackRecord[] } {
-  const requirements = Object.entries(state.requirements).map(([id, r]) => ({
-    id,
-    ordinal: r.ordinal,
-    text: r.text,
-    verdict: r.verdict,
-  }));
-  const records: PackRecord[] = [];
+): { records: PackRecord[] } {
+  const latest = new Map<string, { record: PackRecord; keys: (string | null)[] }>();
   for (const run of Object.values(state.checks)) {
     const stepId = run.run?.stepId;
     if (!run.run || !stepId || state.steps[stepId]?.unitId !== unitId) continue;
-    records.push({
+    const id = `${run.run.checkId}\u0000${run.run.unit}`;
+    const keys = [...(latest.get(id)?.keys ?? []), run.run.key];
+    const record = {
       checkId: run.run.checkId,
       unit: run.run.unit,
       state: run.state,
       recordId: run.recordId ?? null,
-    });
+    };
+    latest.set(id, { record, keys });
   }
-  return { requirements, records };
+  return {
+    records: [...latest.values()].map(({ record, keys }) => {
+      const last = keys.at(-1);
+      return { ...record, stale: keys.slice(0, -1).filter((k) => k !== last).length };
+    }),
+  };
 }

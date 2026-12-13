@@ -4,7 +4,8 @@
 // Run at the end of any docs pass (skills docs-triage / doc-hygiene / human-docs), and any time
 // you want to know whether the layout still holds.
 //
-//   node <kit>/tools/docs-validate.mjs [dir] [--json] [--quiet]
+//   node <kit>/tools/docs-validate.mjs [dir] [--json] [--quiet] [--include-ignored]
+//   (gitignored files outside .agent/ and .claude/ are skipped unless --include-ignored)
 //
 // Exit 1 when a HARD violation exists (layout, naming, secrets, dead links), 0 otherwise —
 // so it can gate a pass. Warnings never fail the run.
@@ -12,7 +13,9 @@
 // Every finding is an instruction some docs skill will follow (move, archive, rotate), so a false
 // one breaks things. Calibrated on 5 real repos 23.09.2026.
 // The user's per-project policy (doc-policy-set) binds here too: `off` = placement and language
-// advice suppressed, secrets/size/links still reported; `extraRoots` = legal agent-doc homes.
+// advice suppressed, secrets/size/links still reported; `extraRoots` = legal agent-doc homes;
+// `frozenRoots` = hands-off dirs, scanned for secrets only.
+import { spawnSync } from 'node:child_process';
 import { readdirSync, statSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve, sep, relative, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -60,7 +63,9 @@ const SKIP_DIRS = new Set([
 // Root files that convention (and GitHub) requires to stay at the root, unrenamed.
 const ROOT_HUMAN =
   /^(README(\.[a-z-]+)?|CHANGELOG|CONTRIBUTING|LICENSE|SECURITY|CODE_OF_CONDUCT|TASKS)(\.md)?$/i;
-const EXEMPT_AGENT_DIRS = /^\.agent\/(tmp|archive|backup|screenshots|\.trash)\//i;
+// Dead storage may sit one level down too (`.agent/private/archive/`): an archive is an archive
+// wherever its parent is, and calling its 200 KB a size violation asked to compress history.
+const EXEMPT_AGENT_DIRS = /^\.agent\/(?:[^/]+\/)*?(tmp|archive|backup|screenshots|\.trash)\//i;
 // Not documentation at all — only the secret scan applies: tool dot-dirs (.github templates,
 // .changeset, .expo…; .agent/.claude are ours and fully checked), test data, and .txt, which in a
 // source tree is CMakeLists / requirements / fixtures far more often than prose (inside .agent/ it
@@ -80,7 +85,9 @@ const MANIFESTS = [
 ];
 const POLICY = policyFor(ROOT);
 const HANDS_OFF = POLICY.mode === 'off';
-const EXTRA_ROOTS = POLICY.extraRoots.map((r) => r.replace(/\\/g, '/').replace(/\/+$/, '') + '/');
+const asRoot = (r) => r.replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+const EXTRA_ROOTS = POLICY.extraRoots.map(asRoot);
+const FROZEN_ROOTS = POLICY.frozenRoots.map(asRoot);
 // Both name lists come from doc-policy — local copies here drifted from the guards' copies and the
 // validator ended up flagging .agent/glossary.md while CLAUDE.md mandated it.
 const FIXED_AGENT = FIXED_AGENT_NAMES;
@@ -138,6 +145,31 @@ function walk(dir, depth = 0) {
 }
 walk(ROOT);
 
+// Gitignored files are not the project's documentation: vendor docs fetched into bin/, generated
+// reports, downloaded models (one repo's vendored speech binaries gave 76 findings, all about the
+// vendor's own links). One `git check-ignore --stdin` call for the whole list. Kept regardless:
+// .agent/ and .claude/ — the agent world lives in .git/info/exclude on purpose and is what this checks.
+function dropGitIgnored() {
+  const candidates = files.filter((f) => !/^\.(agent|claude)\//i.test(f.r));
+  if (candidates.length === 0) return 0;
+  const res = spawnSync('git', ['-C', ROOT, 'check-ignore', '--stdin'], {
+    input: candidates.map((f) => f.r).join('\n'),
+    encoding: 'utf8',
+  });
+  // 0 = some ignored, 1 = none ignored, 128 = not a repo / git missing: then nothing is dropped.
+  if (res.error || (res.status !== 0 && res.status !== 1)) return 0;
+  const ignored = new Set(
+    res.stdout
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((l) => l.split('\\').join('/')),
+  );
+  const before = files.length;
+  for (let i = files.length - 1; i >= 0; i--) if (ignored.has(files[i].r)) files.splice(i, 1);
+  return before - files.length;
+}
+const IGNORED_SKIPPED = flags.has('--include-ignored') ? 0 : dropGitIgnored();
+
 const bodyOf = (f) => {
   try {
     return readFileSync(f.p, 'utf8');
@@ -170,11 +202,14 @@ for (const f of files) {
   // Markdown under src/ that is not a README is product data (prompt catalogs, content) the code
   // loads by path — moving it to docs/ breaks the product.
   const productData = /(^|\/)src\//i.test(r) && !/^README\.md$/i.test(f.name);
+  // A frozen root is one the user declared hands-off: advice there is advice nobody may act on.
+  const frozen = FROZEN_ROOTS.some((x) => r.toLowerCase().startsWith(x.toLowerCase()));
   if (
     EXEMPT_AGENT_DIRS.test(r) ||
     DATA_ZONE.test(r) ||
     (/\.txt$/i.test(f.name) && !/^\.agent\//i.test(r)) ||
-    productData
+    productData ||
+    frozen
   )
     continue;
   const inExtraRoot = EXTRA_ROOTS.some((x) => r.toLowerCase().startsWith(x.toLowerCase()));
@@ -289,8 +324,12 @@ for (const f of files) {
     else seenHashes.set(key, r);
   }
 
-  // 9. Dead links: relative markdown targets that do not exist.
-  for (const m of body.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+  // 9. Dead links: relative markdown targets that do not exist. Code is not prose: a regex such as
+  // `['"](lucide-react|lodash)` inside a fence reads as `[text](target)` and was reported dead.
+  const prose = body
+    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '')
+    .replace(/`[^`\n]*`/g, '');
+  for (const m of prose.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const href = m[1];
     if (/^(https?:|mailto:|#|<)/i.test(href)) continue;
     const clean = href.split('#')[0];
@@ -321,7 +360,10 @@ if (flags.has('--json')) {
     JSON.stringify({ root: ROOT, policy: POLICY.mode, files: files.length, hard, warn }, null, 2),
   );
 } else if (!flags.has('--quiet')) {
-  console.log(`docs-validate: ${ROOT}\nfiles checked: ${files.length}\n`);
+  const skipped = IGNORED_SKIPPED
+    ? ` (skipped as gitignored: ${IGNORED_SKIPPED}; --include-ignored checks them too)`
+    : '';
+  console.log(`docs-validate: ${ROOT}\nfiles checked: ${files.length}${skipped}\n`);
   if (HANDS_OFF)
     console.log(
       'project policy: off (hands off) — no advice on layout, names, staleness or language\n',

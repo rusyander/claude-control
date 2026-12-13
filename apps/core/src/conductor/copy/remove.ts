@@ -9,8 +9,7 @@ import {
   type DirtyPath,
 } from '../../platform/copy-git.ts';
 import { samePath } from '../../platform/paths.ts';
-import { releaseWorktree } from '../../platform/resource-release.ts';
-import { removeVerified } from '../../platform/safe-io/remove.ts';
+import { releaseCwdSettled, releaseWorktree } from '../../platform/resource-release.ts';
 import { ActionFailed, runAction } from '../outbox.ts';
 import type { MirrorSettings } from './copy.types.ts';
 import { copyResourceOf } from './journal-view.ts';
@@ -37,7 +36,9 @@ export interface CopyRemoveInput {
 }
 
 export type CopyRemoveResult =
-  { ok: true; verified: string } | { ok: false; refused: string } | { ok: false; failed: string };
+  | { ok: true; verified: string }
+  | { ok: false; refused: string }
+  | { ok: false; failed: string };
 
 /**
  * Путь положило ядро: неотслеживаемый файл под списком зеркала или с именем lock-файла. Правка
@@ -99,9 +100,10 @@ export async function removeUnitCopy(
       const released = await releaseWorktree({ worktree: input.dir, repo: input.repo });
       if ('leak' in released) throw new ActionFailed('worktree-remove', released.leak);
       // git снял дерево из списка, а каталог мог остаться (игнорируемое, держатель файла): добор.
+      // Копия — cwd сессий единицы: уходящие потомки CLI держат её ещё секунды после выхода.
       if (!('absent' in copyState(input.dir))) {
-        const swept = removeVerified(input.dir);
-        if (!swept.removed) throw new ActionFailed('dir-remains', swept.reason);
+        const swept = await releaseCwdSettled(input.dir);
+        if ('leak' in swept) throw new ActionFailed('dir-remains', swept.leak);
       }
       return released.verified;
     },

@@ -1,3 +1,4 @@
+import { clip } from '../../lib/clip.ts';
 import type { SignalVerdict } from '../observer.types.ts';
 
 export const JOURNAL_REJECTED_SIGNAL = 'journal-rejected';
@@ -20,7 +21,7 @@ export interface JournalRejection {
  */
 export function journalRejectedVerdict(rejection: JournalRejection, id: string): SignalVerdict {
   const issues = rejection.issues.join('; ');
-  const detail = issues.length > DETAIL_MAX ? `${issues.slice(0, DETAIL_MAX)}…` : issues;
+  const detail = clip(issues, DETAIL_MAX);
   return {
     fired: true,
     signal: JOURNAL_REJECTED_SIGNAL,

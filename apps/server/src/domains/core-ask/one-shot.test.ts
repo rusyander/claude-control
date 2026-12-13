@@ -106,8 +106,8 @@ describe('служебный вопрос через ядро', () => {
   it('модель вызывающего главнее модели профиля; названный CLI — без профиля', async () => {
     store.updateSettings({ endpointProfiles: [profile()], assistantEndpointId: 'own' });
     const port = await portFor({ turn: answer('ок') });
-    await ask(port, { model: 'claude-haiku-4-5' });
-    expect(core!.asks[0]).toMatchObject({ model: 'claude-haiku-4-5' });
+    await ask(port, { model: 'claude-haiku-5-5' });
+    expect(core!.asks[0]).toMatchObject({ model: 'claude-haiku-5-5' });
     await ask(port, { adapter: 'qwen' });
     expect(core!.asks[1]).toEqual({
       title: 'one-shot test',

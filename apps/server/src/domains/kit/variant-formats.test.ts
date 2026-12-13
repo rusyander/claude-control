@@ -23,7 +23,8 @@ import { builtinKitDir } from './service.ts';
  *                docs/hooks/reference.md (поля определения, таймаут в мс), docs/extensions/reference.md;
  *   Goose      — crates/goose/src/hooks/mod.rs (`HookEvent`, `RawHookRule`, `RawCommandAction`:
  *                таймаут в секундах; неверное регулярное выражение матчера молча снимает правило);
- *   Kimi Code  — src/kimi_cli/hooks/config.py (`HookDef`: event из 13, timeout 1..600 с);
+ *   Kimi Code  — docs/en/customization/hooks.md и `HookDefSchema` (event из 16, timeout 1..600 с,
+ *                инструменты в именах Claude: Bash, Edit, Write, Read, TodoList…);
  *   OpenCode   — docs/plugins (`chat.message`, `tool.execute.before/after`; имена сверены живым 1.18.35).
  * Схемы строгие: чужой ключ — провал, как и у самих CLI, что отвергают незнакомое. Затем «туда и
  * обратно» (разбор → запись → разбор — то же), каждая команда ведёт к `run.mjs` набора с событием,
@@ -191,14 +192,17 @@ describe('Goose: плагин Open Plugins по hooks/mod.rs', () => {
   });
 });
 
-describe('Kimi Code: [[hooks]] по kimi_cli/hooks/config.py', () => {
+describe('Kimi Code: [[hooks]] по HookDefSchema', () => {
   const KIMI_EVENTS = [
     'PreToolUse',
     'PostToolUse',
     'PostToolUseFailure',
+    'PermissionRequest',
+    'PermissionResult',
     'UserPromptSubmit',
     'Stop',
     'StopFailure',
+    'Interrupt',
     'SessionStart',
     'SessionEnd',
     'SubagentStart',
@@ -291,18 +295,21 @@ describe('поддельный CLI на PATH исполняет вариант �
     expect(echo.hooks).toBeGreaterThan(0);
   });
 
-  it('Kimi: вариант дописан в ~/.kimi/config.toml с путём набора — sed -i отказан, echo прошёл', () => {
+  it('Kimi Code: вариант дописан в ~/.kimi-code/config.toml с путём набора — sed -i отказан, echo прошёл', () => {
     const home = join(dir, 'kimi-home');
     const kit = join(dir, 'kimi-kit');
     cpSync(KIT, kit, { recursive: true });
-    mkdirSync(join(home, '.kimi'), { recursive: true });
+    mkdirSync(join(home, '.kimi-code'), { recursive: true });
     const toml = read('kimi', 'hooks.toml').replaceAll('<kit>', kit.replaceAll('\\', '/'));
-    writeFileSync(join(home, '.kimi', 'config.toml'), `default_model = "x"\n\n${toml}`);
-    const sed = call('kimi', home, 'Shell', { command: `sed -i 's/a/b/' ${TARGET}` });
+    writeFileSync(join(home, '.kimi-code', 'config.toml'), `default_model = "x"\n\n${toml}`);
+    const sed = call('kimi', home, 'Bash', { command: `sed -i 's/a/b/' ${TARGET}` });
     expect(sed.verdict).toBe('blocked');
     expect(sed.reason).toContain('inline-edit-guard');
-    const echo = call('kimi', home, 'Shell', { command: 'echo ok' });
+    const echo = call('kimi', home, 'Bash', { command: 'echo ok' });
     expect(echo).toMatchObject({ verdict: 'ran' });
     expect(echo.hooks).toBeGreaterThan(0);
+    // Правка — имя Claude, путь в `path`: охранник читает его как file_path.
+    const edit = call('kimi', home, 'Edit', { path: TARGET, old_string: 'a', new_string: 'b' });
+    expect(edit.hooks).toBeGreaterThan(0);
   });
 });

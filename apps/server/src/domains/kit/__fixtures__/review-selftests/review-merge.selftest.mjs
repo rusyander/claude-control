@@ -337,6 +337,9 @@ writeFileSync(
     ],
     rounds: 1,
     scratch: { dir: path.join(root, 'clone') },
+    toolchain: [
+      'Toolchain skew: host go 1.27, project 1.25 — run go through GOTOOLCHAIN=go1.25.0.',
+    ],
     slug: 't',
     scope: 'test MR',
     risk: { tier: 'T2', markers: ['access and ownership'] },
@@ -478,6 +481,44 @@ check(
     mr.stdout,
   ),
 );
+check(
+  'prover brief: own copy, PID only, no wildcard, foreground under timeout',
+  /review-plan\.mjs" worktree --scratch "[^"]+" --name prove-1/.test(p1) &&
+    /by the PID/.test(p1) &&
+    /no wildcard/.test(p1) &&
+    /timeout 280/.test(p1),
+  p1.slice(0, 1500),
+);
+check(
+  'prover brief: the worktree command names the kit tool by an absolute path',
+  p1.includes(
+    `node "${path.join(path.dirname(TOOL), 'review-plan.mjs').replace(/\\/g, '/')}" worktree`,
+  ),
+  p1.slice(0, 1500),
+);
+check(
+  "prover brief: the plan's toolchain skew rides in it",
+  p1.includes('Toolchain skew: host go 1.27, project 1.25'),
+  p1.slice(0, 1500),
+);
+check(
+  'nit brief is cite-only: none of the probe rules',
+  !/review-plan\.mjs" worktree/.test(pn) &&
+    !pn.includes('Toolchain skew') &&
+    !pn.includes('timeout 280'),
+  pn.slice(0, 800),
+);
+check(
+  'prover brief carries the severity scale (text ≠ code is 🔴) and the re-rate rule',
+  ['text ≠ code', 'MR description', 'a red check, test or pipeline', 'never lowers it'].every((s) =>
+    p1.includes(s),
+  ) && /Re-rate every surviving cluster/.test(p1),
+  p1.slice(0, 200),
+);
+check(
+  'prover brief: the author-facing rule (no local paths, no lane words)',
+  /The author reads this: no local paths/.test(p1),
+);
 
 const fill = path.join(root, 'fill.md');
 writeFileSync(
@@ -487,7 +528,7 @@ writeFileSync(
     '**Radius:** consumers 2 · entry points 1 · over the cap 0',
     '**Coverage:** svc fully; radius 2/2; lanes 2 — coverage unknown',
     '**Passes:** promises — x · config — n/a · parse — n/a · registries — n/a · deviance — n/a · claims — x · history — x · attacker — x',
-    '**Acceptance:** 2 criteria — met 2',
+    '**Acceptance:** 2 criteria — met 2 · description: none — the MR has no description',
     '**Classes:** siblings — x · parity — x · hang — n/a · before gate — n/a · environment — n/a · contract — n/a',
     '**Verified:** test',
     '**Live:** not run — test',
@@ -607,6 +648,136 @@ check(
   bare.stdout,
 );
 
+// Breadth preset: `merge-prompt` writes ONE merge brief over every cluster plus the header blanks it fills;
+// its output assembles through the same gate.
+{
+  const bd = path.join(root, 'review-br');
+  mkdirSync(path.join(bd, 'plan'), { recursive: true });
+  const bplan = path.join(bd, 'plan', 'plan.json');
+  writeFileSync(
+    bplan,
+    readFileSync(planFile, 'utf8').replace('"rounds":1', '"rounds":1,"preset":"breadth"'),
+  );
+  const passes = [
+    '',
+    '## Passes',
+    ...[...M.PASS_KEYS, ...M.CLASS_KEYS].map(([k]) => `- ${k}: \`rg ${k}\` 0 — n/a`),
+  ].join('\n');
+  for (const f of ['lane-A.md', 'lane-B.md'])
+    writeFileSync(path.join(bd, f), readFileSync(path.join(dir, f), 'utf8') + passes + '\n');
+  const mp = run('merge-prompt', '--dir', bd);
+  check('merge-prompt exits 0', mp.status === 0, mp.stderr);
+  const bbriefs = readdirSync(bd).filter((f) => /\.prompt\.md$/.test(f));
+  check(
+    'merge-prompt: one brief, no prover round',
+    bbriefs.join() === 'prove-merge.prompt.md',
+    bbriefs.join(),
+  );
+  const bm = JSON.parse(readFileSync(path.join(bd, 'merged.json'), 'utf8'));
+  const bt = existsSync(path.join(bd, 'prove-merge.prompt.md'))
+    ? readFileSync(path.join(bd, 'prove-merge.prompt.md'), 'utf8')
+    : '';
+  check(
+    'merge brief: every cluster, 🟢 included, under its 18 KB target',
+    bt !== '' &&
+      bm.clusters.every((c) => bt.includes(c.id)) &&
+      Buffer.byteLength(bt) <= M.MERGE_TARGET &&
+      M.MERGE_TARGET === 18000,
+    String(Buffer.byteLength(bt)),
+  );
+  check(
+    'merge brief: guard literals, scale, re-prove 🔴, F-block shape, header path',
+    bt.startsWith('[return-format]\n[no-subagents]') &&
+      bt.includes('text ≠ code') &&
+      /🔴: re-prove by the ladder/.test(bt) &&
+      ['**Where:**', '**Evidence', '✗ Mxx — refuted:'].every((s) => bt.includes(s)) &&
+      bt.includes(path.join(bd, 'header.md')),
+    bt.slice(0, 600),
+  );
+  check(
+    'merge brief: probe rules and an English fill instruction',
+    /review-plan\.mjs" worktree --scratch "[^"]+" --name prove-merge/.test(bt) &&
+      /timeout 280/.test(bt) &&
+      /fill every ⟨fill…⟩ in .* in English/.test(bt),
+    bt.slice(0, 1500),
+  );
+  check(
+    'merge-prompt: spawn tag `deep-review verify merge`, assemble fills from header.md',
+    /description: deep-review verify merge\n/.test(mp.stdout) &&
+      mp.stdout.includes(`--fill ${path.join(bd, 'header.md')}`) &&
+      /spawn \(lane-high, one merge agent\)/.test(mp.stdout),
+    mp.stdout,
+  );
+  const hdr = existsSync(path.join(bd, 'header.md'))
+    ? readFileSync(path.join(bd, 'header.md'), 'utf8')
+    : '';
+  check(
+    'header.md: fill-only lines and sections, computed lines left out',
+    [
+      '**Acceptance:**',
+      '**Coverage:**',
+      '**Radius:**',
+      '**Tier:**',
+      '## Verdict on the stated',
+    ].every((s) => hdr.includes(s)) &&
+      !/\*\*(Ledger|Passes|Classes|Summary|Score|Dropped):\*\*/.test(hdr) &&
+      !/^## (Findings|Nits)\b/m.test(hdr),
+    hdr,
+  );
+  check(
+    'fillSkeleton keeps only fill keys and sections, each section with a blank',
+    M.fillSkeleton(
+      '**Base:** x\n**Ledger:** y\n**Live:** z\n## Findings\nf\n## Done well\nd\n## Nits\nn\n',
+    ) === '**Base:** x\n**Live:** z\n## Done well\n\n⟨fill in⟩\n\n',
+    JSON.stringify(
+      M.fillSkeleton(
+        '**Base:** x\n**Ledger:** y\n**Live:** z\n## Findings\nf\n## Done well\nd\n## Nits\nn\n',
+      ),
+    ),
+  );
+  // A header.md that already exists (the merge agent's work) is never overwritten by a second run.
+  writeFileSync(path.join(bd, 'header.md'), 'kept\n');
+  run('merge-prompt', '--dir', bd);
+  check(
+    'merge-prompt: an existing header.md stays',
+    readFileSync(path.join(bd, 'header.md'), 'utf8') === 'kept\n',
+  );
+  // The merge agent's answer: every cluster once; header blanks filled.
+  writeFileSync(
+    path.join(bd, 'prove-merge.out.md'),
+    [
+      `✗ ${red} — refuted: \`svc/b/z.go:52\` — error mapped to 400`,
+      block(tok, '🟡'),
+      block(spin, '🟡'),
+      `- ${nit} 🟢 Hyphen used as a dash — **Where:** \`svc/a/y.ts:7\` · **Axis:** style · **Status:** open`,
+    ].join('\n'),
+  );
+  writeFileSync(
+    path.join(bd, 'header.md'),
+    readFileSync(fill, 'utf8')
+      .split('\n')
+      .filter((l) => !/^\*\*(Passes|Classes):/.test(l))
+      .join('\n') + '\n\n## Verdict on the stated\n\nno description\n',
+  );
+  const bout = path.join(root, 'repo-br', '.agent', 'reviews', 'br.agent.md');
+  const bas = run(
+    'assemble',
+    '--dir',
+    bd,
+    '--plan',
+    bplan,
+    '--out',
+    bout,
+    '--fill',
+    path.join(bd, 'header.md'),
+  );
+  check(
+    'breadth: assemble over the merge output passes the gate',
+    bas.status === 0 && /gate: pass/.test(bas.stdout),
+    bas.stdout + bas.stderr,
+  );
+}
+
 // «Passes» / «Classes» composed from the lanes' `## Passes` when the fill leaves them out.
 const pm = M.parsePasses(
   '# Lane A r1\n## Candidates\n- promises: not a pass row\n## Passes\n- promises: `rg retry` 3 → CA1\n- **config**: n/a — no new knob\n- promises: second answer loses\n## Tail\n- parse: after the section',
@@ -658,6 +829,53 @@ check(
     'config — ⟨fill:',
   ),
 );
+
+// A catch-up lane's file answers for its lane-round: its answer replaces what that round gave up on.
+{
+  const cuPrior =
+    '# Lane A r1 — c001\n## Candidates\n- CA1 · svc/a.go:10 · nil deref on the empty body · 🟡 · mid · probe\n## Passes\n- promises: budget ran out\n- config: n/a — no knob\n';
+  const cuFile =
+    '# Lane A r1 passes — c001\n## Candidates\n- CA2 · svc/b.go:40 · retry repeats a charge on timeout · 🔴 · high · probe\n## Passes\n- promises: svc/b.go:40, CA2\n';
+  check(
+    'catch-up: same label as the round it answers for',
+    M.laneLabel(cuFile, 'lane-A-r1-passes.md') === 'A r1',
+  );
+  const cuLines = M.passLines([
+    { label: 'A r1', text: cuFile },
+    { label: 'A r1', text: cuPrior },
+  ]);
+  check(
+    'catch-up: its answer replaces the given-up line',
+    cuLines.passes.includes('promises — svc/b.go:40, CA2 (A r1)') &&
+      !cuLines.passes.includes('budget ran out'),
+    cuLines.passes,
+  );
+  check(
+    "catch-up: keys it did not touch keep the round's answer",
+    cuLines.passes.includes('config — n/a — no knob (A r1)'),
+    cuLines.passes,
+  );
+  const cuOther = M.passLines([
+    { label: 'B r1', text: '# Lane B r1 passes — c002\n## Passes\n- promises: svc/c.go:1\n' },
+    { label: 'A r1', text: cuPrior },
+  ]);
+  check(
+    'catch-up: another lane-round keeps its own answer',
+    cuOther.passes.includes('budget ran out (A r1)'),
+    cuOther.passes,
+  );
+  // A rerun's file carries the same label as round 1 and is no catch-up: both answers stay.
+  const cuRerun = M.passLines([
+    { label: 'A r1', text: '# Lane A rerun — c002\n## Passes\n- promises: svc/c.go:1\n' },
+    { label: 'A r1', text: cuPrior },
+  ]);
+  check(
+    'catch-up: a plain file with the same label replaces nothing',
+    cuRerun.passes.includes('svc/c.go:1 (A r1)') &&
+      cuRerun.passes.includes('budget ran out (A r1)'),
+    cuRerun.passes,
+  );
+}
 
 writeFileSync(
   path.join(dir, 'prove-1.out.md'),

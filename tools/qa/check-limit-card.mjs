@@ -13,7 +13,10 @@
  *   - сброс неизвестен — текст о перепроверке, не пустое время;
  *   - открыт вопрос точки 7 с теми же вариантами — кнопки только в вопросе («Перенести в codex»,
  *     ответ `cli:codex`), карточка окна их не дублирует;
- *   - без клика ни одной команды не уходит.
+ *   - без клика ни одной команды не уходит;
+ *   - экран запуска (этап 13): оценка ждёт окна — задача остаётся `estimating`, карточка окна под
+ *     оценкой, клик по варианту — та же команда на задачу оценки; оценка без ожидания — карточки
+ *     нет. Оценка подменена, любой иной не-GET к ядру получает отказ подмены.
  *
  * Запуск: `node tools/qa/check-limit-card.mjs` при поднятом `pnpm dev` (`APP_URL` — другой фронт).
  * `SHOTS=<dir>` — кадры в обеих темах (`SHOT_TAG`, по умолчанию AFTER). Код выхода: 0 — сходится,
@@ -41,7 +44,7 @@ const ASK = '01900000-0000-7000-8000-0000000c0401';
 const AT = Date.UTC(2026, 10, 8, 9, 0, 0);
 const RESET = Date.UTC(2026, 10, 8, 14, 30, 0);
 const ROUTE = 'claude-login';
-const OFFERS = ['cli:codex', 'model:claude-sonnet-4-5'];
+const OFFERS = ['cli:codex', 'model:claude-sonnet-5-5'];
 
 const zero = { input: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, output: 0, turns: 0 };
 
@@ -49,22 +52,25 @@ function viewOf(opts) {
   return taskViewSchema.parse({
     taskId: TASK,
     seq: 6,
-    state: 'waiting-window',
+    // Оценка с ожиданием (этап 13) остаётся `estimating`: шага нет, ожидание видно по `windowWait`.
+    state: opts.estimating ? 'estimating' : 'waiting-window',
     ended: null,
-    steps: [
-      {
-        stepId: STEP,
-        unitId: UNIT,
-        stepKind: 'implement',
-        stepDefId: 'work',
-        round: 0,
-        state: 'running',
-        startedSeq: 3,
-        budgetMs: 600000,
-        outcome: null,
-        reason: null,
-      },
-    ],
+    steps: opts.estimating
+      ? []
+      : [
+          {
+            stepId: STEP,
+            unitId: UNIT,
+            stepKind: 'implement',
+            stepDefId: 'work',
+            round: 0,
+            state: 'running',
+            startedSeq: 3,
+            budgetMs: 600000,
+            outcome: null,
+            reason: null,
+          },
+        ],
     sessions: [],
     checks: [],
     asks: opts.ask
@@ -94,24 +100,36 @@ function viewOf(opts) {
     scenario: null,
     split: null,
     attention: null,
-    windowWait: {
-      stepId: STEP,
-      routeId: ROUTE,
-      verdict: opts.ask ? 'exhausted' : 'refused',
-      resetAt: opts.reset === false ? null : RESET,
-      alternatives: [],
-      skipped: [`cli-login:${ROUTE}=${opts.ask ? 'exhausted' : 'refused'}`],
-      offers: opts.offers ?? OFFERS,
-      seq: 6,
-    },
+    windowWait: opts.noWait
+      ? null
+      : {
+          stepId: opts.estimating ? null : STEP,
+          routeId: ROUTE,
+          verdict: opts.ask ? 'exhausted' : 'refused',
+          resetAt: opts.reset === false ? null : RESET,
+          alternatives: [],
+          skipped: [`cli-login:${ROUTE}=${opts.ask ? 'exhausted' : 'refused'}`],
+          offers: opts.offers ?? OFFERS,
+          seq: 6,
+        },
   });
 }
 
 function journalOf(opts) {
-  const rows = [
-    ['task.created', { title: 'Карточка лимита' }],
-    ['step.started', { stepId: STEP, stepKind: 'implement', stepDefId: 'work', round: 0 }],
+  const move = (event, from) => [
+    'task.transition',
+    { taskId: TASK, event, from, to: 'estimating' },
   ];
+  const rows = opts.estimating
+    ? [
+        ['task.created', { title: 'Карточка лимита', repos: [{ repoKey: 'qa-repo' }] }],
+        move('estimate', 'draft'),
+        ...(opts.noWait ? [] : [move('window-wait', 'estimating')]),
+      ]
+    : [
+        ['task.created', { title: 'Карточка лимита' }],
+        ['step.started', { stepId: STEP, stepKind: 'implement', stepDefId: 'work', round: 0 }],
+      ];
   if (opts.ask) {
     rows.push([
       'human.asked',
@@ -150,6 +168,27 @@ const CARD = {
   moves: [],
   createdAt: AT,
 };
+/** Ответ оценки экрана запуска: задача создана, дорога CLI цела, истории нет, грантов нет. */
+const ESTIMATE_REPLY = {
+  taskId: TASK,
+  seq: 3,
+  state: 'estimating',
+  replayed: false,
+  preflight: [{ road: 'cli', status: 'ok', detail: 'claude: /usr/local/bin/claude' }],
+  overlay: { rejected: [] },
+  scenario: null,
+  problems: [],
+  estimate: { minutes: null, tokens: null, spread: null, basis: 'no-history' },
+  userLayer: {
+    hash: null,
+    asked: { hooks: 'on', skills: 'on' },
+    ran: { hooks: 'on', skills: 'on' },
+    detail: [],
+    warnings: [],
+    sources: 0,
+  },
+  grants: [],
+};
 const LIMITS = {
   inWork: { used: 1, cap: 2 },
   perDay: { used: 1, cap: null },
@@ -162,9 +201,13 @@ const LIMITS = {
 async function installStub(page, opts) {
   const state = { commands: [] };
   const journal = journalOf(opts);
-  await page.route(/\/api\/core\/(board|nonce|tasks|commands)(\/|\?|$)/, async (route) => {
+  await page.route(/\/api\/core\/(board|nonce|tasks|commands|estimate)(\/|\?|$)/, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^\/api\/core/, '');
+    if (path === '/estimate' && request.method() === 'POST') {
+      state.estimates = (state.estimates ?? 0) + 1;
+      return route.fulfill({ json: ESTIMATE_REPLY });
+    }
     if (path === '/board') {
       return route.fulfill({ json: { cards: [CARD], entries: [], limits: LIMITS } });
     }
@@ -194,10 +237,11 @@ async function installStub(page, opts) {
               taskId: TASK,
               live: true,
               seq: 6,
-              state: 'waiting-window',
+              state: opts.estimating ? 'estimating' : 'waiting-window',
               ended: null,
               title: CARD.title,
               attention: null,
+              ...(opts.estimating && !opts.noWait ? { estimateWindow: true } : {}),
             },
           ],
         },
@@ -237,6 +281,37 @@ const check = (text, ok, detail = '') => {
   return ok;
 };
 
+/**
+ * Кадр экрана запуска: от «Оценки» до «Проверки дорог» включительно — карточка окна (если есть)
+ * между ними. Без боковой панели (там живые лимиты подписки) и без формы: пара до/после в одной рамке.
+ */
+async function shootLaunch(page, name) {
+  if (!SHOTS) return;
+  mkdirSync(SHOTS, { recursive: true });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => {
+      document.documentElement.dataset.theme = t;
+      document.documentElement.style.colorScheme = t;
+    }, theme);
+    await page.waitForTimeout(250);
+    const top = await page.locator('[data-launch-section="estimate"]').boundingBox();
+    const end = await page.locator('[data-launch-section="roads"]').boundingBox();
+    const clip =
+      top && end
+        ? {
+            x: top.x - 16,
+            y: top.y - 16,
+            width: top.width + 32,
+            height: end.y + end.height - top.y + 32,
+          }
+        : undefined;
+    await page.screenshot({ path: join(SHOTS, `${name}-${theme}_${TAG}.png`), clip });
+  }
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+  });
+}
+
 async function shoot(page, target, name) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
@@ -248,6 +323,11 @@ async function shoot(page, target, name) {
     await page.waitForTimeout(250);
     // Окно карточки прокручивается: кадр — вся страница, окно прокручено к первому вопросу или
     // карточке лимита, а не снимок элемента, обрезанный по видимой части.
+    // Цели нет (экран упал) — кадр всё равно снимается: он и есть свидетельство провала.
+    if ((await target.count()) === 0) {
+      await page.screenshot({ path: join(SHOTS, `${name}-${theme}_${TAG}.png`) });
+      continue;
+    }
     await target.evaluate((el) => {
       el.querySelector('[data-core-ask], [data-limit-card]')?.scrollIntoView({ block: 'start' });
     });
@@ -273,6 +353,42 @@ async function openCard(browser, opts) {
   return { page, modal, state, errors };
 }
 
+/**
+ * Экран запуска с оценкой, ждущей окна. Любой не-GET к ядру, не взятый подменой, отвечается здесь
+ * отказом: оценка и команды не доходят до настоящего ядра, даже если путь подмены разойдётся.
+ */
+async function openLaunch(browser, opts) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 2200 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Падение отрисовки ловит граница ошибок раздела: `pageerror` молчит, причина — в консоли.
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /Error|TypeError/.test(m.text()))
+      errors.push(m.text().slice(0, 300));
+  });
+  await bypassOnboarding(page);
+  await page.route(/\/api\/core\//, (route) =>
+    route.request().method() === 'GET'
+      ? route.fallback()
+      : route.fulfill({ status: 409, json: { error: 'qa: write to the real core refused' } }),
+  );
+  const state = await installStub(page, opts);
+  await page.goto(`${BASE}/core/launch`, { waitUntil: 'domcontentloaded' });
+  const form = page.locator('[data-core-launch-form]');
+  await form.waitFor({ timeout: 30_000 });
+  await form.getByLabel('Название').fill('Карточка лимита');
+  await form.getByLabel('Требования').fill('Добавить строку в a.txt.');
+  // Оценка подменена: путь не читается, а в кадр не попадает ничей локальный каталог.
+  await form.getByLabel('Путь к репозиторию').fill('/srv/demo-repo');
+  await page.locator('[data-estimate-button]').click();
+  await page
+    .locator('[data-launch-section="estimate"]')
+    .waitFor({ timeout: 20_000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(1200);
+  return { page, screen: page.locator('[data-core-launch-page]'), state, errors };
+}
+
 const offerButtons = (scope) => scope.locator('[data-limit-offer]');
 
 async function main() {
@@ -293,9 +409,9 @@ async function main() {
         check(`время сброса показано (${reset})`, text.includes(reset), text);
         const labels = await offerButtons(card).allInnerTexts();
         check(
-          'варианты кнопками: «Перенести в codex», «Другая модель: claude-sonnet-4-5»',
+          'варианты кнопками: «Перенести в codex», «Другая модель: claude-sonnet-5-5»',
           JSON.stringify(labels) ===
-            JSON.stringify(['Перенести в codex', 'Другая модель: claude-sonnet-4-5']),
+            JSON.stringify(['Перенести в codex', 'Другая модель: claude-sonnet-5-5']),
           JSON.stringify(labels),
         );
         check('без клика команд нет', state.commands.length === 0, JSON.stringify(state.commands));
@@ -345,7 +461,7 @@ async function main() {
                 fields: {
                   scope: 'task',
                   scopeId: TASK,
-                  model: 'claude-sonnet-4-5',
+                  model: 'claude-sonnet-5-5',
                   effort: null,
                   timing: 'now',
                 },
@@ -406,6 +522,61 @@ async function main() {
           JSON.stringify(sent),
         );
       }
+      await page.close();
+    }
+
+    // 5. Экран запуска: оценка ждёт окна (этап 13) — задача `estimating`, карточка окна под оценкой.
+    {
+      console.log('5. экран запуска: оценка ждёт окна');
+      const { page, screen, state, errors } = await openLaunch(browser, { estimating: true });
+      check('оценка ушла в подмену один раз', state.estimates === 1, String(state.estimates));
+      check(
+        'оценка показана',
+        (await screen.locator('[data-launch-section="estimate"]').count()) === 1,
+        `${errors.join(' | ')}\n${(await page.locator('body').innerText()).slice(0, 600)}`,
+      );
+      const card = screen.locator('[data-limit-card]');
+      const shown = await card.count();
+      check('карточка лимита на экране запуска', shown === 1, `найдено ${shown}`);
+      await shootLaunch(page, 'launch-estimate-window');
+      if (shown === 1) {
+        const text = (await card.innerText()).replace(/\s+/g, ' ');
+        check(`маршрут назван (${ROUTE})`, text.includes(ROUTE), text);
+        check(
+          'варианты перевода кнопками',
+          (await offerButtons(card).count()) === OFFERS.length,
+          String(await offerButtons(card).count()),
+        );
+        check('без клика команд нет', state.commands.length === 0, JSON.stringify(state.commands));
+        await offerButtons(card).first().click();
+        await page.waitForTimeout(600);
+        const sent = state.commands.map((c) => ({ kind: c.kind, fields: c.fields }));
+        check(
+          'клик «Перенести в codex» → одна команда set-cli на задачу оценки',
+          canon(sent) ===
+            canon([
+              {
+                kind: 'set-cli',
+                fields: { scope: 'task', scopeId: TASK, adapter: 'codex', timing: 'now' },
+              },
+            ]),
+          JSON.stringify(sent),
+        );
+      }
+      check('без ошибок страницы', errors.length === 0, errors.join(' | '));
+      await page.close();
+    }
+
+    // 6. Отрицательный: оценка без ожидания окна — карточки нет.
+    {
+      console.log('6. экран запуска: оценка без ожидания — карточки нет');
+      const { page, screen, state } = await openLaunch(browser, { estimating: true, noWait: true });
+      check('оценка ушла в подмену один раз', state.estimates === 1, String(state.estimates));
+      check(
+        'оценка показана',
+        (await screen.locator('[data-launch-section="estimate"]').count()) === 1,
+      );
+      check('карточки лимита нет', (await screen.locator('[data-limit-card]').count()) === 0);
       await page.close();
     }
   } finally {

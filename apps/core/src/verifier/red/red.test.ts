@@ -145,6 +145,151 @@ describe('verifier/red classifyRed (04:78-81, P75)', () => {
     expect(cls(over)).toBe(expected);
   });
 
+  /**
+   * F7, запись базы из пробного прогона rr-s-01: `pnpm -r` упал до первого теста
+   * (`ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`), exit 1 за ~650 мс, `failing: []`. Такая база не
+   * доказывает, что тесты финала на ней зелёные: сравнивать не с чем → env, не дефект.
+   */
+  const crashedBase = (): CheckRecord =>
+    fixtureRecord({
+      grade: 'base',
+      verdict: { kind: 'fail', reason: 'red' },
+      exit: 1,
+      ms: 650,
+      failing: [],
+    });
+
+  it.each([
+    [
+      'F7 named red outside the change, base red with no named test (runner died) → env, not defect',
+      { final: red([LEGACY]) },
+      'env',
+    ],
+    [
+      'F7 changed-closure red with the test file unchanged, crashed base → env',
+      { changed: ['apps/app/a.ts'] },
+      'env',
+    ],
+    [
+      'F7 quarantined test red, crashed base → env, not defect',
+      { quarantined: [{ test: T.name }] },
+      'env',
+    ],
+    [
+      'F7 FINAL without names outside the closure, crashed base → stale (final no-names rule kept)',
+      { final: red([]), inChangedClosure: false },
+      'stale',
+    ],
+    [
+      'F7 changed test red, crashed base → still defect (the base is not consulted in the closure)',
+      {},
+      'defect',
+    ],
+  ] as [string, Partial<RedInput>, string][])('%s', (_name, over, expected) => {
+    expect(cls({ base: crashedBase(), ...over })).toBe(expected);
+  });
+
+  it('F7 the env reason names the base record and says no test ran', () => {
+    const base = crashedBase();
+    const out = classifyRed(input({ final: red([LEGACY]), base }));
+    expect(out).toMatchObject({ kind: 'class', red: 'env' });
+    expect(out.kind === 'class' ? out.why : '').toContain(base.id);
+    expect(out.kind === 'class' ? out.why : '').toMatch(/без единого названного теста/);
+  });
+
+  describe('F8 complete runs of the same key (a check that cannot narrow, rr-l-01 ci:dc29dc45)', () => {
+    // Красные и на базе, и в обоих прогонах финала; плюс по одному «лишнему» в каждом прогоне финала.
+    const S1 = { file: 'apps/core/src/s1.test.ts', name: 's1 > old' };
+    const S2 = { file: 'apps/server/src/s2.test.ts', name: 's2 > old' };
+    const X0 = { file: 'apps/core/src/keepalive.test.ts', name: 'P57 Windows live' };
+    const X1 = { file: 'apps/core/src/copy.integration.test.ts', name: 'cold pnpm' };
+    const run0 = (): CheckRecord => red([S1, S2, X0], { startedAt: 1 });
+    const final1 = (): CheckRecord => red([S1, S2, X1], { startedAt: 2 });
+    const base = (): CheckRecord => red([S1, S2], { grade: 'base' });
+
+    it.each([
+      [
+        'evidence shape: the extra red of the latest run is absent from the other same-key run → flaky, the rest red on base → stale',
+        { final: final1(), sameKeyRuns: [run0()], base: base() },
+        'stale',
+      ],
+      [
+        'same shape, no other complete run (single run or narrowable check) → defect, as before',
+        { final: final1(), base: base() },
+        'defect',
+      ],
+      [
+        'every final red absent from the other run → flaky',
+        { final: red([X1]), sameKeyRuns: [red([X0])], base: base() },
+        'flaky',
+      ],
+      [
+        'a red in both same-key runs and green on base stays a defect',
+        { final: final1(), sameKeyRuns: [red([S1, S2, X0, X1])], base: base() },
+        'defect',
+      ],
+      [
+        'the other run named no test (runner died) → proves nothing → defect',
+        { final: final1(), sameKeyRuns: [red([])], base: base() },
+        'defect',
+      ],
+      [
+        '(d) the other run never reached its runner summary (pnpm bailed) while the final has one → proves nothing → defect',
+        { final: final1(), sameKeyRuns: [red([S1, S2], { failedCount: undefined })], base: base() },
+        'defect',
+      ],
+      [
+        '(d) the other run names fewer reds than its summary counts → proves nothing → defect',
+        { final: final1(), sameKeyRuns: [red([S1, S2], { failedCount: 3 })], base: base() },
+        'defect',
+      ],
+      [
+        'the other run has no verdict → proves nothing → defect',
+        {
+          final: final1(),
+          // Прерванный прогон успел назвать часть красных — отсутствие X1 в нём ничего не значит.
+          sameKeyRuns: [
+            fixtureRecord({
+              verdict: { kind: 'no-verdict', reason: 'aborted' },
+              failing: [S1, S2],
+            }),
+          ],
+          base: base(),
+        },
+        'defect',
+      ],
+      [
+        'a narrow retry of the same key ran only some tests → proves nothing about the rest → defect',
+        { final: final1(), sameKeyRuns: [red([S1], { grade: 'retry' })], base: base() },
+        'defect',
+      ],
+      [
+        'a run of another key → proves nothing → defect',
+        { final: final1(), sameKeyRuns: [red([S1, S2], { key: 'x'.repeat(64) })], base: base() },
+        'defect',
+      ],
+      [
+        'the final record itself among the runs → not a second run → defect',
+        (() => {
+          const final = final1();
+          return { final, sameKeyRuns: [final], base: base() };
+        })(),
+        'defect',
+      ],
+    ] as [string, Partial<RedInput>, string][])('%s', (_name, over, expected) => {
+      expect(cls({ changed: ['apps/web/src/x.ts'], ...over })).toBe(expected);
+    });
+
+    it('F8 the reason names the transient test and the run it passed in', () => {
+      const other = run0();
+      const out = classifyRed(input({ final: red([X1]), sameKeyRuns: [other], base: base() }));
+      expect(out).toMatchObject({ kind: 'class', red: 'flaky' });
+      const why = out.kind === 'class' ? out.why : '';
+      expect(why).toContain(X1.name);
+      expect(why).toContain(other.id);
+    });
+  });
+
   it('a green record is not classified', () => {
     expect(() => classifyRed(input({ final: fixtureRecord() }))).toThrow(/зелёная/);
   });

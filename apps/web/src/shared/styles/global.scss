@@ -311,6 +311,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// Голая ссылка — цвет акцента темы, а не синий браузера: тот на тёмной теме нечитаем (контраст
+// ниже 3). Нулевая специфичность `:where` — любое правило с классом сильнее.
+:where(a),
+:where(a:visited) {
+  color: var(--color-accent);
+}
+
+:where(a:hover) {
+  color: var(--color-accent-hover);
+}
+
 // Фокус виден всегда и одинаково: это основной ориентир при работе с клавиатуры.
 :focus-visible {
   outline: 2px solid var(--color-accent);

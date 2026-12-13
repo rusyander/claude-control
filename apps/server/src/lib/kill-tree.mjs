@@ -214,6 +214,12 @@ const KILL_SCRIPT = helperScript(
 );
 
 const SNAPSHOT_TIMEOUT_MS = 15_000;
+/**
+ * Предел повторного снимка для тех, кто может подождать (`patientSnapshot`). Холодная
+ * загрузка Windows: первая сборка помощника и занятый диск растягивают PowerShell дольше
+ * 15 с, и без второй попытки снятие дерева молча вырождалось в снятие одного корня.
+ */
+export const PATIENT_SNAPSHOT_TIMEOUT_MS = 60_000;
 
 let encodedScript;
 let encodedKillScript;
@@ -253,9 +259,10 @@ export function parseProcessTable(text) {
 /**
  * Снимок процессов Windows или `undefined`, если его не получить. Синхронно:
  * снятие зовут и из обработчиков `exit`, где асинхронное уже не исполнится, и
- * вызывающие рассчитывают, что после возврата дерева нет.
+ * вызывающие рассчитывают, что после возврата дерева нет. `timeoutMs` — предел
+ * ожидания PowerShell (по умолчанию `SNAPSHOT_TIMEOUT_MS`).
  */
-export function readProcessTable(run = spawnSync) {
+export function readProcessTable(run = spawnSync, timeoutMs = SNAPSHOT_TIMEOUT_MS) {
   encodedScript ??= Buffer.from(SNAPSHOT_SCRIPT, 'utf16le').toString('base64');
   try {
     const result = run(
@@ -264,7 +271,7 @@ export function readProcessTable(run = spawnSync) {
       {
         encoding: 'utf8',
         windowsHide: true,
-        timeout: SNAPSHOT_TIMEOUT_MS,
+        timeout: timeoutMs,
         env: { ...process.env, AGENTDECK_PROCESS_TABLE_DLL: helperDll() },
       },
     );
@@ -299,32 +306,58 @@ export function parseKillOutcomes(text) {
  * Стоит второго запуска PowerShell (~300 мс с собранной DLL, замер в O1.md).
  */
 export function terminateByHandle(targets, run = spawnSync) {
+  const call = killInvocation(targets);
+  if (!call) return undefined;
+  try {
+    const result = run(call.command, call.args, call.options);
+    if (result.error || result.status !== 0) return undefined;
+    return typeof result.stdout === 'string' ? parseKillOutcomes(result.stdout) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `terminateByHandle` без блокировки цикла событий (F-371): сторож стенда снимает дерево в своём
+ * цикле, а синхронный PowerShell держал его до `SNAPSHOT_TIMEOUT_MS`. Сверка времени создания
+ * идёт на том же дескрипторе, что и снятие, — ожидание между планом и снятием номер не отдаёт.
+ */
+export function terminateByHandleAsync(targets, run = execFile) {
+  const call = killInvocation(targets);
+  if (!call) return Promise.resolve(undefined);
+  return new Promise((done) => {
+    try {
+      run(call.command, call.args, { ...call.options, maxBuffer: 1024 * 1024 }, (error, stdout) =>
+        done(error ? undefined : parseKillOutcomes(String(stdout))),
+      );
+    } catch {
+      done(undefined);
+    }
+  });
+}
+
+/** Команда помощника для снятия по дескриптору; нет целей с известным временем создания — `undefined`. */
+function killInvocation(targets) {
   const plan = targets
     .filter((target) => target.created > 0n)
     .map((target) => `${target.pid} ${target.created}`)
     .join(';');
   if (!plan) return undefined;
   encodedKillScript ??= Buffer.from(KILL_SCRIPT, 'utf16le').toString('base64');
-  try {
-    const result = run(
-      powershellPath(),
-      ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedKillScript],
-      {
-        encoding: 'utf8',
-        windowsHide: true,
-        timeout: SNAPSHOT_TIMEOUT_MS,
-        env: {
-          ...process.env,
-          AGENTDECK_PROCESS_TABLE_DLL: helperDll(),
-          AGENTDECK_KILL_PLAN: plan,
-        },
+  return {
+    command: powershellPath(),
+    args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedKillScript],
+    options: {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: SNAPSHOT_TIMEOUT_MS,
+      env: {
+        ...process.env,
+        AGENTDECK_PROCESS_TABLE_DLL: helperDll(),
+        AGENTDECK_KILL_PLAN: plan,
       },
-    );
-    if (result.error || result.status !== 0) return undefined;
-    return typeof result.stdout === 'string' ? parseKillOutcomes(result.stdout) : undefined;
-  } catch {
-    return undefined;
-  }
+    },
+  };
 }
 
 /** `etime` из `ps`: `[[дд-]чч:]мм:сс` → секунды; не разобрать — `undefined`. */
@@ -377,6 +410,29 @@ export function readPosixProcessTable(run = spawnSync) {
 }
 
 /**
+ * Windows: кого снимать по снимку `table` (листьями вперёд). Снимка нет — только корень, и то лишь
+ * когда вызывающий не просил проверки времени (`spawnedAt`): проверить её нечем, а чужое не трогаем.
+ * Номера отдаются в `onKill` — вызывающий отметит их «снят нарочно» до сигнала.
+ */
+function planWindowsKill(pid, options, table) {
+  const self = options.selfPid ?? process.pid;
+  let pids;
+  if (table) pids = planTreeKill(table, pid, options).pids;
+  else pids = options.spawnedAt === undefined && pid !== self && !options.keepRoot ? [pid] : [];
+  // Только потомки (`keepRoot`): дерево снимается одним снимком, пока оно
+  // цело, а корень уходит своим путём.
+  if (options.keepRoot) pids = pids.filter((target) => target !== pid);
+  for (const target of pids) options.onKill?.(target);
+  return pids;
+}
+
+/** Цели снятия по дескриптору: номер и время создания из снимка. */
+function windowsTargets(pids, table) {
+  const created = new Map(table.map((row) => [row.pid, row.created]));
+  return pids.map((target) => ({ pid: target, created: created.get(target) }));
+}
+
+/**
  * Снять процесс с потомками. Возвращает номера, по которым ушёл сигнал.
  *
  * Windows: снимок → `planTreeKill` → `process.kill` по каждому номеру листьями
@@ -384,6 +440,10 @@ export function readPosixProcessTable(run = spawnSync) {
  * и `taskkill /F`, но без запуска процесса на каждый номер (~0 мс против ~460).
  * Снимка нет — снимаем только корень, и то лишь когда вызывающий не просил
  * проверки времени (`spawnedAt`): проверить её нечем, а чужое не трогаем.
+ * `patientSnapshot` — для вызывающих вне обработчика `exit` (сторож стенда): не
+ * вышедший за 15 с снимок повторяется с пределом `PATIENT_SNAPSHOT_TIMEOUT_MS`, а не
+ * сразу сдаётся на снятие корня — иначе внуки (vite, dev-сторож API) переживают
+ * перезапуск и держат порт (2026-12-12, холодная загрузка).
  *
  * POSIX: как и прежде — группа, если запуск был `detached` и группа своя
  * (`group`), иначе сам процесс. `kill(-pid)` без своей группы снёс бы сервер.
@@ -407,23 +467,15 @@ export function killProcessTree(pid, options = {}, impl = {}) {
   };
 
   if (platform === 'win32') {
-    const table = (impl.readTable ?? readProcessTable)();
-    const self = options.selfPid ?? process.pid;
-    let pids;
-    if (table) pids = planTreeKill(table, pid, options).pids;
-    else pids = options.spawnedAt === undefined && pid !== self && !options.keepRoot ? [pid] : [];
-    // Только потомки (`keepRoot`): дерево снимается одним снимком, пока оно
-    // цело, а корень уходит своим путём.
-    if (options.keepRoot) pids = pids.filter((target) => target !== pid);
-    for (const target of pids) onKill(target);
+    const read = impl.readTable ?? ((timeoutMs) => readProcessTable(spawnSync, timeoutMs));
+    let table = read();
+    if (!table && options.patientSnapshot) table = read(PATIENT_SNAPSHOT_TIMEOUT_MS);
+    const pids = planWindowsKill(pid, options, table);
     // Есть снимок — снимаем по дескриптору со сверкой времени создания. Подмена
     // сигнала в тестах (`impl.kill`) без подмены снятия — по номеру, как прежде.
     const terminate = impl.terminate ?? (impl.kill ? undefined : terminateByHandle);
     if (table && pids.length > 0 && terminate) {
-      const created = new Map(table.map((row) => [row.pid, row.created]));
-      const outcomes = terminate(
-        pids.map((target) => ({ pid: target, created: created.get(target) })),
-      );
+      const outcomes = terminate(windowsTargets(pids, table));
       if (outcomes) return pids.filter((target) => outcomes.get(target) === 'killed');
     }
     for (const target of pids) signal(target, 'SIGKILL');
@@ -532,6 +584,32 @@ export function killChildProcessTree(child, options = {}, impl = {}) {
 }
 
 /**
+ * `killChildProcessTree` без блокировки цикла событий на снимке (F-160, F-367): тот же порядок —
+ * дерево по снимку, затем `child.kill()`; для сторожа стенда, где обработчика `exit` нет.
+ */
+export async function killChildProcessTreeAsync(child, options = {}, impl = {}) {
+  let killed = [];
+  if (child.pid && childIsRunning(child)) {
+    // Снимок ждёт PowerShell: вышедший за это время процесс отдаёт номер чужому — после ожидания
+    // `childIsRunning` проверяется заново (F-98), как у синхронного близнеца, где ожидания нет.
+    killed = await killProcessTreeAsync(child.pid, options, {
+      ...impl,
+      isStillTarget: () => childIsRunning(child),
+    });
+    if (killed.length === 0 && !childIsRunning(child) && options.group)
+      killed = killOrphanGroup(child.pid, impl);
+  } else if (child.pid && options.group) {
+    killed = killOrphanGroup(child.pid, impl);
+  }
+  try {
+    child.kill();
+  } catch {
+    // Процесс уже завершился — повторный сигнал не ошибка.
+  }
+  return killed;
+}
+
+/**
  * Снять дерево по пределу и через `graceMs` добить корень SIGKILL, если он
  * пропустил мягкий сигнал мимо ушей (POSIX: `trap '' TERM`) — иначе вызывающий
  * ждал его выхода без конца (F-66). Добивание — по своему дескриптору
@@ -621,7 +699,10 @@ export function planLeftoverKill(table, known, options = {}) {
  * время долгого прогона (Ф9). Синхронный `readProcessTable` стоит ~0.3 с и на
  * каждом опросе держал бы весь сервер. Та же команда и тот же разбор.
  */
-export function readProcessTableAsync(platform = process.platform) {
+export function readProcessTableAsync(
+  platform = process.platform,
+  timeoutMs = SNAPSHOT_TIMEOUT_MS,
+) {
   return new Promise((done) => {
     const finish = (error, stdout) => {
       if (error) done(undefined);
@@ -638,7 +719,7 @@ export function readProcessTableAsync(platform = process.platform) {
           {
             encoding: 'utf8',
             windowsHide: true,
-            timeout: SNAPSHOT_TIMEOUT_MS,
+            timeout: timeoutMs,
             maxBuffer: 64 * 1024 * 1024,
             env: { ...process.env, AGENTDECK_PROCESS_TABLE_DLL: helperDll() },
           },
@@ -648,7 +729,7 @@ export function readProcessTableAsync(platform = process.platform) {
         execFile(
           'ps',
           ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'etime='],
-          { encoding: 'utf8', timeout: SNAPSHOT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+          { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 },
           finish,
         );
       }
@@ -656,6 +737,50 @@ export function readProcessTableAsync(platform = process.platform) {
       done(undefined);
     }
   });
+}
+
+/**
+ * Снять процесс с потомками, не блокируя цикл событий на снимке (F-160, F-367) — для сторожа стенда,
+ * где обработчика `exit` нет: синхронный снимок (до 15 с, с `patientSnapshot` ещё 60 с) держал
+ * сторожа глухим к таймерам и Ctrl+C. Windows: снимок (и повторный, терпеливый) — асинхронно, затем
+ * тот же план и то же снятие, что у `killProcessTree`. Прочие платформы: `ps` занимает
+ * миллисекунды, путь прежний. `impl.readTableAsync` — подмена снимка для тестов.
+ */
+export async function killProcessTreeAsync(pid, options = {}, impl = {}) {
+  const platform = impl.platform ?? process.platform;
+  if (platform !== 'win32' || !Number.isInteger(pid) || pid <= 0)
+    return killProcessTree(pid, options, impl);
+  const read = impl.readTableAsync ?? ((timeoutMs) => readProcessTableAsync('win32', timeoutMs));
+  let table = await read();
+  if (!table && options.patientSnapshot) table = await read(PATIENT_SNAPSHOT_TIMEOUT_MS);
+  // Пока ждали снимок, процесс мог выйти, а его номер — достаться чужому (F-98): без проверки
+  // «всё ещё наш» после ожидания снимок с чужой строкой отдал бы чужое дерево.
+  if (impl.isStillTarget && !impl.isStillTarget()) return [];
+  const killOptions = { ...options, patientSnapshot: false };
+  const terminateAsync =
+    impl.terminateAsync ??
+    (impl.terminate ? async (targets) => impl.terminate(targets) : undefined) ??
+    (impl.kill ? undefined : terminateByHandleAsync);
+  if (!table || !terminateAsync) {
+    // Снимка нет или снятие по дескриптору подменено/недоступно: прежний синхронный путь на готовом снимке.
+    return killProcessTree(pid, killOptions, { ...impl, platform, readTable: () => table });
+  }
+  const pids = planWindowsKill(pid, killOptions, table);
+  if (pids.length === 0) return [];
+  // Сверка времени создания и снятие идут на одном дескрипторе: ожидание ответа помощника номер не отдаёт.
+  const outcomes = await terminateAsync(windowsTargets(pids, table));
+  if (outcomes) return pids.filter((target) => outcomes.get(target) === 'killed');
+  // Помощник недоступен: снятие по номеру — только если процесс всё ещё наш.
+  if (impl.isStillTarget && !impl.isStillTarget()) return [];
+  const send = impl.kill ?? ((target, signal) => process.kill(target, signal));
+  for (const target of pids) {
+    try {
+      send(target, 'SIGKILL');
+    } catch {
+      // Уже вышел.
+    }
+  }
+  return pids;
 }
 
 /**

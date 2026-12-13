@@ -1,0 +1,37 @@
+import { balanceOf, formatAmount, isCurrencyCode, type AccountKind } from '@ledgerly/core-lib';
+import { created, fail, isRecord, ok } from '../http.ts';
+import type { Router } from '../router.ts';
+import type { Store } from '../store.ts';
+
+const KINDS: readonly AccountKind[] = ['cash', 'card', 'savings', 'external'];
+
+export function accountRoutes(router: Router, store: Store): void {
+  // TODO(proof:api-pagination): page the account list with `limit` and `cursor` query parameters.
+  router.add('GET', '/accounts', (req) => {
+    const withArchived = req.query.get('archived') === 'true';
+    const accounts = store.listAccounts().filter((a) => withArchived || !a.archived);
+    return ok({ accounts });
+  });
+
+  router.add('GET', '/accounts/:id/balance', (_req, params) => {
+    const id = params.id as string;
+    if (!store.current.accounts.has(id)) return fail(404, `no account ${id}`);
+    const balance = balanceOf(store.current, id);
+    return ok({ accountId: id, balance, formatted: formatAmount(balance) });
+  });
+
+  router.add('POST', '/accounts', (req) => {
+    const body = req.body;
+    if (!isRecord(body)) return fail(400, 'body must be a JSON object');
+    const { name, kind, currency } = body;
+    if (typeof name !== 'string' || name.trim() === '') return fail(400, 'name is required');
+    if (typeof kind !== 'string' || !KINDS.includes(kind as AccountKind)) {
+      return fail(400, `kind must be one of ${KINDS.join(', ')}`);
+    }
+    if (typeof currency !== 'string' || !isCurrencyCode(currency)) {
+      return fail(400, 'unsupported currency');
+    }
+    const account = store.addAccount({ name: name.trim(), kind: kind as AccountKind, currency });
+    return created({ account });
+  });
+}

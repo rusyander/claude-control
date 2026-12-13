@@ -91,6 +91,28 @@ describe('POST /v1/scenarios writes once (F6)', () => {
     const extra = await save(stand, { ...forkOfFeature('team-flow', 1), extra: true });
     expect([extra.status, extra.body.code]).toEqual([400, 'bad-scenario']);
   });
+
+  it('F-101/F-102: a step id the core derives (hand-off-<n>, plan-fusion-<k>) is refused 422 and nothing is written', async () => {
+    stand = await startStand();
+    for (const reservedId of ['hand-off-1', 'plan-fusion-1']) {
+      const base = forkOfFeature('reserved-ids', 1);
+      const oldId = base.steps[0]!.id;
+      const scenario: Scenario = {
+        ...base,
+        steps: base.steps.map((s) => ({
+          ...s,
+          id: s.id === oldId ? reservedId : s.id,
+          after: s.after?.map((a) => (a === oldId ? reservedId : a)),
+        })),
+      };
+      const refused = await save(stand, scenario);
+      expect([refused.status, refused.body.code]).toEqual([422, 'invalid-scenario']);
+      expect((refused.body.problems as string[]).join('\n')).toContain(
+        `${reservedId}: step id is reserved`,
+      );
+      expect(existsSync(fileOf(stand, scenario))).toBe(false);
+    }
+  });
 });
 
 describe('POST /v1/scenarios is human-strict (save-scenario)', () => {

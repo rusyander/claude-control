@@ -30,6 +30,14 @@ export { useRemoveIntegrationLink } from './api/useRemoveIntegrationLink';
 export type { SaveIntegrationLinkPayload } from './api/useSaveIntegrationLink';
 
 export { useJiraProjects } from './api/IntegrationSearchApi';
+export { useIntegrationConnections, useConnectionCatalog } from './api/ConnectionsApi';
+export type { CatalogKind, CatalogName, CatalogQuery } from './api/ConnectionsApi';
+export {
+  useCheckConnection,
+  useRemoveConnection,
+  useSaveConnection,
+} from './api/ConnectionMutations';
+export type { SaveConnectionPayload } from './api/ConnectionMutations';
 export { useConfluenceSearch } from './api/useConfluenceSearch';
 export { useJiraSearch } from './api/useJiraSearch';
 

@@ -25,7 +25,8 @@ const NET_TOOLS = new Set(['WebFetch', 'WebSearch']);
  */
 const CONVERSATION_TOOLS = new Set(['ToolSearch', 'TodoWrite']);
 /** Проба L Q5: на проводе подагент — `Agent`, в списке `init.tools` ещё `Task`. */
-const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
+const SUBAGENT_NAMES = ['Agent', 'Task'];
+const SUBAGENT_TOOLS = new Set(SUBAGENT_NAMES);
 
 /** Класс ядра → встроенные инструменты Claude Code. */
 export const CLAUDE_TOOL_NAMES: Record<CoreToolClass, string[]> = {
@@ -33,6 +34,8 @@ export const CLAUDE_TOOL_NAMES: Record<CoreToolClass, string[]> = {
   edit: ['Edit', 'MultiEdit', 'NotebookEdit'],
   shell: ['Bash', 'PowerShell'],
   web: ['WebFetch', 'WebSearch'],
+  // Оба имени: `--disallowedTools` снимает инструмент из запроса модели под любым из них.
+  subagent: SUBAGENT_NAMES,
 };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -90,12 +93,16 @@ export function mapClaudePermission(raw: RawToolCall): PermissionAsk {
   if (SHELL_TOOLS.has(tool)) {
     const command = text(input.command);
     const argv = commandArgv(command);
+    // Инструмент Bash у Claude исполняет Git Bash (описание инструмента в `s8-probe.tools.json`,
+    // `$0=/usr/bin/bash` в пробе хука), не cmd; PowerShell — свой инструмент. Других нет (SHELL_TOOLS).
+    const shell = tool === 'PowerShell' ? 'powershell' : 'bash';
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       // Точность argv — по оболочке инструмента (F-02, `argv-exact.ts`).
-      argvExact: argvExact(command, tool === 'PowerShell' ? 'powershell' : 'bash'),
+      argvExact: argvExact(command, shell),
+      shells: [shell],
       tool,
       display: command,
     };
@@ -112,7 +119,9 @@ export function mapClaudePermission(raw: RawToolCall): PermissionAsk {
     return { action: 'skill', target, tool, display: `${tool} ${target}`.trim() };
   }
   if (SUBAGENT_TOOLS.has(tool)) {
-    // Модель вызова — псевдоним (`sonnet|opus|haiku|…`); нет — модель определения или сеанса.
+    // Модель вызова — псевдоним (`sonnet|opus|haiku|…`). Порядок CLI (2.1.322): вызов >
+    // определение (кроме `inherit`) > `CLAUDE_CODE_SUBAGENT_MODEL` > модель сеанса; `_FORCE`
+    // снимает вызов и определение. Судит `layer-permit.ts` по окружению сеанса (D1).
     const target = text(input.subagent_type);
     const model = text(input.model) || null;
     return { action: 'subagent', target, model, tool, display: `${tool} ${target}`.trim() };

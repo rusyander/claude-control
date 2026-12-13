@@ -59,7 +59,7 @@ import(standUrl).then(async ({ startStand }) => {
       const lines = [
         { ...base, type: 'user', message: { role: 'user', content: 'задача qa-owner' } },
         { ...base, type: 'assistant', requestId: 'req-owner', message: { id: 'msg-owner', role: 'assistant',
-          model: 'claude-sonnet-4-5', content: [{ type: 'text', text: 'запускаю панель' }],
+          model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'запускаю панель' }],
           usage: { input_tokens: 100, output_tokens: 20 } } },
       ];
       writeFileSync(join(dir, sessionId + '.jsonl'), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');

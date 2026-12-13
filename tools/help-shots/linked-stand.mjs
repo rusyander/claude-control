@@ -26,8 +26,8 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { osTempBase } from '../qa/os-temp-root.mjs';
 import { reapStandTree } from '../qa/throwaway-stand.mjs';
 
 /** Метка «каталог создан съёмкой» — без неё чужая папка не сносится. */
@@ -52,7 +52,8 @@ export function makeLinkedStand(stand, prefix, owner) {
   if (linkTarget(stand) !== undefined || existsSync(stand)) {
     throw new Error(`${stand} уже существует и создан не съёмкой — выберите другой путь`);
   }
-  const real = realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
+  // Temp учётной записи, а не `os.tmpdir()`: TEMP человека бывает на рабочем томе, шов его не узнаёт.
+  const real = realpathSync.native(mkdtempSync(join(osTempBase(), prefix)));
   // 'junction' на Windows не требует прав администратора; на POSIX тип игнорируется.
   symlinkSync(real, stand, 'junction');
   writeFileSync(join(stand, STAND_MARK), `создан ${owner}\npid ${process.pid}\n`, 'utf8');

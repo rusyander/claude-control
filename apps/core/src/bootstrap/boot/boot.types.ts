@@ -16,7 +16,7 @@ import type { SessionTokens } from '../../policy/session-tokens/session-tokens.t
 import type { RouteRegistry } from '../../routes/registry.ts';
 import type { LoopOptions } from '../conductor-wiring/index.ts';
 import type { CoreRouteConfig } from '../core-routes.ts';
-import type { BaseStart } from '../economy-wiring/base-start.ts';
+import type { BaseStart, CliVersionReader } from '../economy-wiring/base-start.ts';
 import type { ObserverOptions } from '../observer-wiring/observer-wiring.types.ts';
 import type { AgentsBootOptions } from '../agents-wiring/agents-wiring.types.ts';
 import type { LoginPathReader, ResourceReaders, SessionRoad } from '../session-road.ts';
@@ -96,6 +96,13 @@ export interface BootOptions {
   dlpProxy?: { intervalMs?: number };
   /** Реестр переходников; по умолчанию — все переходники ядра с их настройками по умолчанию. */
   adapters?: AdapterRegistry;
+  /**
+   * Читатель версии CLI (`--version`) — один на ядро: загрузка, дорога сессии и замер базы. По
+   * умолчанию настоящий (`createCliVersionReader`); в прогоне vitest без явного читателя версия не
+   * читается вовсе — тест не запускает настоящий CLI машины. Тест, которому нужна версия, подаёт
+   * `createCliVersionReader()` с подставным CLI в `adapters` или свой читатель.
+   */
+  cliVersion?: CliVersionReader;
   /** Сколько вопрос о праве ждёт запроса инструмента в потоке сессии (мс). */
   permitSettleMs?: number;
   /** Читатели фактов сверки; по умолчанию — `actionReaders()` (шов для теста сверки). */

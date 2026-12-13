@@ -194,7 +194,36 @@ export interface MaskOptions {
    * пары; ключ известной формы или пёстрый хвост ловят остальные детекторы, как везде.
    */
   keepRouteIds?: boolean;
+  /**
+   * Id вызова или сообщения вендора (`toolu_…`, `msg_…`, `call_…`) — имя одного вызова, доступа
+   * он не даёт. Журнал ядра по нему узнаёт свои строки после перезапуска (набор записанных
+   * вызовов и строк истории агентов): под маской все id одинаковы «••••••», и строки истории
+   * переподключённой сессии писались второй раз (12.11). Только эта форма целиком.
+   */
+  keepCallIds?: boolean;
+  /**
+   * Каталог копий `<репозиторий>-worktrees` — имя папки, а не ключ. Журнал ядра хранит пути копий
+   * и читает их обратно как рабочие: пёстрое имя (`cc-core-chat-launch-NnJaFr-worktrees`,
+   * `ACME-CRM-v2-API-worktrees`) шло за непрозрачный ключ, путь ложился «••••••», и git шёл в
+   * несуществующую папку (16.11, 18 % живых прогонов). Строка с суффиксом копий судится по части
+   * ДО суффикса теми же правилами: каталог копий прячется ровно тогда, когда прячется имя самого
+   * репозитория. Где стоит строка (путь, URL, проза), не важно — настоящий ключ на `-worktrees` не
+   * кончается, а ключ из 24 знаков и длиннее перед суффиксом прячется вместе с ним; ключ короче
+   * 24 знаков перед суффиксом остаётся открытым, как и без суффикса, когда он стоит один.
+   */
+  keepCopyDirs?: boolean;
 }
+
+/**
+ * Суффикс каталога копий. Пакет не тянет ни ядро, ни сервер, поэтому значение повторено здесь;
+ * хозяева — `apps/core/src/conductor/copy/location.ts` и `apps/server/src/domains/project-git/
+ * worktrees.ts` (`WORKTREES_DIR_SUFFIX`), тест маски журнала ядра сверяет их с этим.
+ */
+export const COPY_DIR_SUFFIX = '-worktrees';
+
+/** `toolu_01…`, `toolu_vrtx_01…`, `msg_…`, `call_…`: префикс id вендора и база-62 после него. */
+const isCallId = (value: string): boolean =>
+  /^(?:toolu|srvtoolu|msg|req|call|fc|resp|rs)_(?:vrtx_|bdrk_)?[A-Za-z0-9]{8,64}$/.test(value);
 
 /** `api-key:endpoint:<id>` слитно, без пробела: так пишет id маршрута только реестр ядра. */
 const isEndpointRouteId = (pair: string): boolean => /^api-key:endpoint:[\w.@+-]+$/.test(pair);
@@ -225,17 +254,24 @@ export function knownKeySpans(text: string): SecretSpan[] {
  * букв вперемешку (`iiCllLmnfDlEQPPPQEQJ`) — не слово: так ключ base64url с
  * `-`/`_` внутри сходил за имя папки. Слово с цифрами на конце (`t3`, `v2`, `x64`) —
  * тоже слово имени: без этого `cc-t3-codex-project-gl9Kjc` шло за ключ, и журнал ядра
- * терял путь задачи (02.11).
+ * терял путь задачи (02.11). Число до шести цифр отдельным куском (`0004`, `2026`) — номер в
+ * имени, если слов рядом не меньше двух: имя единицы плана `U2-migration-0004-drop-updated-at`
+ * ложилось в журнал «••••••» (12.11), а одно слово с числами — уже форма ключа, не имени.
  */
+const isNameWord = (piece: string): boolean =>
+  piece.length >= 2 && /^(?:[A-Z]?[a-z]+|[A-Z]+)\d{0,3}$/.test(piece);
+const isNameNumber = (piece: string): boolean => /^\d{1,6}$/.test(piece);
+
 function isWordsWithTail(value: string): boolean {
   const pieces = value.split(/[-_]+/);
   const tail = pieces.at(-1) ?? '';
+  const head = pieces.slice(0, -1);
+  const words = head.filter(isNameWord).length;
   return (
     pieces.length >= 2 &&
     tail.length <= 8 &&
-    pieces
-      .slice(0, -1)
-      .every((piece) => piece.length >= 2 && /^(?:[A-Z]?[a-z]+|[A-Z]+)\d{0,3}$/.test(piece))
+    head.every((piece) => isNameWord(piece) || isNameNumber(piece)) &&
+    words >= (words === head.length ? 1 : 2)
   );
 }
 
@@ -294,6 +330,35 @@ function quotedValue(match: RegExpExecArray, name: string): SecretSpan | undefin
     return undefined;
   }
   return groupSpan(match, at);
+}
+
+/** Кандидат в непрозрачный ключ — непрерывная строка из стольких знаков `[A-Za-z0-9_+-]`. */
+const OPAQUE_CANDIDATE_MIN = 24;
+const OPAQUE_CANDIDATE = new RegExp(`[A-Za-z0-9_+-]{${OPAQUE_CANDIDATE_MIN},}={0,2}`, 'g');
+
+/**
+ * Решение по одному кандидату `OPAQUE_CANDIDATE`: промежуток ключа внутри него или ничего.
+ * Каталог копий (`keepCopyDirs`) судится этой же функцией по части до суффикса — ровно той
+ * строкой, которую маска увидела бы, стой имя репозитория в пути одно. Порог длины, правила
+ * формы и исключения опций общие, поэтому каталог копий прячется тогда и только тогда, когда
+ * прячется имя репозитория: судя его отдельно, маска прятала копии имён из 20–23 знаков (сами
+ * они ещё не кандидаты) и пропускала пёстрое имя, которое слово `worktrees` делало «словами».
+ */
+function opaqueSpan(raw: string, options: MaskOptions): SecretSpan | undefined {
+  if (raw.length < OPAQUE_CANDIDATE_MIN) return undefined;
+  const value = raw.replace(/^[-_+]+|[-_+]+$/g, '');
+  const start = raw.indexOf(value);
+  const whole = { start, end: start + value.length };
+  if (options.keepCopyDirs && value.endsWith(COPY_DIR_SUFFIX)) {
+    return opaqueSpan(raw.slice(0, whole.end - COPY_DIR_SUFFIX.length), options) && whole;
+  }
+  // Края `-`/`_` срезаются, но длину кандидата задаёт совпадение целиком: ключ
+  // base64url из 24 знаков с `-` на краю иначе становился 23-значным и уходил
+  // открытым — каждый четырнадцатый такой ключ (замер 28.09).
+  if (!looksLikeOpaqueToken(value, 20) || isWordsWithTail(value)) return undefined;
+  if (options.keepHashes && isHash(value)) return undefined;
+  if (options.keepCallIds && isCallId(value)) return undefined;
+  return whole;
 }
 
 const DETECTORS: Detector[] = [
@@ -474,17 +539,10 @@ const DETECTORS: Detector[] = [
   (text, push, options) =>
     eachMatch(
       text,
-      /[A-Za-z0-9_+-]{24,}={0,2}/g,
+      OPAQUE_CANDIDATE,
       (match) => {
-        const value = match[0].replace(/^[-_+]+|[-_+]+$/g, '');
-        // Края `-`/`_` срезаются, но длину кандидата задаёт совпадение целиком: ключ
-        // base64url из 24 знаков с `-` на краю иначе становился 23-значным и уходил
-        // открытым — каждый четырнадцатый такой ключ (замер 28.09).
-        const minLength = match[0].length >= 24 ? 20 : 24;
-        if (!looksLikeOpaqueToken(value, minLength) || isWordsWithTail(value)) return undefined;
-        if (options.keepHashes && isHash(value)) return undefined;
-        const start = match.index + match[0].indexOf(value);
-        return { start, end: start + value.length };
+        const span = opaqueSpan(match[0], options);
+        return span && { start: match.index + span.start, end: match.index + span.end };
       },
       push,
     ),

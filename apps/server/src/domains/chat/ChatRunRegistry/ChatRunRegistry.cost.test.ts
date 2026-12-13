@@ -108,7 +108,8 @@ describe('ChatRunRegistry — цена шага', () => {
 
   const done = (): Extract<ChatEvent, { kind: 'done' }> | undefined =>
     events.map((buffered) => buffered.event).find((event) => event.kind === 'done') as
-      Extract<ChatEvent, { kind: 'done' }> | undefined;
+      | Extract<ChatEvent, { kind: 'done' }>
+      | undefined;
 
   /**
    * Живой прогон 11.10: Claude под переключателем на локальную Qwen закончил ход

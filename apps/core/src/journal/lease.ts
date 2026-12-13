@@ -97,7 +97,8 @@ function lastBeatOf(dir: string, leaseId: string): number | undefined {
 const heldHere = new Set<string>();
 
 export type LeaseOutcome =
-  { ok: true; lease: TaskLease } | { ok: false; holder: LockHolder | undefined; reason: string };
+  | { ok: true; lease: TaskLease }
+  | { ok: false; holder: LockHolder | undefined; reason: string };
 
 export async function acquireTaskLease(
   dir: string,

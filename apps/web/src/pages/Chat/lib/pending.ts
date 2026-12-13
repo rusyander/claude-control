@@ -42,3 +42,71 @@ export function keepPending(pending: ChatMessage[], history: ChatMessage[]): Cha
   // каждом обновлении транскрипта, а лента при этом прокручивается к низу.
   return kept.length === pending.length ? pending : kept;
 }
+
+/** Слово границы хода (`nextTurn`): его стена `at` — та же, которой история метит эту реплику. */
+const TURN_BUBBLE = /^pending-queue-turn-(\d+)$/;
+
+/**
+ * Пузыри, чьей реплики в истории ещё нет, — строгая сверка, для своего идущего прогона.
+ *
+ * `keepPending` сверяет с любой историей: текст совпал с ЛЮБОЙ прежней репликой или в истории
+ * есть запись новее пузыря по часам окна. Это верно только для истории, прочитанной после
+ * отправки. Посреди своего прогона история открытого разговора до его конца не перечитывается
+ * (кроме границы хода), и общее правило прятало свежее «да», если «да» уже было в разговоре, или
+ * любой пузырь, когда часы окна отстают от сервера, — на весь прогон.
+ *
+ * Здесь пузырь снимается только записью этой реплики: тот же текст, и запись не раньше начала
+ * прогона по часам сервера (`runFrom`; реестр ставит старт до запуска CLI, записи прогона строго
+ * позже), а у слова границы хода — не раньше своей стены. Каждая запись снимает один пузырь: два
+ * одинаковых слова за прогон — две записи. Начала нет — обычный пузырь держится.
+ *
+ * Строгость — только для пузырей ЭТОГО прогона. Пузырь прошлого (раньше `sentAt` — отправки
+ * прогона по часам окна, тем же, что у пузыря) снимает общее правило `keepPending`: его реплика
+ * записана до начала этого прогона, и строгая сверка её не видела — у черновика без истории
+ * пузырь «ход-1» висел вторым экземпляром в хвосте ленты весь второй прогон.
+ */
+export function keepUnarrived(
+  pending: ChatMessage[],
+  history: ChatMessage[],
+  runFrom: number | undefined,
+  sentAt?: number,
+): ChatMessage[] {
+  if (pending.length === 0) return pending;
+  const earlier = (message: ChatMessage): boolean =>
+    sentAt !== undefined && !TURN_BUBBLE.test(message.id) && Date.parse(message.timestamp) < sentAt;
+  const settled = new Set(keepPending(pending.filter(earlier), history));
+  const used = new Set<number>();
+  const kept = pending.filter((message) => {
+    if (earlier(message)) return settled.has(message);
+    const wall = TURN_BUBBLE.exec(message.id)?.[1];
+    const since = wall === undefined ? runFrom : Number(wall);
+    if (since === undefined) return true;
+    const text = plainTextOf(message);
+    const hit = history.findIndex(
+      (entry, i) =>
+        !used.has(i) &&
+        entry.role === 'user' &&
+        Date.parse(entry.timestamp) >= since &&
+        plainTextOf(entry) === text,
+    );
+    if (hit < 0) return true;
+    used.add(hit);
+    return false;
+  });
+  return kept.length === pending.length ? pending : kept;
+}
+
+/**
+ * Чистка состояния пузырей по пришедшей истории: в своём прогоне — строгая сверка
+ * (`keepUnarrived`), после него — общее правило со страховкой по времени (`keepPending`), чтобы
+ * пузырь с текстом, который CLI записал иначе, не остался в ленте навсегда.
+ */
+export function cleanPending(
+  pending: ChatMessage[],
+  history: ChatMessage[],
+  run: { running: boolean; runFrom: number | undefined; sentAt?: number },
+): ChatMessage[] {
+  return run.running
+    ? keepUnarrived(pending, history, run.runFrom, run.sentAt)
+    : keepPending(pending, history);
+}

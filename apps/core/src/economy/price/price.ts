@@ -2,7 +2,13 @@ import type { ModelPricing, PricingEntry } from '@agentdeck/contracts';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import type { RoutePrice } from '@agentdeck/contracts/core/routes';
-import { BUILT_IN_ENTRIES, costOf, findEntry, longCacheRate } from '@agentdeck/pricing/pricing';
+import {
+  BUILT_IN_ENTRIES,
+  costOf,
+  findEntry,
+  longCacheRate,
+  modelFactor,
+} from '@agentdeck/pricing/pricing';
 import { RELATIVE_RATES, promptCost, type CacheRates, type UsageLike } from '../cost.ts';
 import type { PricedTurn, PriceTable, SpendTotals, TurnPrice } from './price.types.ts';
 
@@ -20,26 +26,48 @@ export function windowUnits(u: UsageLike, rates: CacheRates = RELATIVE_RATES): n
   return promptCost(u, rates) + u.output * rates.output;
 }
 
-/** Строка прайса или цена шлюза для модели на момент `at`; версия — чем именно оценено. */
+/**
+ * Единицы окна с весом модели: шаг Opus 5.5 тратит окно вдвое быстрее шага Sonnet 5.5 при тех же
+ * токенах. Без множителя пониженный шаг выглядел бы не дешевле потолочного, и сравнение рук
+ * эталона выбора модели меряло бы только раздувание токенов. Множитель — тот же, что у веса окна
+ * панели (`@agentdeck/pricing`), неизвестная модель весит как Opus.
+ */
+export function weightedWindowUnits(
+  u: UsageLike,
+  model: string | null | undefined,
+  rates: CacheRates = RELATIVE_RATES,
+): number {
+  return modelFactor(model) * windowUnits(u, rates);
+}
+
+/**
+ * Строка прайса или цена шлюза для модели на момент `at`; версия — чем именно оценено.
+ * `promptTokens` — размер одного запроса для ступенчатых строк; без него — базовая ступень.
+ */
 export function versionPrice(
   model: string,
   table: PriceTable,
   at: number,
+  promptTokens?: number,
 ): { price: ModelPricing; version: string } | undefined {
   const name = model.toLowerCase();
   // Шлюз назвал цену своей модели точно — она точнее общего прайса (как и в панели).
   const declared =
     table.declared && Object.hasOwn(table.declared, name) ? table.declared[name] : undefined;
   if (declared) return { price: declared, version: `declared:${name}` };
-  const entry = findEntry(model, table.entries ?? BUILT_IN_ENTRIES, at);
+  const entry = findEntry(model, table.entries ?? BUILT_IN_ENTRIES, at, promptTokens);
   return entry ? { price: entry.price, version: versionLabel(entry) } : undefined;
 }
 
-/** У одной модели строки прайса делятся датами (вводная цена) — дата входит в имя версии. */
+/**
+ * У одной модели строки прайса делятся датами (смена цены по расписанию) или ступенью по размеру
+ * запроса — и то и другое входит в имя версии: журнал хранит, по какой строке оценён ход.
+ */
 function versionLabel(entry: PricingEntry): string {
-  if (entry.from) return `${entry.id}@${entry.from}`;
-  if (entry.until) return `${entry.id}..${entry.until}`;
-  return entry.id;
+  const tier = entry.promptAbove !== undefined ? `>${entry.promptAbove}` : '';
+  if (entry.from) return `${entry.id}@${entry.from}${tier}`;
+  if (entry.until) return `${entry.id}..${entry.until}${tier}`;
+  return `${entry.id}${tier}`;
 }
 
 export function priceOf(
@@ -57,7 +85,9 @@ export function priceOf(
   if (unit === 'gpu-time') return { unit: 'tokens', tokens, reason: 'gpu-time' };
   if (unit === 'none') return { unit: 'tokens', tokens, reason: 'no-price' };
   if (model === 'unknown') return { unit: 'tokens', tokens, reason: 'unknown-model' };
-  const found = versionPrice(model, table, at);
+  // Ход — один ответ модели (`sessionId|messageId`), то есть один вызов API: его размер
+  // выбирает ступень цены.
+  const found = versionPrice(model, table, at, usage.input + usage.cacheRead + usage.cacheWrite);
   if (!found) return { unit: 'tokens', tokens, reason: 'unknown-price' };
   const usd = costOf(found.price, {
     input: usage.input,

@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "На Windows судья читает строку codex, opencode, gemini, kimi, cursor, goose и qwen каждой оболочкой, что может её получить, в полную силу",
+    "en": "On Windows the judge reads a codex, opencode, gemini, kimi, cursor, goose or qwen line with every shell that may receive it, at full strength"
+  },
+  "summary": {
+    "ru": "Эти CLI на Windows передают строку PowerShell или cmd, а чтения этих оболочек были догадкой: без разбора вложенных команд и без отметок удаляемых каталогов. Из-за этого, например, «Remove-Item -Recurse -Force -Path .,x» проходило под codex. Теперь переходник каждого CLI называет оболочки, которые могут получить строку, и судья читает каждую из них так же полно, как bash у Claude. Вне Windows оболочки по-прежнему не называются, но чтение PowerShell там понимает «\\» как разделитель пути — так же, как сам PowerShell.",
+    "en": "On Windows these CLIs pass the line to PowerShell or cmd, but the readings of those shells were a guess: no analysis of nested commands and no marks on the directories being deleted. As a result, for example, «Remove-Item -Recurse -Force -Path .,x» passed under codex. Now each CLI's adapter names the shells that may receive the line, and the judge reads each of them as fully as it reads bash for Claude. Outside Windows the shells are still not named, but the PowerShell reading there treats «\\» as a path separator, just as PowerShell itself does."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Удаление корня копии списком («Remove-Item -Recurse -Force -Path .,x») и «rd /s /q .» после «&» внутри одинарных кавычек отказываются для codex, opencode, gemini, kimi, cursor, goose и qwen на Windows. Для codex оболочка берётся из обёртки в одобрении («pwsh.exe -Command '…'»): названный PowerShell доказан и читается один, в полную силу; без обёртки на Windows читаются PowerShell и bash. Для opencode читаются PowerShell и bash; для gemini, kimi, cursor и goose оболочка не доказана, и читаются PowerShell, cmd и bash; для qwen — cmd и bash. Чтение cmd в полную силу идёт до первого перевода строки, потому что «cmd /c» исполняет только первую строку; следующие строки читают bash и, как прежде, догадка cmd. Когда строку может исполнить bash, переносы «\\» склеиваются до разбора, поэтому heredoc и продолжения строк по-прежнему проходят, а «git status» с «git push» на второй строке отказывается.",
+        "en": "Deleting the copy root as a list («Remove-Item -Recurse -Force -Path .,x») and «rd /s /q .» after «&» inside single quotes are refused for codex, opencode, gemini, kimi, cursor, goose and qwen on Windows. For codex the shell comes from the wrapper in the approval («pwsh.exe -Command '…'»): a named PowerShell is proven and read alone, at full strength; without a wrapper on Windows PowerShell and bash are read. For opencode PowerShell and bash are read; for gemini, kimi, cursor and goose the shell is not proven, so PowerShell, cmd and bash are read; for qwen, cmd and bash. cmd is read at full strength only up to the first line break, because «cmd /c» runs just the first line; the following lines are read by bash and, as before, by the cmd guess. When bash may run the text, «\\» continuations are folded before parsing, so heredocs and continued lines still pass while «git status» followed by «git push» on the second line is refused."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Рекурсивное удаление за обёрткой или раннером больше не проходит: «env rm -rf .», «sudo rm -rf .», «nohup rm -rf .», «timeout 5 rm -rf .» и «start rm -rf .» отказываются, как «rm -rf .». Обычные команды с теми же обёртками («timeout 5 rm -rf ./build», «env FOO=1 rm -rf node_modules», «nohup npm test», «sudo apt list», «find … | xargs rm -rf») проходят. Для CLI, чья оболочка не доказана, цели удаления читаются ещё и по тексту без склейки переносов: «rd /s /q \\» с переносом строки и «Remove-Item -Recurse -Force -Path \\» с переносом отказываются, а строки с продолжением «\\» без удаления проходят. Удаление в духе bash, перенесённое на следующую строку («rm -rf build \\» и перенос), под codex без обёртки и opencode тоже отказывается: настоящий PowerShell такую команду не выполнил бы, но оболочка не доказана, и судья выбирает отказ.",
+        "en": "A recursive delete behind a wrapper or a runner no longer passes: «env rm -rf .», «sudo rm -rf .», «nohup rm -rf .», «timeout 5 rm -rf .» and «start rm -rf .» are refused like «rm -rf .». Ordinary commands with the same wrappers («timeout 5 rm -rf ./build», «env FOO=1 rm -rf node_modules», «nohup npm test», «sudo apt list», «find … | xargs rm -rf») pass. For CLIs whose shell is not proven, delete targets are also read on the text without folded line continuations: «rd /s /q \\» followed by a line break and «Remove-Item -Recurse -Force -Path \\» followed by a line break are refused, while lines with a «\\» continuation that delete nothing pass. A bash-style delete continued onto the next line («rm -rf build \\» and a line break) is refused too under codex without a wrapper and opencode: real PowerShell would not run that command, but the shell is not proven, so the judge refuses."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Вне Windows (Linux, macOS) удаление корня через PowerShell больше не проходит: «pwsh -c 'Remove-Item -Recurse -Force -Path \\'» отказывается, как «rm -rf /». PowerShell там читает «\\» как разделитель пути (PowerShell 7.4 в Linux: «\\tmp\\x» — это «/tmp/x»), а судья разбирал такие пути по правилам Linux, где «\\» — обычная буква имени. Теперь каждое слово чтения PowerShell судится так, как его откроет сам PowerShell; строки bash с «\\» («cd '\\'», перенос строки) проходят, как раньше.",
+        "en": "Outside Windows (Linux, macOS) deleting the root through PowerShell no longer passes: «pwsh -c 'Remove-Item -Recurse -Force -Path \\'» is refused like «rm -rf /». PowerShell there reads «\\» as a path separator (PowerShell 7.4 on Linux: «\\tmp\\x» is «/tmp/x»), while the judge resolved such paths by Linux rules, where «\\» is an ordinary name character. Now every word of a PowerShell reading is judged as PowerShell itself would open it; bash lines with «\\» («cd '\\'», a line continuation) pass as before."
+      }
+    }
+  ]
+}

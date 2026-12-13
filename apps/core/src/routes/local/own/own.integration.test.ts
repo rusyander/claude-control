@@ -23,6 +23,7 @@ import {
   type RunnerFile,
 } from './__fixtures__/fake-gpu.ts';
 import { stopLeaseServers } from './__fixtures__/lease-sweep.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * Протокол своего сервера моделей (11 R:PR-04) на НАСТОЯЩИХ процессах: подставной маршрутизатор
@@ -37,7 +38,12 @@ const root = mkdtempSync(join(tmpdir(), 'own-route-'));
 /** Каталоги памяти наборов: по ним уборка находит раннеров, переживших проверку. */
 const vramDirs: string[] = [];
 
-function harness(name: string, mode = 'normal', extra: Partial<OwnRouteOptions> = {}) {
+function harness(
+  name: string,
+  mode = 'normal',
+  extra: Partial<OwnRouteOptions> = {},
+  model: { needBytes?: number } = {},
+) {
   const dir = mkdtempSync(join(root, `${name}-`));
   const vramDir = join(dir, 'vram');
   const workRoot = join(dir, 'leases');
@@ -53,7 +59,23 @@ function harness(name: string, mode = 'normal', extra: Partial<OwnRouteOptions> 
   };
   // Общая подставная память (раннеры по личности, полный прогон 28.10: своя копия по номеру
   // читала чужой процесс раннером — «vram not back: used 3.00 GiB»).
-  const gpu: () => Promise<Fact<GpuMemory>> = fakeGpu(vramDir);
+  const raw = fakeGpu(vramDir);
+  // Рост чужих программ рабочего стола за задачу (прогон P11 15.11): поверх памяти раннеров.
+  // `loadWindow` — чужой рост только на чтении сразу после загрузки (второе чтение аренды).
+  const drift = { bytes: 0, loadWindow: 0 };
+  let reads = 0;
+  const gpu: () => Promise<Fact<GpuMemory>> = async () => {
+    const fact = await raw();
+    reads += 1;
+    const extra = drift.bytes + (reads === 2 ? drift.loadWindow : 0);
+    if (!('value' in fact) || extra === 0) return fact;
+    const devices = fact.value.devices.map((d) => ({
+      ...d,
+      usedBytes: d.usedBytes + extra,
+      ...(d.freeBytes === undefined ? {} : { freeBytes: d.freeBytes - extra }),
+    }));
+    return { value: { ...fact.value, devices } };
+  };
   vramDirs.push(vramDir);
   const events: string[] = [];
   const resources: RouteResource[] = [];
@@ -74,7 +96,7 @@ function harness(name: string, mode = 'normal', extra: Partial<OwnRouteOptions> 
       events.push(`leak:${resources.find((r) => r.rid === rid)?.kind}:${reason}`);
     },
   };
-  const route = createOwnRoute({
+  const options: OwnRouteOptions = {
     server: {
       command: process.execPath,
       leadArgs: [ROUTER],
@@ -85,7 +107,13 @@ function harness(name: string, mode = 'normal', extra: Partial<OwnRouteOptions> 
       },
     },
     models: [
-      { id: 'tiny-model', path: join(dir, 'model.gguf'), sizeBytes: 1 * GIB, contextTokens: 4096 },
+      {
+        id: 'tiny-model',
+        path: join(dir, 'model.gguf'),
+        sizeBytes: 1 * GIB,
+        contextTokens: 4096,
+        ...model,
+      },
     ],
     workRoot,
     gpu,
@@ -94,8 +122,23 @@ function harness(name: string, mode = 'normal', extra: Partial<OwnRouteOptions> 
     settleMs: 2_000,
     loadTimeoutMs: 15_000,
     ...extra,
-  });
-  return { route, record, events, resources, decisions, gpu, runners, liveRunners, calls };
+  };
+  const route = createOwnRoute(options);
+  /** Маршрут нового ядра над тем же каталогом аренд: всё, что он знает, — с диска. */
+  const restarted = () => createOwnRoute({ ...options, slots: createSlotQueue() });
+  return {
+    route,
+    restarted,
+    record,
+    events,
+    resources,
+    decisions,
+    gpu,
+    drift,
+    runners,
+    liveRunners,
+    calls,
+  };
 }
 
 afterAll(async () => {
@@ -145,7 +188,7 @@ describe('local:own route protocol over a fake router with runner children', () 
     const runners = await Promise.all(h.runners().map((r) => identityNow(r.pid)));
     h.events.length = 0;
     const outcome = await h.route.release(lease, h.record);
-    expect(outcome.leaks).toEqual([]);
+    expectNoLeaks(outcome.leaks);
     expect(h.events).toEqual([
       'verified:model-load:server lists no loaded model (1 listed)',
       expect.stringMatching(
@@ -207,7 +250,7 @@ describe('local:own route protocol over a fake router with runner children', () 
     await h.route.release(first, h.record);
     const lease3 = await third;
     expect(await h.liveRunners()).toHaveLength(1);
-    expect((await h.route.release(lease3, h.record)).leaks).toEqual([]);
+    expectNoLeaks((await h.route.release(lease3, h.record)).leaks);
     expect(slots.held('gpu')).toBe(false);
   }, 90_000);
 
@@ -227,8 +270,86 @@ describe('local:own route protocol over a fake router with runner children', () 
     // Сирота держит и cwd: на Windows каталог аренды занят (EBUSY) — тоже утечка, названная.
     expect(h.events[2]).toMatch(/^(verified:tmpdir:lease dir removed|leak:tmpdir:.*EBUSY)/);
     expect(h.events[3]).toMatch(/^leak:model-slot:vram not back/);
+    // Сирота держит весь след загрузки (2 GiB из 2 GiB) — утечка и при правиле половины следа.
+    expect(h.events[3]).toMatch(
+      /excess 2\.00 GiB, load footprint 2\.00 GiB; device 0 excess 2\.00 GiB, footprint 2\.00 GiB; at least half the footprint$/,
+    );
     expect(alive(orphan)).toBe(true);
     process.kill(orphan);
+  }, 60_000);
+
+  it('P11 15.11 desktop drift: the tree is proven stopped and the card is 0.50 GiB above baseline (below half the 2 GiB footprint) → verified, the excess named as not attributable', async () => {
+    const h = harness('drift', 'normal', { settleMs: 600 });
+    const lease = await h.route.acquire({ taskId: 't-drift', model: 'tiny-model' }, h.record);
+    h.drift.bytes = GIB / 2;
+    h.events.length = 0;
+    const outcome = await h.route.release(lease, h.record);
+    expectNoLeaks(outcome.leaks);
+    expect(h.events[1]).toMatch(/^verified:model-server:tree stopped/);
+    expect(h.events[3]).toMatch(
+      /^verified:model-slot:vram back \(drift not attributable\): used 1\.50 GiB vs baseline 1\.00 GiB .*excess 0\.50 GiB, load footprint 2\.00 GiB; device 0 excess 0\.50 GiB, footprint 2\.00 GiB; below half the footprint; not attributable: server tree proven stopped$/,
+    );
+  }, 60_000);
+
+  it('P11 15.11 drift at half the footprint or more stays a leak, naming the numbers', async () => {
+    const h = harness('drift-big', 'normal', { settleMs: 600 });
+    const lease = await h.route.acquire({ taskId: 't-drift2', model: 'tiny-model' }, h.record);
+    h.drift.bytes = GIB;
+    h.events.length = 0;
+    const outcome = await h.route.release(lease, h.record);
+    expect(outcome.leaks).toEqual([
+      {
+        rid: expect.any(String),
+        reason: expect.stringMatching(
+          /^vram not back: used 2\.00 GiB vs baseline 1\.00 GiB .*excess 1\.00 GiB, load footprint 2\.00 GiB.*at least half the footprint$/,
+        ),
+      },
+    ]);
+  }, 60_000);
+
+  it('P11 drift after a core restart: the restored lease keeps the after-load reading and the estimate cap (lease.json), 0.50 GiB → verified as not attributable (review 1h, R3)', async () => {
+    const h = harness('drift-restart', 'normal', { settleMs: 600 });
+    const lease = await h.route.acquire({ taskId: 't-drift3', model: 'tiny-model' }, h.record);
+    h.drift.bytes = GIB / 2;
+    h.events.length = 0;
+    const outcome = await h.restarted().release(lease, h.record);
+    expectNoLeaks(outcome.leaks);
+    expect(h.events).toContainEqual(
+      expect.stringMatching(
+        /^verified:model-slot:vram back \(drift not attributable\): used 1\.50 GiB vs baseline 1\.00 GiB .*excess 0\.50 GiB, load footprint 2\.00 GiB; device 0 excess 0\.50 GiB, footprint 2\.00 GiB; below half the footprint; not attributable: server tree proven stopped$/,
+      ),
+    );
+  }, 60_000);
+
+  it('foreign growth in the load window (+6 GiB) does not loosen the rule: the footprint is capped at the 2 GiB model estimate, an escaped 1 GiB holder stays a leak (review 1h, R2)', async () => {
+    const h = harness('drift-window', 'normal', { settleMs: 600 });
+    h.drift.loadWindow = 6 * GIB;
+    const lease = await h.route.acquire({ taskId: 't-drift4', model: 'tiny-model' }, h.record);
+    h.drift.bytes = GIB;
+    h.events.length = 0;
+    const outcome = await h.route.release(lease, h.record);
+    expect(outcome.leaks).toEqual([
+      {
+        rid: expect.any(String),
+        reason: expect.stringMatching(
+          /^vram not back: used 2\.00 GiB vs baseline 1\.00 GiB .*excess 1\.00 GiB, load footprint 2\.00 GiB \(read 8\.00 GiB, capped at the model estimate\).*at least half the footprint$/,
+        ),
+      },
+    ]);
+  }, 60_000);
+
+  it('a model whose layout the server places itself (needBytes 0): the footprint cap falls back to file + overhead (2 GiB), not 0 — 0.50 GiB drift stays not attributable (review 1i, E)', async () => {
+    const h = harness('drift-nolayout', 'normal', { settleMs: 600 }, { needBytes: 0 });
+    const lease = await h.route.acquire({ taskId: 't-drift5', model: 'tiny-model' }, h.record);
+    h.drift.bytes = GIB / 2;
+    h.events.length = 0;
+    const outcome = await h.route.release(lease, h.record);
+    expectNoLeaks(outcome.leaks);
+    expect(h.events).toContainEqual(
+      expect.stringMatching(
+        /^verified:model-slot:vram back \(drift not attributable\): .*excess 0\.50 GiB, load footprint 2\.00 GiB; device 0 excess 0\.50 GiB, footprint 2\.00 GiB; below half the footprint; not attributable: server tree proven stopped$/,
+      ),
+    );
   }, 60_000);
 
   it('R:PR-04 load failure → acquire throws, everything created is released by the same protocol, slot free', async () => {
@@ -239,7 +360,8 @@ describe('local:own route protocol over a fake router with runner children', () 
       .catch((e) => e);
     expect(String(error)).toMatch(/failed to load tiny-model \(exit 3\)/);
     expect(h.events.filter((e) => e.startsWith('verified:') || e.startsWith('leak:'))).toEqual([
-      'verified:model-load:server lists no loaded model (1 listed)',
+      // Загрузка упала — выгружать нечего: 11583 отвечает 400, список доказывает.
+      'verified:model-load:server lists no loaded model (1 listed; unload answered 400 «model is not running»)',
       expect.stringMatching(/^verified:model-server:tree stopped/),
       'verified:tmpdir:lease dir removed',
       expect.stringMatching(/^verified:model-slot:vram back/),
@@ -254,7 +376,7 @@ describe('local:own route protocol over a fake router with runner children', () 
       .acquire({ taskId: 't5b', model: 'tiny-model', signal: stuck.signal }, next.record)
       .finally(() => clearTimeout(timer));
     expect(slots.held('gpu')).toBe(true);
-    expect((await next.route.release(lease, next.record)).leaks).toEqual([]);
+    expectNoLeaks((await next.route.release(lease, next.record)).leaks);
     expect(slots.held('gpu')).toBe(false);
   }, 60_000);
 });

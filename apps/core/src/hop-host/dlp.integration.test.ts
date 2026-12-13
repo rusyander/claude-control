@@ -78,11 +78,14 @@ describe('DLP-звено (P124) — непрозрачное тело не ух�
     // Адреса контура у сеанса нет вовсе: «мимо звена» идти некуда.
     expect(Object.values(env).join(' ')).not.toContain(stand.stub.baseUrl);
     await stand.host.close();
-    const failed = await ask(reply.port, reply.placeholder, 'anthropic', anthropicBody('hi')).then(
-      () => false,
-      () => true,
+    // Звено закрыло все слушатели (close ждёт каждый), порт свободен — им может успеть завладеть
+    // соседний тест полного прогона и ответить сам (гейт 07.12, Linux: «ответ есть»). Поэтому
+    // проверяется не «никто не ответил», а «ответило не наше звено»: живое звено отдало бы ответ
+    // сценария заглушки, и запрос дошёл бы до контура.
+    const answer = await ask(reply.port, reply.placeholder, 'anthropic', anthropicBody('hi')).catch(
+      () => undefined,
     );
-    expect(failed).toBe(true);
+    expect(answer?.text ?? '').not.toContain('never');
     expect(stand.seen).toHaveLength(0);
   });
 

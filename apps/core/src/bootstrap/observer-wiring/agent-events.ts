@@ -24,6 +24,8 @@ export const isAgentEvent = (event: AdapterEvent): event is AgentEvent =>
 
 /** Пределы схемы журнала (`journal-data.ts`): выдержки и имена. */
 const BRIEF_MAX = 2_000;
+/** Метка запуска в журнале (`agent.spawned.label`): маска, затем обрезка. */
+const LABEL_MAX = 200;
 const BG_EXCERPT_MAX = 500;
 const OUTPUT_FILE_MAX = 1_000;
 const NAME_MAX = 200;
@@ -87,6 +89,7 @@ function rowOf(task: LiveTask, binding: SessionBinding, event: AgentEvent, wall:
           background: event.background,
           depth: event.depth,
           briefExcerpt: excerptOf(mask, event.brief, BRIEF_MAX),
+          label: excerptOf(mask, event.label ?? null, LABEL_MAX),
         },
       };
     case 'agent.ended':

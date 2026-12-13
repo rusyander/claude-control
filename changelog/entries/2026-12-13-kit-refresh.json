@@ -1,0 +1,92 @@
+{
+  "title": {
+    "ru": "Набор: замер ревью, журнал доставки, сита пуша и политика документов выровнены с рабочим слоем",
+    "en": "Kit: review evaluation, the delivery ledger, push sieves and the document policy brought in line with the working layer"
+  },
+  "summary": {
+    "ru": "Набор отставал от рабочего слоя в инструментах ревью и доставки, в ситах пуша и в правилах документов. Перенесены исправления и новые режимы, у каждого переноса свой тест; справочники навыков теперь сверяются с рабочим слоем так же, как сами навыки.",
+    "en": "The kit lagged behind the working layer in its review and delivery tools, push sieves and document rules. Fixes and new modes were ported, each with its own test; skill references are now checked against the working layer the same way the skills themselves are."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Замер ревью по реальным MR (review-eval) искал навык ревью в текущем каталоге и падал на подсчёте. Теперь навык читается рядом с инструментом; добавлены два судьи, отмена спорного случая, замер чужого навыка, отложенные случаи, базовая линия с шумом и защита от утечки ответов в навык — то, что справка навыка уже описывала.",
+        "en": "Review evaluation over real MRs (review-eval) looked for the review skill in the current directory and failed at scoring. The skill is now read beside the tool; two judges, voiding a disputed case, measuring another skill, held-out cases, a baseline with noise and a guard against answers leaking into the skill were added — what the skill's own reference already described."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Сита пуша считали тестом любую папку tests или qa, в том числе внутри исходников, и пропускали код продукта без теста. Теперь тест узнаётся по имени файла (_test.go, test_*.py, *Test.java и подобные) или по тестовой папке вне src.",
+        "en": "Push sieves treated any tests or qa folder as tests, including folders inside sources, and let product code pass without a test. A test is now recognised by its file name (_test.go, test_*.py, *Test.java and the like) or by a test folder outside src."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Подсказка «приведи документацию в порядок» срабатывала на длинном задании, где слово о документах и слово об уборке стояли в разных местах. Теперь оба должны быть в одном предложении.",
+        "en": "The «put the documentation in order» hint fired on a long task text where the word about documents and the word about tidying stood far apart. Both must now be in one sentence."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Правило локальных моделей велело останавливать сервер по имени процесса (taskkill /IM), что закрывало и собственный экземпляр человека. Теперь сервер останавливается по PID, записанному при запуске; общее правило уборки набора запрещает остановку по имени для любого процесса.",
+        "en": "The local model rule said to stop the server by process name (taskkill /IM), which also closed the user's own instance. The server is now stopped by the PID recorded at launch; the kit's general cleanup rule forbids stopping any process by name."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Политика документов получила режим freeze: папка, которую нельзя трогать, проверяется только на секреты, и строгий проход по документам завершается, не задевая её. Режимы keep и freeze больше не стирают списки друг друга.",
+        "en": "The document policy gained a freeze mode: a folder that must not be touched is scanned for secrets only, so a strict documentation pass finishes without touching it. The keep and freeze modes no longer erase each other's lists."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Проверка документов называла файлы, которые не относятся к документации проекта: игнорируемые git (скачанные документы поставщиков, сгенерированные отчёты), архив во вложенной папке .agent и «ссылки» внутри блоков кода. Теперь игнорируемые файлы пропускаются (флаг --include-ignored проверяет и их, число пропущенных видно в шапке), архив освобождён на любой глубине, а ссылки ищутся только в тексте.",
+        "en": "The document check named files that are not project documentation: files ignored by git (downloaded vendor docs, generated reports), an archive in a nested .agent folder and «links» inside code blocks. Ignored files are now skipped (--include-ignored checks them too, the skipped count shows in the header), an archive is exempt at any depth, and links are looked for in prose only."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Журнал доставки отклоняет строку с несуществующим этапом вместо того, чтобы записать её. Быстрое ревью стало критическим: все важные места проверяются полностью, остальное просматривается один раз. Лимит агентов ревью, область проверок перед пушем и проверка «тест должен падать» в навыках доставки совпадают с тем, что проверяют их стражи.",
+        "en": "The delivery ledger refuses a line with a stage that does not exist instead of writing it. A quick review became a critical one: every important place is checked fully, the rest is skimmed once. The review agent cap, the pre-push check scope and the must-fail check in the delivery skills match what their guards enforce."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Подсказка навыка узнаёт просьбу наблюдать за работой вживую («следи за группой», «будь сторожем над сессией», «фиксь всё, что найдёшь») и называет навык watchdog. Описание функций панели («сторож групп не срабатывает», «панель следит за группой»), «следи, чтобы…» и разбор замечаний ревью подсказку не вызывают.",
+        "en": "The skill hint recognises a request to watch work live («watch the group», «be the watchdog over the session», «fix everything you find») and names the watchdog skill. Describing panel features (the group watcher, the panel watching a group), «make sure that…» and review remarks do not trigger it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "В режиме «Ваши и набор панели» навык набора, уступивший одноимённому навыку человека, в сеанс не попадает, а подсказки хуков набора всё равно звали его как agentdeck-kit:<имя> — модель искала навык, которого нет. Теперь подсказки (навык по ситуации, порядок в документах, Figma, проверка, знакомство с проектом, страж публикации ревью) называют тот навык, который сеанс получил, а навык, которого нет ни в наборе, ни у человека, не предлагают.",
+        "en": "In «Yours and the panel kit» a kit skill that yields to the user's same-named skill stays out of the session, yet the kit's hook hints still called it agentdeck-kit:<name>, sending the model to a skill that is not there. The hints (situational skill, documentation order, Figma, checks, project onboarding, the review publishing guard) now name the skill the session actually got, and a skill present neither in the kit nor in the user's layer is not offered."
+      }
+    },
+    {
+      "kind": "internal",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Сверка двойников набора и рабочего слоя охватывает справочники и скрипты навыков: правка такого файла с одной стороны краснит сверку, пока её не перенесут.",
+        "en": "The kit twin check now covers skill references and scripts: editing such a file on one side turns the check red until the change is ported."
+      }
+    }
+  ]
+}

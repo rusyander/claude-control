@@ -1,5 +1,5 @@
 import type { ParsedCommand, ParsedScript, Stdin } from './exec-argv.types.ts';
-import { hole, PROCESS_SUBSTITUTION, variable } from './marks.ts';
+import { hole, parameter, PROCESS_SUBSTITUTION, SUBSTITUTION, variable } from './marks.ts';
 
 /**
  * Строка POSIX-оболочки → простые команды (core-s2 F-02). Разбор как у bash: `\` снимает
@@ -148,7 +148,39 @@ interface Heredoc {
 
 type Pending = 'file' | 'herestring' | 'heredoc' | 'heredoc-dash' | null;
 
-export function parseBash(text: string, mode: BashMode = 'bash'): ParsedScript {
+/**
+ * Значение `$(…)` / обратных кавычек, если его видно из самой строки; иначе дыра `SUBSTITUTION`
+ * (значение — как у `$OUT`, P04). Видно два случая: `pwd` без `cd` в строке — `.`, и `echo X` —
+ * `X` (дыры в X сохраняются: `$(echo *)` остаётся маской, `$(echo ~)` — домом). `pwd` при `cd`
+ * в строке — дыра без тега: каталог меняется, судится там, где слово используют. `git rev-parse
+ * --show-toplevel` не выводится: после `cd` в подкаталог `.` была бы неверной. `script` — текст
+ * верхнего уровня: вложенный разбор не видит `cd` снаружи.
+ */
+function substitutionValue(inner: string, script: string, mode: BashMode, closed: boolean): string {
+  if (!closed || /`|\$\(|\$\{/.test(inner)) return SUBSTITUTION;
+  const parsed = parseBash(inner, mode, script);
+  const only = parsed.commands.length === 1 ? (parsed.commands[0] as ParsedCommand) : null;
+  if (
+    only === null ||
+    parsed.unknown.length > 0 ||
+    only.redirects.length > 0 ||
+    only.stdin !== undefined ||
+    only.pipeOut
+  ) {
+    return SUBSTITUTION;
+  }
+  const [head, ...args] = only.words;
+  if (head === 'pwd' && args.every((a) => a === '-L' || a === '-P')) {
+    return /\b(?:cd|pushd|popd)\b/.test(script) ? hole() : '.';
+  }
+  if (head === 'echo' && args.length === 1) {
+    const value = args[0] as string;
+    if (!value.startsWith('-') && !/[\s\\]/.test(value)) return value;
+  }
+  return SUBSTITUTION;
+}
+
+export function parseBash(text: string, mode: BashMode = 'bash', script = text): ParsedScript {
   const commands: ParsedCommand[] = [];
   const substitutions: string[] = [];
   const unknown: string[] = [];
@@ -209,8 +241,12 @@ export function parseBash(text: string, mode: BashMode = 'bash'): ParsedScript {
     pending = null;
     if (current.words.length || current.redirects.length || current.stdin) {
       if (!current.stdin && nextStdin) current.stdin = nextStdin;
+      if (pipe) current.pipeOut = true;
       commands.push(current);
       nextStdin = undefined;
+    } else if (pipe && commands.length > 0) {
+      // `( find … ) | xargs rm`: звено перед `|` закрыла `)` — вывод группы идёт по трубе.
+      (commands[commands.length - 1] as ParsedCommand).pipeOut = true;
     }
     current = { words: [], redirects: [] };
     if (pipe) nextStdin = { kind: 'pipe' };
@@ -288,8 +324,9 @@ export function parseBash(text: string, mode: BashMode = 'bash'): ParsedScript {
       inWord = true;
       if (next === '(') {
         const end = substitutionEnd(text, i + 2);
-        substitutions.push(text.slice(i + 2, end));
-        word += hole();
+        const inner = text.slice(i + 2, end);
+        substitutions.push(inner);
+        word += substitutionValue(inner, script, mode, text[end] === ')');
         i = end;
         continue;
       }
@@ -297,8 +334,11 @@ export function parseBash(text: string, mode: BashMode = 'bash'): ParsedScript {
         const end = braceEnd(text, i + 2);
         const inner = text.slice(i + 2, end);
         const name = /^[A-Za-z_][A-Za-z0-9_]*$/.test(inner) ? inner : null;
-        if (!name) substitutions.push(...parseBash(inner, mode).substitutions);
-        word += name ? variable(name) : hole();
+        if (!name) substitutions.push(...parseBash(inner, mode, script).substitutions);
+        // Имя в начале (`${TMPDIR:-/tmp}`, `${T%/*}`) уходит в тег: известное значение обход сверит.
+        word += name
+          ? variable(name)
+          : parameter(/^[#!]?([A-Za-z_][A-Za-z0-9_]*)/.exec(inner)?.[1] ?? '');
         i = end;
         continue;
       }
@@ -318,8 +358,9 @@ export function parseBash(text: string, mode: BashMode = 'bash'): ParsedScript {
     }
     if (ch === '`') {
       const end = backtickEnd(text, i + 1);
-      substitutions.push(text.slice(i + 1, end).replace(/\\`/g, '`'));
-      word += hole();
+      const inner = text.slice(i + 1, end).replace(/\\`/g, '`');
+      substitutions.push(inner);
+      word += substitutionValue(inner, script, mode, text[end] === '`');
       inWord = true;
       i = end;
       continue;

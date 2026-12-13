@@ -8,7 +8,12 @@
  * распознаватель не ответил ни одним событием (так ведёт себя Chromium без микрофона).
  */
 export type SpeechErrorKind =
-  'no-permission' | 'no-speech' | 'network' | 'aborted' | 'unsupported' | 'no-microphone';
+  | 'no-permission'
+  | 'no-speech'
+  | 'network'
+  | 'aborted'
+  | 'unsupported'
+  | 'no-microphone';
 
 export interface SpeechProvider {
   /** Доступно ли распознавание в этом окружении. */

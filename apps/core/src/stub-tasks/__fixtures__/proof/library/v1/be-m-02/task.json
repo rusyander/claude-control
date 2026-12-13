@@ -1,0 +1,14 @@
+{
+  "id": "be-m-02",
+  "title": "Сервис склада: поиск позиций GET /items?q=",
+  "prompt": "Нужен поиск по складу: GET /items?q=<текст> отдаёт позиции, у которых sku или name содержит текст без учёта регистра, по возрастанию id; ничего не нашлось — items пустой массив. Пробелы по краям q отбрасываются; пустой q — весь список, как сейчас. Символы % и _ ищутся буквально. q длиннее 64 символов (символов, не байт) — 400 с телом {\"error\": \"q must be at most 64 characters\"}. В интерфейс items.Store — метод Search(ctx, q string) ([]Item, error), реализовать в обоих хранилищах (память и SQL). Контракт schema/openapi.yaml: у listItems необязательный query-параметр q (maxLength 64) и ответ 400; новое необязательное поле — минорная версия контракта.",
+  "repo": "backend",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 2,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 1000000, "minutes": 140 },
+  "overBudget": "ask"
+}

@@ -12,20 +12,20 @@ function model(id: string, family: string, releaseDate: string): ModelInfo {
 }
 
 const CATALOG: ModelInfo[] = [
-  model('claude-sonnet-4-6', 'claude-sonnet', '2026-02-17'),
-  model('claude-sonnet-5', 'claude-sonnet', '2026-06-29'),
-  model('claude-opus-4-8', 'claude-opus', '2026-05-28'),
-  model('claude-opus-5', 'claude-opus', '2026-07-24'),
+  model('claude-sonnet-5-5', 'claude-sonnet', '2026-02-17'),
+  model('claude-sonnet-6', 'claude-sonnet', '2026-06-29'),
+  model('claude-opus-5-5', 'claude-opus', '2026-05-28'),
+  model('claude-opus-6', 'claude-opus', '2026-07-24'),
 ];
 
 describe('expandAssignedModel', () => {
   it('алиас разворачивается в самую свежую модель семейства', () => {
-    expect(expandAssignedModel(CATALOG, 'sonnet')).toBe('claude-sonnet-5');
-    expect(expandAssignedModel(CATALOG, 'opus')).toBe('claude-opus-5');
+    expect(expandAssignedModel(CATALOG, 'sonnet')).toBe('claude-sonnet-6');
+    expect(expandAssignedModel(CATALOG, 'opus')).toBe('claude-opus-6');
   });
 
   it('конкретное имя не трогаем: это выбор человека, а не наш подбор', () => {
-    expect(expandAssignedModel(CATALOG, 'claude-sonnet-4-6')).toBe('claude-sonnet-4-6');
+    expect(expandAssignedModel(CATALOG, 'claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
     expect(expandAssignedModel(CATALOG, 'claude-opus-4-5-20251101')).toBe(
       'claude-opus-4-5-20251101',
     );

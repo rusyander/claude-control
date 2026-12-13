@@ -82,8 +82,15 @@ describe('agentRuns — слово агенту на ходу', () => {
     void agentRuns.start({ chatId: 'st-late', prompt: 'первое', projectPath: '/p' });
     stream.push('{"kind":"session","sessionId":"sess-l","model":"m","tools":0,"seq":1}');
     await settle();
+    // Только запросы этого чата: прогоны прошлых тестов файла переподключаются через ту же
+    // подмену fetch, и в перемешанном порядке (`--sequence.shuffle`) общий счёт ловил их.
     const fetchMock = vi.mocked(fetch);
-    const started = fetchMock.mock.calls.length;
+    const ownCalls = (): number =>
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          String(url).includes('st-late') || String(init?.body ?? '').includes('st-late'),
+      ).length;
+    const started = ownCalls();
     const first = stream;
     post.mockImplementationOnce(async () => {
       first.push('{"kind":"done","costUsd":0,"durationMs":1,"sessionId":"sess-l","seq":2}');
@@ -96,7 +103,7 @@ describe('agentRuns — слово агенту на ходу', () => {
     expect(await agentRuns.steer('st-late', { prompt: 'поздно' })).toBe('queued');
     await settle();
 
-    expect(fetchMock.mock.calls.length - started).toBe(1);
+    expect(ownCalls() - started).toBe(1);
     expect(getRun('st-late').queued).toEqual([]);
     stream.close();
   });
@@ -195,6 +202,105 @@ describe('agentRuns — слово агенту на ходу', () => {
     expect(getRun('st-turn-2').turnAt).toBeUndefined();
     second.close();
     await settle();
+  });
+
+  // core-chat-097 (H2): на границе хода поток начинает новый ход, а перечитанная история приходит
+  // позже — ответ прошлого хода на это время пропадал с экрана. Прогон помнит его до перечитки.
+  it('граница хода уносит ответ прошлого хода с его началом; новый прогон его забывает', async () => {
+    const second = openStream();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(stream.response).mockResolvedValue(second.response),
+    );
+    void agentRuns.start({ chatId: 'st-carry', prompt: 'ход-1', projectPath: '/p' });
+    stream.push(
+      '{"kind":"session","sessionId":"sess-c","model":"m","tools":0,"startedAt":1000,"seq":1}',
+    );
+    stream.push('{"kind":"text","text":"ответ-1","seq":2}');
+    stream.push('{"kind":"nextTurn","prompt":"ход-2","at":5000,"seq":3}');
+    await settle();
+    expect(getRun('st-carry').carried).toEqual({ text: 'ответ-1', from: 1000, at: 5000 });
+    expect(getRun('st-carry').continuesSession).toBe(false);
+
+    // Следующая граница: начало прошлого хода — прежняя граница, а не старт прогона.
+    stream.push('{"kind":"text","text":"ответ-2","seq":4}');
+    stream.push('{"kind":"nextTurn","prompt":"ход-3","at":9000,"seq":5}');
+    await settle();
+    expect(getRun('st-carry').carried).toEqual({ text: 'ответ-2', from: 5000, at: 9000 });
+
+    // Ход без текста и вызовов — переносить нечего, прежний перенос не тянется дальше.
+    stream.push('{"kind":"nextTurn","prompt":"ход-4","at":12000,"seq":6}');
+    await settle();
+    expect(getRun('st-carry').carried).toBeUndefined();
+
+    stream.push('{"kind":"text","text":"ответ-4","seq":7}');
+    stream.push('{"kind":"nextTurn","prompt":"ход-5","at":15000,"seq":8}');
+    stream.push('{"kind":"done","costUsd":0,"durationMs":1,"sessionId":"sess-c","seq":9}');
+    stream.close();
+    await settle();
+    expect(getRun('st-carry').carried).toEqual({ text: 'ответ-4', from: 12000, at: 15000 });
+
+    void agentRuns.start({ chatId: 'st-carry', prompt: 'ход-6', projectPath: '/p' });
+    expect(getRun('st-carry').carried).toBeUndefined();
+    // Второй прогон того же разговора продолжает его: черновик вправе стать разговором посреди хода.
+    expect(getRun('st-carry').continuesSession).toBe(true);
+    second.close();
+    await settle();
+  });
+
+  // Ревью core-chat-097, находка 3: ход из одних вызовов тоже пропадал на границе до перечитки.
+  it('граница хода уносит и вызовы прошлого хода, кроме открытого вопроса', async () => {
+    void agentRuns.start({ chatId: 'st-carry-tools', prompt: 'ход-1', projectPath: '/p' });
+    stream.push(
+      '{"kind":"session","sessionId":"sess-t","model":"m","tools":0,"startedAt":1000,"seq":1}',
+    );
+    stream.push('{"kind":"tool","name":"Bash","id":"b-1","input":{"command":"ls"},"seq":2}');
+    stream.push(
+      '{"kind":"tool","name":"AskUserQuestion","id":"q-1","input":{"questions":[]},"seq":3}',
+    );
+    stream.push('{"kind":"nextTurn","prompt":"ход-2","at":5000,"seq":4}');
+    await settle();
+    expect(getRun('st-carry-tools').carried).toEqual({
+      text: '',
+      tools: [{ name: 'Bash', input: '{"command":"ls"}' }],
+      from: 1000,
+      at: 5000,
+    });
+    stream.close();
+    await settle();
+  });
+
+  // Находка 2: ветка (fork) от черновика получает СВОЙ sessionId только событием session; до него
+  // в прогоне id исходного разговора, и черновик не вправе стать им посреди хода.
+  it('ветка разговора не помечена продолжением: её разговор ещё не известен', async () => {
+    void agentRuns.start({
+      chatId: 'st-fork',
+      prompt: 'правка',
+      projectPath: '/p',
+      sessionId: 'исходный',
+      fork: true,
+    });
+    expect(getRun('st-fork').sessionId).toBe('исходный');
+    expect(getRun('st-fork').continuesSession).toBe(false);
+    stream.close();
+    await settle();
+  });
+
+  // Повторная проверка ревью, N1: метка отправки по часам окна — по ней лента отличает пузыри
+  // этого прогона от пузырей прошлых.
+  it('прогон помнит метку отправки: переданную, иначе момент старта по часам окна', async () => {
+    void agentRuns.start({ chatId: 'st-sent', prompt: 'ход-1', projectPath: '/p', sentAt: 1234 });
+    const given = getRun('st-sent').sentAt;
+    const before = Date.now();
+    void agentRuns.start({ chatId: 'st-sent-2', prompt: 'ход-1', projectPath: '/p' });
+    const stamped = getRun('st-sent-2').sentAt;
+    const after = Date.now();
+    // Поток закрывается до проверок: упавшая проверка не оставляет его открытым до тайм-аута.
+    stream.close();
+    await settle();
+    expect(given).toBe(1234);
+    expect(stamped).toBeGreaterThanOrEqual(before);
+    expect(stamped).toBeLessThanOrEqual(after);
   });
 
   it('запрос «на ходу» отказан — «Передаётся…» сменяется очередью', async () => {

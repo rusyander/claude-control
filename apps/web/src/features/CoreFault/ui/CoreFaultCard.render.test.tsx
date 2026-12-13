@@ -54,12 +54,20 @@ describe('core fault card', () => {
       supervised({
         state: 'fault',
         restarts: 5,
-        lastExit: { code: 3, signal: null, at: '2026-11-02T10:00:00.000Z' },
+        lastExit: {
+          code: 3,
+          signal: null,
+          at: '2026-11-02T10:00:00.000Z',
+          cause: 'exit',
+          limitMs: null,
+        },
         logTail: ['Error: config.json is broken', 'key ••••••'],
       }),
     );
     expect(html).toContain('data-core-fault-view="fault"');
     expect(html).toContain(i18n.t('coreTimeline.fault.exitCode', { code: 3 }));
+    // Код выхода уже назван — отдельной строки причины нет.
+    expect(html).not.toContain('data-core-fault-cause');
     expect(html).toContain('Error: config.json is broken\nkey ••••••');
     expect(html).toContain('data-core-fault-restart');
     expect(html).toContain(i18n.t('coreTimeline.fault.restart'));
@@ -71,11 +79,49 @@ describe('core fault card', () => {
       'core-fault',
       supervised({
         state: 'fault',
-        lastExit: { code: null, signal: null, at: '2026-11-02T10:00:00.000Z' },
+        lastExit: {
+          code: null,
+          signal: null,
+          at: '2026-11-02T10:00:00.000Z',
+          cause: 'vanished',
+          limitMs: null,
+        },
       }),
     );
     expect(html).not.toContain('data-core-fault-exit');
     expect(html).not.toContain('?');
+    expect(html).toContain('data-core-fault-cause="vanished"');
+  });
+
+  it('stopped by the supervisor with an empty log → the cause and its limit are named, not just «wrote nothing»', () => {
+    const at = '2026-11-15T08:08:51.362Z';
+    const noSign = render(
+      'core-fault',
+      supervised({
+        state: 'fault',
+        restarts: 5,
+        lastExit: { code: null, signal: null, at, cause: 'no-sign-of-life', limitMs: 15_000 },
+      }),
+    );
+    expect(noSign).toContain('data-core-fault-cause="no-sign-of-life"');
+    expect(noSign).toContain(i18n.t('coreTimeline.fault.cause.noSignOfLife', { seconds: 15 }));
+    expect(noSign).toContain(i18n.t('coreTimeline.fault.logEmpty'));
+    const hung = render(
+      'core-fault',
+      supervised({
+        state: 'fault',
+        lastExit: { code: null, signal: null, at, cause: 'boot-timeout', limitMs: 180_000 },
+      }),
+    );
+    expect(hung).toContain(i18n.t('coreTimeline.fault.cause.bootTimeout', { seconds: 180 }));
+    const notStarted = render(
+      'core-fault',
+      supervised({
+        state: 'fault',
+        lastExit: { code: null, signal: null, at, cause: 'launch-failed', limitMs: null },
+      }),
+    );
+    expect(notStarted).toContain(i18n.t('coreTimeline.fault.cause.launchFailed'));
   });
 
   it('killed by a signal → the signal is named', () => {
@@ -83,7 +129,13 @@ describe('core fault card', () => {
       'core-fault',
       supervised({
         state: 'fault',
-        lastExit: { code: null, signal: 'SIGKILL', at: '2026-11-02T10:00:00.000Z' },
+        lastExit: {
+          code: null,
+          signal: 'SIGKILL',
+          at: '2026-11-02T10:00:00.000Z',
+          cause: 'exit',
+          limitMs: null,
+        },
       }),
     );
     expect(html).toContain(i18n.t('coreTimeline.fault.exitSignal', { signal: 'SIGKILL' }));

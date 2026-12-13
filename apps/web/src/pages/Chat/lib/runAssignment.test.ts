@@ -18,7 +18,7 @@ describe('runAssignment', () => {
   });
 
   it('разговор из списка главнее прогона', () => {
-    const chat = { assignedModel: 'claude-haiku-4-5', effort: 'low' };
+    const chat = { assignedModel: 'claude-haiku-5-5', effort: 'low' };
     expect(runAssignment(chat, { model: 'sonnet', effort: 'medium' })).toBe(chat);
   });
 

@@ -6,12 +6,11 @@ import {
   moveUp,
   shownMoves,
   type BoardMove,
-  type KeyedRefusal,
 } from '@entities/CoreTask';
 import { Button } from '@shared/ui/button';
 import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
-import { moveRefusalOf } from './cardMoves.lib';
+import { moveReasonText, moveRefusalOf } from './cardMoves.lib';
 
 interface CardMovesProps {
   card: BoardCard;
@@ -26,7 +25,8 @@ interface CardMovesProps {
 
 /**
  * Ходы карточки (D8, P152, P160): кнопки — ровно разрешённые ядром ходы, ни одной сверх. Свободного
- * перетаскивания между колонками стадий нет — стадию двигает журнал задачи. Отказ ядра (409) — его
+ * перетаскивания между колонками стадий нет — стадию двигает журнал задачи (на доске записи
+ * перетаскиваются только во «Входящие», «Очередь» и в отклонённые). Отказ ядра (409) — его
  * причиной и списком того, что разрешено сейчас. Окно на снимке (`stale`) кнопок не рисует: ходы
  * снимка устарели, разрешённое сейчас называет строка отказа.
  */
@@ -37,16 +37,6 @@ export function CardMoves({ card, column, move, onSend, stale = false }: CardMov
   const target = moveTargetOf(card);
   const refusal = move.isError ? boardMoveRefusalOf(move.error) : null;
   const keyed = move.isError ? moveRefusalOf(move.error) : null;
-  // Ход и состояние из прозы ядра — словами интерфейса; незнакомое слово остаётся как есть.
-  const reasonText = (r: KeyedRefusal) =>
-    t(`coreBoard.moves.refusals.${r.key}`, {
-      move: r.values.move
-        ? t(`coreBoard.moves.${r.values.move}`, { defaultValue: r.values.move })
-        : '',
-      state: r.values.state
-        ? t(`coreBoard.entryState.${r.values.state}`, { defaultValue: r.values.state })
-        : '',
-    });
   const send = (to: BoardMoveTo, before?: string) => {
     onSend?.(card);
     move.mutate({ ...target, to, ...(before ? { before } : {}) });
@@ -99,7 +89,7 @@ export function CardMoves({ card, column, move, onSend, stale = false }: CardMov
               title={keyed.raw}
               data-card-move-reason={keyed.key}
             >
-              {t('coreBoard.moves.refused', { reason: reasonText(keyed) })}
+              {t('coreBoard.moves.refused', { reason: moveReasonText(keyed, t) })}
             </Typography>
           )}
           {refusal.allowed && (

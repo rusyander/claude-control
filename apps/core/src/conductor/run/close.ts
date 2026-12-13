@@ -1,6 +1,7 @@
 import type { TaskFoldState } from '../../journal/reduce/reduce.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import * as hook from './hooks.ts';
+import { undeliveredText } from './moves.ts';
 import type { ConductorHooks } from './run.types.ts';
 
 /**
@@ -31,6 +32,6 @@ export async function closeTask(task: LiveTask, close: TaskClose): Promise<void>
     await close.stopSessions();
     await hook.taskEnd(close.hooks, task.taskId, 'ended');
   } catch (err) {
-    close.note?.('task-end.failed', { ended: task.state.ended, error: String(err) });
+    close.note?.('task-end.failed', { ended: task.state.ended, error: undeliveredText(err) });
   }
 }

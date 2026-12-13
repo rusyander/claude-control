@@ -97,3 +97,6 @@ export const agentdeckCorePlugin = {
   meta: { name: 'agentdeck-core' },
   rules: { 'no-absent-in-catch': noAbsentInCatch },
 };
+
+// oxlint (`jsPlugins` в `.oxlintrc.json`) загружает плагин из экспорта по умолчанию.
+export default agentdeckCorePlugin;

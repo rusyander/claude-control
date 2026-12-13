@@ -16,7 +16,7 @@
 export const PROJECT = { name: 'Панель заказов', path: 'C:/work/orders-panel' };
 
 /** Потолок разговора: от него считается и подбор модели, и цена разделения. */
-export const CEILING = { chatModel: 'claude-opus-5', chatEffort: 'high' };
+export const CEILING = { chatModel: 'claude-opus-5-5', chatEffort: 'high' };
 
 /** Каталог моделей: список в шапке чата и в карточке разделения — из него. */
 export const MODELS = {
@@ -26,24 +26,24 @@ export const MODELS = {
   requestedSource: 'models.dev',
   models: [
     {
-      id: 'claude-opus-5',
-      name: 'Claude Opus 5',
+      id: 'claude-opus-5-5',
+      name: 'Claude Opus 5.5',
       family: 'claude-opus',
       vendor: 'anthropic',
       releaseDate: '2026-08-01',
       reasoning: true,
     },
     {
-      id: 'claude-sonnet-4-5',
-      name: 'Claude Sonnet 4.5',
+      id: 'claude-sonnet-5-5',
+      name: 'Claude Sonnet 5.5',
       family: 'claude-sonnet',
       vendor: 'anthropic',
       releaseDate: '2026-05-01',
       reasoning: true,
     },
     {
-      id: 'claude-haiku-4-5',
-      name: 'Claude Haiku 4.5',
+      id: 'claude-haiku-5-5',
+      name: 'Claude Haiku 5.5',
       family: 'claude-haiku',
       vendor: 'anthropic',
       releaseDate: '2026-04-01',

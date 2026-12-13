@@ -5,6 +5,7 @@
  */
 export { commonDir, commonDirSync, workTreeOf, type WorkTreeOf } from './git/common-dir.ts';
 export { changedPaths, diffFileOf, diffUnit } from './git/diff.ts';
+export { checkIgnored, modifiedAtSync } from './git/ignored.ts';
 export { inputDigests } from './git/inputs.ts';
 export { git, gitEnv } from './git/run.ts';
 export { createOnceLinked, listStoreDir, readStoreFile } from './git/store-files.ts';

@@ -104,7 +104,7 @@ function writeSource(root) {
  */
 function writeNeighbours(root) {
   put(join(root, '.codex', 'AGENTS.md'), `${HUMAN_TEXT}\n`);
-  put(join(root, '.codex', 'config.toml'), ['model = "o3"', ''].join('\n'));
+  put(join(root, '.codex', 'config.toml'), ['model = "gpt-6.1-sol"', ''].join('\n'));
   // Метка порядка байтов и окончания Windows: так файл оставляют Блокнот и git.
   put(join(root, '.gemini', 'GEMINI.md'), `${BOM}${HUMAN_TEXT}\r\n`);
   put(join(root, '.gemini', 'settings.json'), JSON.stringify({ theme: 'мой' }));

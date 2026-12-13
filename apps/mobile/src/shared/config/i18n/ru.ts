@@ -8,6 +8,7 @@ import { projectsRu } from './projects/ru.ts';
 import { computersRu } from './computers/ru.ts';
 import { signingRu } from './signing/ru.ts';
 import { coreTaskRu } from './core-task/ru.ts';
+import { deliveryRu } from './delivery/ru.ts';
 
 /**
  * Русский словарь — источник истины. Английский типизирован по нему, поэтому
@@ -299,6 +300,8 @@ export const ru = {
   signing: signingRu,
   // Задачи ядра: список и карточки вопросов (`core-task/`).
   coreTask: coreTaskRu,
+  // Подтверждение доставки записей на компьютер (`delivery/`).
+  delivery: deliveryRu,
 
   git: {
     title: 'Git',

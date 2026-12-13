@@ -103,6 +103,44 @@ function shelfOf<T>(
 /** Причина пустого факта словами: `unknown` несёт свою, `absent` — «нет». */
 const missingOf = (got: Fact<unknown>): string => ('unknown' in got ? got.unknown : 'absent');
 
+/** Предел ожидания первого чтения списков моделей при загрузке: медленный маршрут не держит ядро. */
+export const WARM_MODELS_MS = 5_000;
+
+/**
+ * Загрузка дочитывает списки моделей всех маршрутов ДО первого прохода суда (F-123): суд слота
+ * слияния на `null` («ещё не прочитано») закрывается отказом без повтора, а проход, сам запускающий
+ * чтение, всегда видит `null`. Ожидание ограничено — маршрут, не ответивший за предел, судится
+ * позже по прочитанному (книга отвечает `null`, чтение дойдёт в фоне).
+ */
+export async function warmServedModels(
+  windows: Pick<RouteWindows, 'modelsOf' | 'settled'>,
+  routeIds: readonly string[],
+  boundMs: number = WARM_MODELS_MS,
+): Promise<void> {
+  for (const id of routeIds) windows.modelsOf(id);
+  await settledWithin(windows.settled(), boundMs);
+}
+
+/** Предел ожидания начатых чтений при остановке ядра: тот же порядок, что у загрузки (`WARM_MODELS_MS`). */
+export const STOP_READS_MS = WARM_MODELS_MS;
+
+/**
+ * Ждёт `pending` не дольше `boundMs`; `true` — дождались, `false` — вышел срок (чтение дойдёт в
+ * фоне, а вызывающий идёт дальше). Не отвечающее чтение маршрута без своего срока не держит ни
+ * загрузку, ни остановку (F-144, F-161).
+ */
+export async function settledWithin(pending: Promise<unknown>, boundMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), boundMs);
+  });
+  try {
+    return await Promise.race([pending.then(() => true as const), bound]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function createRouteWindows(deps: RouteWindowsDeps): RouteWindows {
   const retryMs = deps.retryMs ?? WINDOW_RETRY_MS;
   const windows = new Map<string, Shelf<number>>();

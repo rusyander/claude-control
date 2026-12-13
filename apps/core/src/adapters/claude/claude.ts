@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { claudeRunFacts } from '@agentdeck/providers/claude';
 import { envVarsChannels } from '@agentdeck/providers/channels';
-import { tierLadderOf } from '@agentdeck/providers/ladder';
+import { capabilityFactsOf, tierLadderOf } from '@agentdeck/providers/ladder';
 import { CLI_RUN_FACTS } from '@agentdeck/providers/registry';
 import type {
   AdapterCaps,
@@ -45,6 +45,7 @@ import {
 } from './user-layer.ts';
 import { copyParity } from './copy-parity.ts';
 import { dropsUserKeepsProject, personalMemoryExcludes } from './personal-memory.ts';
+import { claudeHumanWrites } from './human-writes.ts';
 import { claudeReadLayer } from './read-layer.ts';
 import { claudeRepoDeny, claudeRepoRules } from './repo-deny.ts';
 import { repoDenyDetail, repoDenyRefusal } from '../sdk-stream/repo-deny.ts';
@@ -52,6 +53,8 @@ import { claudeTrustMark } from './trust.ts';
 import { claudeOwnsTranscript, claudeTranscriptPresent } from './transcript.ts';
 import { localLayerRefusal, localLayerSettings } from './local-layer-carry.ts';
 import { pluginCarryRefusal } from './plugin-carry.ts';
+import { CLAUDE_BUILTIN_AGENT_MODELS } from './builtin-agents.ts';
+import { claudeSubagentModelEnv } from './subagent-env.ts';
 import { readClaudeWindow } from './window.ts';
 
 /**
@@ -198,6 +201,19 @@ export const VENDOR_CREDENTIALS: readonly string[] = [
 ];
 
 /**
+ * Переменная, которой Claude Code разворачивает имя ступени (F-36; сборка 2.1.322: `bb`/`oy`/`xN`/
+ * `nxe` читают `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL` раньше своего каталога; проба
+ * судьи: только `ANTHROPIC_MODEL` — подагент `sonnet` просит `claude-sonnet-5-5`, с ними — модель
+ * адреса). Ключи — ступени лестницы (`modelRungs`), тест сверяет их с ней.
+ */
+export const CLAUDE_RUNG_ALIAS_VARS: Readonly<Record<string, string>> = {
+  opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  fable: 'ANTHROPIC_DEFAULT_FABLE_MODEL',
+};
+
+/**
  * Привязка адреса сеанса. Каждая ДРУГАЯ учётка вендора гасится пустым значением (F-09): пин
  * задачи несёт окружение человека, и `ANTHROPIC_API_KEY` иначе доходил бы до любого Bash
  * модели — то есть до привязанного, не вендорского адреса (проба K7b). Пусто, а не «удалить»:
@@ -219,6 +235,14 @@ export function bindClaudeEndpoint(
   env[facts.baseUrlVar] = endpoint.baseUrl;
   if (facts.keyVar) env[facts.keyVar] = endpoint.key;
   if (facts.modelVar) env[facts.modelVar] = endpoint.model;
+  // Маршрут знает только модель аренды (F-36): подагент `model: sonnet` и фоновые вызовы ступени
+  // идут в неё, а не к имени Claude, на которое локальный сервер ответит 404. Только по просьбе
+  // адреса (`aliasesToLeaseModel`): шлюз и ключ вендора на модели Claude обслуживают ступень сами, и
+  // судья ранжирует её как есть. Не гасится
+  // пустым и там: пустое значение CLI взял бы именем модели (`!== void 0`).
+  if (endpoint.aliasesToModel) {
+    for (const name of Object.values(CLAUDE_RUNG_ALIAS_VARS)) env[name] = endpoint.model;
+  }
   if (limits) {
     const known =
       claudeRunFacts.limitsChannel?.via === 'env' ? claudeRunFacts.limitsChannel.vars : [];
@@ -515,12 +539,34 @@ export function refuseClaude(
 
 export function createClaudeAdapter(options: ClaudeAdapterOptions = {}): SdkAdapter {
   const ladder = tierLadderOf(claudeRunFacts);
+  // Имена ступеней, которые привязка направляет в модель адреса (F-36): каркас SDK полей Claude
+  // не знает — поле ставится на готовый переходник.
+  return Object.assign(adapterOf(options, ladder), { aliasedRungs: CLAUDE_ALIASED_SPELLINGS });
+}
+
+/**
+ * Каждое написание, которое Claude Code 2.1.322 разворачивает через `ANTHROPIC_DEFAULT_*_MODEL`
+ * (`I1`: `trim`, `toLowerCase`, хвост `[1m]` снимается (`Nt`), `opusplan` — через ступень sonnet),
+ * в нижнем регистре: регистр и пробелы судья сводит сам. `default` в разворот не
+ * входит; полный id и прочие имена CLI отправляет как есть.
+ */
+export const CLAUDE_ALIASED_SPELLINGS: readonly string[] = [
+  ...Object.keys(CLAUDE_RUNG_ALIAS_VARS),
+  'opusplan',
+].flatMap((name) => [name, `${name}[1m]`]);
+
+function adapterOf(
+  options: ClaudeAdapterOptions,
+  ladder: ReturnType<typeof tierLadderOf>,
+): SdkAdapter {
+  const capability = capabilityFactsOf(claudeRunFacts);
   return createSdkAdapter(
     {
       id: claudeRunFacts.id,
       caps: CLAUDE_CAPS,
       command: claudeRunFacts.binary.command,
       ...(ladder ? { ladder } : {}),
+      ...(capability ? { capability } : {}),
       transcriptPresent: claudeTranscriptPresent,
       ownsTranscript: claudeOwnsTranscript,
       // `--tools ToolSearch` (справка 2.1.310: «"" to disable all tools»): встроенных нет.
@@ -541,10 +587,17 @@ export function createClaudeAdapter(options: ClaudeAdapterOptions = {}): SdkAdap
         hooks: true,
       },
       echo: true,
+      // `control_request` `set_model` (Agent SDK `query.setModel()`; 2.1.322 отвечает `success` с
+      // моделью): слова человека меняют модель живого разговора со следующего хода.
+      setModel: true,
       bindEndpoint: bindClaudeEndpoint,
       layer: CLAUDE_LAYER,
       readLayer: claudeReadLayer,
+      humanWrites: claudeHumanWrites,
       mcpSource: claudeMcpSource,
+      // Модель подагента (D1): встроенные агенты сборки и окружение выбора модели сеанса.
+      builtInAgentModels: CLAUDE_BUILTIN_AGENT_MODELS,
+      subagentModelEnv: claudeSubagentModelEnv,
       refuse: (spec, layer) => refuseClaude(spec, options, layer),
       plan: planClaude,
       mapPermission: mapClaudePermission,

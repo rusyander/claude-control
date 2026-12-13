@@ -18,6 +18,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { bypassOnboarding } from './bypass-onboarding.mjs';
+import { STAND_NAV_TIMEOUT_MS } from './throwaway-stand.mjs';
 
 const BASE = process.env.APP_URL ?? 'http://localhost:8888';
 const SHOTS = join('.agent', 'screenshots', 'panel-update');
@@ -81,9 +82,15 @@ async function open(browser, { get = null, post, colorScheme = 'light' } = {}) {
 
 const card = (page) => page.locator('[data-panel-update]');
 const dot = (page) => page.locator('[data-nav-dot="history"]');
+// Срок под загруженную машину: в прогоне группы changelog (12.12, рядом три прогона мутантов) карточка
+// не появилась за 20 с, отдельно та же строка прошла. Карточка ждёт ответ настоящего сервера — срок
+// первой страницы, а не утверждение о ней; что карточка показывает, судят строки ниже.
 const goto = async (page) => {
-  await page.goto(`${BASE}/history?tab=changelog`, { waitUntil: 'domcontentloaded' });
-  await card(page).first().waitFor({ timeout: 20000 });
+  await page.goto(`${BASE}/history?tab=changelog`, {
+    waitUntil: 'domcontentloaded',
+    timeout: STAND_NAV_TIMEOUT_MS,
+  });
+  await card(page).first().waitFor({ timeout: 60_000 });
 };
 
 const browser = await chromium.launch();

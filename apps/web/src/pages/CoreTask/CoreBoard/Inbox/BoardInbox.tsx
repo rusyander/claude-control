@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ConfigView } from '@agentdeck/contracts/core/config';
 import { boardMoveRefusalOf } from '@entities/CoreTask';
@@ -10,9 +9,23 @@ import { Typography } from '@shared/ui/typography';
 import { InboxSearch } from '../InboxSearch/InboxSearch';
 import { InboxSources } from '../InboxSources/InboxSources';
 import { inboxSummary } from './inboxBar';
-import { useInboxConfig } from './inboxApi';
+import type { useInboxConfig } from './inboxApi';
 
 const P = 'coreInbox.bar';
+
+/** Открытое окно строки: источники, поиск или ничего. */
+export type InboxDialog = 'sources' | 'search' | null;
+
+interface BoardInboxProps {
+  /** Настройка ядра — один запрос на доску: её же читает фильтр «Входящих». */
+  config: ReturnType<typeof useInboxConfig>;
+  /**
+   * Окно держит доска, не строка: «Открыть источники» есть и у причины карточки «нет репозитория»
+   * в окне карточки.
+   */
+  dialog: InboxDialog;
+  onDialog: (dialog: InboxDialog) => void;
+}
 
 /** Сводка словами: источников нет — так и сказано, иначе счёт, выключенные, опрос, «сами в очередь». */
 function SummaryText({ view }: { view: ConfigView }) {
@@ -31,12 +44,13 @@ function SummaryText({ view }: { view: ConfigView }) {
  * окно источников (раздел `inbox` настройки ядра) и поиск по источнику с заведением выбранного во
  * «Входящие». Окна только пишут записи — задачу стартует ядро, когда человек поставил в очередь.
  */
-export function BoardInbox() {
+export function BoardInbox({ config, dialog: open, onDialog: setOpen }: BoardInboxProps) {
   const { t } = useTranslation();
-  const config = useInboxConfig();
-  const [open, setOpen] = useState<'sources' | 'search' | null>(null);
   const view = config.data;
   const sources = view?.doc.inbox?.sources ?? [];
+  // Перезапрос ошибочной настройки раз в 10 с переводит запрос в «pending» без данных и стирает
+  // ошибку: без этой ветки красная строка на секунду подменялась бы серым «Читаю…» (F-385).
+  const retrying = config.isPending && !config.isError && config.errorUpdateCount > 0;
 
   return (
     <Card
@@ -51,11 +65,12 @@ export function BoardInbox() {
           </Typography>
           <Typography
             variant="caption"
-            color={config.isError ? 'danger' : 'subtle'}
+            color={config.isError || retrying ? 'danger' : 'subtle'}
             as="p"
             data-board-inbox-summary
           >
-            {config.isLoading && t(`${P}.loading`)}
+            {config.isLoading && !retrying && t(`${P}.loading`)}
+            {retrying && t(`${P}.retrying`)}
             {config.isError &&
               t(`${P}.unavailable`, { reason: boardMoveRefusalOf(config.error).reason })}
             {view && <SummaryText view={view} />}

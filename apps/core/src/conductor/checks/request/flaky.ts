@@ -3,6 +3,7 @@ import type {
   CheckEntry,
   CheckRecord,
   CheckRequest,
+  QuarantineEntry,
   Verdict,
 } from '@agentdeck/contracts/core/records';
 import { afterRecord, quarantineAdd } from '../../../verifier/flaky/index.ts';
@@ -13,9 +14,27 @@ import { journal, move, requested } from './journal.ts';
 import type { Gathered, Held, ServiceState } from './request.types.ts';
 import { runOnce } from './run-once.ts';
 
+/** Карантин доказанных переходов; ответ называет, записан ли он. */
+export function quarantineNote(
+  s: ServiceState,
+  req: CheckRequest,
+  names: string,
+  add: readonly QuarantineEntry[],
+): string {
+  const { deps } = s;
+  const q = deps.quarantine?.(req);
+  if (!q || !deps.writeQuarantine) return `flaky: ${names}; quarantine not wired`;
+  if (!('value' in q)) return `flaky: ${names}; quarantine unread (${why(q)})`;
+  deps.writeQuarantine(req, quarantineAdd(q.value, add));
+  return `flaky: ${names} quarantined`;
+}
+
 /**
  * Красный раннер тестов с фильтром (G4): те же упавшие тесты, тем же ключом, ≤2 раз, под той же
  * арендой. Зелёный повтор — запись единицы `pass-flaky` с номерами повторов и карантин сразу.
+ * Проверка на весь набор (CI без своего `filter`, повтор шаблоном `retry`) сразу не повторяется ни
+ * на какой дороге (F11): её повтор — дельта с базой после итога, по пакетам и кусками под предел
+ * командной строки (`targetedChain`). Сразу он шёл без пакета, всеми именами одной командой.
  */
 export async function flakyChain(
   s: ServiceState,
@@ -27,6 +46,7 @@ export async function flakyChain(
   held: Held,
 ): Promise<CheckAnswer | null> {
   const { deps } = s;
+  if (entry.filter === undefined) return null;
   if (!('value' in g.store) || !('value' in g.key)) return null;
   const store = g.store.value;
   const original = store.record(first.recordId);
@@ -108,11 +128,7 @@ export async function flakyChain(
     data: { checkRunId: runId, recordId: written.value },
   });
   move(s, req, runId, 'record', 'running', 'recorded');
-  const q = deps.quarantine?.(req);
-  let quarantined = `flaky: ${names} quarantined`;
-  if (!q || !deps.writeQuarantine) quarantined = `flaky: ${names}; quarantine not wired`;
-  else if (!('value' in q)) quarantined = `flaky: ${names}; quarantine unread (${why(q)})`;
-  else deps.writeQuarantine(req, quarantineAdd(q.value, plan.quarantine));
+  const quarantined = quarantineNote(s, req, names, plan.quarantine);
   return {
     kind: 'ran',
     recordId: written.value,

@@ -1,5 +1,6 @@
 import type { JournalDataV1, JournalLine } from '@agentdeck/contracts/core/journal';
 import type { TaskFoldStage5, TaskFoldState, UsageTotals } from './reduce.types.ts';
+import { own } from '../../lib/own.ts';
 
 /**
  * Свёртка видов журнала этапа 5 (план s5 §1, свёртка v7): расход хода, окно маршрута, бюджеты,
@@ -34,10 +35,6 @@ export function initialStage5(): TaskFoldStage5 {
     bases: [],
     routesSet: null,
   };
-}
-
-function own<T>(map: Record<string, T>, key: string): T | undefined {
-  return Object.hasOwn(map, key) ? map[key] : undefined;
 }
 
 /** Ключ строки расхода: messageId уникален только в разговоре одной сессии. */

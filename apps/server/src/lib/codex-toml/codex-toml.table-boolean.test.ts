@@ -9,7 +9,7 @@ import { setCodexTableBoolean, UnrecognizedFormatError } from './codex-toml.ts';
  * дописанная наугад секция.
  */
 describe('setCodexTableBoolean', () => {
-  const src = `model = "gpt-5"
+  const src = `model = "gpt-6.1-sol"
 
 [marketplaces.qa-mkt]
 source_type = "local"

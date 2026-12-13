@@ -4,12 +4,14 @@ import { LEAD_PROFILES, type LeadSettingsPatch } from '@agentdeck/contracts/core
 import { failureOf } from '@entities/CoreTask';
 import { Button } from '@shared/ui/button';
 import { Card } from '@shared/ui/card';
+import { ConfigWarnings } from '@shared/ui/config-warnings';
 import { SelectField } from '@shared/ui/select-field';
 import { Stack } from '@shared/ui/stack';
 import { Typography } from '@shared/ui/typography';
 import { useCoreConfig } from '../../api/launchApi';
 import { useSaveLead } from '../../api/leadSettingsApi';
 import {
+  delegationWith,
   effectiveWith,
   leadChanged,
   MACHINE_SCOPE,
@@ -20,6 +22,7 @@ import {
   withProfile,
   type LeadScope,
 } from '../../model/leadSettings';
+import { fusionWith } from '../../model/fusionPlanners';
 import { FailureNote } from '../FailureNote/FailureNote';
 import { LeadAdvanced } from './LeadAdvanced';
 import { LearnedReset } from './LearnedReset';
@@ -68,6 +71,8 @@ export function LeadSettingsCard({ scope, onScope, seen }: LeadSettingsCardProps
   };
 
   const effective = useMemo(() => effectiveWith(view, scope, patch), [view, scope, patch]);
+  const delegation = useMemo(() => delegationWith(view, scope, patch), [view, scope, patch]);
+  const fusion = useMemo(() => fusionWith(view, scope, patch), [view, scope, patch]);
   const problems = patchProblems(patch);
   const changed = leadChanged(view, scope, patch);
   const scopes = scopeKeys(view, seen);
@@ -87,6 +92,12 @@ export function LeadSettingsCard({ scope, onScope, seen }: LeadSettingsCardProps
             {t(`${P}.hint`)}
           </Typography>
         </Stack>
+        {/* Пока настройка читается, поля закрыты — причина названа, а не только серые галочки. */}
+        {config.isPending && (
+          <Typography variant="caption" color="muted" as="p" data-lead-config-loading>
+            {t(`${P}.configLoading`)}
+          </Typography>
+        )}
         {config.isError && (
           <Typography variant="caption" color="danger" as="p" data-lead-config-error>
             {t(`${P}.configError`)}
@@ -140,6 +151,8 @@ export function LeadSettingsCard({ scope, onScope, seen }: LeadSettingsCardProps
           <LeadAdvanced
             patch={patch}
             effective={effective}
+            delegation={delegation}
+            fusion={fusion}
             cap={sessionSlotsOf(view)}
             scope={scope}
             disabled={!view || save.isPending}
@@ -181,6 +194,7 @@ export function LeadSettingsCard({ scope, onScope, seen }: LeadSettingsCardProps
             {t(`${P}.saved`)}
           </Typography>
         )}
+        {save.isSuccess && !save.isPending && <ConfigWarnings warnings={save.data.warnings} />}
         {save.isError && (
           <div data-lead-refused>
             <FailureNote failure={failureOf(save.error)} />

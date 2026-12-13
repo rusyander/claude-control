@@ -1,0 +1,14 @@
+{
+  "id": "py-s-01",
+  "title": "Отчёт на Python: вывод в CSV",
+  "prompt": "Отчёт tools/report (python -m report ledger.json [--month YYYY-MM]) печатает только текстовую таблицу. Нужна опция --format text|csv, по умолчанию text (вывод как сейчас). В csv: первая строка account,currency,in,out,net, дальше по строке на счёт в том же порядке, суммы — целые минорные единицы (как в aggregate), без заголовка-названия; поле с запятой или кавычкой экранируется по правилам CSV. --month работает и с csv; за месяц без проводок — одна строка заголовка. Неизвестный формат — ошибка разбора аргументов (код 2). Пример вызова — в README отчёта.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

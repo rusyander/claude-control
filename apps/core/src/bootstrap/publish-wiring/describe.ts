@@ -8,11 +8,20 @@ import { unitMessageOf } from './compose.ts';
 
 /**
  * Описание MR единицы из журнала (05 §Push and MR): заголовок задачи, требования с вердиктом,
- * связанные MR остальных единиц (P76). Детерминировано по журналу: то же состояние — тот же хеш
+ * связанные MR остальных единиц (P76), разрушающие файлы исходящего дерева. Детерминировано по
+ * журналу и этому дереву: то же состояние — тот же хеш
  * тела, поэтому правка тела соседнего MR уходит только когда появился новый MR.
  */
 
-export function describeUnit(task: LiveTask, unitId: string): { title: string; body: string } {
+/**
+ * `destructive` — файлы с разрушающими операторами миграций в исходящем дереве единицы (находки
+ * сит, которые готовность раскрывает, а не отказывает): журнал их не держит, их приносит вызывающий.
+ */
+export function describeUnit(
+  task: LiveTask,
+  unitId: string,
+  destructive: readonly string[],
+): { title: string; body: string } {
   const st = task.state;
   const linked = Object.keys(st.units)
     .filter((id) => id !== unitId)
@@ -27,15 +36,22 @@ export function describeUnit(task: LiveTask, unitId: string): { title: string; b
       .map((r) => ({ text: r.text, verdict: r.verdict, checks: [] })),
     linked,
     testing: [],
+    destructive,
   });
 }
 
-/** Тела уже открытых MR остальных единиц — с новым списком связанных (правка через outbox). */
+/**
+ * Тела уже открытых MR остальных единиц — с новым списком связанных (правка через outbox).
+ * `destructiveOf` — разрушающие файлы единицы; `null` — не прочитались: тело тогда не трогается,
+ * иначе правка сняла бы раздел, который человек должен видеть до слияния (её перепишет
+ * собственная попытка той единицы).
+ */
 export async function syncSiblingBodies(
   task: LiveTask,
   deps: { forge: ForgePort; outbox: OutboxPort },
   url: string,
   repoKey: string,
+  destructiveOf: (unitId: string) => Promise<readonly string[] | null>,
 ): Promise<void> {
   // Порт форжа — одного репозитория; MR единиц другого репозитория правит их собственная попытка.
   for (const [id, unit] of Object.entries(task.state.units)) {
@@ -45,7 +61,9 @@ export async function syncSiblingBodies(
     // MR, который создала не эта задача (ответы ревьюерам получили его личность от задачи-
     // источника, 05:77): заголовок и описание — того, кто его открыл; ответ их не переписывает.
     if (!Object.hasOwn(task.state.actions, mr.actionId)) continue;
-    const d = describeUnit(task, id);
+    const destructive = await destructiveOf(id);
+    if (destructive === null) continue;
+    const d = describeUnit(task, id, destructive);
     await syncMrBody(deps, { url, iid: mr.mrIid, title: d.title, body: d.body });
   }
 }

@@ -1,5 +1,6 @@
 import { acpContentText } from '../acp-input.ts';
-import type { CoreToolClass, PermissionAsk, RawToolCall } from '../adapter.types.ts';
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
+import type { CoreToolClass, PermissionAsk, RawToolCall, ShellName } from '../adapter.types.ts';
 import { argvExact } from '../argv-exact.ts';
 import { commandArgv } from '../shell-argv.ts';
 
@@ -20,8 +21,12 @@ const NET_TOOLS = new Set(['FetchURL']);
 const SUBAGENT_TOOLS = new Set(['Agent', 'AgentSwarm']);
 const CONVERSATION_TOOLS = new Set(['TodoList', 'AskUserQuestion', 'ExitPlanMode']);
 
-/** Встроенные инструменты Kimi по классам ядра (хук ядра судит по ним). */
-export const KIMI_TOOL_NAMES: Record<CoreToolClass, string[]> = {
+/**
+ * Встроенные инструменты Kimi по классам ядра (хук ядра судит по ним). Класса `subagent` нет:
+ * спрятать инструмент от модели Kimi ядру нечем, субагента исполнителя под ведением держит отказ
+ * судьи `lead-worker`.
+ */
+export const KIMI_TOOL_NAMES: Record<Exclude<CoreToolClass, 'subagent'>, string[]> = {
   write: ['Write'],
   edit: ['Edit', 'Write'],
   shell: [SHELL_TOOL],
@@ -56,16 +61,26 @@ export function fillKimiInput(call: Record<string, unknown>): Record<string, unk
   }
 }
 
-export function mapKimiPermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить команду Kimi: на Windows какая именно — не доказано, читаются все
+ * три в полную силу. `undefined` — не названа: вне Windows судья читает по имени инструмента.
+ */
+export function kimiShells(os: OsKind = currentOs()): readonly ShellName[] | undefined {
+  return os === 'win32' ? ['powershell', 'cmd', 'bash'] : undefined;
+}
+
+export function mapKimiPermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const { tool, input } = raw;
   if (tool === SHELL_TOOL) {
     const command = text(input.command);
     const argv = commandArgv(command);
+    const shells = kimiShells(os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: exact(command),
+      ...(shells ? { shells } : {}),
       tool,
       display: command,
     };

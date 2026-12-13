@@ -28,7 +28,9 @@ export interface KillTargets {
  * цель не назвать (имя образа, шаблон, подстановка, группа процессов).
  */
 export type KillVerdict =
-  { kind: 'own' } | { kind: 'targets'; targets: KillTargets } | { kind: 'unknown' };
+  | { kind: 'own' }
+  | { kind: 'targets'; targets: KillTargets }
+  | { kind: 'unknown' };
 
 const NUMBER = /^\d{1,7}$/;
 const PORT = /^\d{1,5}$/;

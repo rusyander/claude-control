@@ -232,6 +232,14 @@ describe('вердикт группы из блока «Тесты»', () => {
     // Кейс задет зоной, а не путём, — своих файлов нет, и список остаётся целым.
     const byArea = testCase('auth-009', { area: 'billing' });
     expect(stale([byArea], branch)).toContain('web/page.tsx');
+    // 20.11: кейс задет правкой своего автотеста — список называет этот файл, а не весь дифф.
+    const byScript = testCase('auth-010', {
+      codePaths: ['src/auth/session.ts'],
+      automation: { status: 'automated', file: 'tools/qa/check-login.mjs' },
+    });
+    const scriptText = stale([byScript], [...branch, 'tools/qa/check-login.mjs']);
+    expect(scriptText).toContain('tools/qa/check-login.mjs');
+    expect(scriptText).not.toContain('web/page.tsx');
   });
 
   it('Ф23: прогон после последней правки — засчитан', () => {

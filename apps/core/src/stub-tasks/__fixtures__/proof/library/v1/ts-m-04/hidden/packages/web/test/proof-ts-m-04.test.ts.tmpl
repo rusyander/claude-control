@@ -1,0 +1,73 @@
+import type { Account } from '@ledgerly/core-lib';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mount } from '../src/app.ts';
+import { readAmount } from '../src/components/transferForm.ts';
+import { createState } from '../src/state.ts';
+
+const accounts: Account[] = [
+  { id: 'a', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+describe('readAmount with a locale', () => {
+  it('ru takes a comma or a dot before the decimals', () => {
+    expect(readAmount('12,5', 'ru')).toBe(1250);
+    expect(readAmount(' 0,07 ', 'ru')).toBe(7);
+    expect(readAmount('12.50', 'ru')).toBe(1250);
+    expect(readAmount('40', 'ru')).toBe(4000);
+  });
+
+  it('ru still refuses three decimals and junk', () => {
+    for (const bad of ['1,999', '1,2,3', ',5', '12,', 'abc', '']) expect(readAmount(bad, 'ru'), bad).toBeNull();
+  });
+
+  it('en keeps the dot only', () => {
+    expect(readAmount('12.5', 'en')).toBe(1250);
+    expect(readAmount('12,5', 'en')).toBeNull();
+    expect(readAmount('12.5')).toBe(1250);
+  });
+});
+
+/** The browser half is replaced at its edge: a root that records listeners and a FormData over a plain map. */
+function fakeRoot() {
+  const handlers: ((event: Event) => void)[] = [];
+  const root = {
+    innerHTML: '',
+    addEventListener: (_type: string, handler: (event: Event) => void) => handlers.push(handler),
+    removeEventListener: () => undefined,
+  };
+  const submit = (fields: Record<string, string>) => {
+    vi.stubGlobal(
+      'FormData',
+      class {
+        get(name: string) {
+          return fields[name] ?? null;
+        }
+      },
+    );
+    for (const handler of handlers) handler({ preventDefault: () => undefined, target: {} } as unknown as Event);
+  };
+  return { root: root as unknown as HTMLElement, submit };
+}
+
+describe('the mounted form reads amounts in the store locale', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a ru user posts 12,50 as 1250 minor units', () => {
+    const store = createState(accounts, 'ru');
+    const { root, submit } = fakeRoot();
+    mount(root, store, () => '2026-05-01');
+    submit({ from: 'a', to: 'b', amount: '12,50', memo: '' });
+    const entries = store.get().ledger.entries;
+    expect(entries).toHaveLength(2);
+    expect(entries.map((e) => Math.abs(e.amount.amountMinor))).toEqual([1250, 1250]);
+  });
+
+  it('an en user typing a comma posts nothing', () => {
+    const store = createState(accounts, 'en');
+    const { root, submit } = fakeRoot();
+    mount(root, store, () => '2026-05-01');
+    submit({ from: 'a', to: 'b', amount: '12,50', memo: '' });
+    expect(store.get().ledger.entries).toHaveLength(0);
+  });
+});

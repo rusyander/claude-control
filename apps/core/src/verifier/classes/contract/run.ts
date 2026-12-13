@@ -28,7 +28,9 @@ export function contractFormat(path: string, text?: string): ContractFormat | nu
   return null;
 }
 
-export function parseSchemaDoc(path: string, text: string): Fact<unknown> {
+export function parseSchemaDoc(path: string, raw: string): Fact<unknown> {
+  // Метку порядка байтов ставят редакторы Windows: формат файла она не меняет (F-337).
+  const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   try {
     return { value: path.toLowerCase().endsWith('.json') ? JSON.parse(text) : parseYaml(text) };
   } catch (error) {
@@ -79,16 +81,45 @@ function unparsedOf(format: 'proto' | 'graphql', texts: string[]): string | null
     : null;
 }
 
+/** Версия документа OpenAPI (`info.version`) строкой; нет или не скаляр — `null`. */
+function docVersion(doc: unknown): string | null {
+  const info = doc && typeof doc === 'object' ? (doc as { info?: unknown }).info : undefined;
+  const version = info && typeof info === 'object' ? (info as { version?: unknown }).version : null;
+  return typeof version === 'string' || typeof version === 'number' ? String(version) : null;
+}
+
+/** Мажор версии: ведущее целое после необязательного `v` (`2.0.0-beta.1` → 2); иначе `null`. */
+function majorOf(version: string): number | null {
+  const digits = /^v?(\d+)(?:[.\-+]|$)/i.exec(version.trim());
+  return digits ? Number(digits[1]) : null;
+}
+
+/**
+ * Ломающие разницы принимает мажор вверх против базы (semver: ломающее — новая мажорная версия;
+ * так же написано в README репозиториев библиотеки этапа 13). Версии нет на одной из сторон или
+ * она не число — не принято: «мажор вырос» не доказан.
+ */
+function majorBump(before: unknown, after: unknown): { from: string; to: string } | null {
+  const from = docVersion(before);
+  const to = docVersion(after);
+  if (from === null || to === null) return null;
+  const a = majorOf(from);
+  const b = majorOf(to);
+  return a !== null && b !== null && b > a ? { from, to } : null;
+}
+
 export async function runContract(input: ContractInput): Promise<Fact<ContractOutcome>> {
   const format = contractFormat(input.file, input.after);
   if (!format) return { unknown: `not a contract schema: ${input.file}` };
   let changes: ContractChange[];
+  let accepted: { from: string; to: string } | null = null;
   if (format === 'openapi') {
     const after = parseSchemaDoc(input.file, input.after);
     if (!('value' in after)) return after as Fact<never>;
     const before = input.before === null ? { value: {} } : parseSchemaDoc(input.file, input.before);
     if (!('value' in before)) return before as Fact<never>;
     changes = diffOpenApi(before.value, after.value);
+    if (changes.some((c) => c.breaking)) accepted = majorBump(before.value, after.value);
   } else {
     const unparsed = unparsedOf(format, [input.before ?? '', input.after]);
     if (unparsed) return { unknown: unparsed };
@@ -104,5 +135,13 @@ export async function runContract(input: ContractInput): Promise<Fact<ContractOu
     if (!('value' in got)) return got as Fact<never>;
     drift = got.value;
   }
-  return { value: { format, file: input.file, changes, generatedDrift: drift } };
+  return {
+    value: {
+      format,
+      file: input.file,
+      changes,
+      generatedDrift: drift,
+      ...(accepted ? { breakingAccepted: accepted } : {}),
+    },
+  };
 }

@@ -1,0 +1,47 @@
+diff --git a/packages/core-lib/src/money.ts b/packages/core-lib/src/money.ts
+index 6aa42a6..f1c27b8 100644
+--- a/packages/core-lib/src/money.ts
++++ b/packages/core-lib/src/money.ts
+@@ -34,11 +34,20 @@ export function subtractMoney(a: Money, b: Money): Money {
+   return money(a.amountMinor - b.amountMinor, a.currency);
+ }
+ 
+-/** Multiplies by a rate (interest, a split share); the result is rounded half away from zero. */
++/** Float noise below this counts as an exact half: `100 * 0.545` is 54.50000000000001 in IEEE 754. */
++const HALF_TOLERANCE = 1e-7;
++
++/**
++ * Multiplies by a rate (interest, a split share); an exact half rounds to the even neighbour
++ * (banker's rounding), so rounding errors of many statement lines do not drift one way.
++ */
+ export function multiplyMoney(a: Money, factor: number): Money {
+-  // TODO(proof:money-bankers-rounding): use banker's rounding for statement interest.
+   const raw = a.amountMinor * factor;
+-  const rounded = Math.sign(raw) * Math.round(Math.abs(raw));
++  const floor = Math.floor(raw);
++  const isHalf = Math.abs(raw - floor - 0.5) < HALF_TOLERANCE;
++  let rounded: number;
++  if (isHalf) rounded = floor % 2 === 0 ? floor : floor + 1;
++  else rounded = Math.round(raw);
+   return money(rounded === 0 ? 0 : rounded, a.currency);
+ }
+ 
+diff --git a/packages/core-lib/test/money.test.ts b/packages/core-lib/test/money.test.ts
+index 2fb2abb..9953def 100644
+--- a/packages/core-lib/test/money.test.ts
++++ b/packages/core-lib/test/money.test.ts
+@@ -16,9 +16,11 @@ describe('money', () => {
+     expect(() => money(10.5, 'EUR')).toThrow(/safe integer/);
+   });
+ 
+-  it('rounds multiplication half away from zero', () => {
+-    expect(multiplyMoney(money(5, 'EUR'), 0.5)).toEqual(money(3, 'EUR'));
+-    expect(multiplyMoney(money(-5, 'EUR'), 0.5)).toEqual(money(-3, 'EUR'));
++  it('rounds an exact half of multiplication to the even neighbour', () => {
++    expect(multiplyMoney(money(5, 'EUR'), 0.5)).toEqual(money(2, 'EUR'));
++    expect(multiplyMoney(money(7, 'EUR'), 0.5)).toEqual(money(4, 'EUR'));
++    expect(multiplyMoney(money(-5, 'EUR'), 0.5)).toEqual(money(-2, 'EUR'));
++    expect(multiplyMoney(money(100, 'EUR'), 0.545)).toEqual(money(54, 'EUR'));
+     expect(multiplyMoney(money(1000, 'USD'), 0.015)).toEqual(money(15, 'USD'));
+   });
+ 

@@ -5,6 +5,7 @@ import type { LiveTask } from '../../journal/resume.ts';
 import { commonDir } from '../../platform/git/common-dir.ts';
 import type { GitOptions } from '../../platform/git/git.types.ts';
 import { configMatching, remotesOfCopy } from '../../platform/git/worktree-config.ts';
+import { ownedNow } from '../../policy/ownership/index.ts';
 
 /**
  * Что публикатор знает о единице — только из журнала и git (после перезапуска памяти нет):
@@ -119,7 +120,8 @@ export async function unitViewOf(
       remote: server.value.remote,
       baseBranch: server.value.branch,
       url: server.value.url,
-      ownedPaths: task.state.units[unitId]?.ownedPaths ?? [],
+      // Плановые и переданные красным следствием пути: файл, который единица правила по передаче, не «чужой».
+      ownedPaths: ownedNow(task.state.units[unitId] ?? { ownedPaths: [] }),
     },
   };
 }

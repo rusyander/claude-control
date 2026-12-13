@@ -75,7 +75,11 @@ const MODEL_FILES: ModelFile[] = [
     human: ['writePanelAgentConversation'],
   },
   { path: join(SRC, 'domains/chat/panel-preamble.ts') },
-  { path: join(SRC, 'domains/integrations/links.ts'), human: ['requirePath'] },
+  // Отказы записи привязки — кодированные фразы сервера, человек читает их переводом клиента.
+  {
+    path: join(SRC, 'domains/integrations/links.ts'),
+    human: ['requirePath', 'requireKnownPins'],
+  },
   { path: join(SRC, 'domains/provider-check/steps-assistant.ts') },
   { path: join(SRC, 'domains/resources/ResourceAssistant.ts'), human: ['assistStructure'] },
   { path: join(SRC, 'domains/project-tests/convention/convention.ts') },

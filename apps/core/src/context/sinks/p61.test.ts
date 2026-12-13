@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckAnswer } from '@agentdeck/contracts/core/records';
-import { modelCheck, type ModelCheckContext } from '../../conductor/checks/model-tool.ts';
+import {
+  checkTool,
+  modelCheck,
+  type ModelCheckContext,
+} from '../../conductor/checks/model-tool.ts';
 import { unitDiff } from '../../conductor/model-tools/unit-diff.ts';
 import { buildBrief } from '../brief/brief.ts';
 import type { BriefPart } from '../brief/brief.types.ts';
@@ -40,6 +44,7 @@ const ctx: ModelCheckContext = {
   registryUnits: ['pkg'],
   changedUnits: ['pkg'],
   packageChecks: ['unit'],
+  registryChecks: ['unit'],
   known,
 };
 
@@ -61,8 +66,7 @@ describe('P61 — a planted secret never reaches a model sink', () => {
       unitId: 'u1',
       baseRef: 'main',
       files: [{ path: '.env', added: 1, deleted: 0, binary: false, diff: `+${planted}` }],
-      requirements: [{ id: 'r', ordinal: 1, text: `use ${FILE_SECRET}`, verdict: 'unknown' }],
-      records: [],
+      records: [{ checkId: 'unit', unit: `use ${FILE_SECRET}`, state: 'recorded', recordId: null }],
       known,
     });
     noSecret(got.text);
@@ -81,7 +85,7 @@ describe('P61 — a planted secret never reaches a model sink', () => {
     const reply = await modelCheck(
       {
         requestCheck: async () => answer,
-        logPath: () => null,
+        log: () => ({ unknown: 'no store' }),
       } as unknown as Parameters<typeof modelCheck>[0],
       { checkId: 'unit' },
       ctx,
@@ -90,6 +94,63 @@ describe('P61 — a planted secret never reaches a model sink', () => {
     noSecret(reply.excerpt);
     noSecret(reply.reason ?? '');
     noSecret(JSON.stringify(reply.units));
+  });
+
+  // Журнал записи: 300 строк, ключи — в строках 152 (в окне чтения) и 290 (в хвосте).
+  const logRows = Array.from({ length: 300 }, (_, n) =>
+    n === 152 || n === 290 ? `row ${n} ${planted}` : `row ${n}`,
+  );
+  const logService = {
+    requestCheck: async (): Promise<CheckAnswer> => ({
+      kind: 'ran',
+      recordId: 'rec-2',
+      checkRunId: '0192f000-0000-7000-8000-0000000000cc',
+      verdict: { kind: 'fail', reason: 'red' },
+      exit: 1,
+      failing: [],
+    }),
+    log: () => ({ value: `${logRows.join('\n')}\n` }),
+  } as unknown as Parameters<typeof modelCheck>[0];
+
+  it('check log tail (red unit, no failing names): masked before the cut, no file path in the reply', async () => {
+    const reply = await modelCheck(logService, { checkId: 'unit' }, ctx);
+    expect(reply.units[0]?.failing).toEqual([]);
+    expect(reply.units[0]?.logTail).toContain('row 299');
+    expect(reply.units[0]?.tailFrom).toBe(260);
+    noSecret(reply.excerpt);
+    noSecret(JSON.stringify(reply));
+    expect(reply.excerpt).toContain('read on: check {"recordId":"rec-2","from":260}');
+    expect(JSON.stringify(reply)).not.toMatch(/logPath|\.log\.gz/);
+  });
+
+  it('check {recordId, from}: the window starts at line K, is masked, and next is the line after it', async () => {
+    const got = await checkTool(logService, { recordId: 'rec-2', from: 150 }, ctx);
+    expect(got).toMatchObject({ recordId: 'rec-2', from: 150, next: 230 });
+    if (!('text' in got)) throw new Error('window expected');
+    expect(got.text.split('\n')[0]).toBe('row 150');
+    expect(got.text.split('\n')).toHaveLength(80);
+    expect(got.text).toContain('row 152 ');
+    noSecret(JSON.stringify(got));
+    const end = await checkTool(logService, { recordId: 'rec-2', from: 290 }, ctx);
+    expect(end).toMatchObject({ from: 290, next: null });
+    noSecret(JSON.stringify(end));
+  });
+
+  it('an unreadable log is refused with a reason that carries no store path, in the tail and in the read', async () => {
+    const broken = {
+      ...logService,
+      log: () => ({
+        unknown: String.raw`log of rec-2: ENOENT C:\repo\.git\agentdeck-verify\v2\logs\33\rec-2.log.gz`,
+      }),
+    } as unknown as Parameters<typeof modelCheck>[0];
+    const run = await modelCheck(broken, { checkId: 'unit' }, ctx);
+    expect(run.units[0]?.logTail).toBeNull();
+    expect(run.excerpt).toContain('log unreadable: ');
+    const read = await checkTool(broken, { recordId: 'rec-2' }, ctx);
+    expect(read).toMatchObject({ verdict: 'no-verdict' });
+    for (const text of [run.excerpt, JSON.stringify(run), JSON.stringify(read)]) {
+      expect(text).not.toMatch(/\.git|agentdeck-verify|\.log\.gz/);
+    }
   });
 
   it('unit_diff', async () => {

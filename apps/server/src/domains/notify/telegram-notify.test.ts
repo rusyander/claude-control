@@ -444,4 +444,111 @@ describe('Конец хода — «Задача закрыта» или «Аг�
     await quiet();
     expect(bodies).toHaveLength(0);
   });
+
+  /**
+   * Сессия вне панели (терминал, VS Code) после короткого хода стоит и ждёт
+   * человека, а он не у окна: личный мост владельца звал при любой длине.
+   * Порог длительности держит только «Задача закрыта» и чаты панели.
+   */
+  describe('ход вне панели, который ждёт человека', () => {
+    const ASKS = 'Схема готова.\n\nПрименить миграцию к базе разработки?';
+    const half = 0.5;
+
+    it('30 с вне панели, ответ спрашивает — «Агент ждёт вас» уходит сразу', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5)(done(half, { outside: true, answer: ASKS }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1));
+      expect(String(bodies[0]!.text).split('\n')[0]).toBe(
+        '<b>⏳ Агент ждёт вас · 📁 shop · VS Code · Починить вход</b>',
+      );
+    });
+
+    it('20 с вне панели — без строки «шёл 0 мин»: длительность меньше минуты не пишется', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5)(done(20 / 60, { outside: true, answer: ASKS }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1));
+      expect(String(bodies[0]!.text)).toContain('Применить миграцию к базе разработки?');
+      expect(String(bodies[0]!.text)).not.toContain('шёл');
+    });
+
+    it('30 с вне панели, задача закрыта — тишина: итог ждёт порога', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5)(done(half, { outside: true }));
+      await quiet();
+      expect(bodies).toHaveLength(0);
+    });
+
+    it('30 с в чате панели, ответ спрашивает — тишина: человек у панели', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5)(done(half, { answer: ASKS }));
+      await quiet();
+      expect(bodies).toHaveLength(0);
+    });
+
+    it('«Когда звать» выключено (порог 0) — вне панели тоже тишина', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(0)(done(half, { outside: true, answer: ASKS }));
+      await quiet();
+      expect(bodies).toHaveLength(0);
+    });
+  });
+
+  /**
+   * Свой мост агента в Telegram (хук в настройках Claude Code) сам пишет
+   * «агент ждёт ответа» о сессиях вне панели: тогда карточка панели о том же
+   * ходе — дубль, и панель молчит при любой длине хода. Итог «Задача закрыта»
+   * и чаты панели мост не трогает.
+   */
+  describe('ход вне панели при своём мосте агента в Telegram', () => {
+    const ASKS = 'Схема готова.\n\nПрименить миграцию к базе разработки?';
+
+    it('30 с вне панели, мост уже написал о ходе — тишина, справка спрошена по сессии', async () => {
+      const bodies = stubSend([okReply()]);
+      const asked: string[] = [];
+      const bridgeNoted = (sessionId: string) => (asked.push(sessionId), true);
+      notifier(5, { bridgeNoted })(done(0.5, { outside: true, answer: ASKS }));
+      await quiet();
+      expect(bodies).toHaveLength(0);
+      expect(asked).toEqual([done(0.5, { outside: true }).chatId]);
+    });
+
+    it('12 мин вне панели, ответ спрашивает — тоже тишина: длина хода не меняет, кто пишет', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5, { bridgeNoted: () => true })(done(12, { outside: true, answer: ASKS }));
+      await quiet();
+      expect(bodies).toHaveLength(0);
+    });
+
+    it('12 мин вне панели, задача закрыта — «Задача закрыта» уходит: мост о ней не пишет', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5, { bridgeNoted: () => true })(done(12, { outside: true }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1));
+      expect(String(bodies[0]!.text).split('\n')[0]).toContain('Задача закрыта');
+    });
+
+    it('чат панели, 12 мин, ответ спрашивает — «Агент ждёт вас» уходит: мост о чатах панели не знает', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5, { bridgeNoted: () => true })(done(12, { answer: ASKS }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1));
+      expect(String(bodies[0]!.text).split('\n')[0]).toContain('Агент ждёт вас');
+    });
+
+    it('проверка моста упала — считается, что моста нет: карточка уходит', async () => {
+      const bodies = stubSend([okReply()]);
+      const broken = () => {
+        throw new Error('settings unreadable');
+      };
+      notifier(5, { bridgeNoted: broken })(done(0.5, { outside: true, answer: ASKS }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1));
+    });
+
+    it('мост стоит, но о ходе промолчал («Жду отмашки» — не его правило) — «Агент ждёт вас» шлёт панель', async () => {
+      const bodies = stubSend([okReply()]);
+      notifier(5, { bridgeNoted: () => false })(
+        done(0.5, { outside: true, answer: 'Миграция готова.\n\nЖду отмашки, чтобы применить.' }),
+      );
+      await vi.waitFor(() => expect(bodies).toHaveLength(1));
+      expect(String(bodies[0]!.text).split('\n')[0]).toContain('Агент ждёт вас');
+    });
+  });
 });

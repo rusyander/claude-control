@@ -5,7 +5,7 @@
 // Measured on Cyrillic (the share of Cyrillic letters); other scripts are not judged.
 // Kill-switch: AGENTDECK_KIT_LANG_GUARD=0 (CLAUDE_LANG_GUARD=0 honoured).
 import { readFileSync } from 'node:fs';
-import { isAgentDoc, cyrillicShare } from './agent-doc.mjs';
+import { isAgentDoc, cyrillicShare, isSmallEdit, editParts, writtenText } from './agent-doc.mjs';
 import { hygieneDisabled } from './doc-policy.mjs';
 
 const MIN_LETTERS = 100; // below this, a diff is too small to judge
@@ -42,7 +42,7 @@ export default function languageGuard(input) {
   if (!isAgentDoc(filePath)) return null;
   if (hygieneDisabled(filePath)) return null; // user said hands off this project
 
-  const written = String(ti.content ?? ti.new_string ?? '');
+  const written = writtenText(input); // a MultiEdit: every part's new text, joined
   if (!written) return null;
   if (LANG_MARK.test(written)) return null;
 
@@ -58,18 +58,23 @@ export default function languageGuard(input) {
   if (onDisk !== null && LANG_MARK.test(onDisk)) return null;
 
   // An Edit's fragment carries no fence of its own: what it replaces decides whether it is payload data.
+  // A MultiEdit passes only when EVERY part replaces fence content.
+  const parts = editParts(input);
   if (
     tmp &&
     onDisk !== null &&
     ti.content == null &&
-    insideMachineFence(onDisk, String(ti.old_string ?? ''))
+    parts.length > 0 &&
+    parts.every((e) => insideMachineFence(onDisk, String(e?.old_string ?? '')))
   )
     return null;
 
   // The file was ALREADY in another language before this write: it is someone else's doc, or a project
   // convention we did not set. Some projects forbid touching their SKILL.md/CLAUDE.md at all.
   // Converting it is the user's call, not ours — ask instead of forcing a rewrite.
+  // A small Edit (agent-doc.mjs isSmallEdit) passes: the file keeps its language either way.
   if (onDisk !== null && isRussianProse(judged(onDisk, tmp))) {
+    if (isSmallEdit(input)) return null;
     return {
       decision: 'ask',
       reason:

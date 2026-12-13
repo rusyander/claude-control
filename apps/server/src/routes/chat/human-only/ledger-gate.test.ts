@@ -16,7 +16,7 @@ import { ROUTE_LEDGER } from '../../panel-agent/capability-ledger/capability-led
 import type { RouteLedger } from '../../panel-agent/capability-ledger/capability-ledger.types.ts';
 import { gateModeOf, humanOnly, type HumanOnlyDeps } from './human-only.ts';
 import { setPanelDirs } from './human-only-deps.ts';
-import type { PanelDirs } from './throwaway-stand.ts';
+import { osTempRoots, type PanelDirs } from './throwaway-stand.ts';
 import {
   gateHumanRoutes,
   hasStrictGate,
@@ -150,7 +150,9 @@ const savedEnv = {
 };
 
 beforeAll(async () => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ledger-gate-')));
+  // Дом — в temp учётной записи ОС, а не в `tmpdir()`: шов одноразового стенда верит только ему, а
+  // TEMP прогона бывает на рабочем томе (`V:\tmp\cc\…`) — тогда сборка «как есть» получала 403.
+  home = realpathSync(mkdtempSync(join(osTempRoots()[0] ?? tmpdir(), 'cc-ledger-gate-')));
   const config = join(home, '.claude');
   mkdirSync(config, { recursive: true });
   writeFileSync(join(config, 'settings.json'), '{}');

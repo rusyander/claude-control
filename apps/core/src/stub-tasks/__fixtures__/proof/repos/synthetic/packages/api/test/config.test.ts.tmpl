@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import { readConfig } from '../src/config.ts';
+
+describe('config and health', () => {
+  it('falls back to defaults', () => {
+    expect(readConfig({})).toEqual({ port: 8080, host: '127.0.0.1', bodyLimit: 65536 });
+  });
+
+  it('reads overrides and refuses junk', () => {
+    expect(readConfig({ LEDGERLY_PORT: '9000', LEDGERLY_HOST: '0.0.0.0' }).port).toBe(9000);
+    expect(() => readConfig({ LEDGERLY_PORT: 'eighty' })).toThrow('LEDGERLY_PORT must be a positive integer');
+    expect(() => readConfig({ LEDGERLY_BODY_LIMIT: '-1' })).toThrow(/LEDGERLY_BODY_LIMIT/);
+  });
+
+  it('answers health with the injected clock', () => {
+    const app = createApp([], () => new Date('2026-05-01T10:00:00Z'));
+    expect(app.handle({ method: 'GET', path: '/health', query: new URLSearchParams(), body: undefined })).toEqual({
+      status: 200,
+      body: { status: 'ok', time: '2026-05-01T10:00:00.000Z' },
+    });
+  });
+});

@@ -1,0 +1,31 @@
+{
+  "model": "gpt-6.1-sol",
+  "input": [
+    {
+      "type": "custom_tool_call",
+      "id": "ctc_01a1e41b-af90-7a42-b8c5-9d80d8eafada",
+      "call_id": "probe_code",
+      "name": "exec",
+      "input": "try { const r = await tools[\"exec_command\"]({\"cmd\":\"node \\\"C:\\\\probe\\\\probe\\\\probe-env.mjs\\\"\"}); text(typeof r === 'string' ? r : (r?.output ?? JSON.stringify(r))); } catch (e) { text(String(e)); }\ntry { text(\"AGENTDECK-PROBE-TOOLS-SEEN=\" + ALL_TOOLS.map((t) => t.name).join(',')); } catch (e) { text(String(e)); }"
+    },
+    {
+      "type": "custom_tool_call_output",
+      "id": "ctco_01a1e41b-b224-74d0-8eb8-6e4d2e8e0640",
+      "call_id": "probe_code",
+      "output": [
+        {
+          "type": "input_text",
+          "text": "Script completed\nWall time 0.6 seconds\nOutput:\n"
+        },
+        {
+          "type": "input_text",
+          "text": "AGENTDECK-PROBE-ENV-SAYS=AGENTDECK-PROBE-ENV-7d3315"
+        },
+        {
+          "type": "input_text",
+          "text": "AGENTDECK-PROBE-TOOLS-SEEN=apply_patch,clock__curr_time,create_goal,exec_command,get_goal,list_mcp_resource_templates,list_mcp_resources,mcp__agentdeck_probe__agentdeck_probe_marker,read_mcp_resource,update_goal,view_image,write_stdin"
+        }
+      ]
+    }
+  ]
+}

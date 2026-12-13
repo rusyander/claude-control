@@ -7,7 +7,8 @@ import { api } from '../../shared/api/client';
  * обычным сообщением, теми же моделью и правами).
  */
 export type RestartOutcome =
-  ({ mode: 'started' } & HandoffStarted) | { mode: 'requested'; prompt: string };
+  | ({ mode: 'started' } & HandoffStarted)
+  | { mode: 'requested'; prompt: string };
 
 /** Перезапуск разговора Claude; 409 — прогон ещё идёт. */
 export function restartChat(

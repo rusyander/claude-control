@@ -118,7 +118,7 @@ describe('Codex TOML: хирургическая запись сохраняет
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   const CONFIG = `# Codex config
-model = "gpt-5"
+model = "gpt-6.1-sol"
 approval_policy = "on-request"
 
 # существующий MCP-сервер
@@ -146,7 +146,7 @@ web_search = true
 
     // Ключи и комментарии вне mcp_servers сохранены байт-в-байт.
     expect(text).toContain('# Codex config');
-    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     expect(text).toContain('approval_policy = "on-request"');
     expect(text).toContain('[tools]');
     expect(text).toContain('web_search = true');
@@ -245,7 +245,7 @@ web_search = true
     deleteProviderMcpServer(targetFor(filePath), 'existing', backupDir);
 
     const text = readFileSync(filePath, 'utf8');
-    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     expect(text).toContain('[tools]');
     const parsed = asToml(text);
     expect(Object.keys(parsed.mcp_servers)).toEqual(['added']);
@@ -253,7 +253,7 @@ web_search = true
 
   it('http-сервер пишется через url + http_headers (без transport-ключа, без env)', () => {
     const filePath = join(root, 'config.toml');
-    writeFileSync(filePath, 'model = "gpt-5"\n', 'utf8');
+    writeFileSync(filePath, 'model = "gpt-6.1-sol"\n', 'utf8');
     upsertProviderMcpServer(
       targetFor(filePath),
       null,
@@ -296,7 +296,7 @@ web_search = true
 
   it('непарсящийся TOML → отказ записи (fail-closed), файл не тронут', () => {
     const filePath = join(root, 'config.toml');
-    const broken = 'model = "gpt-5\n[mcp_servers.x\ncommand =';
+    const broken = 'model = "gpt-6.1-sol\n[mcp_servers.x\ncommand =';
     writeFileSync(filePath, broken, 'utf8');
 
     expect(() =>
@@ -604,7 +604,7 @@ describe('OpenCode JSON (ключ mcp): local/remote ↔ stdio/http, чужие 
 
   const OPENCODE_CONFIG = {
     $schema: 'https://opencode.ai/config.json',
-    model: 'anthropic/claude-sonnet-4',
+    model: 'anthropic/claude-sonnet-5-5',
     agents: { build: { model: 'x' } },
     mcp: {
       local1: {
@@ -673,7 +673,7 @@ describe('OpenCode JSON (ключ mcp): local/remote ↔ stdio/http, чужие 
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
 
     expect(parsed.$schema).toBe('https://opencode.ai/config.json');
-    expect(parsed.model).toBe('anthropic/claude-sonnet-4');
+    expect(parsed.model).toBe('anthropic/claude-sonnet-5-5');
     expect(parsed.agents).toEqual({ build: { model: 'x' } });
     expect(parsed.mcp.added).toEqual({
       type: 'local',
@@ -779,7 +779,7 @@ describe('OpenCode JSON (ключ mcp): local/remote ↔ stdio/http, чужие 
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
     expect(parsed.mcp.local1).toEqual(OPENCODE_CONFIG.mcp.local1);
     expect(parsed.mcp.remote1).toEqual(OPENCODE_CONFIG.mcp.remote1);
-    expect(parsed.model).toBe('anthropic/claude-sonnet-4');
+    expect(parsed.model).toBe('anthropic/claude-sonnet-5-5');
   });
 
   it('удаление сервера: прочие ключи файла и второй сервер целы', () => {

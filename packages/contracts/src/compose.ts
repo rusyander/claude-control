@@ -12,7 +12,13 @@ export type ComposeAction = 'up' | 'stop' | 'restart' | 'down' | 'down-volumes';
 
 /** Состояние контейнера сервиса; `absent` — сервис описан, но контейнера ещё нет. */
 export type ComposeServiceState =
-  'running' | 'exited' | 'created' | 'restarting' | 'paused' | 'dead' | 'absent';
+  | 'running'
+  | 'exited'
+  | 'created'
+  | 'restarting'
+  | 'paused'
+  | 'dead'
+  | 'absent';
 
 /** Опубликованный порт: `127.0.0.1:5433 → 5432/tcp`. */
 export interface ComposePort {

@@ -26,6 +26,12 @@ export const taskBoardEntrySchema = z.strictObject({
 /** Чат перехвата (`chat@1` в копии единицы) знает, чью единицу он ведёт: по нему конец чата. */
 export const takeoverOfSchema = z.strictObject({ taskId: uuidv7, unitId: uuidv7 });
 
+/**
+ * Носитель доработки (P162): чью законченную задачу он дорабатывает словом человека. Шаг ответа
+ * такого носителя идёт и без открытых нитей — работа в слове человека, а не в нитях MR.
+ */
+export const reworkOfSchema = z.strictObject({ taskId: uuidv7 });
+
 export const JOURNAL_DATA_S12 = {
   /** Перехват открыт: конвейер задачи стоит, единицу ведёт человек в копии `copy`. */
   'task.takeover': z.strictObject({

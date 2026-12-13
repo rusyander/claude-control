@@ -19,6 +19,7 @@ import { ownDir, ownOptions } from './local/own/__fixtures__/own-options.ts';
 import { createOwnRoute } from './local/own/own.ts';
 import { createSlotQueue } from './local/own/slot.ts';
 import { createStubRoute } from './stub/stub.ts';
+import { expectNoLeaks } from './__fixtures__/no-leaks.ts';
 
 /**
  * Адрес выдаётся по снимку, начатому ПОСЛЕ вопроса: «жив» из кэша такта живости — не ответ
@@ -103,7 +104,7 @@ describe('endpoint reads liveness fresh — a server dead inside the tick gets n
     } finally {
       gone.clear();
     }
-    expect((await route.release(lease, rec().record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, rec().record)).leaks);
   }, 60_000);
 
   it('local:own: alive cached in the tick, then the keeper gone from the table while /health answers → null + dead refusal', async () => {

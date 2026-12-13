@@ -55,7 +55,8 @@ export type { StubScriptSource } from './stub-config.ts';
  * ресурса `stub-server` несёт всё для возврата: адрес, диалект, pid и время старта. Перезапущенное
  * ядро отдаёт журнальную аренду в `endpoint()` — маршрут возвращается к тому же серверу, второго не
  * поднимает. Освобождение — остановка дерева по личности (pid + старт: чужой процесс с тем же pid
- * не задет) и ЧТЕНИЕ, что порт свободен; иначе утечка. Чистая остановка ядра — `shutdown()`:
+ * не задет) и ЧТЕНИЕ, что порт свободен; занят — утечка, только если держатель отвечает нашим rid
+ * (занявший освобождённый номер сосед — не утечка). Чистая остановка ядра — `shutdown()`:
  * снимает все серверы маршрута, вернувшиеся тоже; падение ядра их оставляет.
  */
 
@@ -180,8 +181,13 @@ async function answersAsOwner(origin: string, owner: string): Promise<boolean> {
   return 'value' in read && read.value === owner;
 }
 
+/** Id маршрута заглушки по имени сценария — общие части ядра берут его отсюда (P108). */
+export function stubRouteId(name: string): string {
+  return `stub:${name}`;
+}
+
 export function createStubRoute(options: StubRouteOptions): StubRoute {
-  const id = `stub:${options.name}`;
+  const id = stubRouteId(options.name);
   // Сервер работает в папке маршрута, а не настройки: относительный путь модуля сценария
   // нашёл бы там другой файл или ничего.
   const script = options.script;
@@ -369,18 +375,30 @@ export function createStubRoute(options: StubRouteOptions): StubRoute {
     if (report.unknown) reasons.push(`server stop unproven: ${report.unknown}`);
     else if (report.residual.length > 0)
       reasons.push(`server residual: ${report.residual.map((p) => p.pid).join(', ')}`);
-    // Сверка по миру: порт снова берётся — сервер закрыт; не берётся — кто-то его держит.
+    // Сверка по миру: порт снова берётся — сервер закрыт. Не берётся — спрашиваем держателя:
+    // утечка только если на пути личности отвечает НАШ rid. Освобождённый номер ОС тут же отдаёт
+    // соседу (чужой `listen(0)`, исходящее соединение), и голое «занят» записало бы утечку
+    // сервера, которого уже нет. Чужой владелец или молчание — порт у соседа, наш сервер его
+    // отпустил (остановка дерева выше уже доказана).
+    let portFact = `port ${held.port} free after close`;
     try {
       const probe = await bind(held.port);
       await probe.close();
     } catch (error) {
-      reasons.push(
-        `port ${held.port} still bound after close: ${(error as { code?: string }).code ?? String(error)}`,
-      );
+      const code = (error as { code?: string }).code ?? String(error);
+      const holder = code === 'EADDRINUSE' ? await ownerOf(held.origin) : undefined;
+      if (!holder || ('value' in holder && holder.value === held.rid))
+        reasons.push(
+          `port ${held.port} still bound after close: ${code}${holder ? `, ${STUB_IDENTITY_PATH} answers our owner ${held.rid}` : ''}`,
+        );
+      else
+        portFact = `port ${held.port} taken by another holder after close (${
+          'value' in holder ? `owner ${String(holder.value)}` : holder.unknown
+        })`;
     }
     if (reasons.length > 0) return leak(reasons.join('; '));
     const count = report.targeted.length;
-    const fact = `server stopped (${count} process${count === 1 ? '' : 'es'}), port ${held.port} free after close`;
+    const fact = `server stopped (${count} process${count === 1 ? '' : 'es'}), ${portFact}`;
     await record.verified(resource.rid, fact);
     outcome.verified.push({ rid: resource.rid, fact });
     return outcome;

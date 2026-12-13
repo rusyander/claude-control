@@ -1,0 +1,42 @@
+import unittest
+
+from report.aggregate import AccountTotals, monthly_totals
+from report.loader import Entry
+
+
+def entry(account: str, minor: int, day: str, currency: str = "EUR") -> Entry:
+    return Entry(f"{account}-{day}-{minor}", account, minor, currency, day)
+
+
+ENTRIES = [
+    entry("cash", -2500, "2026-02-10"),
+    entry("card", 2500, "2026-02-10"),
+    entry("card", -1525, "2026-03-02"),
+    entry("cash", 1525, "2026-03-02"),
+]
+
+
+class AggregateTest(unittest.TestCase):
+    def test_all_months(self):
+        rows = monthly_totals(ENTRIES)
+        self.assertEqual([r.account_id for r in rows], ["card", "cash"])
+        self.assertEqual((rows[0].inflow, rows[0].outflow, rows[0].net), (2500, 1525, 975))
+        self.assertEqual(rows[1].net, -975)
+
+    def test_one_month(self):
+        rows = monthly_totals(ENTRIES, "2026-03")
+        self.assertEqual(
+            rows,
+            [AccountTotals("card", "EUR", 0, 1525), AccountTotals("cash", "EUR", 1525, 0)],
+        )
+
+    def test_empty_month(self):
+        self.assertEqual(monthly_totals(ENTRIES, "2025-12"), [])
+
+    def test_mixed_currency_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "cash mixes EUR and USD"):
+            monthly_totals([entry("cash", 1, "2026-01-01"), entry("cash", 1, "2026-01-02", "USD")])
+
+
+if __name__ == "__main__":
+    unittest.main()

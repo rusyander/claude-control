@@ -1,0 +1,69 @@
+diff --git a/packages/cli/src/args.ts b/packages/cli/src/args.ts
+index 828588f..e6e87f6 100644
+--- a/packages/cli/src/args.ts
++++ b/packages/cli/src/args.ts
+@@ -36,9 +36,13 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
+   return { command, flags, json: flags.json === 'true', lang };
+ }
+ 
+-/** `12.5` → 1250 minor units; at most two decimals, never a float in the ledger. */
+-export function parseAmount(text: string): number {
+-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text);
++/**
++ * `12.5` → 1250 minor units; at most two decimals, never a float in the ledger.
++ * With `ru` the decimal separator may also be a comma (`12,5`).
++ */
++export function parseAmount(text: string, lang: Lang = 'en'): number {
++  const pattern = lang === 'ru' ? /^(\d+)(?:[.,](\d{1,2}))?$/ : /^(\d+)(?:\.(\d{1,2}))?$/;
++  const match = pattern.exec(text);
+   if (!match) throw new Error(`not an amount: ${text}`);
+   const whole = Number(match[1]);
+   const fraction = Number((match[2] ?? '').padEnd(2, '0'));
+diff --git a/packages/cli/src/commands/transfer.ts b/packages/cli/src/commands/transfer.ts
+index 4166f85..3a13a5d 100644
+--- a/packages/cli/src/commands/transfer.ts
++++ b/packages/cli/src/commands/transfer.ts
+@@ -20,7 +20,7 @@ export function transferCommand(
+   if (!source) {
+     return { ledger, ok: false, output: t(args.lang, 'transfer.rejected', { reason: `unknown account ${from}` }) };
+   }
+-  const amount = money(parseAmount(args.flags.amount ?? ''), source.currency);
++  const amount = money(parseAmount(args.flags.amount ?? '', args.lang), source.currency);
+   try {
+     const next = postTransfer(
+       ledger,
+diff --git a/packages/web/src/app.ts b/packages/web/src/app.ts
+index 40040c4..8ca3460 100644
+--- a/packages/web/src/app.ts
++++ b/packages/web/src/app.ts
+@@ -23,7 +23,7 @@ export function mount(root: HTMLElement, store: StateStore, today: () => string)
+     const form = new FormData(event.target as HTMLFormElement);
+     const from = String(form.get('from') ?? '');
+     const account = store.get().ledger.accounts.get(from);
+-    const amount = readAmount(String(form.get('amount') ?? ''));
++    const amount = readAmount(String(form.get('amount') ?? ''), store.get().locale);
+     if (!account || amount === null) return;
+     store.transfer({
+       from,
+diff --git a/packages/web/src/components/transferForm.ts b/packages/web/src/components/transferForm.ts
+index b79ea2a..91fa927 100644
+--- a/packages/web/src/components/transferForm.ts
++++ b/packages/web/src/components/transferForm.ts
+@@ -25,10 +25,13 @@ export function transferForm(accounts: readonly Account[], locale: Locale, error
+   ].join('');
+ }
+ 
+-/** Form fields → amount in minor units; `null` when the amount is not a decimal with ≤ 2 places. */
+-export function readAmount(text: string): number | null {
+-  // TODO(proof:web-form-validation): accept a comma as the decimal separator for the ru locale.
+-  const match = /^\s*(\d+)(?:\.(\d{1,2}))?\s*$/.exec(text);
++/**
++ * Form fields → amount in minor units; `null` when the amount is not a decimal with ≤ 2 places.
++ * Russian users write a comma before the decimals, so `ru` accepts both `,` and `.`.
++ */
++export function readAmount(text: string, locale: Locale = 'en'): number | null {
++  const pattern = locale === 'ru' ? /^\s*(\d+)(?:[.,](\d{1,2}))?\s*$/ : /^\s*(\d+)(?:\.(\d{1,2}))?\s*$/;
++  const match = pattern.exec(text);
+   if (!match) return null;
+   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+ }

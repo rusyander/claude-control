@@ -123,6 +123,7 @@ export function createCheckService(deps: CheckDeps): CheckService {
     run: deps.run ?? runCheck,
     pending,
     lost: new WeakMap<CheckRequest, string[]>(),
+    running: new Map<string, string>(),
   };
 
   return {
@@ -133,9 +134,9 @@ export function createCheckService(deps: CheckDeps): CheckService {
       return req ? withLosses(s, req, answer) : answer;
     },
     pending: () => [...pending.keys()],
-    logPath: (req, recordId) => {
+    log: (req, recordId) => {
       const store = deps.store(req);
-      return 'value' in store ? store.value.logPath(recordId) : null;
+      return 'value' in store ? store.value.log(recordId) : store;
     },
   };
 }

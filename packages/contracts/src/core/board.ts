@@ -52,7 +52,9 @@ export type BoardSourceKind = (typeof BOARD_SOURCE_KINDS)[number];
  * Ходы человека. `set-preset` (W2-D, P164) — сменить пресет записи до старта, колонка и ранг те же;
  * поле `preset` хода есть ровно у него (`movePresetOk`). `merge` (этап 12, D26, P186) — сложить
  * записи «Входящих» `entryIds` в запись `entryId`: их источники остаются на ней (`merged`), сами
- * записи уходят; поле `entryIds` есть ровно у него (`moveMergeOk`). Сам ядро не сливает никогда.
+ * записи уходят; поле `entryIds` есть ровно у него и у `group` (`moveEntryIdsOk`). Сам ядро не сливает никогда.
+ * `group` (P231) — записи `entryIds` и `entryId` получают один `group`: остаются отдельными записями,
+ * их задачи несут общий `groupId`; `ungroup` снимает группу с одной записи.
  */
 export const BOARD_MOVES = [
   'inbox',
@@ -62,6 +64,8 @@ export const BOARD_MOVES = [
   'restore',
   'set-preset',
   'merge',
+  'group',
+  'ungroup',
 ] as const;
 export type BoardMoveTo = (typeof BOARD_MOVES)[number];
 
@@ -90,6 +94,113 @@ export const boardRelatedSchema = z.strictObject({
   paths: z.array(z.string().min(1).max(1000)).max(200),
 });
 export type BoardRelated = z.infer<typeof boardRelatedSchema>;
+
+const ticketText = z.string().min(1).max(200);
+
+/** Пределы блока свойств тикета: больше — обрезается `clampTicket`, а не отказ разбора. */
+export const BOARD_TICKET_LIMITS = {
+  assignees: 10,
+  labels: 50,
+  components: 50,
+  text: 200,
+} as const;
+
+/**
+ * Свойства тикета для карточки «Входящих»: кто исполнитель и автор, метки, компоненты, статус,
+ * приоритет и тип — как их отдал трекер или форж. Отдельный блок, а не часть запуска: запуск
+ * несёт снимок для задачи, а этот блок ядро обновляет тихо (смена исполнителя — не «тикет
+ * изменён»). Нет блока — карточка старой записи рисуется как раньше.
+ */
+/**
+ * Категория статуса — по ней панель красит статус: названия статусов у каждой команды свои, а
+ * категорию считает сам трекер (Jira `statusCategory.key`; GitLab: открытая задача — `new`, MR на
+ * ревью — `indeterminate`, закрытое — `done`).
+ */
+export const BOARD_STATUS_CATEGORIES = ['new', 'indeterminate', 'done'] as const;
+export type BoardStatusCategory = (typeof BOARD_STATUS_CATEGORIES)[number];
+
+export const boardTicketSchema = z.strictObject({
+  assignees: z.array(ticketText).max(BOARD_TICKET_LIMITS.assignees),
+  author: ticketText.optional(),
+  labels: z.array(ticketText).max(BOARD_TICKET_LIMITS.labels),
+  components: z.array(ticketText).max(BOARD_TICKET_LIMITS.components),
+  status: ticketText.optional(),
+  priority: ticketText.optional(),
+  type: ticketText.optional(),
+  /** Категория статуса трекера; нет — трекер её не отдал, статус пишется без цвета. */
+  statusCategory: z.enum(BOARD_STATUS_CATEGORIES).optional(),
+  /** Когда тикет менялся у источника (ISO UTC) — «обновлён 2 ч назад» на карточке. */
+  updatedAt: z.iso.datetime().optional(),
+});
+export type BoardTicket = z.infer<typeof boardTicketSchema>;
+
+/** Сырые свойства тикета до обрезки: что угодно, что прочитал источник. */
+export interface BoardTicketInput {
+  assignees?: readonly unknown[] | undefined;
+  author?: unknown;
+  labels?: readonly unknown[] | undefined;
+  components?: readonly unknown[] | undefined;
+  status?: unknown;
+  priority?: unknown;
+  type?: unknown;
+  statusCategory?: unknown;
+  updatedAt?: unknown;
+}
+
+const clampText = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim().slice(0, BOARD_TICKET_LIMITS.text).trim();
+  return text === '' ? undefined : text;
+};
+
+/** Знакомая категория статуса или ничего: незнакомое значение честнее выбросить, чем угадать. */
+const categoryOf = (value: unknown): BoardStatusCategory | undefined =>
+  BOARD_STATUS_CATEGORIES.find((c) => c === value);
+
+/**
+ * Время правки тикета → ISO UTC. Jira отдаёт `2026-12-10T09:00:00.000+0000`, GitLab — с `Z`:
+ * приводим к одному виду, нечитаемое выбрасываем (иначе строгий разбор отказал бы весь круг приёма).
+ */
+const isoOf = (value: unknown): string | undefined => {
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  const text = value.trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
+};
+
+const clampList = (values: readonly unknown[] | undefined, max: number): string[] => {
+  const out: string[] = [];
+  for (const value of values ?? []) {
+    const text = clampText(value);
+    if (text !== undefined && !out.includes(text)) out.push(text);
+    if (out.length >= max) break;
+  }
+  return out;
+};
+
+/**
+ * Свойства тикета в пределах схемы (обрезка, пустое — вон, повтор — вон, потолок списка). Зовётся
+ * ДО строгого разбора: значение за пределом иначе отказало бы весь круг приёма входящих.
+ */
+export function clampTicket(raw: BoardTicketInput): BoardTicket {
+  const author = clampText(raw.author);
+  const status = clampText(raw.status);
+  const priority = clampText(raw.priority);
+  const type = clampText(raw.type);
+  const statusCategory = categoryOf(raw.statusCategory);
+  const updatedAt = isoOf(raw.updatedAt);
+  return {
+    assignees: clampList(raw.assignees, BOARD_TICKET_LIMITS.assignees),
+    ...(author ? { author } : {}),
+    labels: clampList(raw.labels, BOARD_TICKET_LIMITS.labels),
+    components: clampList(raw.components, BOARD_TICKET_LIMITS.components),
+    ...(status ? { status } : {}),
+    ...(priority ? { priority } : {}),
+    ...(type ? { type } : {}),
+    ...(statusCategory ? { statusCategory } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+  };
+}
 
 /** Почему две записи связаны: общий эпик, связь задач, путь, названный в обоих тикетах. */
 export const BOARD_RELATED_REASONS = ['epic', 'link', 'path'] as const;
@@ -159,6 +270,13 @@ export const boardEntrySchema = z.strictObject({
   reason: z.string().max(2000).optional(),
   /** Факты связей тикета (из входящих); нет — подсказок «связано с …» у записи нет. */
   related: boardRelatedSchema.optional(),
+  /** Свойства тикета (исполнитель, автор, метки, статус); нет — запись старая или не из трекера. */
+  ticket: boardTicketSchema.optional(),
+  /**
+   * Группа записей (ход `group`, P231): записи с равным значением стартуют задачи с общим `groupId`.
+   * Нет — запись сама по себе. Пункт группы (`group-item`) тут не бывает: он уже группа.
+   */
+  group: z.string().min(1).max(200).optional(),
   /**
    * Источники записей, сложенных в эту ходом `merge` (P186): ключи остаются занятыми — опрос
    * входящих их не заводит заново.
@@ -185,7 +303,7 @@ export const boardMoveShape = {
   before: uuidv7.optional(),
   /** Новый пресет записи — только у хода `set-preset` (W2-D, P164). */
   preset: z.string().min(1).max(100).optional(),
-  /** Записи, которые ход `merge` складывает в `entryId` (D26) — только у него. */
+  /** Записи, которые ход `merge` складывает в `entryId` (D26) или `group` объединяет с ним — только у них. */
   entryIds: z.array(uuidv7).min(1).max(BOARD_MERGE_MAX).optional(),
 };
 
@@ -200,11 +318,11 @@ export function movePresetOk(m: { to: string; preset?: string }): boolean {
 }
 
 /**
- * `entryIds` есть ровно у хода `merge`: он двигает запись `entryId` (не задачу), без повторов и без
- * неё самой — иначе «сложить» значило бы удалить её же.
+ * `entryIds` есть ровно у ходов `merge` и `group`: они двигают запись `entryId` (не задачу), без повторов
+ * и без неё самой — иначе «сложить» значило бы удалить её же.
  */
-export function moveMergeOk(m: { to: string; entryId?: string; entryIds?: string[] }): boolean {
-  if (m.to !== 'merge') return m.entryIds === undefined;
+export function moveEntryIdsOk(m: { to: string; entryId?: string; entryIds?: string[] }): boolean {
+  if (m.to !== 'merge' && m.to !== 'group') return m.entryIds === undefined;
   const ids = m.entryIds;
   if (!ids || m.entryId === undefined) return false;
   return new Set(ids).size === ids.length && !ids.includes(m.entryId);
@@ -214,9 +332,9 @@ export const boardMoveSchema = z
   .strictObject(boardMoveShape)
   .refine(oneMoveTarget, { message: 'exactly one of entryId, taskId' })
   .refine(movePresetOk, { message: 'preset is set exactly on a set-preset move' })
-  .refine(moveMergeOk, {
+  .refine(moveEntryIdsOk, {
     message:
-      'entryIds is set exactly on a merge move of an entry, unique, without the entry itself',
+      'entryIds is set exactly on a merge or group move of an entry, unique, without the entry itself',
   });
 export type BoardMove = z.infer<typeof boardMoveSchema>;
 
@@ -266,6 +384,11 @@ export interface BoardCard {
   reason?: string;
   /** Связанные записи «Входящих» — подсказка «связано с …» (D26); нет — связей не найдено. */
   related?: BoardRelatedHint[];
+  /**
+   * Свойства тикета записи: исполнитель, автор, метки, статус, тип. Остаются на карточке задачи,
+   * начатой из этой записи; нет — карточка как раньше.
+   */
+  ticket?: BoardTicket;
   /** Разрешённые ходы; ход вне списка — 409 с этим списком (P152). */
   moves: BoardMoveTo[];
   createdAt: number;
@@ -292,6 +415,26 @@ export interface BoardReply {
    * взяты из настройки как есть.
    */
   configIssues?: { section: string; reason: string }[];
+}
+
+/**
+ * Ответ `GET /v1/board?view=cards` — вид доски панели: всё, кроме `entries` (тела снимков тикетов
+ * панель не читает; полный ответ остаётся ассистенту панели и самому ядру).
+ */
+export type BoardCardsReply = Omit<BoardReply, 'entries'>;
+
+/**
+ * Ответ `GET /v1/board/counts` — счётчики меню и шапки чата без самой доски (план perf-panel, P0-1): меню
+ * стоит на каждой странице и нуждается в трёх числах, а не в мегабайтах карточек. Числа — те, что
+ * панель выводила из полного ответа: `waiting` — карточки с `waiting`, `groupLanes` — группы среди
+ * НЕзакрытых карточек, `inbox` — карточки колонки «Входящие».
+ */
+export interface BoardCounts {
+  /** Ревизия снимка (как в `ETag: W/"b<rev>-counts"`): тот же `rev` — те же числа. */
+  rev: string;
+  waiting: number;
+  groupLanes: number;
+  inbox: number;
 }
 
 /** Ответ `POST /v1/board/move`: доска после хода; `replayed` — тот же `cmdId` уже был применён. */

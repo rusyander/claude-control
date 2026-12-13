@@ -3,8 +3,16 @@ import type { StepDef } from '@agentdeck/contracts/core/scenario';
 import type { UserLayerInventory } from '@agentdeck/contracts/core/user-layer';
 import type { StepCtx } from '../../conductor/run/run.types.ts';
 import { presetStep } from '../../conductor/scenario/index.ts';
+import { buildBrief } from '../../context/brief/index.ts';
+import { deltaOf, sentAfter } from '../../context/sent/sent.ts';
 import type { TaskFoldState } from '../../journal/reduce/reduce.types.ts';
-import { scenarioHooks, type ScenarioWiringDeps } from './scenario.ts';
+import { RED_DETAIL_CHARS } from '../../conductor/run/red-reason.ts';
+import {
+  PLAN_CONTRACT,
+  scenarioHooks,
+  scenarioSections,
+  type ScenarioWiringDeps,
+} from './scenario.ts';
 
 /**
  * Уровень 5 = только порядок шагов навыка (G4): опись слоя даёт `flow` навыков шага, бриф шага
@@ -48,7 +56,11 @@ function ctx(def: StepDef): StepCtx {
 }
 
 function hooks(port?: ScenarioWiringDeps['userLayerInventory']) {
-  const deps = { registry: { view: () => STATE }, userLayerInventory: port };
+  // `live` — задачи нет в живых: ни запроса человека, ни журнала прежних кругов.
+  const deps = {
+    registry: { view: () => STATE, live: () => undefined },
+    userLayerInventory: port,
+  };
   return scenarioHooks(deps as unknown as ScenarioWiringDeps);
 }
 
@@ -62,6 +74,96 @@ withSkill.knowledge.skills = ['ticket-flow'];
 const within = (w: NonNullable<StepDef['within']>): StepDef => ({
   ...presetStep('extra', 'work', 'Доп. шаг', []),
   within: w,
+});
+
+/**
+ * Этап 13, дефект c (прогон dry-debug/go-s-01): ревьюер второго круга идёт в продолженной сессии,
+ * id шага жил только в системной части первой — дельта его не несла, `step_done` с единственным
+ * известным модели id отказывался `foreign-step`, круг кончался провалом. Сборка дельты настоящая.
+ */
+describe('a continued session learns the id of its new step from the delta', () => {
+  it('the step section names the step instance id, so the delta of round 1 carries the new id', async () => {
+    const review = presetStep('review', 'review', 'Ревью', []);
+    const first = await hooks().preStep!({ ...ctx(review), stepId: 'step-round-0' });
+    const brief = buildBrief(first.sections, 'review');
+    const sent = sentAfter({}, brief.placed);
+    const second = await hooks().preStep!({ ...ctx(review), stepId: 'step-round-1', round: 1 });
+    const delta = deltaOf(sent, second.sections, 'review');
+    expect(brief.text).toContain('agentdeck-step: step-round-0');
+    expect(delta?.sections.map((s) => s.id)).toContain('step');
+    expect(delta?.text).toContain('agentdeck-step: step-round-1');
+    expect(delta?.text).not.toContain('step-round-0');
+  });
+});
+
+/**
+ * Договор плана (D7): шаг плана и деления получает в части `step` строки договора — исполнитель
+ * единицы слабее и без контекста; шаг работы их не получает. Бриф собирается настоящей сборкой
+ * (корзина `step` 2000 байт) — договор в неё помещается и с воротами шага.
+ */
+describe('plan contract in the step section (D7)', () => {
+  const stepText = async (def: StepDef) =>
+    (await hooks().preStep!(ctx(def))).sections.find((s) => s.id === 'step')?.text ?? '';
+
+  it.each(['plan', 'split'] as const)(
+    '%s step: every contract line is in the step section and the brief builds within the bins',
+    async (kind) => {
+      const def = presetStep(kind, kind, 'План', [], {
+        gate: [{ kind: 'requirements-covered' }],
+      });
+      const text = await stepText(def);
+      for (const line of PLAN_CONTRACT) expect(text).toContain(line);
+      expect(text).toContain(
+        'Plan contract: a weaker model with no other context executes each unit.',
+      );
+      // be-m-01e (12.11): round 1 of the plan was refused `input-not-dep` — inputs named a recon piece.
+      expect(text).toContain('inputs.from is a unit of THIS plan listed in its deps');
+      // ts-l-04 (25.11): the plan's interface named positional `from, to` against the request's `{ from?, to? }`.
+      expect(text).toContain(
+        'spec.interface keeps every literal a requirement names (identifiers, codes, messages, routes, flags, signatures, field sets) exactly as the requirement writes it.',
+      );
+      const got = await hooks().preStep!(ctx(def));
+      expect(() => buildBrief(got.sections, 'plan')).not.toThrow();
+    },
+  );
+
+  it('a work step carries no contract line', async () => {
+    const text = await stepText(presetStep('work', 'work', 'Работа', []));
+    expect(text).not.toContain('Plan contract');
+    expect(text).not.toContain('Premortem');
+  });
+});
+
+/**
+ * Настоящий прогон P11 15.11 (ts-s-01, своя модель): план отказан, второй круг плана получил
+ * причину отказа до `RED_DETAIL_CHARS` знаков поверх договора плана — корзина `step` 2611 > 2000,
+ * сборка брифа отказала, задача кончилась провалом вместо нового круга. Сборка брифа настоящая.
+ */
+describe('the previous red reason fits the step bin', () => {
+  const plan = presetStep('plan', 'plan', 'План', [], { gate: [{ kind: 'requirements-covered' }] });
+  const longRed =
+    'split-refused: ' +
+    'untraced-piece: unit u3 traces to no requirement; причина отказа. '.repeat(40);
+
+  it('a plan round after a red with a reason as long as the signal keeps: the brief builds, the head of the reason and the cut size are named', () => {
+    const red = longRed.slice(0, RED_DETAIL_CHARS);
+    const sections = scenarioSections(STATE, { ...ctx(plan), round: 1 }, undefined, red);
+    expect(() => buildBrief(sections, 'plan')).not.toThrow();
+    const text = sections.find((s) => s.id === 'step')?.text ?? '';
+    expect(text).toContain(
+      'The previous round of this step was red: split-refused: untraced-piece',
+    );
+    expect(text).toMatch(/… \[\d+ more bytes cut; the full reason is the step-red signal/);
+    for (const line of PLAN_CONTRACT) expect(text).toContain(line);
+  });
+
+  it('a short red reason goes whole, with no cut marker', () => {
+    const red = 'check-red: js:test exit 1';
+    const sections = scenarioSections(STATE, { ...ctx(plan), round: 1 }, undefined, red);
+    const text = sections.find((s) => s.id === 'step')?.text ?? '';
+    expect(text).toContain(`The previous round of this step was red: ${red}`);
+    expect(text).not.toContain('more bytes cut');
+  });
 });
 
 describe('level 5 = skill flow only (G4): flow → within sub-steps in the brief', () => {

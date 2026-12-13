@@ -20,6 +20,7 @@ export {
   engineRoadProbe,
 } from './services/readers.ts';
 export { attachStand } from './services/stand.ts';
+export { journalSignals, leasePending, routeLeases } from './services/refs.ts';
 export type {
   CacheVolumeRef,
   ContainerHint,

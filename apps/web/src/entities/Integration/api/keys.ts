@@ -20,6 +20,17 @@ export const integrationKeys = {
   telegramAnswers: [ROOT, 'telegram', 'answers'],
   telegramConnect: [ROOT, 'telegram', 'connect'],
   jiraProjects: [ROOT, 'jira', 'projects'],
+  // Под общим корнем: правка подключения в Настройках сбрасывает и полосу окна источников.
+  connections: [ROOT, 'connections'],
+  catalog: (kind: string, connId: string, catalog: string, q: string, projects: string) => [
+    ROOT,
+    'catalog',
+    kind,
+    connId,
+    catalog,
+    q,
+    projects,
+  ],
   jiraSearch: (query: string) => [ROOT, 'jira', 'search', query],
   confluenceSearch: (query: string) => [ROOT, 'confluence', 'search', query],
 };

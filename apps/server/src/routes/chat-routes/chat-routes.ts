@@ -13,6 +13,8 @@ import { registerChatCliRoutes } from '../chat/cli-routes/cli-routes.ts';
 import { registerChatInboxRoutes } from '../chat/inbox-routes/inbox-routes.ts';
 import { registerOutsideRelayRoutes } from '../chat/outside-relay-routes/outside-relay-routes.ts';
 import { OutsideRelay } from '../../domains/chat/outside-relay/outside-relay.ts';
+import { readToolResult } from '../../domains/chat/outside-relay/decision-proof.ts';
+import { createRelayTrace } from '../../domains/notify/telegram-answers/relay-trace.ts';
 import { registerDeferredRoutes } from '../chat/deferred-routes/deferred-routes.ts';
 
 /**
@@ -39,6 +41,37 @@ export { isRetriableRunError } from '../../domains/chat/run-errors/run-errors.ts
  * Сами маршруты разложены по `chat/*`: чтение переписки, обзор диска, прогон
  * агента и артефакты песочницы; здесь только сборка.
  */
+/**
+ * Ретранслятор вопросов сессий из терминала и VS Code — один на сервер: его
+ * держат сводка, маршруты хука и ответы из Telegram (причина, по которой
+ * отпущен запрос, закрывает сообщение «Отвечено на компьютере»).
+ */
+export function createOutsideRelay(
+  ctx: ServerContext,
+  registry: ChatRunRegistry,
+  /** Запрос отпущен — толчок сверки ответов из Telegram (`TelegramAnswersCover.kick`). */
+  released?: () => void,
+): OutsideRelay {
+  const trace = createRelayTrace(() => ctx.location.paths.appData);
+  return new OutsideRelay({
+    enabled: () => ctx.store.getOutsideRelay(),
+    ownSession: (sessionId) => registry.active().some((run) => run.sessionId === sessionId),
+    // Рядом с токеном: хук находит папку от своего `--token-file`.
+    flagDir: join(dirname(apiTokenPath()), 'outside-queue'),
+    trace: (event, facts) => trace(event, facts),
+    // Мост агента пропал — тот же толчок: вопрос, уступленный ему, берёт панель сразу.
+    ...(released ? { onReleased: () => released(), onBridgeLost: () => released() } : {}),
+    // Чьё решение о правах применил CLI, когда окно и телефон ответили разом.
+    resultOf: (ask) => readToolResult(join(ctx.location.paths.root, 'projects'), ask),
+  });
+}
+
+/** Общий ретранслятор и справка об ответах из Telegram: включены ли и доставляют ли вопросы сами. */
+export interface OutsideRelayWiring {
+  relay?: OutsideRelay;
+  answers?: { covers: () => boolean; wanted?: () => boolean };
+}
+
 export function registerChatRoutes(
   app: FastifyInstance,
   ctx: ServerContext,
@@ -59,6 +92,8 @@ export function registerChatRoutes(
   summarizedIds?: () => Promise<Set<string>>,
   /** История разговоров не-Claude CLI из видов сеансов ядра — лента, список и опрос. */
   coreHistory?: CoreChatHistory,
+  /** Ретранслятор от сборки сервера; нет — свой (тесты маршрутов). */
+  outside?: OutsideRelayWiring,
 ): void {
   registerChatTranscriptRoutes(
     app,
@@ -75,14 +110,9 @@ export function registerChatRoutes(
   registerChatCliRoutes(app, undefined, () => ctx.store);
   // Вопросы сессий из терминала и VS Code: сводка помечает те, что ждут
   // телефона, маршруты ретранслятора их закрывают — объект один на обоих.
-  const relay = new OutsideRelay({
-    enabled: () => ctx.store.getOutsideRelay(),
-    ownSession: (sessionId) => registry.active().some((run) => run.sessionId === sessionId),
-    // Рядом с токеном: хук находит папку от своего `--token-file`.
-    flagDir: join(dirname(apiTokenPath()), 'outside-queue'),
-  });
+  const relay = outside?.relay ?? createOutsideRelay(ctx, registry);
   registerChatInboxRoutes(app, ctx, registry, session, relay);
-  registerOutsideRelayRoutes(app, ctx, relay, outsideTurnEnded);
+  registerOutsideRelayRoutes(app, ctx, relay, outsideTurnEnded, outside?.answers);
   // Отложенные вопросы D-n: список и решение человека (`deferred-routes.ts`).
   registerDeferredRoutes(app, ctx, registry);
 }

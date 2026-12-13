@@ -11,8 +11,8 @@ import { diffUnit } from '../../platform/git.ts';
 import { isCodePath, isCoverageSource } from '../../verifier/compose/coverage.ts';
 import { covers } from '../../verifier/key/index.ts';
 import { proveRedBefore } from '../../verifier/red/prove.ts';
-import { argvFor } from '../../verifier/run/argv.ts';
-import { withBaseTree } from './base-tree.ts';
+import { fixFilesArgv } from '../../verifier/run/argv.ts';
+import { baseEnvRoots, baseTreeName, withBaseTree } from './base-tree.ts';
 import { leasedRun } from './leased-run.ts';
 import type { OutcomeDeps, RedBeforeInput, RedBeforeDecision } from './outcomes.types.ts';
 
@@ -140,7 +140,8 @@ export async function redBeforeOf(
   }
   const candidates: { file: string; name: string; unit: string; unitDir?: string }[] = [];
   for (const [unit, group] of byUnit) {
-    const { argv } = argvFor(entry, {
+    // unittest — узкий путь шага (модули фикса через `filter.argv` с `-v`), иначе прошедших нет.
+    const { argv } = fixFilesArgv(entry, {
       unit,
       selection: [],
       base: null,
@@ -181,12 +182,12 @@ export async function redBeforeOf(
   out.tests = picked.map(({ file, name }) => ({ file, name }));
   if (picked.length === 0) return { value: out };
 
-  const envRoots = ['', ...Object.values(registry.value.units).map((u) => u.paths[0] ?? '')];
+  const envRoots = baseEnvRoots(registry.value);
   const proved = await withBaseTree(
     {
       copyDir: input.copyDir,
       baseRef: input.baseRef,
-      dir: join(c.tempRoot, `base-${c.newId()}`),
+      dir: join(c.tempRoot, baseTreeName(c.newId())),
       carry: files,
       envRoots,
     },

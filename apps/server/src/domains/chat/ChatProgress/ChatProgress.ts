@@ -369,7 +369,8 @@ class Shells {
    */
   private stopTask(input: Record<string, unknown>): void {
     const task = [input.task_id, input.shell_id].find((v) => typeof v === 'string') as
-      string | undefined;
+      | string
+      | undefined;
     const id = task ? this.byTask.get(task) : undefined;
     const shell = id ? this.byUse.get(id) : undefined;
     if (id && shell?.status === 'running') this.byUse.set(id, { ...shell, status: 'killed' });

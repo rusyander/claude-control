@@ -32,7 +32,8 @@ Threshold/contested rules read as: **rule · signal · when NOT to apply**.
   named function, not an anonymous body.
 - Machine part — measured, not believed: `max-depth: 3` and `max-nested-callbacks: 4` are usually cheap;
   `complexity` on mature code goes red by the hundreds. Measure before enabling:
-  `npx eslint src --rule '{"max-depth":["error",3]}' -f json`.
+  a throwaway `measure.json` = `{ "categories": { "correctness": "off" }, "rules": { "max-depth": ["error", 3] } }`,
+  then `oxlint -c measure.json -f json src` — one finding per block nested deeper than 3.
 - Why a separate rule (a real MR review): the project canon described WHERE
   declarations go and was silent on the body's shape — a nested loop passed three green gates and a review
   pass that moved the body into its own file without reading it. A placement rule is no shape rule.

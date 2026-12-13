@@ -343,7 +343,7 @@ describe('судья сит перед «доставлено»', () => {
         applicable: byId('foreign-removals'),
         mechanics: {
           foreignRemovals: [
-            'contracts/openapi/inst-api.v0.1.yaml',
+            'contracts/openapi/svc-api.v0.1.yaml',
             'inst-docs-ui/content/en/api/chats.mdx',
             'inst-docs-ui/content/ru/api/chats.mdx',
           ],
@@ -353,7 +353,7 @@ describe('судья сит перед «доставлено»', () => {
             id: 'foreign-removals',
             status: 'pass',
             evidence:
-              'файлы: contracts/openapi/inst-api.v0.1.yaml (replace_message_id, GOR-1577), ' +
+              'файлы: contracts/openapi/svc-api.v0.1.yaml (replace_message_id, PROJ-1577), ' +
               'inst-docs-ui/content/{ru,en,uz}/api/chats.mdx (регенерация docs:api из контракта)',
           },
         ],

@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +15,7 @@ import { KitService } from '../../domains/kit/service.ts';
 import { platformSchema } from '../../providers/settings-validation/settings-validation.ts';
 import { registerLocalModelsRoutes } from './local-models-routes.ts';
 import { fakeCoreHold } from '../../domains/local-models/__fixtures__/fake-core-hold.ts';
+import { stablePort } from '../../lib/__fixtures__/stable-port.ts';
 
 /**
  * Весь путь раздела «Локальные модели» поверх настоящего сокета: настоящие
@@ -84,23 +84,14 @@ async function finished(id: string): Promise<LocalJob> {
   }
 }
 
-async function freeTcpPort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const probe = createServer();
-    probe.once('error', fail);
-    probe.listen(0, '127.0.0.1', () => {
-      const address = probe.address();
-      const value = typeof address === 'object' && address ? address.port : 0;
-      probe.close(() => done(value));
-    });
-  });
-}
-
 beforeAll(async () => {
   stubs = (await import(pathToFileURL(join(REPO, 'tools', 'qa', 'stub-llama.mjs')).href)) as Stubs;
   root = mkdtempSync(join(tmpdir(), 'cc-local-routes-'));
   const lm = join(root, 'lm');
-  port = await freeTcpPort();
+  // Порт своего сервера задан сервису раз и навсегда, а слушать его заглушка начнёт только в
+  // тесте: номер вне эфемерного диапазона, чтобы ОС не отдала его соседнему воркеру. Повтора
+  // на занятом порту нет: порт уже вшит в сервис, повтор значил бы сервис заново.
+  port = await stablePort();
 
   // Своя сборка сервера «уже стоит»: каталог с файлом.
   const runtimeDir = join(paths().runtime, `llama-${loadRelease().tag}`);

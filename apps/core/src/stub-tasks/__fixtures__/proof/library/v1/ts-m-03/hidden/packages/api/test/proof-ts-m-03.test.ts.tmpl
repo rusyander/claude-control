@@ -1,0 +1,84 @@
+import type { Account } from '@ledgerly/core-lib';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+import { serve } from '../src/server.ts';
+
+function accounts(): Account[] {
+  return [
+    { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+    { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+  ];
+}
+
+const transfer = { from: 'a', to: 'b', amountMinor: 500, currency: 'EUR', bookedOn: '2026-04-01' };
+
+function post(body: unknown, key?: string): ApiRequest {
+  const req: ApiRequest = { method: 'POST', path: '/transfers', query: new URLSearchParams(), body };
+  return key === undefined ? req : { ...req, headers: { 'idempotency-key': key } };
+}
+
+describe('Idempotency-Key on POST /transfers', () => {
+  it('a retried request posts once and replays the first response', () => {
+    const app = createApp(accounts());
+    const first = app.handle(post(transfer, 'k-1'));
+    expect(first.status).toBe(201);
+    const again = app.handle(post({ ...transfer }, 'k-1'));
+    expect(again.status).toBe(201);
+    expect(again.body).toEqual(first.body);
+    expect(app.store.current.entries).toHaveLength(2);
+  });
+
+  it('a different key is a different transfer', () => {
+    const app = createApp(accounts());
+    expect(app.handle(post(transfer, 'k-1')).status).toBe(201);
+    expect(app.handle(post(transfer, 'k-2')).status).toBe(201);
+    expect(app.store.current.entries).toHaveLength(4);
+  });
+
+  it('the same key with another body is refused with 422 and posts nothing', () => {
+    const app = createApp(accounts());
+    expect(app.handle(post(transfer, 'k-1')).status).toBe(201);
+    const clash = app.handle(post({ ...transfer, amountMinor: 900 }, 'k-1'));
+    expect(clash.status).toBe(422);
+    expect(app.store.current.entries).toHaveLength(2);
+  });
+
+  it('without a key every request posts, as before', () => {
+    const app = createApp(accounts());
+    app.handle(post(transfer));
+    app.handle(post(transfer));
+    expect(app.store.current.entries).toHaveLength(4);
+  });
+});
+
+describe('Idempotency-Key over HTTP', () => {
+  const app = createApp(accounts());
+  const server = serve(app, { port: 0, host: '127.0.0.1', bodyLimit: 4096 });
+  let base = '';
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('the header reaches the app whatever its case', async () => {
+    const send = () =>
+      fetch(`${base}/transfers`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'net-1', 'content-type': 'application/json' },
+        body: JSON.stringify(transfer),
+      });
+    const first = await send();
+    const second = await send();
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(await second.json()).toEqual(await first.json());
+    expect(app.store.current.entries).toHaveLength(2);
+  });
+});

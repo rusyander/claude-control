@@ -46,7 +46,8 @@ describe('индекс справки', () => {
   it('у каждого документа есть название и подпись в словаре', () => {
     for (const topic of TOPICS) {
       const texts = helpRu.topics[topic.id as keyof typeof helpRu.topics] as
-        { title?: string; summary?: string } | undefined;
+        | { title?: string; summary?: string }
+        | undefined;
       expect(texts?.title, `${topic.id}.title`).toBeTruthy();
       expect(texts?.summary, `${topic.id}.summary`).toBeTruthy();
     }

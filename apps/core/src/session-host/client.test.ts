@@ -160,6 +160,35 @@ describe('P89 session client — attach outcomes', () => {
       await attachSession(dir, { probe: probe({ [HOST.pid]: 'alive' }), helloTimeoutMs: 200 }),
     ).toEqual({ state: 'unknown', reason: 'channel: no welcome from host' });
   });
+
+  it('a welcome already in the channel when an event-loop stall outlasts the hello timeout → live, not unknown', async () => {
+    // Ядро под нагрузкой замирает на 7–10 с (dry11, `clock.jump`): по выходе из остановки таймеры
+    // идут раньше чтения канала, и срок приветствия срабатывал, хотя приветствие уже пришло.
+    const channel = channelPath(`client-stall-${process.pid}`);
+    const dir = session('stall', { channel });
+    removeChannel(channel);
+    const server = createServer((socket) => {
+      socket.on('error', () => undefined);
+      socket.on(
+        'data',
+        lineSplitter(() => {
+          socket.write(encode({ t: 'welcome', host: HOST, child: CHILD, exited: null }));
+          const until = Date.now() + 600;
+          while (Date.now() < until) {
+            // остановка цикла событий: процесс занят и ничего не читает
+          }
+        }),
+      );
+    });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(channel, () => done()));
+    const attached = await attachSession(dir, {
+      probe: probe({ [HOST.pid]: 'alive' }),
+      helloTimeoutMs: 200,
+    });
+    expect(attached.state).toBe('live');
+    if (attached.state === 'live') attached.session.close();
+  });
 });
 
 describe('P89 session client — replay reads', () => {

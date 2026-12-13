@@ -1,6 +1,13 @@
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import type { CoreToolClass, DenySet, PermissionAsk, RawToolCall } from '../adapter.types.ts';
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
+import type {
+  CoreToolClass,
+  DenySet,
+  PermissionAsk,
+  RawToolCall,
+  ShellName,
+} from '../adapter.types.ts';
 import { argvExact } from '../argv-exact.ts';
 import { caselessGlob, localShareHosts } from '../local-share.ts';
 import { commandArgv } from '../shell-argv.ts';
@@ -33,6 +40,8 @@ export const QWEN_TOOL_NAMES: Record<CoreToolClass, string[]> = {
   edit: ['edit', 'notebook_edit'],
   shell: ['run_shell_command', 'monitor'],
   web: ['web_fetch', 'web_search'],
+  // Проба L Q7 (0.24.3): подагент — инструмент `agent`.
+  subagent: ['agent'],
 };
 
 /**
@@ -98,7 +107,16 @@ export function qwenReadRange(input: Record<string, unknown>): PermissionAsk['ra
   return { offset: offset === null ? null : offset + 1, limit };
 }
 
-export function mapQwenPermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить команду Qwen: на Windows — cmd, а в среде с `MSYSTEM`/`TERM` —
+ * Git Bash; какая из двух, переходник не знает, читаются обе в полную силу (PowerShell Qwen не
+ * запускает). `undefined` — не названа: вне Windows судья читает по имени инструмента.
+ */
+export function qwenShells(os: OsKind = currentOs()): readonly ShellName[] | undefined {
+  return os === 'win32' ? ['cmd', 'bash'] : undefined;
+}
+
+export function mapQwenPermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const input = raw.input;
   const tool = raw.tool;
   if (tool.startsWith('mcp__')) {
@@ -127,11 +145,13 @@ export function mapQwenPermission(raw: RawToolCall): PermissionAsk {
     const argv = commandArgv(command);
     // Оболочка Qwen — оболочка системы (cmd на Windows, sh иначе): точен только текст без
     // особых знаков обеих (F-02).
+    const shells = qwenShells(os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: argvExact(command, 'system'),
+      ...(shells ? { shells } : {}),
       tool,
       display: command,
     };

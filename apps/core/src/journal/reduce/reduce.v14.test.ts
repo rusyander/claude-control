@@ -78,8 +78,8 @@ const view = (state: TaskFoldState, lines: JournalLine[]) =>
   });
 
 describe('fold v14: board stop, takeover, login lost, MR end', () => {
-  it('pins the reducer version at 14', () => {
-    expect(REDUCER_VERSION).toBe(14);
+  it('the reducer version is at least 14', () => {
+    expect(REDUCER_VERSION).toBeGreaterThanOrEqual(14);
   });
 
   it('an old journal without boardEntry folds as before: no stage-12 field, no anomaly', () => {

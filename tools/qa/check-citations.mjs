@@ -35,6 +35,52 @@ const w = (...parts) => parts.join('');
 /** Чередование `(a|b|c)` из слов, каждое из которых собрано из кусков. */
 const alt = (...words) => `(${words.map((parts) => w(...parts)).join('|')})`;
 
+/** Имена модулей чужой платформы (после `mod-`), каждое из кусков. */
+const MODULES = [
+  ['llm', 'box'],
+  ['guardrails', 'box'],
+  ['kb', 'box'],
+  ['agent', 'box'],
+  ['tool', 'registry'],
+  ['mcp', 'box'],
+  ['image', 'box'],
+  ['asr', 'box'],
+  ['tts', 'box'],
+  ['eval', 'box'],
+  ['ner', 'box'],
+  ['parse', 'box'],
+  ['sentiment', 'box'],
+];
+
+/** Модули, чьё имя запрещено и без префикса `mod-`. */
+const BARE_MODULES = MODULES.slice(0, 4);
+
+/** Имена сервисов чужой установки (после `inst-`). */
+const SERVICES = [
+  ['api'],
+  ['admin', '-api'],
+  ['admin', '-ui'],
+  ['chat', '-ui'],
+  ['gateway'],
+  ['telemetry'],
+];
+
+/**
+ * Каталог их репозитория в пути: сегмент с именем их модуля или сервиса. Имя
+ * файла или `файл:строка` — АДРЕС только вместе с таким каталогом перед ним
+ * (`<каталог>/…/файл.go:12`); голый `a.go:1` или `router.go.tmpl` — обычный
+ * синтетический пример разбора вывода тестов, адреса чужого репозитория в нём нет.
+ */
+const THEIR_DIR =
+  '\\b(?:mod-' +
+  alt(...MODULES) +
+  '|' +
+  alt(...BARE_MODULES) +
+  '|' +
+  w('inst', '-') +
+  alt(...SERVICES) +
+  ')(?:/[\\w.-]+)*/';
+
 /**
  * Список запрещённого — ДАННЫЕ. Каждая строка: `why` (что именно палится) и
  * `re` (регистронезависимое выражение). Дописывать сюда строки безопасно: код
@@ -43,50 +89,15 @@ const alt = (...words) => `(${words.map((parts) => w(...parts)).join('|')})`;
 export const FORBIDDEN = [
   {
     why: 'имя модуля чужой платформы',
-    re: new RegExp(
-      '\\bmod-' +
-        alt(
-          ['llm', 'box'],
-          ['guardrails', 'box'],
-          ['kb', 'box'],
-          ['agent', 'box'],
-          ['tool', 'registry'],
-          ['mcp', 'box'],
-          ['image', 'box'],
-          ['asr', 'box'],
-          ['tts', 'box'],
-          ['eval', 'box'],
-          ['ner', 'box'],
-          ['parse', 'box'],
-          ['sentiment', 'box'],
-        ) +
-        '\\b',
-      'iu',
-    ),
+    re: new RegExp('\\bmod-' + alt(...MODULES) + '\\b', 'iu'),
   },
   {
     why: 'имя модуля чужой платформы без префикса',
-    re: new RegExp(
-      '\\b' + alt(['llm', 'box'], ['guardrails', 'box'], ['kb', 'box'], ['agent', 'box']) + '\\b',
-      'iu',
-    ),
+    re: new RegExp('\\b' + alt(...BARE_MODULES) + '\\b', 'iu'),
   },
   {
     why: 'имя сервиса чужой установки',
-    re: new RegExp(
-      '\\b' +
-        w('inst', '-') +
-        alt(
-          ['api'],
-          ['admin', '-api'],
-          ['admin', '-ui'],
-          ['chat', '-ui'],
-          ['gateway'],
-          ['telemetry'],
-        ) +
-        '\\b',
-      'iu',
-    ),
+    re: new RegExp('\\b' + w('inst', '-') + alt(...SERVICES) + '\\b', 'iu'),
   },
   {
     why: 'имя их чарта или сервиса учёта',
@@ -98,23 +109,34 @@ export const FORBIDDEN = [
   },
   {
     why: 'файл их репозитория со строкой',
-    re: /\b[\w/]+\.(py|go):\d/iu,
+    re: new RegExp(THEIR_DIR + '[\\w.-]+\\.(py|go):\\d', 'iu'),
   },
   {
-    why: 'имя файла их репозитория',
+    why: 'имя файла их репозитория в их каталоге',
     re: new RegExp(
-      '\\b' +
+      THEIR_DIR +
         alt(
           ['rou', 'ter'],
           ['sche', 'mas'],
           ['hel', 'pers'],
           ['stre', 'aming'],
           ['anony', 'mization'],
-          ['respon', 'ses_api'],
-          ['llm', '_router'],
           ['pri', 'cer'],
           ['bud', 'get'],
           ['api', 'key'],
+        ) +
+        '\\.(py|go)\\b',
+      'iu',
+    ),
+  },
+  {
+    // Составные имена их файлов не бывают у чужого кода случайно — им каталог не нужен.
+    why: 'имя файла их репозитория',
+    re: new RegExp(
+      '\\b' +
+        alt(
+          ['respon', 'ses_api'],
+          ['llm', '_router'],
           ['handler', '_public_api'],
           ['handler', '_agent_api'],
           ['key', '_service'],
@@ -216,6 +238,13 @@ function selftest() {
   const svc = w('inst', '-', 'api');
   const py = w('rou', 'ter', '.py');
   const go = w('pri', 'cer', '.go');
+  const dirSvc = w('inst', '-', 'api', '/app/'); // их каталог: сервис
+  const dirMod = w('mod-', 'llm', 'box', '/internal/store/'); // их каталог: модуль
+  const stand = w('inst', '.dev');
+  /** Какие правила сработали на строке: отличает «сработало ИМЕННО это правило» от «покраснело чем-то». */
+  const whys = (text) => findCitations(text).map((hit) => hit.why);
+  const lineWhy = 'файл их репозитория со строкой';
+  const nameWhy = 'имя файла их репозитория в их каталоге';
   const rev = w('eb18684', 'f5');
   const chart = w('instance', '-platform', '-yc');
 
@@ -228,12 +257,28 @@ function selftest() {
     'имя чужого сервиса — находка',
   );
   expect(
-    audit({ 'docs/x.md': `(\`${py}:243\`)\n` }).length === 2,
-    'путь к их файлу со строкой — находка дважды: и путь со строкой, и имя файла',
+    whys(`(\`${dirSvc}${py}:243\`)`).includes(lineWhy) &&
+      whys(`(\`${dirSvc}${py}:243\`)`).includes(nameWhy),
+    'их каталог + файл со строкой — находка дважды: и путь со строкой, и имя файла',
   );
   expect(
-    audit({ 'packages/contracts/src/x.ts': ` * тарифицирует ${go}\n` }).length === 1,
-    'имя их go-файла без строки — тоже находка',
+    whys(`см. ${dirMod}usage.go:1`).includes(lineWhy),
+    'путь через каталог их модуля, файл с любым именем, со строкой — находка',
+  );
+  expect(
+    audit({ 'packages/contracts/src/x.ts': ` * тарифицирует ${dirMod}${go}\n` }).some((p) =>
+      p.includes(nameWhy),
+    ),
+    'имя их go-файла в их каталоге без строки — тоже находка',
+  );
+  expect(audit({ 'docs/x.md': `стенд ${stand}\n` }).length === 1, 'имя их стенда — находка');
+  expect(
+    auditPaths([`docs/${dirSvc}${py}`]).length >= 1,
+    'их каталог + имя файла в имени файла — находка',
+  );
+  expect(
+    audit({ 'a.ts': ` * разбор ${w('llm', '_router', '.py')}\n` }).length === 1,
+    'составное имя их файла находка и без каталога',
   );
   expect(audit({ 'TASKS-X.md': `на ревизии \`${rev}\`\n` }).length === 1, 'ревизия — находка');
   expect(
@@ -262,6 +307,32 @@ function selftest() {
     'чужое имя в имени файла — находка, своё имя — нет',
   );
   // Ложные срабатывания, которые сторож обязан НЕ делать.
+  // Синтетические файлы разбора вывода go/python-тестов — адреса чужого репозитория в них нет.
+  const synthetic = [
+    'svc/a.go:1',
+    'handler_test.go:4',
+    'orders_test.go:12',
+    'helpers.py:3',
+    'pkg/a.py:1',
+    'svc/b/z.go:5',
+    '--- FAIL: TestX (0.00s)\n    store.go:4: boom',
+    '  ' + w('rou', 'ter', '.py') + ':9',
+    w('hel', 'pers', '.py') + ':3',
+  ];
+  for (const text of synthetic) {
+    expect(
+      audit({ 'apps/x/y.test.ts': `${text}\n` }).length === 0,
+      `синтетика без их каталога — не находка: ${text.split('\n').pop().trim()}`,
+    );
+  }
+  expect(
+    auditPaths([
+      'apps/core/src/stub-tasks/__fixtures__/proof/repos/backend/internal/httpapi/' +
+        w('rou', 'ter', '.go.tmpl'),
+      'apps/x/' + w('hel', 'pers', '.py'),
+    ]).length === 0,
+    'обычное имя файла без их каталога в имени файла — не находка',
+  );
   expect(
     audit({ 'docs/x.ru.md': 'на стороне платформы схема запроса отбрасывает поле `tools`\n' })
       .length === 0,

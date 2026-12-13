@@ -1,3 +1,4 @@
+import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import type { AdapterEvent } from '../../adapters/index.ts';
 import type { SessionBinding } from '../../conductor/model-tools/model-tools.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
@@ -20,6 +21,26 @@ export interface SessionActivity {
   lastAt: number;
   /** Наш ход в работе. */
   turn: boolean;
+  /**
+   * CLI сказал хоть слово (любое событие потока, история прикрепления тоже, либо строка журнала
+   * по его слову — засев при знакомстве, `spokenInJournal`): до первого слова отосланная вводная —
+   * ход в работе, которого книга по эху ещё не видит.
+   */
+  spoke: boolean;
+  /**
+   * CLI подал голос жизни до хода (`cli.alive`: начались хуки SessionStart) — немым стартом он не
+   * судится, пока хуки идут (`hooksOpen`, `hooksEndedAt`). Словом это не считается: ни хода, ни вывода, ни отсчёта тишины оно не трогает —
+   * тишина после него судится обычным путём (silent, проба, сигнал).
+   */
+  alive: boolean;
+  /** Хуки старта, начатые и ещё не ответившие (`cli.alive` с `hook`; D4). */
+  hooksOpen: number;
+  /**
+   * Когда ответил последний хук; нет — голос жизни без счёта хуков (немой старт снят). Читается
+   * только при `hooksOpen === 0`: все хуки ответили, а эха вводной нет — немой старт снова
+   * судится, отсчёт не раньше этого мига.
+   */
+  hooksEndedAt?: number;
   /** Ждущие вызовы: id → класс действия. */
   pending: Map<string, string>;
   /** CLI спросил о праве строкой потока и ждёт ответа (после вопроса разговор не двигался). */
@@ -53,6 +74,42 @@ export interface ActivityBook {
   sessions(): string[];
 }
 
+/**
+ * Строки журнала, которые пишутся только по слову CLI: расход хода, ход самого CLI, вызовы и их
+ * начало, субагенты и фон, заявление шага, возврат из тишины (`output`). Вводная, проба, `silent`
+ * и прочие строки ядра — не слово: их пишут и о немом CLI.
+ */
+const SPOKEN_KINDS: ReadonlySet<string> = new Set([
+  'turn.usage',
+  'turn.cli-initiated',
+  'tool.event',
+  'tool.started',
+  'agent.spawned',
+  'agent.ended',
+  'bg.started',
+  'bg.ended',
+  'step.claimed',
+]);
+
+/**
+ * Сессии, о которых журнал уже знает, что их CLI говорил. Книга активности живёт в памяти ядра:
+ * после перезапуска она пуста, а история потока доходит до неё только при прикреплении сессии
+ * к шагу — оно бывает минутами позже (задача держится на нечитаемой жизни, шаг ждёт исполнителя).
+ * Без этого засева заговорившая сессия судилась бы немым стартом (ревью 16.11).
+ */
+export function spokenInJournal(lines: readonly JournalLine[]): Set<string> {
+  const spoken = new Set<string>();
+  for (const l of lines) {
+    const data = l.data as { sessionId?: unknown; event?: unknown } | null;
+    const said =
+      SPOKEN_KINDS.has(l.kind) || (l.kind === 'session.transition' && data?.event === 'output');
+    if (!said) continue;
+    const sessionId = l.sessionId ?? (typeof data?.sessionId === 'string' ? data.sessionId : null);
+    if (sessionId) spoken.add(sessionId);
+  }
+  return spoken;
+}
+
 /** Предел ждущих вызовов на сессию: поток с потерянными результатами не раздувает память. */
 const PENDING_LIMIT = 256;
 
@@ -77,6 +134,7 @@ const ANSWERS_PERMIT: Readonly<Record<AdapterEvent['type'], boolean>> = {
   'hook.refused': true,
   error: true,
   window: false,
+  'cli.alive': false,
   'agent.spawned': false,
   'agent.ended': false,
   'bg.started': false,
@@ -90,7 +148,15 @@ export function createActivityBook(deps: ActivityDeps): ActivityBook {
   const touch = (sessionId: string): SessionActivity => {
     let entry = book.get(sessionId);
     if (!entry) {
-      entry = { lastAt: deps.now(), turn: false, pending: new Map(), permitWaiting: false };
+      entry = {
+        lastAt: deps.now(),
+        turn: false,
+        spoke: false,
+        alive: false,
+        hooksOpen: 0,
+        pending: new Map(),
+        permitWaiting: false,
+      };
       book.set(sessionId, entry);
     }
     return entry;
@@ -117,6 +183,20 @@ export function createActivityBook(deps: ActivityDeps): ActivityBook {
   const tap: ObserverTap = {
     onEvent(task, binding, event, meta) {
       const entry = touch(binding.sessionId);
+      // Голос жизни до хода — только против немого старта: не слово, не вывод, тишину не сбрасывает.
+      if (event.type === 'cli.alive') {
+        // Воспроизведённая история — прошлое ядро: пары хуков оттуда не должны сдвигать окно
+        // немого старта (`hooksEndedAt`) и считаться голосом жизни нынешнего сеанса.
+        if (meta.inHistory) return;
+        entry.alive = true;
+        if (event.hook === 'started') entry.hooksOpen += 1;
+        if (event.hook === 'ended') {
+          entry.hooksOpen = Math.max(0, entry.hooksOpen - 1);
+          entry.hooksEndedAt = deps.now();
+        }
+        return;
+      }
+      entry.spoke = true;
       switch (event.type) {
         case 'turn.started':
           entry.turn = true;

@@ -558,7 +558,8 @@ export const testsEn: typeof testsRu = {
     agentTitle: 'Agent runs',
     agentCaption:
       'Four different assignments, not one "start" button. The selected CLI carries them ' +
-      'out — Claude Code, Qwen Code or Codex — as a core task; the others refuse with the ' +
+      'out — Claude Code, Qwen Code or Codex — as a core task (the selected CLI is the default ' +
+      'provider of the run, not a pinned executor); the others refuse with the ' +
       'reason. The record is signed with the CLI name and remembers its task: the "Open the ' +
       'core task" link leads to its feed on the "Core tasks" page — every tool call and the ' +
       'decision on it. A panel restart in the middle of a run cancels the core task: the ' +
@@ -601,7 +602,8 @@ export const testsEn: typeof testsRu = {
     agentChangedTitle: 'Selection by the diff',
     agentChangedText:
       'A run can be narrowed to the cases touched by the uncommitted changes of the working ' +
-      'tree: the panel matches changed files against the codePaths field and the case area. ' +
+      'tree: the panel matches changed files against the codePaths field, the file of the ' +
+      'case autotest and the case area. ' +
       'It is a cheap way to check only what was touched. The opposite question — will the ' +
       'cases catch a regression — is asked by the “Mutation check of the case set” in the ' +
       'autotests card: in a separate copy of the repository the chosen file is broken ' +
@@ -613,7 +615,8 @@ export const testsEn: typeof testsRu = {
       'stand) is shown apart — “no result”, not “not protected”. Without a stand address (or its own webServer in the Playwright config) ' +
       'and without the environment’s secret values the check does not start and names what ' +
       'is missing. Processes the command left behind are killed and the copy is removed in ' +
-      'the same run; if it could not be removed, the card shows it. While the check runs, e2e ' +
+      'the same run; if it could not be removed, the card shows it. With the work volume on, the ' +
+      'copy and the run’s temporary folder are on the volume. While the check runs, e2e ' +
       'in the same project does not start (and vice versa), and the panel’s dev-server ' +
       'restart waits for it to end; a file that is back to its original content by then ' +
       'causes no restart at all.',
@@ -648,7 +651,9 @@ export const testsEn: typeof testsRu = {
       'are named one by one (run --case), not as their whole group: a group may hold long ' +
       'live checks against the stand, and running "the whole group" would load it mid-work. ' +
       'A turn demands at most five cases tied to the changed file by path, the narrowest ' +
-      'first; the rest are checked at the end of the task. A group does not run its ' +
+      'first; the rest are checked at the end of the task. An edit of a case autotest itself ' +
+      '(the file in its automation) is covered by that case: the turn asks to run it, not to ' +
+      'add a new one. A group does not run its ' +
       'automated cases at the end of each turn: it runs them once before "delivered", while ' +
       'a case for the change, a recorded manual check and a red result still hold its turn ' +
       '(except a red its delivery notes as not caused by the branch — red word for word as ' +
@@ -926,8 +931,9 @@ export const testsEn: typeof testsRu = {
     coverageJira: 'Requirements from Jira',
     coverageJiraText:
       'With Jira connected the panel pulls issues by the JQL of the project ' +
-      'attachment. Those bring the important part: issues nobody linked to. Not connected ' +
-      '— the matrix says plainly that it shows only what is already linked.',
+      'attachment. Those bring the important part: issues nobody linked to. With two Jira ' +
+      'sites the one the project link is pinned to is read; no pin — the first connected ' +
+      'one. Not connected — the matrix says plainly that it shows only what is already linked.',
     coverageOrder: 'Rows ordered by risk',
     coverageOrderText:
       'Uncovered first, then failed and blocked, then untested, then green. The top rows ' +
@@ -1512,7 +1518,8 @@ export const testsEn: typeof testsRu = {
         'the git root — after a cd into a package the answer and the cases are looked up in the project, not ' +
         'the package; none found — the current directory); pnpm tests run ' +
         '--project <dir> [--group <group>] [--case <group:case,…>] runs them (--case runs only ' +
-        'the named cases; a bare case id works when it is unique in the project; with --case or --group the ' +
+        'the named cases; a bare case id works when it is unique in the project; an archived case is not run, ' +
+        'and the refusal names it archived rather than absent; with --case or --group the ' +
         'selection also goes into the AGENTDECK_TEST_CASES variable — group:case, comma-separated — and a script ' +
         'that drives several cases from one file can run only those by it; a list over 30,000 characters is not passed, ' +
         'and such a file runs whole): without --cmd it starts the folder runner ' +
@@ -1616,7 +1623,9 @@ export const testsEn: typeof testsRu = {
         'timeoutMinutes sets the cap of the whole run. Past the cap, the run is stopped together with ' +
         'every process under it, and its cases are recorded in history as failed with the ' +
         'reason "Time limit", exit code 124; the stopped run names the files that did not ' +
-        'finish and how long they were silent. A vitest test that reports a timeout yet ran ' +
+        'finish and how long they were silent. Folders the stopped processes left in the temp ' +
+        'directory (a check sandbox, a stand) are removed by run itself, and its own report folder ' +
+        'is deleted on any exit, even after a crash. A vitest test that reports a timeout yet ran ' +
         'twice as long holds the thread synchronously — run stops at once, without waiting for ' +
         'the cap, and records the case with the reason "synchronous block".',
       limitsTitle: 'What the sync cannot do',
@@ -1659,7 +1668,9 @@ export const testsEn: typeof testsRu = {
         'deleted. “Only group” narrows Go to the packages of the group’s files ({packages}) and ' +
         'pytest in the root to its files ({paths}); Gradle, Maven, Cargo and subfolder modules run ' +
         'the whole suite. A full run covers the whole suite even once cases exist (./... for Go, ' +
-        'no files for pytest), so a new test shows up for adoption by itself.',
+        'no files for pytest), so a new test shows up for adoption by itself. With the work ' +
+        'volume on, the runner’s temporary folder (TEMP, TMP, TMPDIR) is a run folder of its own ' +
+        'on the volume, removed when the run ends; the project’s and the stand’s variables still win.',
       adopt: 'Create cases',
       adoptText:
         'Tests without a case are named in the outcome, with “Create cases (N)” under it: each ' +

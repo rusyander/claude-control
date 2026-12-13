@@ -45,6 +45,8 @@ interface CommentStand {
   task: LiveTask;
   stub: StubForge;
   tracker: StubTracker;
+  /** Второй экземпляр Jira (подключение `ops`), если стенд его поднял. */
+  ops?: StubTracker;
   wiring: PublishWiring;
   u: UnitCtx;
   s: StepCtx;
@@ -62,20 +64,37 @@ afterEach(async () => {
     one.task.close();
     await one.stub.stop();
     await one.tracker.stop();
+    await one.ops?.stop();
     one.st.remove();
   }
 });
+
+/** Учётка второго экземпляра Jira: другое имя — другое выдуманное значение доступа заглушки. */
+const OPS_USER = 'opsagent';
 
 async function stand(opts: {
   commentBack: boolean;
   trackerWrites?: 'ask' | 'auto';
   boardSource?: 'tracker' | 'manual';
+  /**
+   * Источник на дополнительном подключении `ops` (P207); `entryHost` — с какого экземпляра тикет
+   * записи прочитан.
+   */
+  ops?: { entryHost: 'ops' | 'main' };
 }): Promise<CommentStand> {
   const unitId = newId();
   const branch = `agentdeck/${unitId.slice(0, 8)}`;
   const st = guardStand(branch);
   const stub = await startStubForge({ repo: st.bare });
   const tracker = await startStubTracker({ trace: join(st.root, 'tracker-trace.jsonl') });
+  const ops = opts.ops
+    ? await startStubTracker({
+        trace: join(st.root, 'ops-trace.jsonl'),
+        deployment: 'server',
+        users: [{ name: OPS_USER, email: 'ops@ops.example' }],
+        issues: [{ key: TICKET, summary: 'Ops: login is slow', type: 'Bug' }],
+      })
+    : undefined;
   // Каталог панели: Jira включена на заглушку, ключ — настоящим `@agentdeck/keys`.
   const appData = join(st.root, 'panel');
   mkdirSync(appData, { recursive: true });
@@ -89,12 +108,23 @@ async function stand(opts: {
             baseUrl: tracker.url,
             email: 'agent@tracker.example.com',
             deployment: 'cloud',
+            ...(ops
+              ? {
+                  extra: [
+                    { id: 'ops', enabled: true, baseUrl: ops.url, email: '', deployment: 'server' },
+                  ],
+                }
+              : {}),
           },
         },
       },
     }),
   );
   expect(setStoredKey(appData, integrationKeyId('jira'), tracker.tokens['agent']!)).toBe(true);
+  if (ops)
+    expect(setStoredKey(appData, integrationKeyId('jira', 'ops'), ops.tokens[OPS_USER]!)).toBe(
+      true,
+    );
   // Настройка ядра — запись человека (`nonce+peer`) через порт, как `POST /v1/config`.
   const coreHome = join(st.root, 'core-home');
   mkdirSync(coreHome, { recursive: true });
@@ -109,6 +139,7 @@ async function stand(opts: {
           id: 'jira-main',
           system: 'jira',
           enabled: true,
+          ...(ops ? { connection: 'ops' } : {}),
           repos: { PROJ: st.main },
           jira: { labels: ['agentdeck'], assignedToMe: false },
         },
@@ -144,7 +175,17 @@ async function stand(opts: {
       preset: 'bug-fix',
       source:
         kind === 'tracker'
-          ? { kind: 'tracker', system: 'jira-main', key: TICKET, title: 'Login button' }
+          ? {
+              kind: 'tracker',
+              system: 'jira-main',
+              key: TICKET,
+              title: 'Login button',
+              ...(opts.ops
+                ? {
+                    url: `${(opts.ops.entryHost === 'ops' ? ops! : tracker).url}/browse/${TICKET}`,
+                  }
+                : {}),
+            }
           : { kind: 'manual', title: 'Login button' },
       launch: { kind: 'fields', fields: { title: 'Login button', request: 'Fix it' } },
       createdAt: Date.now(),
@@ -215,6 +256,7 @@ async function stand(opts: {
     task,
     stub,
     tracker,
+    ...(ops ? { ops } : {}),
     wiring,
     u,
     s,
@@ -394,5 +436,40 @@ describe('comment back on MR open (I6, P166)', { timeout: REAL_PUBLISH_TIMEOUT_M
     expect(one.posts()).toBe(1);
     expect(one.comments()).toBe(1);
     expect(trackerWrites(one)).toHaveLength(1);
+  });
+
+  // P207/P208: комментарий — подключением источника, его ключом, на хост, откуда тикет прочитан.
+  it('a source on the extra connection comments on its own host with its own key; the primary sees nothing', async () => {
+    const one = await stand({
+      commentBack: true,
+      trackerWrites: 'auto',
+      ops: { entryHost: 'ops' },
+    });
+    await publishTwice(one);
+    const ops = one.ops!;
+    const posts = ops.requests.filter((r) => r.method === 'POST' && r.path.endsWith('/comment'));
+    expect(posts).toEqual([expect.objectContaining({ tokenId: OPS_USER, auth: 'bearer' })]);
+    expect(ops.state().issues.find((i) => i.key === TICKET)!.comments).toHaveLength(1);
+    expect(one.posts()).toBe(0);
+    expect(one.comments()).toBe(0);
+  });
+
+  it('a ticket read from another host than the source connection is never commented anywhere', async () => {
+    const one = await stand({
+      commentBack: true,
+      trackerWrites: 'auto',
+      ops: { entryHost: 'main' },
+    });
+    await publishTwice(one);
+    expect(one.ops!.requests.filter((r) => r.method === 'POST')).toEqual([]);
+    expect(one.posts()).toBe(0);
+    expect(trackerWrites(one)).toEqual([]);
+    const port = commentBackOf({ coreHome: one.coreHome, panelAppData: one.appData })(
+      one.task,
+      outboxPort(one.task),
+    );
+    expect(await port.target()).toEqual({
+      skip: `ticket ${TICKET} was read from another host than jira connection ops`,
+    });
   });
 });

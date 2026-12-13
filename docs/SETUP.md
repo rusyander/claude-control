@@ -29,12 +29,12 @@ Everything needed to get AgentDeck running. Not running — [Troubleshooting](TR
 
 ## Requirements
 
-|                     | Minimum    | Check              | Note                                                                                                                                |
-| ------------------- | ---------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **Node.js**         | **22.6**   | `node --version`   | Below that the server does not start at all — [why](TROUBLESHOOTING.md#the-server-exits-with-bad-option---experimental-strip-types) |
-| **pnpm**            | 10         | `pnpm --version`   | `npm install -g pnpm`                                                                                                               |
-| **Claude Code CLI** | any recent | `claude --version` | On `PATH` and logged in; without it — the CLI you chose, see [first run](#first-run)                                                |
-| **Git**             | any        | `git --version`    | Only needed for plugin marketplaces                                                                                                 |
+|                     | Minimum    | Check              | Note                                                                                                                                                                                                                             |
+| ------------------- | ---------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Node.js**         | **22.12**  | `node --version`   | Below 22.6 the server does not start at all — [why](TROUBLESHOOTING.md#the-server-exits-with-bad-option---experimental-strip-types); on 22.6–22.11 the tests (vitest 5) do not run. Odd 23 and 25 are not supported by the tests |
+| **pnpm**            | 10.34.5    | `pnpm --version`   | `npm install -g pnpm@12.21.0`. The repo pins pnpm 12; pnpm 10.34.5+ and 11.10.0+ switch to it by themselves, older ones fail on every call                                                                                       |
+| **Claude Code CLI** | any recent | `claude --version` | On `PATH` and logged in; without it — the CLI you chose, see [first run](#first-run)                                                                                                                                             |
+| **Git**             | any        | `git --version`    | Only needed for plugin marketplaces                                                                                                                                                                                              |
 
 The repo ships an `.nvmrc`, so `nvm use` picks the right Node by itself.
 
@@ -282,7 +282,7 @@ repository and commit it:
 
 **On the new machine:**
 
-1. Install Node 22.6+, pnpm 10 and Claude Code, sign in (`claude`).
+1. Install Node 22.12+, pnpm 12 and Claude Code, sign in (`claude`).
 2. Clone your `~/.claude` repository into the home directory — before the panel's first start.
 3. Carry the secrets by hand: `.mcp-secrets.env`, provider keys and tokens never go into git.
 4. Clone AgentDeck, `pnpm install`, `pnpm dev` — the panel applies the snapshot at start.

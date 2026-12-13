@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { deadPortUrl } from '../__fixtures__/dead-port.ts';
 import { CORE_VARS } from '../adapters/launcher/env.ts';
 import { HOOK_JSON_FLAG, HOOK_WAIT_VAR } from './hook.ts';
 import { HOOK_MODE, MCP_RUN } from './main.ts';
@@ -110,6 +111,22 @@ describe('core hook process: the CLI asks, the core decides, the exit code answe
     });
   }, 30_000);
 
+  it('the CLI cwd (the folder after earlier cd) goes to the core: the backend-guard allow key carries it', async () => {
+    const c = await core([{ status: 200, body: { allow: true, reason: 'ok' } }]);
+    const withCwd = JSON.stringify({
+      ...JSON.parse(CALL),
+      tool_use_id: 'toolu_02',
+      cwd: 'C:/infra/eu-prod',
+    });
+    expect((await hook(sessionEnv(c.url), withCwd)).code).toBe(0);
+    expect(c.seen[0]?.body).toEqual({
+      tool: 'Bash',
+      input: { command: 'git push' },
+      toolUseId: 'toolu_02',
+      cwd: 'C:/infra/eu-prod',
+    });
+  }, 30_000);
+
   it('qwen: tool_call_id (the stream id) wins over its internal tool_use_id, so the permit row joins its tool.event', async () => {
     // Записанная проба qwen 0.24.3: первая строка хука и первый tool_use потока той же сессии.
     const fixtures = join(dirname(fileURLToPath(import.meta.url)), '../adapters/qwen/__fixtures__');
@@ -169,9 +186,7 @@ describe('core hook process: the CLI asks, the core decides, the exit code answe
   }, 30_000);
 
   it('the core does not answer → exit 2 (not «allowed»)', async () => {
-    const c = await core([]);
-    const url = c.url;
-    await new Promise((r) => servers.pop()!.close(r));
+    const url = await deadPortUrl();
     const got = await hook({ ...sessionEnv(url), [HOOK_WAIT_VAR]: '600' }, CALL);
     expect(got.code).toBe(2);
     expect(got.stderr).toMatch(/core unreachable/);
@@ -231,9 +246,7 @@ describe('core hook process, JSON mode (`hook --json`): a refusal never rides on
     const junk = await json(sessionEnv(c.url), 'not json');
     expect(denyOf(junk.stdout).permissionDecision).toBe('deny');
     expect(c.seen).toEqual([]);
-    const gone = await core([]);
-    const url = gone.url;
-    await new Promise((r) => servers.pop()!.close(r));
+    const url = await deadPortUrl();
     const silent = await json({ ...sessionEnv(url), [HOOK_WAIT_VAR]: '600' }, CALL);
     expect(silent.code).toBe(0);
     expect(denyOf(silent.stdout).permissionDecisionReason).toMatch(/core unreachable/);

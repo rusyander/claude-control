@@ -154,7 +154,7 @@ describe('collectChildStages', () => {
         parentId: 'parent',
         branch: 'probe/range',
         stage: 'review',
-        model: 'claude-opus-5',
+        model: 'claude-opus-5-5',
         createdAt: '2026-09-07T10:05:00.000Z',
       }),
     ];
@@ -168,7 +168,7 @@ describe('collectChildStages', () => {
       title: 'Разбор диапазона',
       branch: 'probe/range',
       stages: ['work', 'review'],
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       isRunning: false,
     });
   });

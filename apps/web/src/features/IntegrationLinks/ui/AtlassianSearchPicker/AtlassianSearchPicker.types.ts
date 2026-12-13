@@ -6,4 +6,6 @@ export interface AtlassianSearchPickerProps {
   /** Ключ задачи или id страницы вместе с заголовком. */
   onChoose: (id: string, title: string) => void;
   onClear: () => void;
+  /** Закреплённое подключение (P207): поиск идёт на его сайт. Пусто — выбор сервера. */
+  connection?: string;
 }

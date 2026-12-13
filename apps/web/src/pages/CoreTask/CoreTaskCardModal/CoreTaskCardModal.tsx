@@ -26,6 +26,8 @@ export function CoreTaskCardModal({
   move,
   onSend,
   stale,
+  ticketCtx,
+  onOpenSources,
 }: CoreTaskCardModalProps) {
   const { t } = useTranslation();
   const taskId = card.kind === 'task' ? (card.taskId ?? card.id) : undefined;
@@ -65,7 +67,12 @@ export function CoreTaskCardModal({
             {t('coreBoard.modal.viewLoading')}
           </Typography>
         )}
-        <CardFactsList card={card} view={view} />
+        <CardFactsList
+          card={card}
+          view={view}
+          ticketCtx={ticketCtx}
+          onOpenSources={onOpenSources}
+        />
         {taskId && (
           <div className={styles.section}>
             <CardWaiting taskId={taskId} card={card} view={view} />

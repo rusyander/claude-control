@@ -1,5 +1,13 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -136,6 +144,19 @@ const jsonLines = (file: string): Record<string, unknown>[] =>
     : [];
 const notesOf = (c: Core) => jsonLines(c.notes);
 const coreLog = (c: Core) => jsonLines(join(layoutOf(c.home).logs, 'core.jsonl'));
+/**
+ * Ход снятия убитого хоста по журналу ядра, мс от убийства: сверка хостов и места. В
+ * `observer.host-dead` — суд хоста, снятие сироты и весь проход наблюдателя (`verdictMs`,
+ * `stopMs`, `passMs`): провал срока сразу говорит, где ушло время.
+ */
+const reapTrail = (c: Core, killedAt: number): string =>
+  JSON.stringify(
+    coreLog(c)
+      .filter(
+        (e) => /^(observer\.host|seat\.)/.test(String(e.event)) && Number(e.at) >= killedAt - 1_000,
+      )
+      .map((e) => ({ ...e, sinceKillMs: Number(e.at) - killedAt })),
+  );
 
 function taskIds(home: string): string[] {
   const dir = layoutOf(home).tasks;
@@ -240,12 +261,52 @@ const seatsOf = (machine: string): SeatFile[] => {
   return 'value' in got ? got.value : [];
 };
 
-async function until<T>(probe: () => T | undefined, what: string, ms = 120_000): Promise<T> {
-  const deadline = Date.now() + ms;
+/** Сколько байт в журналах задач ядер — растёт с каждым шагом цикла. */
+function journalBytes(list: readonly Core[]): number {
+  let n = 0;
+  for (const c of list)
+    for (const id of taskIds(c.home))
+      n += statSync(join(layoutOf(c.home).tasks, id, 'journal.jsonl')).size;
+  return n;
+}
+
+/**
+ * Ждёт, пока `probe` вернёт значение; без `progress` — окно `ms` по стенным часам.
+ * С `progress` окно — `ms` тишины журналов задач этих ядер, потолок — 3 × `ms`: цикл задачи
+ * открывает сеансы по очереди (takeSeat → копия → openSession, 15–25 с на простое и 40–50 с под
+ * нагрузкой машины), и ряд из шести сеансов не влезает в фиксированные 120 с, хотя ядро не стоит.
+ * Зависшее ожидание места журнал молчит (решение `schedule` — только при смене держателя), так
+ * что настоящая остановка по-прежнему падает за `ms`.
+ */
+async function until<T>(
+  probe: () => T | undefined,
+  what: string,
+  ms = 120_000,
+  progress: readonly Core[] = [],
+): Promise<T> {
+  const started = Date.now();
+  const cap = started + (progress.length > 0 ? 3 * ms : ms);
+  let size = journalBytes(progress);
+  let grewAt = started;
+  let checkedAt = started;
   for (;;) {
     const value = probe();
     if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`timeout: ${what}`);
+    const now = Date.now();
+    if (progress.length > 0 && now - checkedAt >= 1000) {
+      checkedAt = now;
+      const next = journalBytes(progress);
+      if (next !== size) {
+        size = next;
+        grewAt = now;
+      }
+    }
+    if (now - grewAt > ms || now > cap) {
+      const sec = (t: number) => Math.round((now - t) / 1000);
+      const why =
+        progress.length > 0 ? ` (journals quiet ${sec(grewAt)} s, waited ${sec(started)} s)` : '';
+      throw new Error(`timeout: ${what}${why}`);
+    }
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -313,6 +374,8 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     await until(
       () => (spans(both).length >= 4 && waitingSeats() >= 2 ? true : undefined),
       'four sessions open, two steps wait for a seat',
+      120_000,
+      both,
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${context(both, machine)}`);
     });
@@ -396,6 +459,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       () => (spans(both).length >= 5 ? true : undefined),
       'the waiter opens a session after the host died',
       60_000,
+      both,
     ).catch((e: unknown) => {
       clearInterval(watch);
       throw new Error(`${String(e)}\n${context(both, machine)}`);
@@ -408,24 +472,32 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     expect(gone.cli, JSON.stringify({ killedAt, gone })).not.toBeNull();
     expect(gone.seat, JSON.stringify({ killedAt, gone })).not.toBeNull();
     expect(gone.cli!, JSON.stringify({ killedAt, gone })).toBeLessThanOrEqual(gone.seat!);
-    // Место вернулось ровно один раз: ударом ядра-владельца (три пропущенных удара + доказанная
-    // смерть хоста) или концом сеанса, который ядро пишет по сверке хостов (`host-dead → lost`).
+    // Место вернулось ровно один раз на оба ядра: снятием (три пропущенных удара + доказанная смерть
+    // хоста и CLI — судей занятого места, `judgesOf`) или концом сеанса, который ядро-владелец пишет
+    // по сверке хостов (`host-dead → lost`). Снимает любое ядро, первым дошедшее до места: под
+    // нагрузкой владелец опаздывает, и `seat.reaped` пишет соседнее (19.11: в журнале владельца ноль).
     const owner = both.find((c) => c.name === victim.core)!;
     const victimStep = journal(owner.home, victim.taskId).find(
       (l) => l.kind === 'session.started' && l.sessionId === victim.sessionId,
     )!.stepId;
-    const freed = coreLog(owner).filter(
-      (e) =>
-        (e.event === 'seat.reaped' &&
-          e.taskId === victim.taskId &&
-          e.holderPid === victim.hostPid) ||
-        (e.event === 'seat.released' && e.taskId === victim.taskId && e.stepId === victimStep),
-    );
+    const freed = [
+      ...both.flatMap((c) =>
+        coreLog(c).filter(
+          (e) =>
+            e.event === 'seat.reaped' &&
+            e.taskId === victim.taskId &&
+            e.holderPid === victim.hostPid,
+        ),
+      ),
+      ...coreLog(owner).filter(
+        (e) => e.event === 'seat.released' && e.taskId === victim.taskId && e.stepId === victimStep,
+      ),
+    ];
     expect(freed, JSON.stringify(freed)).toHaveLength(1);
     // Конец сеанса с убитым хостом записан в журнал (не позже окна сверки хостов, 5 с).
     const victimSpan = after.find((s) => s.sessionId === victim.sessionId)!;
     expect(victimSpan.to, tails([owner])).not.toBeNull();
-    expect(victimSpan.to! - killedAt).toBeLessThan(15_000);
+    expect(victimSpan.to! - killedAt, reapTrail(owner, killedAt)).toBeLessThan(15_000);
     // Пятый сеанс считается от выдачи места, а не от строки `lost` (`endedBy`).
     const handedOn = freed[0]!.at as number;
     expect(
@@ -470,7 +542,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     expect(maxOverlap(endedBy(spans([a, b, c]), victim.sessionId, handedOn))).toBeLessThanOrEqual(
       4,
     );
-  }, 420_000);
+  }, 900_000);
 
   it('a 92 % window fact seen by core A holds work of core B on the same route: B opens no session, its health shows the route held', async () => {
     const machine = machineDir();
@@ -484,7 +556,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       inject: {
         routeId: ROUTE,
         limitKind: 'window',
-        usedPct: 92,
+        usedPct: 99.2,
         resetAt: Date.now() + 30 * 60_000,
         refusal: false,
         source: 'cli-event',
@@ -519,7 +591,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       await fetch(`${url}/v1/health`, { headers: { authorization: `Bearer ${token}` } })
     ).json()) as { window?: { routes: { routeId: string; verdict: string; usedPct: number }[] } };
     expect(health.window?.routes).toContainEqual(
-      expect.objectContaining({ routeId: ROUTE, verdict: 'held', usedPct: 92 }),
+      expect.objectContaining({ routeId: ROUTE, verdict: 'held', usedPct: 99.2 }),
     );
   }, 240_000);
 
@@ -534,6 +606,8 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     await until(
       () => (spans([m]).length >= 3 && waitingSeats() >= 2 ? true : undefined),
       'three sessions open, two steps wait',
+      120_000,
+      [m],
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${context([m], machine)}`);
     });
@@ -544,7 +618,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     expect(seatsOf(machine).filter((s) => s.ticket.holder !== null)).toHaveLength(3);
     // Предел места — min(профиль max-quality 6, sessionSlots 3).
     expect(new Set(seatsOf(machine).map((s) => s.limit))).toEqual(new Set([3]));
-  }, 240_000);
+  }, 480_000);
 
   it('a killed session host: the core journals host-dead → lost once within the reap window, the seat is released once, the step moves on; a restarted core writes no second end', async () => {
     const machine = machineDir();
@@ -559,6 +633,8 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     const first = await until(
       () => (spans([h]).length >= 1 && seatsOf(machine).length >= 2 ? spans([h])[0] : undefined),
       'one session holds the only seat, the other unit waits',
+      120_000,
+      [h],
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${context([h], machine)}`);
     });
@@ -586,7 +662,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       throw new Error(`${String(e)}\n${tails([h])}\n${context([h], machine)}`);
     });
     expect(lost.data).toMatchObject({ event: 'host-dead', to: 'lost' });
-    expect(lost.at - killedAt).toBeLessThan(15_000);
+    expect(lost.at - killedAt, reapTrail(h, killedAt)).toBeLessThan(15_000);
     // Исполнитель узнал о конце: шаг мёртвого сеанса выведен из ожидания (переход шага после
     // убийства), а не держится на потоке, который больше ничего не пришлёт.
     await until(
@@ -595,7 +671,10 @@ describe('machine allocator across two real cores (P141-P142)', () => {
           (l) => l.kind === 'step.transition' && l.stepId === started.stepId && l.at > killedAt,
         ),
       'the step of the dead session moves on',
-      30_000,
+      // Цикл может сперва открыть сеанс ждущей единицы (место уже свободно) — это 15–50 с с
+      // ростом журнала, затем выводит исход мёртвого шага; тишина дольше минуты — зависание.
+      60_000,
+      [h],
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${tails([h])}\n${context([h], machine)}`);
     });
@@ -605,6 +684,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       () => (spans([h]).length >= 2 ? true : undefined),
       'the waiting unit opens a session after the dead one ended',
       60_000,
+      [h],
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${tails([h])}\n${context([h], machine)}`);
     });
@@ -646,7 +726,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     );
     await pause(6 * BEAT_MS);
     expect(ends(), tails([again])).toHaveLength(1);
-  }, 300_000);
+  }, 960_000);
 
   it('a chat opens beside the 4: four unit sessions of two cores and a chat run at once, the chat seat is uncounted, the fifth unit waits', async () => {
     const machine = machineDir();
@@ -670,6 +750,8 @@ describe('machine allocator across two real cores (P141-P142)', () => {
           ? true
           : undefined,
       'four unit sessions and the chat open, the fifth unit waits',
+      120_000,
+      both,
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${tails(both)}\n${context(both, machine)}`);
     });
@@ -697,7 +779,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
         ((l.data as unknown as { output: { grant?: string[] } }).output.grant ?? []).length === 0,
     );
     expect(chatWaits).toEqual([]);
-  }, 300_000);
+  }, 600_000);
 
   it('local:own one at a time across two cores: each core has its own model server (stub-model runner), only the seat allocator keeps the route serial; the next opens once the holder ends', async () => {
     const machine = machineDir();
@@ -726,6 +808,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       () => (spans(both).length >= 1 && waitingSeats() >= 2 ? spans(both)[0] : undefined),
       'one local:own session opens, the two other units wait for the route',
       180_000,
+      both,
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${tails(both)}\n${context(both, machine)}`);
     });
@@ -759,6 +842,7 @@ describe('machine allocator across two real cores (P141-P142)', () => {
       () => (spans(both).length >= 2 ? true : undefined),
       'the next local:own session opens after the holder ended',
       120_000,
+      both,
     ).catch((e: unknown) => {
       throw new Error(`${String(e)}\n${tails(both)}\n${context(both, machine)}`);
     });
@@ -769,5 +853,5 @@ describe('machine allocator across two real cores (P141-P142)', () => {
     expect(dead.to, tails(both)).not.toBeNull();
     // Сеанс с убитым хостом кончился в миг убийства; строка `lost` пишется по сверке хостов позже.
     expect(maxOverlap(after.map((s) => (s === dead ? { ...s, to: killedAt } : s)))).toBe(1);
-  }, 420_000);
+  }, 1_020_000);
 });

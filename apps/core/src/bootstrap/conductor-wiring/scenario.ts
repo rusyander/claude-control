@@ -1,6 +1,6 @@
 import type { StepDef } from '@agentdeck/contracts/core/scenario';
 import type { SkillFlow, UserLayerInventory } from '@agentdeck/contracts/core/user-layer';
-import type { BriefPartId } from '../../context/brief/index.ts';
+import { BIN_BUDGET, type BriefPartId } from '../../context/brief/index.ts';
 import { chatOpeningOf } from '../../conductor/estimate/index.ts';
 import type {
   BriefSection,
@@ -8,6 +8,8 @@ import type {
   ConductorHooks,
   StepCtx,
 } from '../../conductor/run/run.types.ts';
+import { previousRedOf } from '../../conductor/run/red-reason.ts';
+import { readJournalLines } from '../../journal/read-lines.ts';
 import type { TaskFoldState } from '../../journal/reduce/reduce.types.ts';
 import type { ConductorWiringDeps } from './conductor-wiring.types.ts';
 
@@ -94,22 +96,82 @@ export function skillFlowsOf(inventory: UserLayerInventory | null | undefined): 
   return new Map(inventory.skills.flatMap((s) => (s.flow ? [[s.name, s.flow] as const] : [])));
 }
 
+/** Виды шага, которые пишут план (роль `plan`, D7). */
+const PLAN_CONTRACT_KINDS: ReadonlySet<string> = new Set(['plan', 'split']);
+
+/**
+ * Договор плана (D7, чек-лист владельца): план исполняет модель слабее и без другого контекста,
+ * поэтому каждая единица самодостаточна — цель, критерий готовности, якоря file:line, проверка,
+ * красный-до, мутант, справка и changelog. Строки — в части `step` (корзина 2000 байт): у шагов
+ * плана пресетов своего текста знаний нет, договору места хватает.
+ */
+export const PLAN_CONTRACT: readonly string[] = [
+  'Plan contract: a weaker model with no other context executes each unit.',
+  'handoff: Goal; Done when; Out of scope; Assumptions; Risks (callers, rollback); Premortem (how this plan fails); one rejected alternative and why.',
+  'Each unit is one session of work, ordered by deps; inputs name the unit and interface taken.',
+  'inputs.from is a unit of THIS plan listed in its deps; recon findings go into spec.files anchors, never inputs.',
+  'Each unit: acRefs (every unit traces to a requirement, every requirement to a unit); check (registry id); spec.files with file:line anchors; spec.interface = the exact change and its done-criterion; red-before then green-after on the real path; the test and the mutant it must kill; help and changelog when user-visible.',
+  'spec.interface keeps every literal a requirement names (identifiers, codes, messages, routes, flags, signatures, field sets) exactly as the requirement writes it.',
+  'Decide open forks yourself (default) and list them in forks.',
+];
+
+const bytesOf = (s: string): number => Buffer.byteLength(s, 'utf8');
+
+/** Обрезка по байтам UTF-8 без разрыва символа. */
+function clipBytes(text: string, max: number): string {
+  const buf = Buffer.from(text, 'utf8');
+  if (buf.length <= max) return text;
+  let end = Math.max(0, max);
+  while (end > 0 && (buf[end]! & 0xc0) === 0x80) end -= 1;
+  return buf.subarray(0, end).toString('utf8');
+}
+
+/** Запас корзины `step` на заголовок части и маску выхода (заглушка секрета бывает длиннее его). */
+const STEP_BIN_SLACK = 64;
+const RED_HEAD = 'The previous round of this step was red: ';
+const redCut = (cut: number): string =>
+  ` … [${cut} more bytes cut; the full reason is the step-red signal in the journal]`;
+
+/**
+ * Красная причина прежнего круга — только в остаток корзины `step` (настоящий прогон P11 15.11:
+ * причина отказа плана до 2000 знаков поверх договора плана дала 2611 > 2000 байт, и задача
+ * кончилась отказом сборки брифа вместо нового круга плана). Не влезает — голова причины и
+ * сколько байт срезано; полная причина остаётся сигналом `step-red` в журнале.
+ */
+function redLine(red: string, rest: string): string {
+  const line = RED_HEAD + red;
+  const room = BIN_BUDGET.step - STEP_BIN_SLACK - bytesOf(`## step\n${rest}\n`);
+  if (bytesOf(line) <= room) return line;
+  const kept = clipBytes(red, room - bytesOf(RED_HEAD) - bytesOf(redCut(BIN_BUDGET.step * 10)));
+  return RED_HEAD + kept + redCut(bytesOf(red) - bytesOf(kept));
+}
+
 /** Части сценария для шага; чистая — тест зовёт её без загрузки. */
 export function scenarioSections(
   state: TaskFoldState,
   s: StepCtx,
   flows: SkillFlows = NO_FLOWS,
+  /** Красная причина прежнего круга этого шага (`previousRedOf`): новый круг знает, что чинить. */
+  previousRed: string | null = null,
 ): BriefSection[] {
   const out: BriefSection[] = [];
   const title = state.created?.title;
   if (title) out.push({ id: 'task', text: title, from: FROM });
   const ref = state.scenario?.ref;
-  const step = [
+  const head = [
     `${s.def.title} (${s.def.kind}, step ${s.def.id}${ref ? ` of ${ref.id}@${ref.version}` : ''}, round ${s.round})`,
+    // id экземпляра шага — и здесь, не только в системной части: продолженная сессия (новый круг)
+    // системную часть не перечитывает, а секция шага с новым id уходит ей дельтой.
+    `agentdeck-step: ${s.stepId}`,
+    'Call step_done and blocker of this step with that stepId.',
+  ];
+  const tail = [
     ...(s.def.knowledge.text ? [s.def.knowledge.text] : []),
     ...(s.def.gate.length > 0 ? ['Done when:', ...gateLines(s.def)] : []),
+    ...(PLAN_CONTRACT_KINDS.has(s.def.kind) ? PLAN_CONTRACT : []),
   ];
-  out.push({ id: 'step', text: step.join('\n'), from: FROM });
+  const red = previousRed ? [redLine(previousRed, [...head, ...tail].join('\n'))] : [];
+  out.push({ id: 'step', text: [...head, ...red, ...tail].join('\n'), from: FROM });
   const knowledge = knowledgeLines(s.def, flows);
   if (knowledge.length > 0) out.push({ id: 'knowledge', text: knowledge.join('\n'), from: FROM });
   return out;
@@ -134,13 +196,21 @@ export function scenarioHooks(deps: ScenarioWiringDeps): ConductorHooks {
             note: `skill steps unknown: user layer inventory unread (${e instanceof Error ? e.message : String(e)})`,
           }),
         );
-      const sections = scenarioSections(state, s, read.flows);
+      const live = deps.registry.live(s.taskId);
+      const red =
+        live && s.round > 0
+          ? previousRedOf(readJournalLines(live.dir, live.taskId).lines, state, {
+              unitId: s.unitId,
+              stepDefId: s.def.id,
+              round: s.round,
+            })
+          : null;
+      const sections = scenarioSections(state, s, read.flows, red);
       // Запрос человека живёт только в `request.md`. Проход по стенду (этап 12) берёт из него стенд,
       // окружение, имена доступов и цель — разбора у прохода нет; разбор запроса (`intake`) обязан
       // перечислить каждый его пункт. Без этой части модель видит одну подпись задачи. Дальше по
       // пути шаги читают извлечённые требования, а не вторую копию запроса.
       if (REQUEST_READERS.has(s.def.kind)) {
-        const live = deps.registry.live(s.taskId);
         const asked = live ? chatOpeningOf(live) : null;
         if (asked) sections.push({ id: 'human-message', text: asked, from: FROM });
       }

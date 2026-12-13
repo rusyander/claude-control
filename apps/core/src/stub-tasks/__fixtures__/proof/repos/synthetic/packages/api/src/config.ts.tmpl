@@ -1,0 +1,24 @@
+export interface ApiConfig {
+  port: number;
+  host: string;
+  /** Largest JSON body the server reads, in bytes. */
+  bodyLimit: number;
+}
+
+const DEFAULTS: ApiConfig = { port: 8080, host: '127.0.0.1', bodyLimit: 64 * 1024 };
+
+function intFrom(env: Record<string, string | undefined>, name: string, fallback: number): number {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
+  return value;
+}
+
+export function readConfig(env: Record<string, string | undefined>): ApiConfig {
+  return {
+    port: intFrom(env, 'LEDGERLY_PORT', DEFAULTS.port),
+    host: env.LEDGERLY_HOST || DEFAULTS.host,
+    bodyLimit: intFrom(env, 'LEDGERLY_BODY_LIMIT', DEFAULTS.bodyLimit),
+  };
+}

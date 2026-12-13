@@ -12,7 +12,8 @@ import { execFileSync, type ChildProcess } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { shortNameRoot } from './__fixtures__/short-name-root.ts';
 import { resolveExecutable } from './exec-resolve.ts';
 import { longForm } from './paths.ts';
 import { pinEnv, quoteNodeOption, spawnResolved, spawnTracked, writeTextArg } from './spawn.ts';
@@ -261,13 +262,20 @@ describe('P25 spawn — real executable, pinned env, refusals named', () => {
   it.runIf(isWin)(
     'P25 F13 cwd given as 8.3 short name → the child runs in the long form; too long a cwd → refused, named',
     async () => {
+      // Под корнем, где у нового каталога есть имя 8.3: temp прогона бывает на томе без 8.3 (ReFS).
+      const holder = mkdtempSync(join(shortNameRoot(), 'spawn тест ü '));
+      onTestFinished(() =>
+        rmSync(holder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+      );
+      const shortHome = join(holder, 'core home');
+      mkdirSync(shortHome);
       const short = execFileSync(
         'powershell.exe',
         [
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${coreHome.replace(/'/g, "''")}').ShortPath`,
+          `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${shortHome.replace(/'/g, "''")}').ShortPath`,
         ],
         { encoding: 'utf8' },
       ).trim();
@@ -279,7 +287,7 @@ describe('P25 spawn — real executable, pinned env, refusals named', () => {
         env: baseEnv(),
       });
       if (!outcome.ok) throw new Error(outcome.reason);
-      expect((await dumpOf(outcome.child)).cwd).toBe(longForm(coreHome));
+      expect((await dumpOf(outcome.child)).cwd).toBe(longForm(shortHome));
       let deep = root;
       while (deep.length < 300) deep = join(deep, 'x'.repeat(40));
       mkdirSync(deep, { recursive: true });

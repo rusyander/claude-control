@@ -353,6 +353,11 @@ describe('сборка llama.cpp', () => {
     expect(existsSync(join(paths.runtime, 'llama-b11583', 'cudart64_13.dll'))).toBe(true);
     expect(existsSync(join(paths.runtime, 'llama-b11583.tmp'))).toBe(false);
     expect(existsSync(join(paths.downloads, 'cudart-llama-bin-win-cuda-13.4-x64.zip'))).toBe(false);
+    const passport = JSON.parse(
+      readFileSync(join(paths.runtime, 'llama-b11583', 'agentdeck-release.json'), 'utf8'),
+    ) as { tag: string; assets: string[] };
+    expect(passport.tag).toBe('b11583');
+    expect(passport.assets).toHaveLength(2);
   });
 
   // Linux NVIDIA: у каждого tar свой верхний каталог; libcublas вне каталога сервера не грузилась.

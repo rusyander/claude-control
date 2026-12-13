@@ -26,14 +26,21 @@ vi.mock('../../session-host/client.ts', async (importOriginal) => {
       // Подключились к живому хосту; теперь CLI выходит сам, хост пишет исход и закрывает канал.
       writeFileSync(join(dir, 'go'), '');
       const connection = attached.session as unknown as { closedError?: Error };
-      await waitFor(() =>
-        existsSync(sessionFile(dir, 'exit')) && connection.closedError ? true : undefined,
+      await waitFor(
+        () => (existsSync(sessionFile(dir, 'exit')) && connection.closedError ? true : undefined),
+        SETUP_MS,
+        'exit.json and the closed channel',
       );
       return attached;
     },
   };
 });
 
+/**
+ * Запас на подготовку: запись хоста идёт после чтения таблицы процессов ОС, а под нагрузкой
+ * процессора на Windows оно дольше 10 с по умолчанию у `waitFor`. Сам тест ограничен 60 с.
+ */
+const SETUP_MS = 40_000;
 const TOKEN = 'b'.repeat(48);
 const root = mkdtempSync(join(tmpdir(), 'host-stop-race-'));
 
@@ -62,7 +69,11 @@ describe('stopSession when the CLI exits by itself as the stop goes out', () => 
     };
     writeFileSync(sessionFile(dir, 'spec'), JSON.stringify(spec));
     const running = runHost(dir);
-    await waitFor(() => (existsSync(sessionFile(dir, 'host')) ? true : undefined));
+    await waitFor(
+      () => (existsSync(sessionFile(dir, 'host')) ? true : undefined),
+      SETUP_MS,
+      'the host record',
+    );
     // Хост здесь — сам процесс теста: ждать его ухода незачем.
     const outcome = await stopSession(dir, 'tree', 1_000, 0);
     await running;

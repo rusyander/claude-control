@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConfigView, CoreConfig, SetConfigReply } from '@agentdeck/contracts/core/config';
 import { coreGet, corePost, fetchNonce, newUuidv7, pageLoadId } from '@entities/CoreTask';
 import { apiClient } from '@shared/api/client';
+import { coreConfigQueryOptions } from '@shared/api/coreConfigQuery';
 import { queryKeys } from '@shared/api/query-keys';
 import {
   withTelegramOwner,
@@ -32,12 +33,7 @@ export function useTelegramCoreBinding(enabled: boolean) {
  * (чужой срез фичам недоступен); ключ общий — запись любого окна обновляет оба.
  */
 export function useTelegramCoreConfig(enabled: boolean) {
-  return useQuery({
-    queryKey: queryKeys.core.config,
-    queryFn: () => coreGet<ConfigView>('/config'),
-    enabled,
-    retry: false,
-  });
+  return useQuery({ ...coreConfigQueryOptions(coreGet<ConfigView>), enabled });
 }
 
 /**
@@ -66,6 +62,7 @@ export function useSetTelegramCoreOwner() {
     mutationFn: async (owner: string | null) =>
       writeTelegram(withTelegramOwner(await coreGet<ConfigView>('/config'), owner)),
     // Отказ ядра показан строкой под переключателем — второй тост не нужен.
+    // Расширение, названное ядром, показывает строка под переключателем (`save.data.warnings`).
     meta: { successMessage: 'telegramAnswers.core.saved', silentError: true },
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.core.config });
@@ -85,6 +82,7 @@ export function useSetTelegramRepos() {
     mutationFn: ({ base, repos }: { base: ConfigView; repos: readonly TelegramRepo[] }) =>
       writeTelegram(withTelegramRepos(base, repos)),
     // Отказ ядра показан строкой под полем — второй тост не нужен.
+    // Расширение, названное ядром, показывает строка под кнопкой (`save.data.warnings`).
     meta: { successMessage: 'telegramAnswers.core.reposSaved', silentError: true },
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.core.config });

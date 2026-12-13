@@ -48,6 +48,16 @@ describe('decision outcomes for the panel (stage 9, F1)', () => {
       expect(DECISION_OUTCOMES[cls].length, cls).toBeGreaterThan(0);
   });
 
+  it('F-29: the hand-off discard verdict parent-reverted is a declared ownership outcome', () => {
+    expect(DECISION_OUTCOMES.ownership).toContain('parent-reverted');
+    expect(decisionOutcome('ownership', { verdict: 'parent-reverted' })).toBe('parent-reverted');
+  });
+
+  it('the ownership verdict link-refused (a refused cross-unit link) is a declared ownership outcome', () => {
+    expect(DECISION_OUTCOMES.ownership).toContain('link-refused');
+    expect(decisionOutcome('ownership', { verdict: 'link-refused' })).toBe('link-refused');
+  });
+
   it('reads the outcome from the output shape the core writes, per class', () => {
     const rows: [string, unknown, string | null][] = [
       ['check', { kind: 'replay', recordId: 'r', header: 'h' }, 'replay'],
@@ -80,6 +90,8 @@ describe('decision outcomes for the panel (stage 9, F1)', () => {
         'as-asked',
       ],
       ['set-route', { ok: false }, 'refused'],
+      ['ownership', { verdict: 'inside' }, 'inside'],
+      ['ownership', { verdict: 'consequence', files: [] }, 'consequence'],
       // Не та форма, исход вне списка или класс не из реестра — `null`, никогда выдуманный исход.
       ['check', { kind: 'teleport' }, null],
       ['check', 'run', null],

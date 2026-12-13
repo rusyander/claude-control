@@ -4,6 +4,8 @@ import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import { describe, expect, it } from 'vitest';
 import type { AdapterEvent, CliAdapter, SessionHandle } from '../../adapters/index.ts';
 import { mapClaudePermission } from '../../adapters/claude/permission.ts';
+import { SdkNormaliser } from '../../adapters/sdk-stream/normalise.ts';
+import { newId } from '../../lib/ids/uuidv7.ts';
 import { seedSession } from '../../conductor/model-tools/__fixtures__/seed.ts';
 import { bindingOf } from '../../conductor/model-tools/binding.ts';
 import { createTaskRegistry } from '../../conductor/tasks.ts';
@@ -92,7 +94,7 @@ async function stand() {
     registry.closeAll();
     expect(notes).toEqual([]);
   };
-  return { task, cwd, play, done };
+  return { task, cwd, play, done, sessionId };
 }
 
 const signals = (task: LiveTask) =>
@@ -153,6 +155,87 @@ describe('stage 8 waste from the session stream to the step', () => {
       { signal: 'waste-poll', severity: 'stop', action: 'stop-step' },
     ]);
     expect(task.state.steps[stepId]?.stops).toEqual(['waste-poll: sleep 21 && echo after']);
+    done();
+  });
+
+  it('three Agent calls of one Claude answer refused lead-worker do not stop the step; the same call from the next answer does', async () => {
+    const { task, play, done, sessionId } = await stand();
+    const SUB = 'user-layer:readonly-researcher';
+    // Строки `assistant` потока Claude, как в настоящем прогоне плана под ведением: один блок на
+    // строку, блоки параллельного ответа делят `message.id`.
+    const assistant = (messageId: string, toolUseId: string) =>
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          model: 'claude-opus-5-5',
+          id: messageId,
+          type: 'message',
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              id: toolUseId,
+              name: 'Agent',
+              input: { description: 'spec map', subagent_type: SUB, prompt: 'read only' },
+              caller: { type: 'direct' },
+            },
+          ],
+          stop_reason: null,
+          usage: { input_tokens: 2, output_tokens: 3 },
+        },
+        parent_tool_use_id: null,
+        session_id: 'conv-1',
+      });
+    const n = new SdkNormaliser({ echo: false, mapPermission: mapClaudePermission });
+    n.expect('c1', 'u1');
+    const requested = (...lines: string[]): AdapterEvent[] =>
+      lines.flatMap((l) => n.push(l)).filter((e) => e.type === 'tool.requested');
+    // Отказ судьи на дороге хука — строка решения, как её пишет ядро.
+    const refuse = (stepId: string, toolUseId: string) =>
+      task.append({
+        kind: 'decision',
+        actor: 'core',
+        stepId,
+        sessionId,
+        data: {
+          decisionId: newId(),
+          class: 'permit',
+          inputs: [],
+          facts: [],
+          numbers: {},
+          reasons: ['a lead-routed unit session works alone'],
+          output: {
+            allow: false,
+            code: 'lead-worker',
+            reason: 'a lead-routed unit session works alone',
+            humanPoint: null,
+            action: 'subagent',
+            target: SUB,
+            tool: 'Agent',
+            road: 'hook',
+            toolUseId,
+          },
+        },
+      });
+    const stepId = await play(requested(assistant('msg_A', 'toolu_a1')));
+    refuse(stepId, 'toolu_a1');
+    await play(requested(assistant('msg_A', 'toolu_a2')));
+    refuse(stepId, 'toolu_a2');
+    await play(requested(assistant('msg_A', 'toolu_a3')));
+    refuse(stepId, 'toolu_a3');
+    const startedOf = () =>
+      readJournalLines(task.dir, task.taskId).lines.filter(
+        (l): l is JournalLine<'tool.started'> => l.kind === 'tool.started',
+      );
+    expect(startedOf().map((l) => l.data.messageId)).toEqual(['msg_A', 'msg_A', 'msg_A']);
+    expect(signals(task)).toEqual([]);
+    expect(task.state.steps[stepId]?.stops).toEqual([]);
+    await play(requested(assistant('msg_B', 'toolu_b1')));
+    refuse(stepId, 'toolu_b1');
+    expect(signals(task)).toEqual([
+      { signal: 'waste-refusal-repeat', severity: 'stop', action: 'stop-step' },
+    ]);
+    expect(task.state.steps[stepId]?.stops).toEqual([`waste-refusal-repeat: ${SUB}`]);
     done();
   });
 });

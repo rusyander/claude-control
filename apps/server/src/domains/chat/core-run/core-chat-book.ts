@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import type { CoreChatBook, CoreChatEntry } from './core-run.types.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { writeTextFile } from '../../../lib/safe-io/safe-io.ts';
+import type { CarriedWords, CoreChatBook, CoreChatEntry, PendingSwitch } from './core-run.types.ts';
 
 /**
  * Книга разговоров чата на ядре (этап 10, F2, проход 3): id разговора CLI → задача ядра и её шаг
@@ -30,10 +31,40 @@ interface StoredEntry {
   cli?: string;
   tasks?: string[];
   cwd?: string;
+  /** Модель из слов человека (N5), которую разговор несёт в следующую задачу. */
+  words?: CarriedWords;
 }
 
 const text = (v: unknown): string | undefined =>
   typeof v === 'string' && v.length > 0 ? v : undefined;
+
+/** Слова записи: модель и фраза непустые, шапка — строка (пустая — модель шапки не выбрана). */
+function wordsOfStored(v: unknown): CarriedWords | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const w = v as Record<string, unknown>;
+  const model = text(w.model);
+  const phrase = text(w.phrase);
+  const pending = pendingOfStored(w.pending);
+  return model && phrase && typeof w.header === 'string'
+    ? { model, phrase, header: w.header, ...(pending ? { pending } : {}) }
+    : undefined;
+}
+
+/** Ждущая смена: cmdId и задача непустые; иное (и прежняя строка без задачи) — отметки нет. */
+function pendingOfStored(v: unknown): PendingSwitch | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const p = v as Record<string, unknown>;
+  const cmdId = text(p.cmdId);
+  const taskId = text(p.taskId);
+  return cmdId && taskId ? { cmdId, taskId } : undefined;
+}
+
+/** Слова, которые разговор несёт в задачу `taskId`: отметка смены чужой задачи снимается. */
+function wordsForTask(words: CarriedWords | undefined, taskId: string): CarriedWords | undefined {
+  if (!words?.pending || words.pending.taskId === taskId) return words;
+  const { pending: _elsewhere, ...rest } = words;
+  return rest;
+}
 
 /** Задачи записи: только годные id, без повторов; прежняя запись без списка — её живая задача. */
 function tasksOf(e: Record<string, unknown>, taskId: string | undefined): string[] {
@@ -59,12 +90,14 @@ function readAll(file: string): Record<string, StoredEntry> {
       const cwd = text(e.cwd);
       const live = taskId && stepId ? { taskId, stepId } : {};
       const tasks = tasksOf(e, live.taskId);
+      const words = wordsOfStored(e.words);
       if (live.taskId || cli) {
         out[id] = {
           ...live,
           ...(cli ? { cli } : {}),
           ...(tasks.length > 0 ? { tasks } : {}),
           ...(cwd ? { cwd } : {}),
+          ...(words ? { words } : {}),
         };
       }
     }
@@ -118,12 +151,11 @@ export function coreChatCwdOf(file: string, id: string): string | undefined {
  * не один — усыновление разговора чата перехвата (`core-chat-adopt.ts`) пишет в тот же файл, и
  * книга с записями в памяти стёрла бы его запись своей следующей.
  */
-export function createCoreChatBook(file: string): CoreChatBook {
+export function createCoreChatBook(
+  file: string,
+): CoreChatBook & Required<Pick<CoreChatBook, 'wordsOf' | 'setWords'>> {
   const save = (entries: Record<string, StoredEntry>): void => {
-    mkdirSync(dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(entries, null, 2)}\n`);
-    renameSync(tmp, file);
+    writeTextFile(file, `${JSON.stringify(entries, null, 2)}\n`, { preserveForm: false });
   };
   return {
     get(id) {
@@ -139,6 +171,8 @@ export function createCoreChatBook(file: string): CoreChatBook {
       const cwd = entry.cwd ?? prior?.cwd;
       const known = prior?.tasks ?? [];
       const tasks = known.includes(entry.taskId) ? known : [...known, entry.taskId];
+      // Разговор перешёл в другую задачу: смена прежней ждёт исхода в чужом журнале — отметки нет.
+      const words = wordsForTask(prior?.words, entry.taskId);
       save({
         ...entries,
         [id]: {
@@ -147,6 +181,7 @@ export function createCoreChatBook(file: string): CoreChatBook {
           ...(cli ? { cli } : {}),
           tasks,
           ...(cwd ? { cwd } : {}),
+          ...(words ? { words } : {}),
         },
       });
     },
@@ -156,8 +191,21 @@ export function createCoreChatBook(file: string): CoreChatBook {
       if (!e?.taskId) return;
       const { [id]: _gone, ...rest } = entries;
       // Задачи и папка остаются с CLI: история разговора не-Claude CLI — виды их сеансов у ядра.
-      const kept = { ...(e.tasks ? { tasks: e.tasks } : {}), ...(e.cwd ? { cwd: e.cwd } : {}) };
+      // Слова человека о модели тоже: их берёт следующая задача разговора (N5).
+      const kept = {
+        ...(e.tasks ? { tasks: e.tasks } : {}),
+        ...(e.cwd ? { cwd: e.cwd } : {}),
+        ...(e.words ? { words: e.words } : {}),
+      };
       save(e.cli ? { ...rest, [id]: { cli: e.cli, ...kept } } : rest);
+    },
+    wordsOf: (id) => readAll(file)[id]?.words,
+    setWords(id, words) {
+      const entries = readAll(file);
+      const e = entries[id];
+      if (!e) return;
+      const { words: _old, ...rest } = e;
+      save({ ...entries, [id]: words ? { ...rest, words } : rest });
     },
   };
 }

@@ -1,5 +1,4 @@
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
@@ -10,6 +9,7 @@ import type {
 } from '@agentdeck/contracts/core/hops';
 import { setStoredKey } from '@agentdeck/keys/provider-keys';
 import { startContourStub, type ContourStub } from '@agentdeck/stub-model/scenarios/contour';
+import { portTaken, withStablePort } from '../__fixtures__/stable-port.ts';
 import { startHopHost, type RunningHopHost } from '../hop-host/host.ts';
 import { CONTOUR_SPEND_FILE } from '../hop-host/contour-book/contour-book.ts';
 import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
@@ -103,15 +103,6 @@ async function until<T>(read: () => Promise<T>, ok: (value: T) => boolean, ms = 
   return last;
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
-  await new Promise<void>((done) => server.close(() => done()));
-  return port;
-}
-
 beforeAll(async () => {
   stub = await startContourStub({ port: 0 });
   appData = tempDir('contours-panel-');
@@ -150,25 +141,36 @@ beforeAll(async () => {
       },
     ]),
   );
-  gatewayPort = await freePort();
   const home = join(tempDir('contours-core-'), 'core');
   // Хост звеньев этого дома — в процессе теста и ДО ядра: такт ядра находит его по `procs.json`.
   host = await startHopHost({ home, panelAppData: appData, retryPauseMs: 10 });
-  core = await bootCore({
-    home,
-    build: 'contours-test',
-    panelAppData: appData,
-    loop: false,
-    userGateway: { port: gatewayPort, intervalMs: 200 },
+  // Порт шлюза задан ядру до запуска: вне эфемерного диапазона; занят всё же (шлюз «ждёт» с
+  // EADDRINUSE) — ядро останавливается и поднимается на другом порту.
+  await withStablePort(async (port) => {
+    gatewayPort = port;
+    core = await bootCore({
+      home,
+      build: 'contours-test',
+      panelAppData: appData,
+      loop: false,
+      userGateway: { port, intervalMs: 200 },
+    });
+    auth = { authorization: `Bearer ${readFileSync(core.layout.token, 'utf8').trim()}` };
+    const taken = (gateway: CoreContoursReply['userGateway']): boolean =>
+      gateway?.state === 'waiting' && gateway.lastError === 'EADDRINUSE';
+    const listening = await until(
+      () => api<CoreContoursReply>('GET', '/v1/contours'),
+      (reply) => reply.json.userGateway?.state === 'listening' || taken(reply.json.userGateway),
+      10_000,
+    );
+    if (taken(listening.json.userGateway)) {
+      await core.stop();
+      core = undefined;
+      throw portTaken(port, 'user gateway is waiting for the port');
+    }
+    if (listening.json.userGateway?.state !== 'listening')
+      throw new Error(`шлюз ядра не слушает: ${JSON.stringify(listening.json.userGateway)}`);
   });
-  auth = { authorization: `Bearer ${readFileSync(core.layout.token, 'utf8').trim()}` };
-  const listening = await until(
-    () => api<CoreContoursReply>('GET', '/v1/contours'),
-    (reply) => reply.json.userGateway?.state === 'listening',
-    10_000,
-  );
-  if (listening.json.userGateway?.state !== 'listening')
-    throw new Error(`шлюз ядра не слушает: ${JSON.stringify(listening.json.userGateway)}`);
 }, 60_000);
 
 afterAll(async () => {

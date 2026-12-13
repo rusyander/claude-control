@@ -83,7 +83,8 @@ is already there. Reviews arrive while yours is being written, and a note listin
 posted forty minutes earlier costs more trust than the finding was worth. A stale list is the normal
 case, not the exception: the read that opened the review is not the read that licenses the write.
 
-Every write still waits for one explicit confirmation naming the batch. Never resolve a thread, never
+A requested review of someone else's MR is published unasked, one line naming the batch first; "don't
+publish" skips (deep-review §9). Never resolve a thread, never
 approve, never merge.
 
 ## The kill rate is the number worth keeping

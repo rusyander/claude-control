@@ -221,9 +221,9 @@ export const ЭкранСМетриками: Story = {
           </Typography>
           <BarChart
             items={[
-              { id: '1', label: 'claude-opus-4-8', value: 18_700_000_000, valueLabel: '18,7 млрд' },
-              { id: '2', label: 'claude-fable-5', value: 3_500_000_000, valueLabel: '3,5 млрд' },
-              { id: '3', label: 'claude-opus-4-7', value: 14_300_000, valueLabel: '14,3 млн' },
+              { id: '1', label: 'claude-opus-5-5', value: 18_700_000_000, valueLabel: '18,7 млрд' },
+              { id: '2', label: 'claude-fable-5-2', value: 3_500_000_000, valueLabel: '3,5 млрд' },
+              { id: '3', label: 'claude-sonnet-5-5', value: 14_300_000, valueLabel: '14,3 млн' },
             ]}
           />
         </Stack>

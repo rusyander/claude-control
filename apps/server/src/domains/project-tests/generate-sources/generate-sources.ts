@@ -10,7 +10,8 @@ import { gitSync, gitSyncOutcome } from '../../project-git/exec/exec.ts';
 import { GIT_READ_TIMEOUT_MS } from '../../project-git/constants.ts';
 import { toAccess } from '../../integrations/atlassian/client.ts';
 import { readIssue } from '../../integrations/atlassian/jira.ts';
-import { readIntegrations, readToken } from '../../integrations/store/store.ts';
+import { findConnection } from '../../integrations/connections/connections.ts';
+import { pinsForCwd } from '../../integrations/links.ts';
 import { ProjectTestsError, ProjectTestsNotFoundError } from '../files.ts';
 import { requirementKey } from '../coverage-matrix/coverage-matrix.ts';
 import { readRun } from '../runs-store/runs-store.ts';
@@ -95,9 +96,12 @@ async function requirement(
       'generate-requirement-missing',
     );
 
-  const settings = readIntegrations(deps.store).jira;
-  const token = readToken(deps.appDataDir, 'jira');
-  if (!settings.enabled || !token) {
+  // Ссылка на задачу сама называет сайт Jira (P207): читается на своём хосте его ключом.
+  const jira = findConnection(deps.store, deps.appDataDir, 'jira', {
+    url: /^https?:\/\//i.test(ref) ? ref : undefined,
+    pin: pinsForCwd(deps.store, deps.root).jira,
+  });
+  if (!jira) {
     throw coded(
       new ProjectTestsError(
         'Jira не подключена, а «покрыть требование» пишет кейсы по тексту задачи. ' +
@@ -109,7 +113,7 @@ async function requirement(
 
   const key = requirementKey(ref);
   try {
-    const issue = await readIssue(toAccess(settings, token), key);
+    const issue = await readIssue(toAccess(jira.connection, jira.token), key);
     return {
       key: issue.key,
       url: issue.url,

@@ -12,6 +12,7 @@ import type {
   CaptureResultOwner,
 } from '../../api/session-capture.types.ts';
 import type { CheckService, Match } from '../../conductor/checks/index.ts';
+import { gateBaseOf } from '../../conductor/copy/index.ts';
 import { bindingOf } from '../../conductor/model-tools/binding.ts';
 import type { TaskRegistry } from '../../conductor/tasks.ts';
 import type { WorkTreeOf } from '../../platform/git.ts';
@@ -148,7 +149,11 @@ export function captureEntry(deps: CaptureEntryDeps): CaptureEntry {
         exec: 'caller',
         callerEnv: ask.env,
       },
-      baseRef: repo.baseRef,
+      // Область — от базы проверок единицы сессии (s13), как у проверки модели: у интеграции —
+      // закреплённая база задачи, у единицы цепочки — её приколотая (правки предшественника не её).
+      baseRef:
+        (bound.binding.unitId ? gateBaseOf(opened.task, bound.binding.unitId) : undefined) ??
+        repo.baseRef,
     };
   }
 

@@ -1,4 +1,3 @@
-import type { BuiltinGroupsRecord } from '@agentdeck/contracts/groups';
 import type { FidelityMark } from '@agentdeck/contracts/portable-fidelity';
 import type { EnvSubscription } from '@agentdeck/contracts/portable-subscribe';
 import type { TransferRecord } from '@agentdeck/contracts/portable-transfer';
@@ -1076,8 +1075,6 @@ export interface AppState {
    * список чистится по ответу сервиса, а не руками.
    */
   pushDevices?: PushDevice[];
-  /** Встроенные группы доставки: что панель засеяла и что человек удалил. */
-  builtinGroups?: BuiltinGroupsRecord;
   /**
    * Пересылка сессий из терминала и VS Code на телефон (вопросы, права,
    * сообщения посреди хода). Нет поля — включено; `false` — человек выключил.

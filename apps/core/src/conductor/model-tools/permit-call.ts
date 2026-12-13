@@ -46,8 +46,16 @@ export async function answerPermitCall(
   if (!claim.pending) return forged(`permit:${read.toolUseId}`, claim.reason);
 
   const ask = deps.mapPermission(read.call);
-  const { decision, ledger } = judgePermitCall(task, b, ask, deps.context, (ctx) =>
-    decidePermit(ask, ctx, b.stepKind),
+  // Защита бэкенда проекта поверх суда (исключение P04): узнанный вызов ждёт человека, пункт 3.
+  // Вопрос CLI папки отдельно не несёт (Codex и Gemini кладут её во вход — она в ключе с ним);
+  // тот же вызов Claude после хука проходит по id вызова (`judgePermitCall`).
+  const { decision, ledger } = judgePermitCall(
+    task,
+    b,
+    ask,
+    deps.context,
+    (ctx) => decidePermit(ask, ctx, b.stepKind, { input: read.call.input }),
+    read.toolUseId,
   );
   const decided = task.append({
     kind: 'decision',

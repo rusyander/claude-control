@@ -1,5 +1,5 @@
 import type { ChatMessage } from '@agentdeck/contracts';
-import { estimateStepCost, type PricingLookup } from '../../analytics/pricing.ts';
+import { estimateStepCost, promptTokensOf, type PricingLookup } from '../../analytics/pricing.ts';
 
 /**
  * Тарифы на момент запроса. Функция, а не таблица: прайс подтягивается в фоне,
@@ -28,6 +28,8 @@ export function createStepCost(rates: StepRates): (message: ChatMessage) => Chat
     const costUsd = estimateStepCost(usage.model, usage, {
       ...rates(),
       at: Number.isNaN(at) ? undefined : at,
+      // Шаг — один ответ модели, то есть один вызов API: его размер выбирает ступень цены.
+      promptTokens: promptTokensOf(usage),
     });
     if (costUsd === undefined) return message;
 

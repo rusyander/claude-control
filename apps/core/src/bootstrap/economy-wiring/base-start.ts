@@ -1,10 +1,13 @@
 import { join } from 'node:path';
-import { runOnce } from '../../adapters/launcher/index.ts';
+import { runOnce, stopSession } from '../../adapters/launcher/index.ts';
+import type { StopOutcome } from '../../adapters/launcher/launcher.types.ts';
 import { setHash, type BaseKey, type ProbeTrace } from '../../context/base/index.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
+import { pidAlive } from '../../platform/kept-launch.ts';
 import { isInside, pathListDelimiter } from '../../platform/paths.ts';
-import { ensureDir } from '../../platform/safe-io/files.ts';
+import { ensureDir, listDir, pathExists, readBytesSync } from '../../platform/safe-io/files.ts';
+import { sessionFile, type HostRecord } from '../../session-host/protocol.ts';
 import type { Prepared } from '../session-road/road.types.ts';
 import { probeOnStub, type ContextWiring } from './context.ts';
 
@@ -136,6 +139,93 @@ function stubProbe(
     timeoutMs,
     signal,
   );
+}
+
+/**
+ * Пробы, осиротевшие смертью ядра (SIGKILL, сбой): хост пробы запущен с отрывом и переживает
+ * ядро, а заглушка модели жила в ядре — CLI пробы минутами повторяет запрос и держит копию задачи
+ * (она его cwd), удаление копии падает EBUSY. Журнал пробу не знает, подхват сеансов её не видит.
+ * На каталоге ядра работает одно ядро (замок каталога), поэтому живой хост пробы на загрузке —
+ * сирота прежнего ядра: снимается деревом. Смотрятся ВСЕ задачи, а не только открытые: шаг мог
+ * дойти до конца задачи, пока проба ещё шла, а задача, не открывшаяся на загрузке, держит копию
+ * так же. Проба с исходом (`exit.json`) уже ушла — её не трогают.
+ *
+ * Мёртвый номер хоста (`kill 0`) отсеивает старые записи без чтения таблицы процессов — иначе
+ * каждая такая запись стоила бы чтения на каждой загрузке. Живой номер ещё не значит «наш хост»:
+ * остановка идёт через `attachSession` — номер И время старта по свежему снимку, затем ключ сеанса
+ * по каналу хоста. Чужой процесс на том же номере не снимается (`lost`); хост с той же личностью,
+ * чей канал не служит, снимается по личности (`tree`) — это наш хост, канал лишь не отвечает.
+ */
+export async function reapOrphanProbes(
+  tasksDir: string,
+  note: (event: string, data: Record<string, unknown>) => void,
+  deps: OrphanReapDeps = {},
+): Promise<void> {
+  const alive = deps.pidAlive ?? pidAlive;
+  const stop = deps.stop ?? ((dir: string) => stopSession(dir, 'tree'));
+  const tasks = listDir(tasksDir);
+  if (!('value' in tasks)) return;
+  const found = tasks.value.flatMap((taskId) =>
+    unfinishedProbes(join(tasksDir, taskId, 'sessions'))
+      .filter((probe) => alive(probe.hostPid))
+      .map((probe) => ({ taskId, ...probe })),
+  );
+  if (found.length === 0) return;
+  const outcomes = await Promise.all(
+    found.map(async ({ taskId, sid, dir }) => {
+      const at = { taskId, sessionId: sid };
+      try {
+        const out = await stop(dir);
+        return {
+          ...at,
+          how: out.how,
+          residual: out.residual.length,
+          ...(out.unknown === undefined ? {} : { unknown: out.unknown }),
+          ...(out.reason === undefined ? {} : { reason: out.reason }),
+        };
+      } catch (error) {
+        return { ...at, failed: error instanceof Error ? error.message : String(error) };
+      }
+    }),
+  );
+  // Не только снятые: `how` говорит, что стало с каждой (tree, lost, already-exited), `failed` — сбой.
+  note('context.base.orphans', { outcomes });
+}
+
+export interface OrphanReapDeps {
+  /** Номер процесса занят; по умолчанию `kill 0` — без чтения таблицы процессов. */
+  pidAlive?: (pid: number) => boolean;
+  /** Остановка каталога пробы; по умолчанию `stopSession` деревом (личность + ключ хоста). */
+  stop?: (dir: string) => Promise<StopOutcome>;
+}
+
+/**
+ * Пробы сеансов задачи, у которых есть запись хоста и нет исхода: хост мог пережить ядро.
+ * Запись без номера хоста (не читается, чужой формат) пропускается: снимать некого по личности.
+ */
+function unfinishedProbes(
+  sessionsDir: string,
+): Array<{ sid: string; dir: string; hostPid: number }> {
+  const sessions = listDir(sessionsDir);
+  if (!('value' in sessions)) return [];
+  return sessions.value.flatMap((sid) => {
+    const dir = join(sessionsDir, sid, BASE_PROBE_DIR);
+    if (pathExists(sessionFile(dir, 'exit'))) return [];
+    const hostPid = hostPidOf(sessionFile(dir, 'host'));
+    return hostPid === undefined ? [] : [{ sid, dir, hostPid }];
+  });
+}
+
+function hostPidOf(path: string): number | undefined {
+  const bytes = readBytesSync(path);
+  if (!('value' in bytes)) return undefined;
+  try {
+    const record = JSON.parse(bytes.value.toString('utf8')) as Partial<HostRecord>;
+    const pid = record.host?.pid;
+    return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Запустить замер базы для только что запущенного сеанса; `false` — сеанс не замеряется. */

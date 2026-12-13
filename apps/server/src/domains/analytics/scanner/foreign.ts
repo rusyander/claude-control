@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { codexHome, qwenHome } from '../../../providers/catalog/config-dirs.ts';
+import type { TranscriptFile } from './memo.ts';
 import type { EntrySource } from './scan-file.ts';
 import type { ForeignSource, RawEntry, RawUsage } from './types.ts';
 
@@ -251,15 +252,15 @@ export function foreignHomes(kind: ForeignSource['kind'], appData: string): stri
   return kind === 'codex' ? [codexHome()] : [qwenHome(), join(appData, 'kit', 'qwen-home')];
 }
 
-/** Файлы сессий чужого CLI, изменённые с начала периода. */
-export function collectForeignFiles(
-  source: ForeignSource,
-  since: number,
-): Array<{ path: string; mtimeMs: number }> {
-  const result: Array<{ path: string; mtimeMs: number }> = [];
+/**
+ * Файлы сессий чужого CLI, изменённые не раньше `since`. Без `since` — все: обходу
+ * нужен полный список, чтобы чистить память исчезнувших файлов.
+ */
+export function collectForeignFiles(source: ForeignSource, since = -Infinity): TranscriptFile[] {
+  const result: TranscriptFile[] = [];
   const take = (path: string): void => {
-    const { mtimeMs } = statSync(path);
-    if (mtimeMs >= since) result.push({ path, mtimeMs });
+    const { mtimeMs, size } = statSync(path);
+    if (mtimeMs >= since) result.push({ path, mtimeMs, size });
   };
   const walk = (dir: string, depth: number, accept: (name: string) => boolean): void => {
     if (!existsSync(dir)) return;

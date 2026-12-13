@@ -261,6 +261,19 @@ describe('SandboxConfig', () => {
     }
     const exited = (child: ChildProcess) =>
       child.exitCode !== null ? Promise.resolve() : new Promise((done) => child.once('exit', done));
+    /**
+     * Жив ли процесс — по самой ОС (сигнал 0), а не по `exitCode`: тот ставит событие `exit`,
+     * которое Node разбирает позже таймера, освободившего папку, — под нагрузкой проверка
+     * сразу после удаления видела `null` у уже вышедшего процесса.
+     */
+    const alive = (child: ChildProcess): boolean => {
+      try {
+        process.kill(child.pid ?? 0, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
 
     it.runIf(process.platform === 'win32')(
       'сразу после прогона занятую папку ждёт, пока процесс выйдет, и стирает её',
@@ -276,10 +289,11 @@ describe('SandboxConfig', () => {
           // Папка действительно занята: без ожидания — отказ.
           expect(() => removeSandbox(sandboxId)).toThrow(/удалить/i);
           markSandboxFree(sandboxId);
+          expect(alive(cli)).toBe(true);
 
           await removeSandboxSettled(sandboxId);
           expect(existsSync(sandboxPaths(sandboxId).root)).toBe(false);
-          expect(cli.exitCode).not.toBeNull();
+          expect(alive(cli)).toBe(false);
         } finally {
           cli.kill();
           await exited(cli);

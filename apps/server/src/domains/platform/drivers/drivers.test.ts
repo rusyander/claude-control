@@ -58,7 +58,7 @@ describe('карта подмены: обе формы, в которых её �
 describe('драйвер контура: матрица из объявленного, а не из имён моделей', () => {
   const declared = {
     data: [
-      { id: 'gpt-4o', kind: 'chat' },
+      { id: 'gpt-6.1-sol', kind: 'chat' },
       { id: 'ru-embed-v2', kind: 'embedding' },
     ],
   };

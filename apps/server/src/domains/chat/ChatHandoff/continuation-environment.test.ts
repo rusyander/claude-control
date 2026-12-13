@@ -147,7 +147,7 @@ describe('преамбула окружения в продолжении гру
   });
 
   it('строка о модулях вне зоны: среды, версии, команды и провалы на месте, списков модулей нет (живой прогон 25.10)', () => {
-    const outside = `Outside this group's zone (not needed for its tasks): Node ready on 22.23.2 in shared-ui/, cp-admin-ui/, inst-chat-ui/; Go ready on 1.27.0 in ${GO_MODS.map((m) => `${m}/`).join(', ')} — run: go test ./...; ⚠ Python preparation failed in box-a/, box-b/ («.venv/python -m pip install -r requirements.txt» exited with code 1); ⚠ Go >=1.26 not installed for apps/edge/; Python ready on 3.15.0 in shared-python/ — run: .venv/Scripts/python.exe -m pytest.`;
+    const outside = `Outside this group's zone (not needed for its tasks): Node ready on 22.23.2 in shared-ui/, cp-admin-ui/, chat-ui/; Go ready on 1.27.0 in ${GO_MODS.map((m) => `${m}/`).join(', ')} — run: go test ./...; ⚠ Python preparation failed in box-a/, box-b/ («.venv/python -m pip install -r requirements.txt» exited with code 1); ⚠ Go >=1.26 not installed for apps/edge/; Python ready on 3.15.0 in shared-python/ — run: .venv/Scripts/python.exe -m pytest.`;
     const task = [
       ...BEFORE,
       'The panel prepared this copy: Local layer: 12 copied.',

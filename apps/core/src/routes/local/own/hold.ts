@@ -61,7 +61,8 @@ export interface HoldRecord {
 }
 
 export type HoldOutcome =
-  { ok: true; view: LocalHoldView } | { ok: false; code: LocalHoldRefusal; reason: string };
+  | { ok: true; view: LocalHoldView }
+  | { ok: false; code: LocalHoldRefusal; reason: string };
 
 /** Сервер удержания за постоянным адресом: куда слать и что о нём знает окно (`window.ts`). */
 export interface HoldServed {
@@ -230,6 +231,8 @@ export function createLocalHold(options: LocalHoldOptions): LocalHold {
       workRoot: leasesRoot,
       ...(options.core ? { core: options.core } : {}),
       journal: options.journal,
+      // Вид удержания берёт из адреса только origin; имя на проводе ищет фронт (`front.ts`).
+      wireName: false,
     });
     route = { key, route: created };
     return created;

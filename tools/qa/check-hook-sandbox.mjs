@@ -54,6 +54,23 @@ await runOnStand({ label: 'hook-sandbox' }, async (stand, check) => {
       (await page.getByRole('switch', { name: LABEL }).count()) === 1,
     );
 
+    /**
+     * Закрыть окно песочницы его собственной кнопкой «Закрыть» в подвале. Тост при открытом
+     * окне живёт внутри окна (b0ea8fa01), и его крестик — тоже кнопка «Закрыть»: `.last()`
+     * попадал в тост «Создано · копия…» от сохранения хука, окно оставалось открытым, и правка
+     * ждала кнопку под ним 30 с. Только у кнопки подвала есть текст — крестики шапки и тоста
+     * подписаны одной aria-label. Окно не закрылось — это провал с причиной, а не тишина.
+     */
+    const closeSandbox = async (box) => {
+      await box
+        .getByRole('button', { name: 'Закрыть', exact: true })
+        .filter({ hasText: 'Закрыть' })
+        .click();
+      await box.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {
+        throw new Error('окно песочницы не закрылось кнопкой «Закрыть» за 10 с');
+      });
+    };
+
     /** Прогнать одну заготовку в песочнице хука; вернуть текст строки результата и ответ сервера. */
     const probe = async () => {
       await page.getByRole('button', { name: `Песочница: ${LABEL}` }).click();
@@ -83,8 +100,7 @@ await runOnStand({ label: 'hook-sandbox' }, async (stand, check) => {
         0,
         tail.includes('Что подключено') ? tail.indexOf('Что подключено') : undefined,
       );
-      await box.getByRole('button', { name: 'Закрыть' }).last().click();
-      await box.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined);
+      await closeSandbox(box);
       return { result, server: (body.results ?? [])[0] ?? {} };
     };
 
@@ -154,8 +170,7 @@ await runOnStand({ label: 'hook-sandbox' }, async (stand, check) => {
     await slowBox.getByText('Готовим песочницу…').waitFor({ state: 'hidden', timeout: 30_000 });
     check('медленная сборка: после сборки «Прогнать» доступна', await slowRun.isEnabled());
     await page.unroute('**/api/sandbox/create');
-    await slowBox.getByRole('button', { name: 'Закрыть' }).last().click();
-    await slowBox.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => undefined);
+    await closeSandbox(slowBox);
 
     // Удалить хук — settings.json без него.
     await page.getByRole('button', { name: `Удалить: ${LABEL}` }).click();

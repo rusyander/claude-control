@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { escapeHtml } from '../src/escape.ts';
+import { en } from '../src/i18n/en.ts';
+import { detectLocale, translate } from '../src/i18n/index.ts';
+import { ru } from '../src/i18n/ru.ts';
+
+describe('i18n', () => {
+  it('has the same keys in every catalog', () => {
+    expect(Object.keys(ru).sort()).toEqual(Object.keys(en).sort());
+  });
+
+  it('has no empty translation', () => {
+    for (const [key, text] of Object.entries(ru)) expect(text, key).not.toBe('');
+  });
+
+  it('translates by locale', () => {
+    expect(translate('en', 'transfer.submit')).toBe('Transfer');
+    expect(translate('ru', 'transfer.submit')).toBe('Перевести');
+  });
+
+  it('detects Russian browsers only', () => {
+    expect(detectLocale(['ru-RU', 'en'])).toBe('ru');
+    expect(detectLocale(['de-DE', 'en-US'])).toBe('en');
+    expect(detectLocale([])).toBe('en');
+  });
+
+  it('escapes HTML special characters', () => {
+    expect(escapeHtml(`<a href="x">Tom & Jerry's</a>`)).toBe(
+      '&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&#39;s&lt;/a&gt;',
+    );
+  });
+});

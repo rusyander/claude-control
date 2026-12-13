@@ -30,7 +30,8 @@ export interface DetachedSpec {
 }
 
 export type DetachedOutcome =
-  { ok: true; pid: number; via: 'spawn' | 'wmi' } | { ok: false; reason: string };
+  | { ok: true; pid: number; via: 'spawn' | 'wmi' }
+  | { ok: false; reason: string };
 
 /**
  * Окружение служебного процесса ядра (хост сессии, помощники): только системные переменные,

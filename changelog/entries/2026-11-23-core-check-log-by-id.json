@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ответ проверки называет упавшую часть и отдаёт журнал по имени записи, а не по пути файла",
+    "en": "A check reply names the failing part and gives the log by record id, not by file path"
+  },
+  "summary": {
+    "ru": "Ответ инструмента check содержал путь к сжатому журналу записи, но хранилище лежит в git-каталоге копии: команды его не открывают, чтение вне копии закрыто. Модель шла по этому пути и получала отказ, а у красной единицы без названных падений в ответе не было ни одной зацепки. Теперь путь из ответа убран, у такой единицы в ответе стоят последние строки журнала, а журнал читается вызовом check с именем записи и номером строки.",
+    "en": "The check tool reply contained the path of the record's compressed log, but the store sits in the git directory of the copy: commands do not open it and reading outside the copy is closed. The model followed that path and was refused, and a red unit with no failing names left the reply with nothing to act on. The path is removed from the reply, such a unit now carries the last lines of its log, and the log is read with a check call giving the record id and a line number."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Красная единица без названных падений несёт в ответе check последние строки журнала (до 40 строк и 2000 знаков, после маски секретов) и вызов, которым читать дальше. Пути к файлу журнала в ответе больше нет; если журнал не читается, причина говорит об этом без пути.",
+        "en": "A red unit with no failing names carries the last log lines in the check reply (up to 40 lines and 2000 characters, after secret masking) and the call to read on. The reply no longer has the log file path; when the log cannot be read, the reason says so without a path."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Вызов check {recordId, from} читает журнал записи окном от номера строки: до 80 строк и 4000 знаков под маской секретов, с номером строки, с которой читать дальше. Имя записи принимается только в форме ключа хранилища, вызов называет ровно одно из checkId, argv и recordId.",
+        "en": "A check {recordId, from} call reads a record log in a window from a line number: up to 80 lines and 4000 characters under secret masking, with the line number to read on from. The record id is accepted only in the store key form, and a call names exactly one of checkId, argv and recordId."
+      }
+    }
+  ]
+}

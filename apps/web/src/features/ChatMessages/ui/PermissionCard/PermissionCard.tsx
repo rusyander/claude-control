@@ -5,8 +5,42 @@ import { Icon } from '@shared/ui/icon';
 import { Button } from '@shared/ui/button';
 import { permissionBadge } from '../../lib/permissionBadge';
 import { summarize } from '../../lib/summarize';
+import type { PermissionGuardReason } from '@agentdeck/contracts';
+import { visibleControls } from '@agentdeck/contracts/visible-controls';
 import type { PermissionCardProps } from './PermissionCard.types';
 import styles from './PermissionCard.module.scss';
+
+/**
+ * Причина защиты бэкенда — словами до самой команды, чтобы «Разрешить» не нажимали по привычке:
+ * каждое попадание, папка вызова и то, что разрешение — один запуск.
+ */
+function GuardReason({ guard }: { guard: PermissionGuardReason }) {
+  const { t } = useTranslation();
+  const hits = guard.hits && guard.hits.length > 0 ? guard.hits : [guard];
+  return (
+    <div className={styles.permissionGuard}>
+      <Icon name="lock" size={16} />
+      <div className={styles.permissionGuardBody}>
+        <strong>{t('chat.permissionGuardTitle')}</strong>
+        <ul className={styles.permissionGuardHits}>
+          {hits.map((hit) => (
+            <li key={`${hit.rule}:${hit.match}`}>
+              {t(`chat.permissionGuardRules.${hit.rule}`)}{' '}
+              <span className={styles.permissionGuardMatch}>{visibleControls(hit.match)}</span>
+            </li>
+          ))}
+        </ul>
+        {guard.cwd && (
+          <span>
+            {t('chat.permissionGuardCwd')}{' '}
+            <span className={styles.permissionGuardMatch}>{visibleControls(guard.cwd)}</span>
+          </span>
+        )}
+        <span>{t('chat.permissionGuardOneRun')}</span>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Запрос агента на разрешение инструмента. Работа стоит, пока человек не решит:
@@ -34,22 +68,23 @@ export function PermissionCard({ permissions, onDecide }: PermissionCardProps) {
       {permissions.map((permission) => (
         <div key={permission.toolUseId} className={styles.questionItem}>
           <span className={styles.questionBadge}>{permissionBadge(permission.toolName, t)}</span>
-          {permission.guard && (
-            <div className={styles.permissionGuard}>
-              <Icon name="lock" size={16} />
-              <span>
-                <strong>
-                  {t('chat.permissionGuard', {
-                    reason: t(`chat.permissionGuardRules.${permission.guard.rule}`),
-                  })}
-                </strong>{' '}
-                <span className={styles.permissionGuardMatch}>
-                  {t('chat.permissionGuardMatch', { match: permission.guard.match })}
-                </span>
-              </span>
-            </div>
+          {permission.guard && <GuardReason guard={permission.guard} />}
+          {permission.guard?.call ? (
+            // Вызов целиком: человек разрешает то, что видит. Длинный — прокрутка внутри
+            // блока; блок в порядке Tab, чтобы прокрутить его и с клавиатуры. Знаки смены
+            // направления и невидимые — метками `⟨U+202E⟩`: иначе они переставляли показ.
+            <pre
+              className={`${styles.permissionInput} ${styles.permissionCall}`}
+              tabIndex={0}
+              aria-label={t('chat.permissionGuardCall')}
+            >
+              {visibleControls(permission.guard.call)}
+            </pre>
+          ) : (
+            <pre className={styles.permissionInput}>
+              {visibleControls(summarize(permission.input))}
+            </pre>
           )}
-          <pre className={styles.permissionInput}>{summarize(permission.input)}</pre>
           <Stack
             direction="row"
             justify="end"

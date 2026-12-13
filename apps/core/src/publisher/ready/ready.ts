@@ -1,4 +1,6 @@
+import type { SieveFinding, SieveName } from '@agentdeck/contracts/core/publish';
 import { sha256OfText } from '../../journal/line.ts';
+import { clip } from '../../lib/clip.ts';
 import type {
   PublishReadyInput,
   PublishReadyDecision,
@@ -41,6 +43,20 @@ const NEXT_ORDER: readonly ReadyNext[] = [
   'fix-step',
 ];
 
+/**
+ * Сита, чья находка раскрывается в описании MR, а не держит публикацию (05 §Readiness).
+ * Разрушающую миграцию просит сама задача («удалить колонку»): шаг правки не может и не должен
+ * отменять изменение данных — он только крутил бы круги до предела. Слияние остаётся точкой
+ * человека (06 §Human points), и человек видит раздел описания до него.
+ */
+const DISCLOSED_SIEVES: ReadonlySet<SieveName> = new Set<SieveName>(['destructive-migration']);
+
+/** Файлы находок, которые описание MR называет вместо отказа, — по порядку, без повторов. */
+export function disclosedFiles(sieves: readonly SieveFinding[]): string[] {
+  const files = sieves.filter((f) => DISCLOSED_SIEVES.has(f.sieve)).map((f) => f.file);
+  return [...new Set(files)].sort();
+}
+
 function unmetOf(input: PublishReadyInput): { unmet: ReadyUnmet; next: ReadyNext }[] {
   const out: { unmet: ReadyUnmet; next: ReadyNext }[] = [];
   const add = (next: ReadyNext, code: ReadyUnmet['code'], subject: string, what: string): void => {
@@ -72,9 +88,17 @@ function unmetOf(input: PublishReadyInput): { unmet: ReadyUnmet; next: ReadyNext
     if (!Array.isArray(gaps)) add('fix-step', 'coverage-gap', 'coverage', gaps.unknown);
     else for (const g of gaps) add('fix-step', 'coverage-gap', g, 'changed code without a test');
   }
-  for (const f of input.sieves) add('fix-step', 'sieve', `${f.sieve}:${f.file}`, f.detail);
+  for (const f of input.sieves) {
+    if (DISCLOSED_SIEVES.has(f.sieve)) continue;
+    add('fix-step', 'sieve', `${f.sieve}:${f.file}`, f.detail);
+  }
   for (const t of input.texts) {
-    if (t.verdict === 'refused') add('fix-step', 'text', t.kind, 'outgoing text refused');
+    const subject = t.ref ? `${t.kind} ${t.ref}` : t.kind;
+    if (t.verdict === 'refused') add('fix-step', 'text', subject, 'outgoing text refused');
+    // Коммит уходит байт в байт: подпись, которую сборка не сняла (сообщение вне своей линии
+    // ветки — боковая ветка от своего коммита), опубликовалась бы как есть.
+    else if (t.kind === 'commit' && t.verdict === 'stripped')
+      add('fix-step', 'text', subject, 'commit message carries an attribution trailer');
   }
   for (const p of input.openHumanPoints) {
     add('ask', 'human-point', `point ${p}`, 'a human point is still open');
@@ -120,9 +144,44 @@ export function readyJudge(
   };
 }
 
-/** Строка причины отказа шага публикации: `<next>: <код субъект — что делать>; …`. */
+/**
+ * Знаков причины шага на условия: `stepEnded` режет причину до 2000 (схема `step.ended`), а перед
+ * условиями идёт `publish-refused: <next>: ` — 48 знаков запаса на него. Срез посреди условия молча
+ * терял его хвост и все следующие: бриф правки их не видел.
+ */
+export const REFUSAL_UNMET_ROOM = 2000 - 48;
+const moreLine = (n: number): string =>
+  `+${n} more unmet conditions (not listed: the step reason limit)`;
+const SEP = '; ';
+
+/**
+ * Строки причины отказа шага публикации: `<код субъект — что делать>`, через `; ` в причине. `;` внутри
+ * строки — запятая (по `;` бриф делит причину на условия). Условия идут целиком, пока влезают в
+ * `REFUSAL_UNMET_ROOM`; остальные — одной строкой «+N more».
+ */
 export function refusalUnmet(
   decision: Extract<PublishReadyDecision, { kind: 'refuse' }>,
 ): string[] {
-  return decision.unmet.map((u) => `${u.code} ${u.subject} — ${u.next}`);
+  const lines = decision.unmet.map((u) =>
+    `${u.code} ${u.subject} — ${u.next}`.replaceAll(';', ','),
+  );
+  const out: string[] = [];
+  let used = 0;
+  for (const [i, line] of lines.entries()) {
+    const after = lines.length - i - 1;
+    const sep = out.length > 0 ? SEP.length : 0;
+    const reserve = after > 0 ? SEP.length + moreLine(after).length : 0;
+    if (used + sep + line.length + reserve <= REFUSAL_UNMET_ROOM) {
+      out.push(line);
+      used += sep + line.length;
+    } else if (out.length === 0) {
+      // Первое условие длиннее всего места: оно режется, а не пропадает целиком.
+      out.push(clip(line, REFUSAL_UNMET_ROOM - reserve));
+      used = out[0]!.length;
+    } else {
+      out.push(moreLine(lines.length - i));
+      break;
+    }
+  }
+  return out;
 }

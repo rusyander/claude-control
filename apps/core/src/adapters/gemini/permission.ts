@@ -1,5 +1,7 @@
+import { own } from '../../lib/own.ts';
 import { acpPathOf } from '../acp-input.ts';
-import type { CoreToolClass, PermissionAsk, RawToolCall } from '../adapter.types.ts';
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
+import type { CoreToolClass, PermissionAsk, RawToolCall, ShellName } from '../adapter.types.ts';
 import { argvExact } from '../argv-exact.ts';
 import { commandArgv } from '../shell-argv.ts';
 
@@ -26,6 +28,8 @@ export const GEMINI_TOOL_NAMES: Record<CoreToolClass, string[]> = {
   edit: ['replace', 'write_file'],
   shell: [SHELL_TOOL],
   web: ['web_fetch', 'google_web_search'],
+  // Инструмента подагента переходник у Gemini не знает: снимать нечего, держит отказ судьи.
+  subagent: [],
 };
 
 /** Инструменты с путём: аргумент пути у каждого (оверлей запретов путей). */
@@ -56,26 +60,36 @@ export function fillGeminiInput(call: Record<string, unknown>): Record<string, u
   const tool = geminiToolName(call);
   const title = text(call.title);
   if (tool === SHELL_TOOL) return title ? { command: title } : null;
-  const pathArg = GEMINI_PATH_ARGS[tool];
+  const pathArg = own(GEMINI_PATH_ARGS, tool);
   if (pathArg) {
     const path = acpPathOf(call);
     return path ? { [pathArg]: path } : null;
   }
-  const netArg = NET_TOOLS[tool];
+  const netArg = own(NET_TOOLS, tool);
   if (netArg) return title ? { [netArg]: title } : null;
   return null;
 }
 
-export function mapGeminiPermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить команду Gemini: на Windows какая именно — не доказано, читаются все
+ * три в полную силу. `undefined` — не названа: вне Windows судья читает по имени инструмента.
+ */
+export function geminiShells(os: OsKind = currentOs()): readonly ShellName[] | undefined {
+  return os === 'win32' ? ['powershell', 'cmd', 'bash'] : undefined;
+}
+
+export function mapGeminiPermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const { tool, input } = raw;
   if (tool === SHELL_TOOL) {
     const command = text(input.command);
     const argv = commandArgv(command);
+    const shells = geminiShells(os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: exact(command),
+      ...(shells ? { shells } : {}),
       tool,
       display: command,
     };
@@ -91,7 +105,7 @@ export function mapGeminiPermission(raw: RawToolCall): PermissionAsk {
     if (!target) return { action: 'other', target: tool, tool, display: tool };
     return { action: 'edit', target, tool, display: `${tool} ${target}` };
   }
-  const netArg = NET_TOOLS[tool];
+  const netArg = own(NET_TOOLS, tool);
   if (netArg) {
     const target = text(input[netArg]);
     return { action: 'net', target, tool, display: `${tool} ${target}`.trim() };

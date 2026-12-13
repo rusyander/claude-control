@@ -1,0 +1,43 @@
+{
+  "title": {
+    "ru": "В новом чате ответы прошлых ходов не пропадают, пока идёт следующий ход",
+    "en": "In a new chat, earlier answers no longer vanish while the next turn runs"
+  },
+  "summary": {
+    "ru": "Слово, отправленное агенту на ходу, открывает в том же прогоне новый ход. В чате, начатом кнопкой «Новый чат», лента в этот момент теряла ответы прошлых ходов: оставались только реплики человека, а при нагрузке ответы не возвращались и после F5 посреди хода. Причин было две. Список разговоров иногда приходил раньше, чем в нём появлялся новый разговор, и черновик не становился разговором до конца прогона. Кроме того, ответ прошлого хода уже уходил из живого хода, а перечитанная история ещё не успевала его принести. Теперь черновик, продолжающий разговор, становится разговором посреди хода, а если список опоздал, панель перечитывает его через 1, 2, 4 и 8 секунд. Ответ прошлого хода остаётся в ленте, пока его не принесёт история, и не показывается дважды.",
+    "en": "A word sent to the agent mid-run opens a new turn inside the same run. In a chat started with «New chat», the feed lost earlier answers at that moment: only the human's lines stayed, and under load the answers did not come back even after F5 in the middle of the turn. There were two causes. The chat list sometimes arrived before the new conversation was in it, so the draft did not become a conversation until the run ended. Also, the previous turn's answer had already left the live turn while the re-read history had not yet brought it. Now a draft that continues a conversation becomes that conversation mid-turn, and if the list was late the panel re-reads it after 1, 2, 4 and 8 seconds. The previous turn's answer stays in the feed until the history brings it, and is never shown twice."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Чат", "en": "Chat" },
+      "text": {
+        "ru": "В новом чате на границе хода лента держит ответы прошлых ходов по порядку: «ход-1, ответ, ход-2, ответ, ход-3» — и во время хода, и после F5, и после конца прогона.",
+        "en": "In a new chat the feed keeps earlier answers in order at a turn boundary: «turn-1, answer, turn-2, answer, turn-3» — during the turn, after F5 and after the run ends."
+      },
+      "how": {
+        "ru": "Граница хода уносит ответ прошлого хода — текст и карточки вызовов — вместе с его началом; лента ставит его перед словом, открывшим новый ход, пока перечитанная история не принесёт этот ответ целиком. Прогон, продолжающий разговор, помечается при старте, и его черновик переходит на разговор, как только тот появился в списке.",
+        "en": "A turn boundary carries the previous answer — text and tool cards — along with its start time; the feed places it before the word that opened the new turn until the re-read history brings that answer in full. A run that continues a conversation is marked at start, and its draft switches to the conversation as soon as the list has it."
+      },
+      "images": ["chat-feed-turn-before.png", "chat-feed-turn-after.png"]
+    }
+  ],
+  "images": [
+    {
+      "file": "chat-feed-turn-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: во время третьего хода в ленте только реплики человека",
+        "en": "Before: during the third turn the feed holds only the human's lines"
+      }
+    },
+    {
+      "file": "chat-feed-turn-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: ответы прошлых ходов стоят на своих местах",
+        "en": "After: earlier answers stay in their places"
+      }
+    }
+  ]
+}

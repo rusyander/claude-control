@@ -212,7 +212,11 @@ export const panelAgentEn: typeof panelAgentRu = {
       'economy levers with defaults, session slots, human points). Core task agents: the ' +
       'sessions, subagents and background commands of a chat or a task — model, status, spend ' +
       '(unknown, never zero), exit code — and one node in detail (calls, files, refusals, output ' +
-      'tail). On request the agent opens a task’s page for you. It never answers a core ' +
+      'tail). On request the agent opens a task’s page for you. It reads the board separately: ' +
+      'by source, project, type, labels, area, assignee, author and group it tells how many ' +
+      '«Inbox» records match and which ones, and it prepares a selection — opens the board with ' +
+      'the filter and the cards selected (fifty at most) and highlights the needed button; a ' +
+      'move, a merge and a group run only on your press. It never answers a core ' +
       'question and never launches, estimates or pauses a task; the lead settings, scenarios, ' +
       'the learning reset, stopping an agent and exporting the agents log are your buttons ' +
       'only. Model routes, CLI paths, read masks and grants are never shown to it.',
@@ -270,7 +274,12 @@ export const panelAgentEn: typeof panelAgentRu = {
       '“Connect Atlassian MCP” button: once connected, an agent writes to Jira and Confluence ' +
       'on its own. Removing a link — danger; nothing changes in Jira or Confluence. Links exist only for ' +
       'projects added to the panel. ' +
-      'The transitions available to a Jira issue are a read; the transition itself is yours.',
+      'The transitions available to a Jira issue are a read; the transition itself is yours. ' +
+      'With two sites of one system the agent reads the list of connections (no key or mask) ' +
+      'and the catalog of one of them — projects, boards, labels — and passes the connection to ' +
+      'every Jira and Confluence read; a link can be pinned to a connection. Checking a ' +
+      'connection is a change, removing an extra one is dangerous (the primary is not removed); ' +
+      'adding a connection or changing its key stays with you in Settings.',
     secDlp: 'Data protection',
     secDlpText:
       'Rules and proxy state — read. Write rules and start/stop the proxy — change; the start ' +

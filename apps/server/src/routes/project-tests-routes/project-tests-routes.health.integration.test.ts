@@ -63,6 +63,8 @@ describe('project-tests-routes: здоровье набора и планы пр
           getSettings: () => ({
             integrations: { jira: { enabled: false }, confluence: { enabled: false } },
           }),
+          // Закрепления подключений ищутся по привязкам проектов: ни один не привязан.
+          getAllIntegrationLinks: () => ({}),
         },
       } as unknown as ServerContext,
       new ProjectTestRunRegistry(),

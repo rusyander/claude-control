@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Набор: сжатие контекста не теряет свежую работу, дочитывание обрезанного файла не отклоняется",
+    "en": "Kit: context compaction keeps the latest work, reading the rest of a truncated file is no longer refused"
+  },
+  "summary": {
+    "ru": "Два хука набора выровнены с рабочим слоем. Контрольная точка перед сжатием теперь работает через модель, которая пишет сводку, а страж повторного чтения учитывает, сколько строк файла реально дошло до модели.",
+    "en": "Two kit hooks were brought in line with the working layer. The checkpoint before compaction now goes through the model that writes the summary, and the re-read guard accounts for how many lines of a file actually reached the model."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Перед сжатием хук сообщал модели, пишущей сводку, обновить файл прогресса работы, но у неё нет инструментов, и свежая работа терялась: файл оставался старым, а сводка короткой. Теперь сводке передаётся тело файла прогресса и время его последней правки, а обязательный раздел «Since PROGRESS.md was last updated» (так он назван в самом тексте инструкции) собирает всё, чего в файле нет; первым действием после сжатия файл обновляется из этого раздела. Отметка о сжатии время правки файла не двигает.",
+        "en": "Before compaction the hook told the model that writes the summary to update the work progress file, but that model has no tools, so the latest work was lost: the file stayed stale next to a short summary. The summary now receives the body of the progress file and the time of its last edit, a mandatory «Since PROGRESS.md was last updated» section (the heading is spelled that way in the instruction text itself) collects everything the file lacks, and the first action after compaction updates the file from that section. The compaction stamp no longer moves the file's edit time."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Страж повторного чтения считал чтение, которое Claude Code обрезал по лимиту токенов, чтением всего файла, и следующую страницу, о которой просит само уведомление, отклонял как повтор. Теперь покрытие считается по реально показанным строкам; чтение с отступом без лимита покрывает файл от этой строки до конца; тот же самый запрос остаётся повтором.",
+        "en": "The re-read guard counted a read that Claude Code cut at its token cap as a read of the whole file and refused the next page the notice itself asks for as a repeat. Coverage is now counted over the lines actually shown; a read with an offset and no limit covers the file from that line to the end; the identical request is still a repeat."
+      }
+    }
+  ]
+}

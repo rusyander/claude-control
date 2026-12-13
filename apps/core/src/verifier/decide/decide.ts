@@ -74,6 +74,44 @@ function retryable(entry: CheckEntry): boolean {
   return entry.class === 'test-runner' && !entry.baseDependent;
 }
 
+/**
+ * F10: итог просит повтор дельты красной записи `of` — только пока `of` и есть последний красный
+ * ключа и проверку есть чем повторить (фильтр или шаблон повтора). Выборка — названные тесты этой
+ * записи; другой красный, другая запись или нечем повторить — обычное решение (красный повтором записи).
+ */
+function deltaRetry(
+  input: CheckDecisionInput,
+  entry: CheckEntry,
+  verdict: KeyVerdict,
+): CheckDecision | null {
+  const asked = input.retry;
+  if (!asked || verdict.kind === 'none' || verdict.kind === 'green') return null;
+  if (verdict.record.id !== asked.of) return null;
+  // Перепрогон неразобранного красного (`red/rerun.ts`): имён нет — повторять по имени нечего, нужен весь
+  // прогон того же дерева; запись ляжет разрядом `unit` под тем же ключом и скажет итогу слово о красном.
+  // Красный со смешанным вердиктом (`flaky-unresolved`: до него на ключе лежит зелёный сеанса, в итог не
+  // входящий) просит тот же перепрогон: иначе его ответ — повтор по именам разряда `retry`, чьи записи
+  // итог не считает, и перепрогон просился бы каждый круг до предела кругов.
+  if (asked.tests.length === 0 && verdict.record.failing.length === 0)
+    return {
+      kind: 'run',
+      grade: 'unit',
+      selection: [],
+      reason: `rerun of ${asked.of}: red with no named tests outside the change, base green — one run of the final tree`,
+    };
+  if (verdict.kind !== 'red') return null;
+  if (!retryable(entry) || (entry.filter === undefined && entry.retry === undefined)) return null;
+  const names = new Set(verdict.record.failing.map((f) => f.name));
+  const selection = asked.tests.filter((t) => names.has(t));
+  if (selection.length === 0) return null;
+  return {
+    kind: 'run',
+    grade: 'retry',
+    selection,
+    reason: `delta retry of ${asked.of}: the tests red on the final and not on the base, by name (≤2, F10)`,
+  };
+}
+
 function header(record: CheckRecord, unit: string, extra = ''): string {
   return (
     `[agentdeck] replay of ${record.checkId}@${unit}: record ${record.id} (${record.verdict.kind}), ` +
@@ -133,9 +171,13 @@ export function decideCheck(input: CheckDecisionInput): CheckDecision {
   if (entry === null) return decideAbsent(input);
   const fresh = freshApplies(input, entry);
   const known = 'value' in input.key && 'value' in input.records;
+  // Повторы флаки (grade `retry`) лежат на ключе единицы, но вердикт единицы — её прогоны и вывод
+  // `pass-flaky`: зелёный повтор дельты (F10) не делает красную единицу «нестабильной».
   const atKey =
     'value' in input.key && 'value' in input.records
-      ? input.records.value.filter((r) => r.key === (input.key as { value: string }).value)
+      ? input.records.value.filter(
+          (r) => r.key === (input.key as { value: string }).value && r.grade !== 'retry',
+        )
       : [];
 
   // Вердикт ключа — по ВСЕМ его записям: красный, которым нельзя ответить (без артефактов,
@@ -146,6 +188,8 @@ export function decideCheck(input: CheckDecisionInput): CheckDecision {
   const verdict =
     full?.kind === 'green' ? keyVerdict(atKey.filter((r) => replayable(r, input.road))) : full;
   if (verdict && verdict.kind !== 'none') {
+    const delta = deltaRetry(input, entry, verdict);
+    if (delta) return delta;
     const answerable = replayable(verdict.record, input.road);
     if (verdict.kind === 'green' && answerable)
       return {
@@ -175,7 +219,10 @@ export function decideCheck(input: CheckDecisionInput): CheckDecision {
     return {
       kind: 'wait',
       checkRunId: input.inflight.checkRunId,
-      deadlineMs: input.inflight.since + Math.max(2 * learned, WAIT_FLOOR_MS),
+      // (f) Отступление от D§6: не раньше срока прогона самого держателя — на новом ключе выученного
+      // нет, и пол в 10 мин объявлял зависшим живой прогон в 22 мин.
+      deadlineMs:
+        input.inflight.since + Math.max(2 * learned, WAIT_FLOOR_MS, input.holderDeadlineMs ?? 0),
     };
   }
 

@@ -1,0 +1,58 @@
+// Package items holds the inventory item model and its stores.
+package items
+
+import (
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Item is one stock-keeping unit on hand.
+type Item struct {
+	ID        int64     `json:"id"`
+	SKU       string    `json:"sku"`
+	Name      string    `json:"name"`
+	Quantity  int       `json:"quantity"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	// TODO(proof:backend-item-tags): add free-form tags to an item (migration, store, API, contract).
+}
+
+// Draft is what a client sends to create or replace an item.
+type Draft struct {
+	SKU      string `json:"sku"`
+	Name     string `json:"name"`
+	Quantity int    `json:"quantity"`
+}
+
+var skuPattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{2,31}$`)
+
+// Validation errors returned by Draft.Validate.
+var (
+	ErrSKU      = errors.New("sku must be 3-32 upper-case letters, digits or dashes")
+	ErrName     = errors.New("name must not be empty")
+	ErrQuantity = errors.New("quantity must not be negative")
+)
+
+// Normalize trims the text fields and upper-cases the SKU.
+func (d Draft) Normalize() Draft {
+	return Draft{
+		SKU:      strings.ToUpper(strings.TrimSpace(d.SKU)),
+		Name:     strings.TrimSpace(d.Name),
+		Quantity: d.Quantity,
+	}
+}
+
+// Validate reports the first rule a normalized draft breaks.
+func (d Draft) Validate() error {
+	switch {
+	case !skuPattern.MatchString(d.SKU):
+		return ErrSKU
+	case d.Name == "":
+		return ErrName
+	case d.Quantity < 0:
+		return ErrQuantity
+	}
+	return nil
+}

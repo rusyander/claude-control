@@ -11,9 +11,9 @@ import { safeModel, safeName, safePluginId, quoteForShell, shellArgs } from './c
 describe('cli-args', () => {
   describe('safeModel — имя модели по белому списку', () => {
     it('пропускает реальные имена моделей, в т.ч. с суффиксом в скобках', () => {
-      expect(safeModel('claude-opus-4-8')).toBe('claude-opus-4-8');
-      expect(safeModel('claude-sonnet-5')).toBe('claude-sonnet-5');
-      expect(safeModel('claude-opus-4-8[1m]')).toBe('claude-opus-4-8[1m]');
+      expect(safeModel('claude-opus-5-5')).toBe('claude-opus-5-5');
+      expect(safeModel('claude-sonnet-5-5')).toBe('claude-sonnet-5-5');
+      expect(safeModel('claude-opus-5-5[1m]')).toBe('claude-opus-5-5[1m]');
     });
 
     it('пропускает имена моделей контура — с двоеточием и косой', () => {
@@ -21,14 +21,14 @@ describe('cli-args', () => {
       // список, и модель контура молча не доезжала до `--model` — прогон уходил
       // с моделью, которую CLI выберет сам.
       expect(safeModel('qwen2.5:7b')).toBe('qwen2.5:7b');
-      expect(safeModel('vendor/gpt-4o')).toBe('vendor/gpt-4o');
+      expect(safeModel('vendor/gpt-6.1-sol')).toBe('vendor/gpt-6.1-sol');
     });
 
     it('пропускает версию модели через @ и длинный ARN профиля вывода', () => {
       // Ревью Т6 (m1): соседи починенного дефекта. Имя панель не придумывает —
       // она предлагает то, что прислал каталог контура, и выброшенное имя
       // означает прогон чужой моделью без единой строки на экране.
-      expect(safeModel('gemini-1.5-pro@002')).toBe('gemini-1.5-pro@002');
+      expect(safeModel('gemini-3.1-pro-preview@002')).toBe('gemini-3.1-pro-preview@002');
       const arn =
         'arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-5-v1:0';
       expect(safeModel(arn)).toBe(arn);
@@ -86,7 +86,7 @@ describe('cli-args', () => {
     });
 
     it('простое значение без спецсимволов не квотируется', () => {
-      expect(quoteForShell('claude-opus-4-8')).toBe('claude-opus-4-8');
+      expect(quoteForShell('claude-opus-5-5')).toBe('claude-opus-5-5');
     });
 
     it('путь с пробелом берётся в кавычки целиком', () => {

@@ -15,7 +15,10 @@ import { decideSplit, type SplitCheckDecision, type SplitUnit } from '../split-c
 import { unitsOfSplit } from '../units/index.ts';
 import { firstWave, splitsIntoTasks, XL_CHILDREN_SIGNAL } from './children.ts';
 import { integrationUnitsOf } from './integration.ts';
+import { launchWaves, wavesText } from './launch-waves.ts';
 import { latestSplit, linesOf, type SplitRecordView } from './journal-view.ts';
+import { splitInputOf } from './precheck.ts';
+import { waveDetail } from './xl-wave.ts';
 import type {
   AfterAccept,
   ProposalSource,
@@ -92,18 +95,9 @@ export function proposeSplit(
     ...(source.stepId ? { stepId: source.stepId } : {}),
     data: { splitId, stepId: source.stepId, by: source.by, units: [...units] },
   });
-  const created = task.state.created;
   const capacity = env.capacity(task);
-  const decision = decideSplit({
-    // Куски плана ведущего (этап 11): то, чего строка `split.proposed` не несёт, — по имени.
-    units: units.map((u) => ({ ...toCheck(u), ...input.plan?.pieces[u.name] })),
-    ...(input.plan ? { plan: input.plan.contract } : {}),
-    deliverable: input.deliverable,
-    capacity,
-    foldCase: env.foldCase,
-    ...(input.knownFiles ? { knownFiles: input.knownFiles } : {}),
-    ...(created ? { repoKeys: created.repos.map((r) => r.repoKey) } : {}),
-  });
+  // Тот же суд, что у сухой проверки в `step_done` (P219): один вход, вердикты не расходятся.
+  const decision = decideSplit(splitInputOf(task, units, input, env, capacity));
   const decided = task.append({
     kind: 'decision',
     actor: 'core',
@@ -201,6 +195,42 @@ async function scenarioOfTask(
   };
 }
 
+/**
+ * XL детьми (W3-18): родитель единиц не создаёт, единица 0 закрыта. Первая волна — части без
+ * зависимостей; остальные создаёт суд родителя, когда их зависимости сданы, и родитель кончается
+ * по детям (Q-2 s11, `xl-wait.ts`). Ни одного ребёнка — отказ запуска. Отдельная функция: родители,
+ * запущенные до s13 ts-l-01, раздавали детям и параллельные части одного репозитория — их
+ * продолжение (`child-base.ts`, порт детей) проверяется тестом, который запускает детей напрямую.
+ */
+export async function launchChildren(
+  task: LiveTask,
+  split: SplitRecordView,
+  decision: Extract<SplitCheckDecision, { verdict: 'accepted' }>,
+  zeros: readonly (readonly [string, unknown])[],
+  pre: { seq: number },
+  cmdId: string | undefined,
+  env: SplitEnv & { childTasks: NonNullable<SplitEnv['childTasks']> },
+): Promise<Extract<AfterAccept, { kind: 'launch-refused' }> | null> {
+  const ordered = decision.order.flatMap((n) => split.units.filter((u) => u.name === n));
+  const children = await env.childTasks(task, split.splitId, ordered, firstWave(ordered));
+  if (children.taskIds.length === 0)
+    return { kind: 'launch-refused', code: 'preflight-failed', reasons: children.problems };
+  for (const [id] of zeros) closeUnit(task, id, pre.seq, cmdId);
+  task.append({
+    kind: 'signal',
+    actor: 'core',
+    cause: pre.seq,
+    ...(cmdId ? { cmdId } : {}),
+    data: {
+      signal: XL_CHILDREN_SIGNAL,
+      severity: children.problems.length > 0 ? 'warn' : 'info',
+      subject: split.splitId,
+      detail: waveDetail(children),
+    },
+  });
+  return null;
+}
+
 export async function launchSplit(
   task: LiveTask,
   env: SplitEnv,
@@ -245,31 +275,18 @@ export async function launchSplit(
   if (decision.solo) {
     // Соло: единица 0 продолжает — её ветка, копия и сессия плана остаются (G6).
     made.push(...zeros.map(([id]) => id));
-  } else if (env.childTasks && splitsIntoTasks(task, split.units.length)) {
-    // XL (W3-18): части деления — дочерние задачи; родитель единиц не создаёт. Первая волна —
-    // части без зависимостей; остальные создаёт суд родителя, когда их зависимости сданы, и
-    // родитель кончается по детям (Q-2 s11, `xl-wait.ts`).
-    const ordered = decision.order.flatMap((n) => split.units.filter((u) => u.name === n));
-    const children = await env.childTasks(task, split.splitId, ordered, firstWave(ordered));
-    if (children.taskIds.length === 0)
-      return { kind: 'launch-refused', code: 'preflight-failed', reasons: children.problems };
-    for (const [id] of zeros) closeUnit(task, id, pre.seq, cmdId);
-    task.append({
-      kind: 'signal',
-      actor: 'core',
-      cause: pre.seq,
-      ...(cmdId ? { cmdId } : {}),
-      data: {
-        signal: XL_CHILDREN_SIGNAL,
-        severity: children.problems.length > 0 ? 'warn' : 'info',
-        subject: split.splitId,
-        detail: JSON.stringify(children),
-      },
+  } else if (env.childTasks && splitsIntoTasks(task, split.units)) {
+    // XL (W3-18) без параллельных частей в одном репозитории: части деления — дочерние задачи
+    // (с параллелью XL идёт единицами ниже, s13 ts-l-01).
+    const refused = await launchChildren(task, split, decision, zeros, pre, cmdId, {
+      ...env,
+      childTasks: env.childTasks,
     });
+    if (refused) return refused;
   } else {
     for (const [id] of zeros) closeUnit(task, id, pre.seq, cmdId);
     const parts = unitsOfSplit(decision, split.units.map(toCheck), split.splitId, newId);
-    // L/XL с параллельными единицами (W3-18b): единица интеграции после всех них, последней.
+    // L/XL (в одной задаче) с параллельными единицами (W3-18b): единица интеграции после всех них.
     const units = [...parts, ...integrationUnitsOf(task, parts, split.splitId, newId)];
     for (const u of units) {
       task.append({
@@ -322,7 +339,8 @@ const LAUNCH_WORDS = {
   en: {
     refused: 'refused',
     solo: 'one unit (no split)',
-    units: (order: string[]) => `${order.length} units: ${order.join(' → ')}`,
+    units: (waves: string[][]) =>
+      `${waves.flat().length} units: ${wavesText(waves, 'in parallel')}`,
     ask: (plan: string) => `Launch the task? Split: ${plan}.`,
     blocked: (why: string[], plan: string) =>
       `Launch blocked by preflight: ${why.join('; ')}. Split: ${plan}.`,
@@ -330,7 +348,8 @@ const LAUNCH_WORDS = {
   ru: {
     refused: 'отказано',
     solo: 'одна единица (без деления)',
-    units: (order: string[]) => `единиц: ${order.length} — ${order.join(' → ')}`,
+    units: (waves: string[][]) =>
+      `единиц: ${waves.flat().length} — ${wavesText(waves, 'параллельно')}`,
     ask: (plan: string) => `Запустить задачу? Деление: ${plan}.`,
     blocked: (why: string[], plan: string) =>
       `Запуск остановлен предпроверкой: ${why.join('; ')}. Деление: ${plan}.`,
@@ -346,7 +365,8 @@ function askLaunch(
   const words = LAUNCH_WORDS[titleLangOf(task.state.created?.lang)];
   const d = outcome.decision;
   let plan: string = words.refused;
-  if (d.verdict === 'accepted') plan = d.solo ? words.solo : words.units(d.order);
+  if (d.verdict === 'accepted')
+    plan = d.solo ? words.solo : words.units(launchWaves(d.order, d.edges));
   const raised = env.raise(task, {
     source: 'launch',
     stepId: null,

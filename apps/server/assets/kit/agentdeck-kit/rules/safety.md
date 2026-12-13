@@ -39,4 +39,6 @@ filler, no trace of your own scaffolding.
 
 Task closed ⇒ its scaffolding closed in the same turn: dev servers, watchers and tunnels you started,
 background subagents, single-task containers. Reusable things stay (images, named volumes, models,
-caches); unsure ⇒ keep and say so.
+caches); unsure ⇒ keep and say so. Stop a process by its own handle (`browser.close()`) or the PID
+recorded at launch, never by name (`taskkill /IM`, `pkill`, `killall`): a name kill also closes the
+user's own browser and servers.

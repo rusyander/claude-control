@@ -21,7 +21,7 @@ const CHAT_ID = 'qa-cascade-review';
 const CLEAN_ID = 'qa-cascade-clean';
 /** Каталога на диске нет: копий и веток прогон не заводит. */
 const PROJECT = { name: 'QA конвейер', path: 'C:/qa-cascade-project' };
-const CEILING = { chatModel: 'claude-opus-5', chatEffort: 'high' };
+const CEILING = { chatModel: 'claude-opus-5-5', chatEffort: 'high' };
 
 const FINDINGS = [
   'ChatSplit.ts:88 — ошибка одной группы гасит остальные',

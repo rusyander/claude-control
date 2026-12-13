@@ -5,7 +5,8 @@
  * модель (общая заглушка `packages/stub-model`, кадры контура — её сценарий `contour`).
  *
  * Что видно:
- *   - пока идёт ход слова «на ходу», ответ прошлого хода остаётся в ленте (F-02);
+ *   - пока идёт ход слова «на ходу», ответ прошлого хода остаётся в ленте, и в каждом кадре этих
+ *     секунд каждое слово и ответ стоят ровно раз — пузырь прошлого прогона не повисает в хвосте (F-02);
  *   - F5 посреди этого хода: каждое слово и каждый ответ — ровно раз и по порядку, ответ живого
  *     хода не встаёт дважды — из истории и из пузыря (F-01);
  *   - субагент qwen виден в «Плане агента» — других деревьев у чужого CLI нет (F-07);
@@ -242,6 +243,24 @@ function eachOnce(order, words) {
   return order.join(' ') === expected.join(' ');
 }
 
+/**
+ * Лента идущего хода — начало полной ленты «U:w1 A U:w2 A …» не короче `least` элементов: слова
+ * по порядку, каждое не больше раза, за каждым не больше одного ответа. Лишний пузырь в хвосте
+ * («U:ход-1» после «U:ход-3») — та самая поломка, срез первых элементов её не видел. Слово границы
+ * может встать на кадр позже запроса у контура (событие хода идёт к панели своим путём), поэтому
+ * кадр без него — ещё не провал; последний кадр обязан его нести (`least`).
+ */
+function eachOnceSoFar(order, words, least) {
+  const full = words.flatMap((w) => [`U:${w}`, 'A']);
+  return order.length >= least && order.join(' ') === full.slice(0, order.length).join(' ');
+}
+
+/** Каждое слово человека в ленте ровно раз — сколько бы ответов ни стояло за ним. */
+function wordsOnce(order, words) {
+  const said = order.filter((x) => x.startsWith('U:'));
+  return said.join(' ') === words.map((w) => `U:${w}`).join(' ');
+}
+
 async function activateContour(stand, check) {
   const ID = 'next-turn';
   const saved = await stand.api(`/platforms/${ID}`, {
@@ -316,6 +335,37 @@ async function scenario(stand, check, browser) {
     await page.getByRole('button', { name: 'Новый чат', exact: true }).first().click();
     await wait(1000);
 
+    // Список разговоров приходит поздно (NT_LIST_HOLD=0 — выключить): под нагрузкой
+    // `/api/chats` (ядро грузит каждую запись) отвечает уже после того, как ход-2 ушёл, — новый
+    // чат узнаёт свой разговор посреди второго хода. Без задержки это случается только под
+    // нагрузкой, с ней — каждый раз: держим запросы списка, пока не начался ход-2.
+    const listHold = SHIM && process.env.NT_LIST_HOLD !== '0';
+    let releaseList = () => undefined;
+    const listGate = new Promise((resolve) => {
+      releaseList = resolve;
+    });
+    const isList = (url) => /\/api\/chats\/?$/.test(new URL(url).pathname);
+    if (listHold)
+      await page.route(
+        (url) => isList(url.href),
+        async (route) => {
+          if (route.request().method() === 'GET') await listGate;
+          await route.continue().catch(() => undefined);
+        },
+      );
+    if (process.env.NT_DEBUG)
+      page.on('response', async (res) => {
+        if (res.request().method() !== 'GET' || !isList(res.url())) return;
+        const ids = await res
+          .json()
+          .then((list) => (Array.isArray(list) ? list.map((c) => c?.id) : []))
+          .catch(() => []);
+        const shown = new URL(page.url()).searchParams.get('id') ?? '—';
+        console.log(
+          `    · ${new Date().toISOString().slice(11, 23)} ← список: ${res.status()} · разговоров ${ids.length} [${ids.join(', ')}] · в списке ?id=${shown}: ${ids.includes(shown)}`,
+        );
+      });
+
     // Ход-1 — обычный, до конца.
     await send('ход-1: начни');
     for (let i = 0; i < 180; i++) {
@@ -345,27 +395,41 @@ async function scenario(stand, check, browser) {
       const calls2 = contourCalls();
       await send('ход-2: ещё');
       for (let i = 0; i < 1200 && contourCalls() === calls2; i++) await wait(50);
+      // Ход-2 идёт — теперь список приходит (порядок как под нагрузкой: список после начала хода).
+      releaseList();
+      if (process.env.NT_DEBUG)
+        console.log(`    · ${new Date().toISOString().slice(11, 23)} список отпущен`);
       await send('ход-3: на ходу');
       // Ход-3 начался (его медленный запрос у контура) — ответ хода-2 на экране (F-02).
       const calls3 = () => completions.filter((b) => asksFresh(b, 'ход-3')).length;
       for (let i = 0; i < 1200 && calls3() === 0; i++) await wait(50);
+      // Каждый кадр этих секунд: лишний пузырь мог стоять и уйти до последнего снимка.
+      const frames = [];
       for (let i = 0; i < 5; i++) {
+        const frame = await feedOrder(page);
+        frames.push(frame);
         if (process.env.NT_DEBUG)
           console.log(
-            `    · ${new Date().toISOString().slice(11, 23)} лента: ${(await feedOrder(page)).join(' ')} · идёт: ${(await stop.count()) > 0}`,
+            `    · ${new Date().toISOString().slice(11, 23)} лента: ${frame.join(' ')} · идёт: ${(await stop.count()) > 0}`,
           );
         await wait(500);
       }
       const during = await feedOrder(page);
+      const turnWords = ['ход-1', 'ход-2', 'ход-3'];
+      // Каждый кадр: ответ хода-2 на месте (4 элемента), лишнего нет; последний — и слово хода-3.
+      const badFrame = [
+        ...frames.filter((f) => !eachOnceSoFar(f, turnWords, 4)),
+        ...(eachOnceSoFar(during, turnWords, 5) ? [] : [during]),
+      ][0];
       const running3 = (await stop.count()) > 0;
       // Снимок — в ту же минуту, что и вывод: через несколько секунд ленту перечитает потеря связи.
       await shoot(page, `next-turn-${CLI}-during`);
       page.off('request', onSend);
       const steered = sends.find((s) => s.prompt.includes('ход-3'))?.steer === true;
       check(
-        `${CLI} (F-02): пока идёт ход слова «на ходу», ответ прошлого хода в ленте (ушло на ходу: ${steered}, ход идёт: ${running3}, лента: ${during.join(' ')})`,
-        steered && running3 && eachOnce(during.slice(0, 4), ['ход-1', 'ход-2']),
-        `отправки: ${JSON.stringify(sends)}`,
+        `${CLI} (F-02): пока идёт ход слова «на ходу», ответ прошлого хода в ленте, каждое слово и ответ ровно раз (ушло на ходу: ${steered}, ход идёт: ${running3}, лента: ${during.join(' ')})`,
+        steered && running3 && !badFrame,
+        `отправки: ${JSON.stringify(sends)}${badFrame ? ` · кадр с лишним: ${badFrame.join(' ')}` : ''}`,
       );
 
       // Ответ хода-3 уже записан, ход ещё открыт (следующий запрос qwen медленный) — F5.
@@ -428,9 +492,13 @@ async function scenario(stand, check, browser) {
     await idle(120);
     await wait(2000);
     const settled = await mainText();
-    const agentTurn = (await feedOrder(page)).slice(
-      (await feedOrder(page)).lastIndexOf('U:ход-5') + 1,
-    );
+    const settledOrder = await feedOrder(page);
+    const agentTurn = settledOrder.slice(settledOrder.lastIndexOf('U:ход-5') + 1);
+    // Все слова разговора — каждое ровно раз и по порядку, и до хода-5 за каждым один ответ.
+    const allWords = SHIM ? ['ход-1', 'ход-2', 'ход-3', 'ход-5'] : ['ход-1', 'ход-5'];
+    const beforeAgent = settledOrder.slice(0, settledOrder.indexOf('U:ход-5'));
+    const feedOnce =
+      wordsOnce(settledOrder, allWords) && eachOnce(beforeAgent, allWords.slice(0, -1));
     const broken = /malformed tool call|Агент остановился с ошибкой/.test(settled);
     // Вызов исполнен с первого ответа: отвергнутый ответ Qwen Code молча запрашивает заново
     // («Retrying provider attempt» в stderr), и второй запрос хода-5 — единственный след этого.
@@ -440,15 +508,21 @@ async function scenario(stand, check, browser) {
       asks5 === 1 && subagent,
     );
     check(
-      `${CLI} (склейка): ответы хода с субагентом стоят раздельно — в идущем ходе и в истории (склейка в ходе: ${gluedLive}, после: ${settled.includes(ANSWER.repeat(2))}; ответов после ход-5: ${agentTurn.filter((x) => x === 'A').length}; ошибка хода: ${broken})`,
+      `${CLI} (склейка): ответы хода с субагентом стоят раздельно — в идущем ходе и в истории (склейка в ходе: ${gluedLive}, после: ${settled.includes(ANSWER.repeat(2))}; ответов после ход-5: ${agentTurn.filter((x) => x === 'A').length}; каждое слово раз: ${feedOnce}; ошибка хода: ${broken})`,
       !gluedLive &&
         !settled.includes(ANSWER.repeat(2)) &&
         agentTurn.filter((x) => x === 'A').length >= 1 &&
+        feedOnce &&
         !broken,
-      `экран: ${settled.slice(-600)}`,
+      `лента: ${settledOrder.join(' ')} · экран: ${settled.slice(-600)}`,
     );
     const head = page.locator('[data-chat-progress] > button').first();
-    const sheet = (await head.count()) > 0;
+    // Полоса встаёт по ответу прогресса, а он под нагрузкой приходит позже ленты: ждать её, а не
+    // считать в тот же миг (без ожидания проверка краснела, хотя «План агента» уже был на экране).
+    const sheet = await head
+      .waitFor({ timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
     if (sheet && (await head.getAttribute('aria-expanded')) !== 'true') await head.click();
     const item = page.getByRole('treeitem').filter({ hasText: SUB_BRIEF });
     const listed = await item

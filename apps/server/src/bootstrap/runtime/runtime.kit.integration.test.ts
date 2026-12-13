@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { AppStore } from '../../lib/app-store/app-store.ts';
@@ -24,6 +24,8 @@ import {
   type MemoryContours,
 } from '../../domains/platform/contours/__fixtures__/memory-contours.ts';
 import { GUARD_TWINS } from '../../domains/kit/service.ts';
+import type { RunOptions } from '../../domains/chat/run-options/run-options.ts';
+import { carryOfRunOptions } from '../../domains/chat/core-run/session-carry.ts';
 
 /**
  * Набор панели (В2) на проводке сборки: облачный Claude — без контура, без
@@ -46,6 +48,8 @@ interface Started {
   append: string;
   /** MCP-серверы, взятые человеком для локального прогона (L4). */
   mcp: { ids: string[]; config: unknown } | undefined;
+  /** Опции старта целиком — из них ядру уходит перенос сеанса (`carryOfRunOptions`). */
+  options: RunOptions;
 }
 
 describe('набор панели доезжает до прогона облачного Claude (runtime runRoute)', () => {
@@ -98,6 +102,7 @@ describe('набор панели доезжает до прогона обла�
           env: options.platformEnv ?? {},
           append: options.platformAppend ?? '',
           mcp: options.platformMcp,
+          options,
         });
         onEvent({ kind: 'text', text: 'ок' });
         onEvent({ kind: 'done', costUsd: 0, durationMs: 1, sessionId: `s-${started.length}` });
@@ -153,6 +158,36 @@ describe('набор панели доезжает до прогона обла�
     const run = await send('гибрид');
     expect(run?.args).toEqual(['--plugin-dir', kitDir('hybrid')]);
     expect(run?.env.AGENTDECK_KIT_VARIANT).toBe('standard');
+  });
+
+  it('«оба»: спор одноимённого навыка решает выбор человека — по умолчанию ваш, «из набора» — навык набора и строка сеансу', async () => {
+    // Одноимённый навык в слое человека — тот же, что в наборе.
+    mkdirSync(join(root, 'skills', 'ticket-delivery-2'), { recursive: true });
+    writeFileSync(join(root, 'skills', 'ticket-delivery-2', 'SKILL.md'), '# мой', 'utf8');
+    const kitSkill = join(kitDir('hybrid'), 'skills', 'ticket-delivery-2', 'SKILL.md');
+    runtime.kit.setMode('claude', 'hybrid');
+
+    // Выбора нет: копия набора уступила, сеанс о ней не слышит.
+    const yielded = await send('спор-ваш');
+    expect(existsSync(kitSkill)).toBe(false);
+    expect(yielded?.append).not.toContain('agentdeck-kit:');
+
+    // «Из набора»: навык набора в собранном каталоге, сеансу — строка, какой из двух звать.
+    runtime.kit.setWinner('skills/ticket-delivery-2/SKILL.md', 'kit');
+    const won = await send('спор-набор');
+    expect(existsSync(kitSkill)).toBe(true);
+    expect(won?.append).toContain('agentdeck-kit:ticket-delivery-2');
+    // Строка доезжает до ядра в переносе сеанса — файлом брифа у CLI.
+    const carried = won ? carryOfRunOptions(won.options) : undefined;
+    expect(carried?.ok && carried.carry.session.append).toContain(
+      'agentdeck-kit:ticket-delivery-2',
+    );
+
+    // Обратно «ваш»: копия набора снова уступает, строки нет.
+    runtime.kit.setWinner('skills/ticket-delivery-2/SKILL.md', 'user');
+    const back = await send('спор-снова-ваш');
+    expect(existsSync(kitSkill)).toBe(false);
+    expect(back?.append).not.toContain('agentdeck-kit:');
   });
 
   it('«только наш» — плагин и снятый источник user; смена режима — со следующего сообщения', async () => {

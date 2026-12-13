@@ -21,8 +21,12 @@ export interface CheckService {
   completeCheck(checkRunId: string, result: CallerResult): Promise<CheckAnswer>;
   /** Прогоны, выданные вызывающему и ещё не завершённые. */
   pending(): string[];
-  /** Файл сжатого вывода записи в хранилище запроса; хранилище не читается — `null`. */
-  logPath(req: CheckRequest, recordId: string): string | null;
+  /**
+   * Вывод записи текстом из хранилища запроса (подпись и хеш сверены); хранилище, запись или лог не
+   * читаются — отказ хранилища как есть. Пути файла модели не отдаётся: хранилище лежит в git-каталоге,
+   * закрытом командам и вне области чтения (03:94).
+   */
+  log(req: CheckRequest, recordId: string): Fact<string>;
 }
 
 export interface Gathered {
@@ -75,4 +79,9 @@ export interface ServiceState {
   pending: Map<string, Pending>;
   /** Строки журнала, которые задача не приняла, — по запросу: уходят в ближайший ответ `ran`. */
   lost: WeakMap<CheckRequest, string[]>;
+  /**
+   * Аренды этого входа: `leaseId` → id проверки реестра, что её держит. Билет очереди id проверки не
+   * несёт (только хеш ключа), а отсрочка «копия занята» должна назвать, чей прогон ждём.
+   */
+  running: Map<string, string>;
 }

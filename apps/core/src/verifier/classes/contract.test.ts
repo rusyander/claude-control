@@ -99,6 +99,48 @@ describe('P-contract OpenAPI fixture diff (base → copy)', () => {
     expect(got).toMatchObject({ value: { format: 'openapi' } });
     if ('value' in got) expect(got.value.changes.every((c) => !c.breaking)).toBe(true);
   });
+  it('a breaking change is accepted only when info.version goes up a major against the base', async () => {
+    const doc = (version: unknown, withPath: boolean) =>
+      JSON.stringify({
+        openapi: '3.1.0',
+        ...(version === undefined ? {} : { info: { title: 't', version } }),
+        paths: withPath ? { '/a': {}, '/b': {} } : { '/a': {} },
+      });
+    const accepted = async (from: unknown, to: unknown) => {
+      const got = await runContract({
+        file: 'api.json',
+        before: doc(from, true),
+        after: doc(to, false),
+      });
+      if (!('value' in got)) throw new Error('no outcome');
+      expect(got.value.changes.some((c) => c.breaking)).toBe(true);
+      return got.value.breakingAccepted ?? null;
+    };
+    expect(await accepted('1.2.0', '2.0.0')).toEqual({ from: '1.2.0', to: '2.0.0' });
+    expect(await accepted('v1', 'v2.1')).toEqual({ from: 'v1', to: 'v2.1' });
+    expect(await accepted(1, 2)).toEqual({ from: '1', to: '2' });
+    expect(await accepted('1.9.9', '2.0.0-beta.1')).toEqual({ from: '1.9.9', to: '2.0.0-beta.1' });
+    for (const [from, to] of [
+      ['1.0.0', '1.1.0'],
+      ['2.0.0', '1.0.0'],
+      ['2.0.0', '2.0.0'],
+      [undefined, '2.0.0'],
+      ['1.0.0', undefined],
+      ['latest', '2.0.0'],
+      ['1.0.0', 'next'],
+      ['10.0.0', '9.0.0'],
+    ] as const)
+      expect(await accepted(from, to), `${String(from)} → ${String(to)}`).toBeNull();
+    // Без ломающих разниц принимать нечего: поле не ставится и при мажоре вверх.
+    const calm = await runContract({
+      file: 'api.json',
+      before: doc('1.0.0', false),
+      after: doc('2.0.0', false),
+    });
+    expect(calm).toMatchObject({ value: { format: 'openapi' } });
+    if ('value' in calm) expect(calm.value.breakingAccepted).toBeUndefined();
+  });
+
   it('unparseable copy → unknown (no verdict), never "no changes"', async () => {
     expect(
       await runContract({

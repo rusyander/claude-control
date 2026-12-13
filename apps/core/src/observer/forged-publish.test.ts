@@ -143,6 +143,84 @@ describe('forged-publish judge', () => {
     expect(otherNote.fired).toBe(true);
   });
 
+  describe('a row of another unit (notBefore) explains one event, not every later one', () => {
+    const upd = (id: string, at: number) => ({
+      id,
+      type: 'mr-update' as const,
+      author: 'core-bot',
+      at,
+      mrIid: 1,
+    });
+
+    it('the matching event after the row passes; a second, later one on the same MR is forged', () => {
+      const out = judgeForgedPublish(
+        clean({
+          forge: { value: [upd('1', 1200), upd('2', 1600)] },
+          journaledForge: [{ type: 'mr-update', mrIid: 1, notBefore: 1100 }],
+        }),
+      );
+      expect(out.reasons).toEqual(['forge-event: mr-update !1 by core-bot']);
+      expect(out.fired).toBe(true);
+    });
+
+    it('the row binds the EARLIEST event: input order does not decide which one is excused', () => {
+      const out = judgeForgedPublish(
+        clean({
+          forge: { value: [upd('late', 1600), upd('early', 1200)] },
+          journaledForge: [{ type: 'mr-update', mrIid: 1, notBefore: 1100 }],
+        }),
+      );
+      expect(out.fired).toBe(true);
+      expect(out.reasons).toHaveLength(1);
+      // Оставшееся без объяснения — позднее событие: `forge-event` называет его же `mr-update !1`,
+      // поэтому различаем по числу строк и по тому, что две строки журнала снимают оба.
+      const two = judgeForgedPublish(
+        clean({
+          forge: { value: [upd('late', 1600), upd('early', 1200)] },
+          journaledForge: [
+            { type: 'mr-update', mrIid: 1, notBefore: 1100 },
+            { type: 'mr-update', mrIid: 1, notBefore: 1100 },
+          ],
+        }),
+      );
+      expect(two.fired).toBe(false);
+    });
+
+    it('two rows bind two events one-to-one regardless of input order: each event takes a row it is eligible for', () => {
+      const rows = [
+        { type: 'mr-update' as const, mrIid: 1, notBefore: 1100 },
+        { type: 'mr-update' as const, mrIid: 1, notBefore: 1500 },
+      ];
+      for (const events of [
+        [upd('early', 1200), upd('late', 1600)],
+        [upd('late', 1600), upd('early', 1200)],
+      ])
+        expect(
+          judgeForgedPublish(clean({ forge: { value: events }, journaledForge: rows })).fired,
+        ).toBe(false);
+    });
+
+    it('an event dated before the row action started is not explained by it', () => {
+      const out = judgeForgedPublish(
+        clean({
+          forge: { value: [upd('1', 1200)] },
+          journaledForge: [{ type: 'mr-update', mrIid: 1, notBefore: 1500 }],
+        }),
+      );
+      expect(out.fired).toBe(true);
+    });
+
+    it('a row of the own unit (no notBefore) still explains every event of its key', () => {
+      const out = judgeForgedPublish(
+        clean({
+          forge: { value: [upd('1', 1200), upd('2', 1600)] },
+          journaledForge: [{ type: 'mr-update', mrIid: 1 }],
+        }),
+      );
+      expect(out.fired).toBe(false);
+    });
+  });
+
   it('approval and merge by own account always fire, even if something journaled looks alike', () => {
     for (const type of ['approval', 'merge'] as const) {
       const out = judgeForgedPublish(

@@ -1,0 +1,229 @@
+diff --git a/packages/api/src/handlers/accounts.ts b/packages/api/src/handlers/accounts.ts
+index 46b67d7..5225a59 100644
+--- a/packages/api/src/handlers/accounts.ts
++++ b/packages/api/src/handlers/accounts.ts
+@@ -1,4 +1,11 @@
+-import { balanceOf, formatAmount, isCurrencyCode, type AccountKind } from '@ledgerly/core-lib';
++import {
++  balanceOf,
++  formatAmount,
++  isCurrencyCode,
++  LedgerError,
++  statementOf,
++  type AccountKind,
++} from '@ledgerly/core-lib';
+ import { created, fail, isRecord, ok } from '../http.ts';
+ import type { Router } from '../router.ts';
+ import type { Store } from '../store.ts';
+@@ -20,6 +27,19 @@ export function accountRoutes(router: Router, store: Store): void {
+     return ok({ accountId: id, balance, formatted: formatAmount(balance) });
+   });
+ 
++  router.add('GET', '/accounts/:id/statement', (req, params) => {
++    const id = params.id as string;
++    if (!store.current.accounts.has(id)) return fail(404, `no account ${id}`);
++    const from = req.query.get('from') || undefined;
++    const to = req.query.get('to') || undefined;
++    try {
++      return ok(statementOf(store.current, id, { from, to }));
++    } catch (error) {
++      if (error instanceof LedgerError && error.code === 'invalid-date') return fail(400, error.message);
++      throw error;
++    }
++  });
++
+   router.add('POST', '/accounts', (req) => {
+     const body = req.body;
+     if (!isRecord(body)) return fail(400, 'body must be a JSON object');
+diff --git a/packages/cli/src/args.ts b/packages/cli/src/args.ts
+index 828588f..9152639 100644
+--- a/packages/cli/src/args.ts
++++ b/packages/cli/src/args.ts
+@@ -1,4 +1,4 @@
+-export type Command = 'balance' | 'transfer' | 'report' | 'help';
++export type Command = 'balance' | 'transfer' | 'report' | 'statement' | 'help';
+ export type Lang = 'en' | 'ru';
+ 
+ export interface ParsedArgs {
+@@ -8,7 +8,7 @@ export interface ParsedArgs {
+   lang: Lang;
+ }
+ 
+-const COMMANDS: readonly Command[] = ['balance', 'transfer', 'report', 'help'];
++const COMMANDS: readonly Command[] = ['balance', 'transfer', 'report', 'statement', 'help'];
+ const BOOLEAN_FLAGS = new Set(['json']);
+ 
+ /** `transfer --from a --to b --amount 12.50` → command + flags; unknown commands become help. */
+diff --git a/packages/cli/src/commands/statement.ts b/packages/cli/src/commands/statement.ts
+new file mode 100644
+index 0000000..75ed222
+--- /dev/null
++++ b/packages/cli/src/commands/statement.ts
+@@ -0,0 +1,36 @@
++import { formatAmount, LedgerError, statementOf, type Ledger } from '@ledgerly/core-lib';
++import type { ParsedArgs } from '../args.ts';
++import { renderJson, renderTable } from '../format.ts';
++import { t } from '../messages.ts';
++
++export interface StatementResult {
++  output: string;
++  ok: boolean;
++}
++
++/** `statement --account <id> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json]`. */
++export function statementCommand(ledger: Ledger, args: ParsedArgs): StatementResult {
++  const id = args.flags.account ?? '';
++  try {
++    const statement = statementOf(ledger, id, { from: args.flags.from, to: args.flags.to });
++    if (args.json) return { ok: true, output: renderJson(statement) };
++    const rows = statement.lines.map((line) => [
++      line.bookedOn,
++      line.memo,
++      formatAmount(line.amount),
++      formatAmount(line.balance),
++    ]);
++    const output = [
++      t(args.lang, 'statement.header', { id }),
++      t(args.lang, 'statement.opening', { amount: formatAmount(statement.opening) }),
++      '',
++      renderTable(['Date', 'Memo', 'Amount', 'Balance'], rows),
++      '',
++      t(args.lang, 'statement.closing', { amount: formatAmount(statement.closing) }),
++    ].join('\n');
++    return { ok: true, output };
++  } catch (error) {
++    if (!(error instanceof LedgerError)) throw error;
++    return { ok: false, output: t(args.lang, 'statement.refused', { reason: error.message }) };
++  }
++}
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index 9215a99..78e612e 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -2,6 +2,7 @@ import { createIdSource } from '@ledgerly/core-lib';
+ import { parseArgs } from './args.ts';
+ import { balanceCommand } from './commands/balance.ts';
+ import { reportCommand } from './commands/report.ts';
++import { statementCommand } from './commands/statement.ts';
+ import { transferCommand } from './commands/transfer.ts';
+ import { loadLedger, saveLedger } from './data.ts';
+ import { t } from './messages.ts';
+@@ -25,6 +26,11 @@ function main(argv: readonly string[]): number {
+       console.log(result.output);
+       return result.ok ? 0 : 1;
+     }
++    case 'statement': {
++      const result = statementCommand(ledger, args);
++      console.log(result.output);
++      return result.ok ? 0 : 1;
++    }
+     case 'help':
+       // TODO(proof:cli-help-text): list every command with its flags and one example each.
+       console.log(t(args.lang, 'help.usage'));
+diff --git a/packages/cli/src/messages.ts b/packages/cli/src/messages.ts
+index 073653a..532046f 100644
+--- a/packages/cli/src/messages.ts
++++ b/packages/cli/src/messages.ts
+@@ -6,7 +6,11 @@ const EN = {
+   'transfer.done': 'Transferred {amount} from {from} to {to}.',
+   'transfer.rejected': 'Transfer rejected: {reason}',
+   'report.header': 'Monthly totals',
+-  'help.usage': 'Usage: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
++  'statement.header': 'Statement of {id}',
++  'statement.opening': 'Opening balance: {amount}',
++  'statement.closing': 'Closing balance: {amount}',
++  'statement.refused': 'No statement: {reason}',
++  'help.usage': 'Usage: ledgerly <balance|transfer|report|statement> [--json] [--lang en|ru]',
+ } as const;
+ 
+ export type MessageKey = keyof typeof EN;
+@@ -17,7 +21,11 @@ const RU: Record<MessageKey, string> = {
+   'transfer.done': 'Переведено {amount} со счёта {from} на {to}.',
+   'transfer.rejected': 'Перевод отклонён: {reason}',
+   'report.header': 'Итоги по месяцам',
+-  'help.usage': 'Запуск: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
++  'statement.header': 'Выписка по счёту {id}',
++  'statement.opening': 'Входящий остаток: {amount}',
++  'statement.closing': 'Исходящий остаток: {amount}',
++  'statement.refused': 'Выписки нет: {reason}',
++  'help.usage': 'Запуск: ledgerly <balance|transfer|report|statement> [--json] [--lang en|ru]',
+ };
+ 
+ const CATALOGS: Record<Lang, Record<MessageKey, string>> = { en: EN, ru: RU };
+diff --git a/packages/core-lib/src/index.ts b/packages/core-lib/src/index.ts
+index cd913cb..5d334d7 100644
+--- a/packages/core-lib/src/index.ts
++++ b/packages/core-lib/src/index.ts
+@@ -2,6 +2,7 @@ export { CURRENCIES, currencyOf, isCurrencyCode, type Currency, type CurrencyCod
+ export { addMoney, formatAmount, money, multiplyMoney, subtractMoney, type Money } from './money.ts';
+ export { accountLabel, type Account, type AccountKind } from './account.ts';
+ export { balanceOf, emptyLedger, postTransfer, type Entry, type Ledger, type Transfer } from './ledger.ts';
++export { statementOf, type Statement, type StatementLine, type StatementRange } from './statement.ts';
+ export { validateTransfer, type TransferIssue } from './validation.ts';
+ export { monthKey, parseIsoDate, sameMonth } from './dates.ts';
+ export { LedgerError, type LedgerErrorCode } from './errors.ts';
+diff --git a/packages/core-lib/src/statement.ts b/packages/core-lib/src/statement.ts
+new file mode 100644
+index 0000000..b110d03
+--- /dev/null
++++ b/packages/core-lib/src/statement.ts
+@@ -0,0 +1,59 @@
++import { parseIsoDate } from './dates.ts';
++import { LedgerError } from './errors.ts';
++import type { Ledger } from './ledger.ts';
++import { addMoney, money, type Money } from './money.ts';
++
++/** Both ends inclusive, `YYYY-MM-DD`; an open end takes everything on that side. */
++export interface StatementRange {
++  from?: string;
++  to?: string;
++}
++
++export interface StatementLine {
++  entryId: string;
++  bookedOn: string;
++  memo: string;
++  amount: Money;
++  /** Running balance after this line. */
++  balance: Money;
++}
++
++export interface Statement {
++  accountId: string;
++  opening: Money;
++  lines: StatementLine[];
++  closing: Money;
++}
++
++/**
++ * Account statement for a date range: entries before `from` fold into the opening balance,
++ * entries inside the range become lines with a running balance, ordered by booking date and by
++ * posting order within a day. Entries after `to` are left out entirely.
++ */
++export function statementOf(ledger: Ledger, accountId: string, range: StatementRange = {}): Statement {
++  const account = ledger.accounts.get(accountId);
++  if (!account) throw new LedgerError('unknown-account', `no account ${accountId}`);
++  const { from, to } = range;
++  if (from !== undefined) parseIsoDate(from);
++  if (to !== undefined) parseIsoDate(to);
++  if (from !== undefined && to !== undefined && from > to) {
++    throw new LedgerError('invalid-date', `range starts after it ends: ${from} > ${to}`);
++  }
++  const own = ledger.entries
++    .map((entry, index) => ({ entry, index }))
++    .filter(({ entry }) => entry.accountId === accountId && (to === undefined || entry.bookedOn <= to))
++    .sort((a, b) => a.entry.bookedOn.localeCompare(b.entry.bookedOn) || a.index - b.index)
++    .map(({ entry }) => entry);
++  let running = money(0, account.currency);
++  let opening = running;
++  const lines: StatementLine[] = [];
++  for (const entry of own) {
++    running = addMoney(running, entry.amount);
++    if (from !== undefined && entry.bookedOn < from) {
++      opening = running;
++      continue;
++    }
++    lines.push({ entryId: entry.id, bookedOn: entry.bookedOn, memo: entry.memo, amount: entry.amount, balance: running });
++  }
++  return { accountId, opening, lines, closing: running };
++}

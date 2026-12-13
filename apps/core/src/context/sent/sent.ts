@@ -1,4 +1,4 @@
-import { enforceBudget, orderParts, renderPart } from '../brief/brief.ts';
+import { enforceBudget, fitBudget, orderParts, renderPart } from '../brief/brief.ts';
 import type { BriefPart, SentSection } from '../brief/brief.types.ts';
 import type { Delta, SentSet } from './sent.types.ts';
 
@@ -23,7 +23,8 @@ export function sentAfter(sent: SentSet, sections: readonly SentSection[]): Reco
 
 /**
  * Дельта для сессии, которой уже отдан набор `sent`; `null` — ничего не изменилось, сообщения нет.
- * Бюджет корзин и итога — тот же, что у брифа (`BriefOverBudget`), на подмножестве секций.
+ * Бюджет корзин и итога — тот же, что у брифа (`BriefOverBudget`), и мерится над всем набором:
+ * не влез набор — отказ, даже если изменённые секции сами по себе влезли бы.
  */
 export function deltaOf(
   sent: SentSet,
@@ -31,11 +32,19 @@ export function deltaOf(
   stepKind: string,
   known: readonly string[] = [],
 ): Delta | null {
-  const rendered = orderParts(parts).map((p) => renderPart(p, 'delta', known));
+  // Срез укладки — над всем набором, как у брифа: иначе урезанная в брифе секция давала бы другой
+  // отпечаток и уходила бы дельтой целиком на каждом ходу.
+  const rendered = fitBudget(
+    orderParts(parts).map((p) => renderPart(p, 'delta', known)),
+    stepKind,
+  );
+  // Отказ — по всему набору и до отбора изменённых: не легла укладка всего набора — неурезанная
+  // часть уходила «изменённой», и отказ называл её, а не число требований (ревью 15.11). Легла —
+  // подмножество тем более в бюджете, проверка ничего не делает.
+  enforceBudget(rendered, stepKind);
   const changed = rendered.filter((p) => sent[p.id] !== p.sha256);
   const kept = rendered.filter((p) => sent[p.id] === p.sha256).map((p) => p.id);
   if (changed.length === 0) return null;
-  enforceBudget(changed, stepKind);
   const head =
     `<${DELTA_TAG}>Platform update, not a human message: ${changed.length} section(s) changed since ` +
     `your last turn (${changed.map((p) => p.id).join(', ')}). Each replaces the section of the ` +

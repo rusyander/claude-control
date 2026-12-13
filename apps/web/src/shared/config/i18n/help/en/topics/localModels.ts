@@ -114,7 +114,9 @@ export const localModelsEn: typeof localModelsRu = {
         'it entirely in the available memory; if nothing fits, the window steps down, never under 32K. It is ' +
         'computed from the memory size alone, never from the vendor. When another pair is selected, “Apply” sets the recommended one. A quantization below Q4 is ' +
         'marked “low quality”. A file imported from Ollama by an earlier panel version shows the real quantization read from the GGUF header ' +
-        'and the note “imported from Ollama”; when it cannot be read, “unknown quantization”.',
+        'and the note “imported from Ollama”; when it cannot be read, “unknown quantization”. A quantization split into ' +
+        'several files shows as one option with the total size and is downloaded and deleted as a whole. Qwen4’s ' +
+        'per-layer embedding table is read from disk on demand, so it takes disk space but neither video memory nor RAM.',
       choiceOther: 'A quantization that is not on disk',
       choiceOtherText:
         'The row is recomputed for the choice: size, memory needed, speed. The “Download” button carries the file name ' +
@@ -378,13 +380,34 @@ export const localModelsEn: typeof localModelsRu = {
       'in the repository) stay — without them the agent does not know the project. The caps a ' +
       'personal settings.json usually holds reach Claude Code as launch variables: command output up ' +
       'to 8000 characters, a file read up to 10,000 tokens; a cap of its own in the group profile ' +
-      'overrides them.',
+      'overrides them. The subagent model variable (`CLAUDE_CODE_SUBAGENT_MODEL=sonnet`) is set by the ' +
+      'kit on cloud models only (in this mode and in “Yours plus the panel kit”). A local model does ' +
+      'not need it: any rung name (`sonnet`, `opus`) leads to the same local model there — the ' +
+      'switch and a core session on a local route set `ANTHROPIC_DEFAULT_*_MODEL`, and the core ' +
+      'front swaps the name itself. The top-model guard does not ask about a single subagent there: ' +
+      'nothing is billed; a Workflow it still shows to the human.',
     kitHybrid: 'Yours plus the panel kit',
     kitHybridText:
       'Your kit with the panel’s on top. For Claude Code and Codex (Codex gets the rules and ' +
       'skills only); Qwen Code has no way to add a kit for a single run. The default for Claude Code and ' +
       'Codex while you have no layer of your own: no skills, commands, subagents, CLAUDE.md or AGENTS.md. ' +
-      'A kit guard with a twin in your layer yields to it — one call never gets two answers.',
+      'A kit guard with a twin in your layer yields to it — one call never gets two answers. ' +
+      'A same-named skill, command or subagent is taken from your layer; choose «the kit one» on the Kit ' +
+      'page and Claude Code sees both, with a line at the start of the conversation naming which to call ' +
+      '(on a local model too).',
+
+    coreLinkTitle: 'Your own model as the executor of a piece of a task',
+    coreLinkCaption:
+      'A local model can do more than answer in the chat: the task core can hand it a mechanical ' +
+      'piece of work, check the result and, when a rung goes red, give the piece back to the ' +
+      'default provider. Three things must hold: "Hand pieces to other CLIs and your own model" is ' +
+      'on in the lead card, a row of your own model is ticked under it, and the core settings hold ' +
+      'the routes.localOwn section (the panel does not create it; without it the row reads "no ' +
+      'such route in the core"). With "implement" ticked, an own model of class strong or higher ' +
+      'can also take a low-risk implementation piece in a task of size S. ' +
+      'How the judge picks a piece, which rungs a delegate passes and why the path is still "not ' +
+      'verified live" is in the "Core tasks" document, section "The lead: how the core runs a ' +
+      'task", card "Several providers (pilot)".',
 
     runtimeTitle: 'Where the model server comes from',
     runtimeText:

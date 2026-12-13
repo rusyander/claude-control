@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync до загрузки остального кода (lib/fs-repair.ts).
+import '../../lib/fs-repair.ts';
 import { readFileSync } from 'node:fs';
 import { RUNNERS, type SideFindings } from './runners.ts';
 

@@ -14,6 +14,7 @@ import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import type { LiveTask } from '../journal/resume.ts';
 import { roadStart, roadTask } from './__fixtures__/road-start.ts';
 import { bootCore, type BootedCore } from './boot.ts';
+import { expectNoLeaks } from '../routes/__fixtures__/no-leaks.ts';
 
 /**
  * Страница прохода живёт не дольше своей сессии (этап 12, P177): дорога сессии закрывает её,
@@ -130,7 +131,7 @@ describe.skipIf(!hasChromium)('walk page release on the session road (stage 12, 
     // Сессия прикреплена прежним путём и не снята дорогой (её поток ещё жив) — конец задачи всё
     // равно закрывает её страницу.
     const released = await b.core.road.releaseTask(task);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(driver.urlOf(held.sessionId)).toBeNull();
     await held.session.end('tree');
   }, 120_000);

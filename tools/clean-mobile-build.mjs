@@ -22,6 +22,9 @@
  * после того, как APK лёг в корень репозитория. Оттого гигабайты и не копятся:
  * их снимает та же сборка, которая их произвела.
  */
+// Первым: починка fs.rmSync (Node 23.0–24.13, Windows) до загрузки остального кода — пути
+// %APPDATA%, temp и проекта с нелатинскими буквами иначе молча остаются на диске.
+import '../packages/fs-repair/src/install.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -22,6 +22,7 @@
 // multi-match rate, which pushes prompts into the skill-map fallback and hints nothing.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { skillRef } from '../kit-paths.mjs';
 
 export default function skillHint(input, prompt) {
   if (process.env.AGENTDECK_KIT_SKILL_HINT === '0' || process.env.CLAUDE_SKILL_HINT === '0')
@@ -60,6 +61,32 @@ export default function skillHint(input, prompt) {
   const DOCS_TIDY =
     /(в\s+порядок|порядок\s+в|наведи\s+порядок|приберись|прибери|разложи|разбери|расклад|почист|очист|подчист|прочист|сгруппируй|структурир|упорядоч|систематизир|дедуплиц|убери\s+дубл|сожми|уплотн|tidy|clean\s*up|reorganiz|consolidat|dedupe|sort\s+out|declutter)/i;
   const ownedElsewhere = (p) => FIGMA.test(p) || (DOCS_NOUN.test(p) && DOCS_TIDY.test(p));
+
+  // Live watch. Imperative forms only: «панель следит за группой» describes a feature, «последи за группой»
+  // asks for the watch. The panel ships its own «сторож групп» and «наблюдатель», so those nouns route only
+  // with a verb that casts the model in the role. «следи, чтобы …» is care, not watching — the bare «следи»
+  // branch takes a phrase end only, never a comma. «фикси всё» alone is a list of review remarks as often
+  // as a watch, so it needs a watch-flavoured tail or a unit noun.
+  const UNIT = String.raw`(?:групп|сесси|агент|сабагент|субагент|воркер|чат|задач|прогон|процесс)[а-яё]*`;
+  const RUNNER = String.raw`(?:групп|сесси|агент|сабагент|субагент|воркер)[а-яё]*`;
+  const END = String.raw`\s*(?:[.!?…]|$)`;
+  const WATCH = new RegExp(
+    [
+      String.raw`(?<![а-яё])(?:по|про)?следи(?:те)?(?:\s+(?:живь[её]м|вживую))?${END}`,
+      String.raw`(?<![а-яё])(?:по|про)?следи(?:те)?\s+(?:за\s+(?:ним|ней|ними|всем|всеми|${UNIT})|живь[её]м|вживую)(?![а-яё])`,
+      String.raw`(?<![а-яё])(?:продолжа(?:й|йте)|начни|начинай)\s+(?:по)?следить(?![а-яё])`,
+      String.raw`(?<![а-яё])смотри(?:те)?,?\s+что[^.!?:\n]{0,30}?происходит(?:${END}|\s+(?:с\s+(?:ним|ней|ними|${UNIT})|у\s+(?:них|него|неё|${UNIT})|в\s+${UNIT}|там)(?![а-яё]))`,
+      String.raw`(?<![а-яё])(?:по)?фикс(?:ь|и|ите)\s+вс[её](?:\s+сразу|\s+на\s+лету|\s+по\s+ходу|,?\s+что\s+(?:найд|увид|замет)[а-яё]*${END})`,
+      String.raw`^(?=[\s\S]*(?<![а-яё])${UNIT})[\s\S]*(?<![а-яё])(?:по)?фикс(?:ь|и|ите)\s+вс[её](?![а-яё])`,
+      String.raw`^(?=[\s\S]*(?<![а-яё])${RUNNER})[\s\S]*ничего\s+не\s+пропуск(?:ай|айте)(?![а-яё])`,
+      String.raw`(?<![а-яё])(?:будь|стань|поставь|запусти|работай|выступи)[а-яё]*\s+(?:[а-яё]+\s+){0,2}сторож(?:ем|ом|а)(?![а-яё])`,
+      String.raw`(?<![а-яё])сторож[а-яё]*\s+(?:на|над)\s+`,
+      String.raw`(?<![а-яё])(?:будь|стань|работай|выступи)[а-яё]*\s+(?:[а-яё]+\s+)?наблюдател[а-яё]*`,
+      String.raw`(?<![а-яё])наблюдай(?:те)?\s+за\s+`,
+      String.raw`(?<!(?:протокол|protocol)[а-яё]*\s+)(?<![\w/.\\-])live[\s-]watch(?![\w/.\\-])(?![^.!?\n]{0,20}(?:протокол|protocol))`,
+    ].join('|'),
+    'i',
+  );
 
   const CANDIDATES = [
     {
@@ -230,6 +257,11 @@ export default function skillHint(input, prompt) {
       what: 'the flow map over every skill — which one fits this situation',
       re: /как(?:ой|ие)\s+скилл|что\s+(?:тут\s+)?(?:применит|использоват)|с\s+чего\s+начат|что\s+у\s+нас\s+есть|which\s+skill/i,
     },
+    {
+      skill: 'watchdog',
+      what: 'blocking live watch over running agent work — every deviation a ledger row, fixed at once with proof',
+      re: WATCH,
+    },
   ];
 
   if (ownedElsewhere(prompt)) return null;
@@ -237,26 +269,36 @@ export default function skillHint(input, prompt) {
 
   // `not` is how a candidate whose trigger words carry a second, unrelated meaning stays silent on it —
   // an exclusion list per candidate, never a global one, so it cannot mute its neighbours.
+  // Each hit carries the name this session loads the skill under (kit-paths `skillRef`): a kit skill
+  // that yielded to the user's same-name one is called bare, one the session has under neither name is
+  // never offered.
   const hits = CANDIDATES.filter(
     (c) =>
       (!fast || c.skill === 'deep-review') &&
       c.re.test(prompt) &&
       !(c.not ?? []).some((r) => r.test(prompt)) &&
       !c.unless?.(prompt),
-  );
+  ).flatMap((c) => {
+    const ref = skillRef(c.skill);
+    return ref ? [{ ...c, ref }] : [];
+  });
   if (!hits.length) return null;
 
   // Three or more matches means the prompt spans several situations — a menu here is noise. That is
   // exactly what the router exists for: it holds the flows and the hand-offs a regex cannot express.
+  const router = skillRef('skill-map');
+  const review = hits.find((c) => c.skill === 'deep-review');
   const body =
     hits.length > 2
-      ? `Prompt matches ${hits.length} situations (${hits.map((c) => `agentdeck-kit:${c.skill}`).join(', ')}) — too many to ` +
-        'pick blind. Consult the router skill `agentdeck-kit:skill-map` for the flow they belong to, then take the one ' +
-        'that fits the actual next step.'
+      ? `Prompt matches ${hits.length} situations (${hits.map((c) => c.ref).join(', ')}) — too many to pick blind. ` +
+        (router
+          ? `Consult the router skill \`${router}\` for the flow they belong to, then take`
+          : 'Take') +
+        ' the one that fits the actual next step.'
       : 'Situation match — skills that fit this prompt:\n' +
-        hits.map((c) => `- \`agentdeck-kit:${c.skill}\` — ${c.what}`).join('\n') +
-        (hits.some((c) => c.skill === 'deep-review')
-          ? '\n`agentdeck-kit:deep-review` is not optional for a review: "quick" / the fast lane sets its depth, never whether it runs.'
+        hits.map((c) => `- \`${c.ref}\` — ${c.what}`).join('\n') +
+        (review
+          ? `\n\`${review.ref}\` is not optional for a review: "quick" / the fast lane sets its depth, never whether it runs.`
           : '');
 
   return (

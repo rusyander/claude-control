@@ -95,6 +95,19 @@ export function userLayerFiles(pin: Record<string, string>, cwd: string, repo = 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * JSON текста файла настроек так, как его читает CLI: ведущий UTF-8 BOM (блокнот, `Set-Content
+ * -Encoding UTF8` PowerShell 5) снимается — Claude Code 2.1.322 такой файл применяет (F-10).
+ * Порча бросает.
+ */
+export const parseSettingsText = (text: string): unknown =>
+  JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+
+/** `parseSettingsText` файла с диска. */
+export function readSettingsJson(path: string): unknown {
+  return parseSettingsText(readFileSync(path, 'utf8'));
+}
+
 /** Поле, которого нет, — пусто; поле не той формы — файл не разобран (не «пусто»). */
 const field = (parsed: Record<string, unknown>, name: string): Record<string, unknown> | null => {
   const value = parsed[name];
@@ -122,7 +135,7 @@ export function readUserLayer(files: readonly (string | LayerFile)[]): UserLayer
     if (!existsSync(file)) continue;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(readFileSync(file, 'utf8'));
+      parsed = readSettingsJson(file);
     } catch {
       layer.unreadable.push(file);
       continue;

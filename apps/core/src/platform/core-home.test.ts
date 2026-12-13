@@ -99,20 +99,27 @@ describe('attachments root: a sibling the CLI deny of the home never catches (s1
     },
   );
 
-  it('the long home of the stand catches the derived names, the picker skips them', () => {
+  it('the long home of the stand: its ~N and hash names are denied, neighbours with its letters are not', () => {
     const home = join(parent, 'core-home');
     const denied = deniedBy(home);
-    // Живой отказ стенда (Windows): сосед с буквами дома по порядку — под запретом. Формы,
-    // терпимые к 8.3, строятся только для пути с диском/UNC; POSIX-путь их не получает.
-    const win = process.platform === 'win32';
-    expect(denied(join(parent, 'core-home-attachments', 'x'))).toBe(win);
-    expect(denied(join(parent, 'core-attachments', 'x'))).toBe(win);
-    expect(homeDenyCatches('core-home', 'core-attachments')).toBe(true);
+    // До 25.11 сосед с буквами дома по порядку был под запретом (живой отказ стенда, Windows).
+    expect(denied(join(parent, 'core-home-attachments', 'x'))).toBe(false);
+    expect(denied(join(parent, 'core-attachments', 'x'))).toBe(false);
+    expect(homeDenyCatches('core-home', 'core-attachments')).toBe(false);
+    expect(homeDenyCatches('core-home', 'core-home-attachments')).toBe(false);
     expect(homeDenyCatches('core-home', 'agentdeck-attachments')).toBe(false);
-    // Дом, чьи буквы ловят первое имя, — второе.
-    expect(homeDenyCatches('agentdeck-attachments-x', 'agentdeck-attachments')).toBe(true);
-    const fallback = attachmentsHome(join(parent, 'agentdeck-attachments-x'));
+    expect(homeDenyCatches('core-home', 'CORE-H~1')).toBe(true);
+    expect(homeDenyCatches('core-home', 'CO1A2B~1')).toBe(true);
+    // Основа короче двух знаков хэша и четырёх его знаков: `~N` ловит только короткая форма.
+    expect(homeDenyCatches('.hub', 'HUB~1')).toBe(true);
+    // Короткие формы стоят только у пути с диском/UNC; POSIX-путь их не получает.
+    const win = process.platform === 'win32';
+    expect(denied(join(parent, 'CORE-H~1', 'x'))).toBe(win);
+    expect(denied(join(parent, 'CO1A2B~1', 'x'))).toBe(win);
+    // Дом с именем первого соседа берёт второе.
+    expect(homeDenyCatches('agentdeck-attachments', 'AGENTDECK-ATTACHMENTS')).toBe(true);
+    const fallback = attachmentsHome(join(parent, 'agentdeck-attachments'));
     expect(basename(dirname(fallback))).toBe('attachments');
-    expect(deniedBy(join(parent, 'agentdeck-attachments-x'))(join(fallback, 'y'))).toBe(false);
+    expect(deniedBy(join(parent, 'agentdeck-attachments'))(join(fallback, 'y'))).toBe(false);
   });
 });

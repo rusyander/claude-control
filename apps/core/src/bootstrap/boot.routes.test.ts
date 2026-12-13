@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { RouteEndpoint, RouteLease } from '@agentdeck/contracts/core/routes';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
-import { bindLoopback } from '../platform/ports.ts';
+import { stillOurs } from '../routes/stub/__fixtures__/still-ours.ts';
 
 /**
  * Маршруты и остановка ядра (P10, W2-A pass 2): сервер модели маршрута-заглушки — свой процесс.
@@ -36,6 +36,8 @@ interface Booted {
   core: ChildProcessWithoutNullStreams;
   home: string;
   serverPid: number;
+  /** rid ресурса `stub-server`: им сервер отвечает на путь личности. */
+  owner: string;
   endpoint: RouteEndpoint;
   output: () => string;
 }
@@ -59,11 +61,18 @@ async function bootWithLease(): Promise<Booted> {
     core.on('exit', (code) => fail(new Error(`core exited ${code} before its lease: ${errors}`)));
   });
   const { lease, endpoint } = JSON.parse(line) as { lease: RouteLease; endpoint: RouteEndpoint };
-  const ref = lease.resources.find((r) => r.kind === 'stub-server')?.ref ?? '';
-  const serverPid = Number(new URL(ref).searchParams.get('pid'));
+  const resource = lease.resources.find((r) => r.kind === 'stub-server');
+  const serverPid = Number(new URL(resource?.ref ?? '').searchParams.get('pid'));
   // pid — в уборку сразу: упавшая проверка ниже не оставит сервер жить.
   seenPids.push(serverPid);
-  return { core, home, serverPid, endpoint, output: () => seen };
+  return {
+    core,
+    home,
+    serverPid,
+    owner: resource?.rid ?? '',
+    endpoint,
+    output: () => seen,
+  };
 }
 
 async function answers(endpoint: RouteEndpoint): Promise<boolean> {
@@ -79,15 +88,12 @@ async function answers(endpoint: RouteEndpoint): Promise<boolean> {
   }
 }
 
-async function portFree(endpoint: RouteEndpoint): Promise<boolean> {
-  try {
-    const probe = await bindLoopback(Number(new URL(endpoint.baseUrl).port));
-    await probe.close();
-    return true;
-  } catch {
-    return false;
-  }
-}
+/**
+ * Держит ли порт адреса всё ещё сервер ЭТОЙ аренды (владелец = rid ресурса), а не «свободен ли
+ * порт»: освобождённый порт ОС отдаёт соседнему воркеру, и голая привязка краснела бы от чужого.
+ */
+const stillOursAt = (booted: Booted): Promise<string | undefined> =>
+  stillOurs(Number(new URL(booted.endpoint.baseUrl).port), { owner: booted.owner });
 
 describe('core stop and route servers', () => {
   it('P10 clean core stop shuts every route server down: pid gone, port free, the release in the core log', async () => {
@@ -100,7 +106,7 @@ describe('core stop and route servers', () => {
     expect(code).toBe(0);
     expect(booted.output()).toContain('STOPPED');
     expect(alive(booted.serverPid)).toBe(false);
-    expect(await portFree(booted.endpoint)).toBe(true);
+    expect(await stillOursAt(booted)).toBeUndefined();
     const log = readFileSync(join(booted.home, 'logs', 'core.jsonl'), 'utf8')
       .split('\n')
       .filter(Boolean)

@@ -184,7 +184,7 @@ describe('provider-permissions роуты: codex на tmp-HOME config.toml', () 
   it('GET читает корневые значения + допустимые наборы; PUT меняет только корень, [profiles.x] цел', async () => {
     writeFileSync(
       cfgPath,
-      `model = "gpt-5"
+      `model = "gpt-6.1-sol"
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
 
@@ -226,7 +226,7 @@ sandbox_mode = "read-only"
       sandbox_mode: string;
       profiles: Record<string, { approval_policy: string; sandbox_mode: string }>;
     };
-    expect(parsed.model).toBe('gpt-5');
+    expect(parsed.model).toBe('gpt-6.1-sol');
     // Корневые скаляры изменены.
     expect(parsed.approval_policy).toBe('never');
     expect(parsed.sandbox_mode).toBe('danger-full-access');
@@ -302,7 +302,7 @@ describe('provider-permissions роуты: opencode на tmp-HOME opencode.json'
   const CONFIG = JSON.stringify(
     {
       $schema: 'https://opencode.ai/config.json',
-      model: 'anthropic/claude-sonnet-4',
+      model: 'anthropic/claude-sonnet-5-5',
       mcp: { probe: { type: 'local', command: ['node', 'x.js'] } },
       agent: { review: { permission: { edit: 'deny' } } },
       permission: { edit: 'deny', bash: 'ask', deploy: 'ask' },

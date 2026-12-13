@@ -44,7 +44,9 @@ export const kitEn: typeof kitRu = {
       'away from the whole machine), pipeline waiting. A guard whose namesake twin ' +
       'is in your layer yields to it, so no call is answered twice. Otherwise the panel assembles the run folder: the built-in kit, your copies on top, ' +
       'disabled items left out. Claude Code receives it through `--plugin-dir`; in «Panel kit ' +
-      'only» also without your personal settings layer. Qwen Code on a local model receives an ' +
+      'only» also without your personal settings layer. In «Yours and the panel kit» a same-named kit ' +
+      'item stays out of the folder unless you chose «the kit one»; then it goes in, and the session ' +
+      'instructions get a line saying which of the two to call. Qwen Code on a local model receives an ' +
       'assembled home directory for that launch. Codex receives the rules and the skill list ' +
       'as text in the session instructions, after the core brief; its folder and ' +
       '`config.toml` stay unchanged. If the folder fails to build, the run does not ' +
@@ -67,7 +69,14 @@ export const kitEn: typeof kitRu = {
       'lacks, so the merge ban and git-write consent are the same on any machine.',
     modeHybrid: 'Yours and the panel kit',
     modeHybridText:
-      'Your layer plus the kit. For a same-named item yours is taken; such a row lets you choose «from the kit». ' +
+      'Your layer plus the kit. For a same-named item yours is taken until you choose otherwise. When the ' +
+      'texts differ, the row carries «Choice needed»: «Compare: ours and yours» opens the window on the ' +
+      '«Difference» tab, «Keep yours» and «Use the kit one» settle it, and a line above the tabs counts ' +
+      'the open clashes. With «the kit one», a Claude Code chat sees both: yours under its own name, the ' +
+      'kit one as `agentdeck-kit:<name>`, and a line at the start of the conversation tells the agent ' +
+      'which of the two to call. ' +
+      'Kit hook hints name the skill the session actually got: yours by its own name while yours is ' +
+      'taken, `agentdeck-kit:<name>` with «the kit one». ' +
       'If Claude Code or Codex is not set up — no skills, commands, subagents, CLAUDE.md or AGENTS.md — ' +
       'this mode is the default: otherwise a run would go without the skills that review, conflicts, tests ' +
       'and MR delivery rely on.',
@@ -76,7 +85,24 @@ export const kitEn: typeof kitRu = {
       'Only the kit: personal settings, rules and hooks are not loaded. The account login stays — it does not live in settings. ' +
       'The kit sets the window caps itself: a command answer in the conversation is up to 8000 characters (longer — the ' +
       'head and a path to the file with the full output), one file read is up to 10,000 tokens. A group task step ' +
-      'gets the kit rules as a short card with the path to the full text — after every compaction too.',
+      'gets the kit rules as a short card with the path to the full text — after every compaction too. ' +
+      'Kit subagents default to Sonnet: a run in “Panel kit only” and “Yours and the panel kit” sets ' +
+      '`CLAUDE_CODE_SUBAGENT_MODEL=sonnet` (not on a local model); a chat turn through the core and the ' +
+      'Tests block agent carry it into the core session, so subagents run on Sonnet there too. The guard refuses a subagent that would ' +
+      'run on the top model with no stated reason; review lanes, Plan, lane-xhigh and the ' +
+      '`[opus: … — why]` tag carry the reason. The guard predicts the subagent model the way Claude Code ' +
+      'does: the call parameter, then the model of the agent definition (`inherit` — the session model), ' +
+      'then `CLAUDE_CODE_SUBAGENT_MODEL` (`inherit` is no override), then the session model; under ' +
+      '`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` the model of the call and of the definition does not apply — the `inherit` of Explore and Plan ' +
+      'too: the environment model is judged, and without one the session model. It reads the ' +
+      'variables from the process environment only and never looks into `settings.json` behind the CLI. ' +
+      'A review lane with no `model` gets the session model only when that is a Claude alias (opus, ' +
+      'sonnet, haiku, fable); otherwise it stays on the Sonnet of its definition. A call with a reason goes to the human as a question, ' +
+      'except in three cases where it passes without one: a `lane-high` review lane with a launch tag (up to ' +
+      '100 per session), the ticket review pair and an active spawn grant. On a local model the ' +
+      'guard does not ask about a single subagent: nothing is billed there, and a question with no ' +
+      'human turns into a refusal. A Workflow it still shows to the human there. ' +
+      'Claude Code only.',
 
     cliTitle: 'Which CLI supports what',
     cliCaption:

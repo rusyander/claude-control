@@ -98,6 +98,8 @@ export interface AskSourceInfo {
   /** Кто ведёт сессию (`entrypoint` транскрипта): VS Code и терминал подписаны в первой строке. */
   client?: InboxClient;
   background?: boolean;
+  /** Спросил субагент сессии: «· субагент» после имени сессии. */
+  subagent?: boolean;
   group?: { index: number; title?: string; stage?: string; parentTitle?: string };
 }
 
@@ -147,8 +149,13 @@ export interface PendingAskItem {
   openId: string;
   source: AskSourceInfo;
   askedAt: string;
-  /** Группа или отложенный D-n: не ждать `afterMinutes`, уходит сразу. */
+  /** Группа, отложенный D-n или вопрос хука: не ждать `afterMinutes`, уходит сразу. */
   immediate: boolean;
+  /**
+   * Вопрос, который держит хук панели: своим сообщением, без паузы склейки —
+   * одно ожидание, одно сообщение, кнопки прямо в нём.
+   */
+  solo?: boolean;
   toolName?: string;
   /**
    * Что агент хочет сделать — словами: `description` вызова Bash, «Изменить
@@ -178,6 +185,8 @@ export interface ItemCard {
   project: string;
   /** Имя сессии (чата) — последним в первой строке; нет у записей старше формата 25.10. */
   session?: string;
+  /** Спросил субагент — «· субагент» после имени сессии. */
+  subagent?: boolean;
   /** Чужой CLI, «VS Code» или «Терминал» — между проектом и сессией. */
   via?: string;
   /** Вопрос только для чтения: где на него ответить («Ответь в VS Code — …»). */
@@ -294,7 +303,12 @@ export interface PendingDelete {
 
 /** Почему ожидание пропало из сводки, пока висело в Telegram. */
 /** `coreOnly` — вопрос права задачи ядра ещё ждёт, но Telegram на него ответить не может. */
-export type Vanished = { kind: 'inPanel' } | { kind: 'stale' } | { kind: 'coreOnly' };
+/** `onComputer` — хук панели видел ответ в окне на компьютере: закрыть сразу, сказав, где ответили. */
+export type Vanished =
+  | { kind: 'inPanel' }
+  | { kind: 'stale' }
+  | { kind: 'coreOnly' }
+  | { kind: 'onComputer'; at?: number };
 
 /**
  * Исход применения ответа маршрутом панели. `coreOnly` — маршрут отказал вопросу права задачи

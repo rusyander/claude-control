@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import { claudeRunFacts } from '@agentdeck/providers/claude';
-import { stopSession } from '../../adapters/launcher/session-io.ts';
+import { HOST_EXIT_WAIT_MS, stopSession } from '../../adapters/launcher/session-io.ts';
 import { liveRoot, livePin } from '../../adapters/conformance/__fixtures__/live.ts';
 import {
   fixturePath,
@@ -29,13 +29,42 @@ import { sessionDirOf } from './session-start.ts';
  * останавливается, новое ядро на том же доме прикрепляет ту же живую сессию к тому же шагу.
  */
 
+/** Срок мягкого выхода CLI при остановке деревом — по умолчанию `stopSession`. */
+const STOP_GRACE_MS = 5_000;
 const cores: BootedCore[] = [];
 const sessionDirs: string[] = [];
+/**
+ * Срок уборки: остановка сессии деревом на Windows идёт ~8–11 с (поиск дерева по метке, срок
+ * мягкого выхода, ожидание хоста — до `HOST_EXIT_WAIT_MS`). Две сессии подряд не укладывались в
+ * общий срок крючка 20 с (19,4 с в удачном прогоне) — отсюда «Hook timed out». Устройство уборки:
+ * ядра останавливаются ПО ОЧЕРЕДИ (до `BOOTED_CORES` штук, каждое — не дольше одной остановки
+ * сессии), затем сессии снимаются ПАРАЛЛЕЛЬНО (`Promise.all`, всего одна остановка). Срок — по
+ * этим пределам, с запасом на медленную машину.
+ */
+const BOOTED_CORES = 3;
+const ONE_STOP_MS = STOP_GRACE_MS + HOST_EXIT_WAIT_MS;
+const TEARDOWN_MS = (BOOTED_CORES + 1) * ONE_STOP_MS + 30_000;
+
+/**
+ * Единственный путь поднять ядро в этом файле. Срок крючка уборки считается до прогона, по
+ * `BOOTED_CORES`; лишний запуск молча урезал бы срок остановки каждого ядра — поэтому он падает
+ * сразу, называя предел.
+ */
+async function bootCounted(options: BootOptions): Promise<BootedCore> {
+  if (cores.length >= BOOTED_CORES)
+    throw new Error(`ядер больше BOOTED_CORES (${BOOTED_CORES}): поднимите предел`);
+  const core = await bootCore(options);
+  cores.push(core);
+  return core;
+}
+
 afterAll(async () => {
   for (const core of cores) await core.stop().catch(() => undefined);
   // Сессии переживают остановку ядра (`keep`) — их дерево снимает тест.
-  for (const dir of sessionDirs) await stopSession(dir, 'tree').catch(() => undefined);
-});
+  await Promise.all(
+    sessionDirs.map((dir) => stopSession(dir, 'tree', STOP_GRACE_MS).catch(() => undefined)),
+  );
+}, TEARDOWN_MS);
 
 function git(cwd: string, args: string[]): void {
   const run = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
@@ -154,8 +183,7 @@ function replayBoot(prefix: string): { options: BootOptions; dump: string } {
 describe('product loop through the real boot', () => {
   it('estimate through POST /v1/estimate (no model ceiling, launch allowed set "*") → the estimating loop opens the intake session with the CLI default model: no --model in argv, modelAsked null', async () => {
     const { options, dump } = replayBoot('loops-est-');
-    const core = await bootCore(options);
-    cores.push(core);
+    const core = await bootCounted(options);
     const repo = sourceRepo();
     const res = await estimate(core, repo);
     const reply = (await res.json()) as { taskId?: string };
@@ -212,8 +240,7 @@ describe('product loop through the real boot', () => {
 
   it('launch by command → runTask lays the copy and opens the step session; a restarted core reattaches the same live session to the same step', async () => {
     const { options, dump } = replayBoot('loops-');
-    const first = await bootCore(options);
-    cores.push(first);
+    const first = await bootCounted(options);
     expect(await writeLibraryScenario(first.layout.scenarios, MINI_SCENARIO)).toEqual({
       written: 'created',
     });
@@ -279,8 +306,7 @@ describe('product loop through the real boot', () => {
     await first.stop();
     const startedBefore = lines(task).filter((l) => l.kind === 'session.started').length;
 
-    const second = await bootCore(options);
-    cores.push(second);
+    const second = await bootCounted(options);
     const again = second.registry.live(task.taskId)!;
     expect(again).toBeDefined();
     const reattach = await until(

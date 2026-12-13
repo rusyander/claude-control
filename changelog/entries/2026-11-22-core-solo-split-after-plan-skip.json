@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро: деление «одна единица» больше не теряется после пропуска плана",
+    "en": "Core: the one-unit split is no longer lost after the plan is skipped"
+  },
+  "summary": {
+    "ru": "В небольшой задаче ответ «Подтвердить карточку» мог совпасть с пропуском плана циклом задачи. Деление «одна единица» после этого не предлагал никто, оценка ждала его без единой строки в журнале, а запуск не наступал. То же случалось, если ядро снималось между пропуском плана и делением. Теперь деление предлагается в обоих случаях.",
+    "en": "In a small task, the answer «Confirm the card» could coincide with the task loop skipping the plan. After that nobody proposed the one-unit split, the estimate waited for it with no journal line, and the launch never came. The same happened when the core was stopped between the plan skip and the split. The split is now proposed in both cases."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Шаг оценки, пропущенный циклом во время ответа на вопрос карточки, остаётся в остатке для проверки «пора ли деление», и деление «одна единица» предлагается, как если бы план не был пропущен раньше.",
+        "en": "An estimate step the loop skipped while the card question was being answered stays in the remainder for the «is the split due» check, and the one-unit split is proposed as if the plan had not been skipped earlier."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Ядро, поднявшееся после снятия между пропуском плана и делением, на ожидании деления заново проверяет, пора ли деление «одна единица», и предлагает его, а не молчит до истечения срока оценки. Проверка идёт раз на состояние журнала.",
+        "en": "A core that came back after being stopped between the plan skip and the split re-checks on the split wait whether the one-unit split is due and proposes it, instead of staying silent until the estimate times out. The check runs once per journal state."
+      }
+    }
+  ]
+}

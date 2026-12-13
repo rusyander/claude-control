@@ -107,32 +107,41 @@ describe('G-h estimate user layer report and grants (conductor/estimate)', () =>
     expect(again.reply.userLayer).toEqual(first.out.reply.userLayer);
   });
 
-  it('no port or a failing port: hash null with the reason named, the task is still created', async () => {
-    const none = await created(envWith({}));
-    expect(none.hash).toBeNull();
-    expect(none.out.reply.userLayer).toMatchObject({
-      hash: null,
-      detail: ['user layer inventory not built'],
+  // Три задачи — три теста: в одном тесте под чужой нагрузкой они вместе не укладывались в 20 с.
+  describe('no port or a failing port: hash null with the reason named, the task is still created', () => {
+    it('no port', async () => {
+      const none = await created(envWith({}));
+      expect(none.hash).toBeNull();
+      expect(none.out.reply.userLayer).toMatchObject({
+        hash: null,
+        detail: ['user layer inventory not built'],
+      });
     });
-    const failing = await created(
-      envWith({
-        userLayer: async () => {
-          throw new Error('settings.json unreadable');
-        },
-      }),
-    );
-    expect(failing.hash).toBeNull();
-    expect(failing.out.reply.state).toBe('estimating');
-    expect(failing.out.reply.userLayer.detail).toEqual([
-      'user layer inventory failed: settings.json unreadable',
-    ]);
-    const unread = await created(
-      envWith({ userLayer: async () => ({ ...layerOf(''), inventory: null, detail: [] }) }),
-    );
-    expect(unread.out.reply.userLayer).toMatchObject({
-      hash: null,
-      detail: ['user layer inventory not read'],
-      sources: 0,
+
+    it('a failing port', async () => {
+      const failing = await created(
+        envWith({
+          userLayer: async () => {
+            throw new Error('settings.json unreadable');
+          },
+        }),
+      );
+      expect(failing.hash).toBeNull();
+      expect(failing.out.reply.state).toBe('estimating');
+      expect(failing.out.reply.userLayer.detail).toEqual([
+        'user layer inventory failed: settings.json unreadable',
+      ]);
+    });
+
+    it('an inventory not read', async () => {
+      const unread = await created(
+        envWith({ userLayer: async () => ({ ...layerOf(''), inventory: null, detail: [] }) }),
+      );
+      expect(unread.out.reply.userLayer).toMatchObject({
+        hash: null,
+        detail: ['user layer inventory not read'],
+        sources: 0,
+      });
     });
   });
 

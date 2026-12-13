@@ -10,7 +10,7 @@
       "light-en": {
         "file": "01-smoke-ok.en.png",
         "width": 988,
-        "height": 1779
+        "height": 1778
       },
       "dark-ru": {
         "file": "01-smoke-ok.dark.png",
@@ -20,29 +20,29 @@
       "dark-en": {
         "file": "01-smoke-ok.dark.en.png",
         "width": 988,
-        "height": 1779
+        "height": 1778
       }
     },
     "activate/02-return-settings": {
       "light-ru": {
         "file": "02-return-settings.png",
         "width": 930,
-        "height": 1952
+        "height": 1888
       },
       "light-en": {
         "file": "02-return-settings.en.png",
         "width": 930,
-        "height": 1910
+        "height": 1846
       },
       "dark-ru": {
         "file": "02-return-settings.dark.png",
         "width": 930,
-        "height": 1952
+        "height": 1888
       },
       "dark-en": {
         "file": "02-return-settings.dark.en.png",
         "width": 930,
-        "height": 1910
+        "height": 1846
       }
     },
     "agent/01-chat-run": {
@@ -55,18 +55,38 @@
         "file": "01-chat-run.en.png",
         "width": 1280,
         "height": 1000
+      },
+      "dark-ru": {
+        "file": "01-chat-run.dark.png",
+        "width": 1280,
+        "height": 1000
+      },
+      "dark-en": {
+        "file": "01-chat-run.dark.en.png",
+        "width": 1280,
+        "height": 1000
       }
     },
     "agent/02-shim-card": {
       "light-ru": {
         "file": "02-shim-card.png",
         "width": 988,
-        "height": 209
+        "height": 251
       },
       "light-en": {
         "file": "02-shim-card.en.png",
         "width": 988,
-        "height": 209
+        "height": 251
+      },
+      "dark-ru": {
+        "file": "02-shim-card.dark.png",
+        "width": 988,
+        "height": 251
+      },
+      "dark-en": {
+        "file": "02-shim-card.dark.en.png",
+        "width": 988,
+        "height": 251
       }
     },
     "connect/01-admin-login": {
@@ -341,6 +361,28 @@
         "height": 820
       }
     },
+    "connect/17-panel-spend": {
+      "light-ru": {
+        "file": "17-panel-spend.png",
+        "width": 988,
+        "height": 1773
+      },
+      "light-en": {
+        "file": "17-panel-spend.en.png",
+        "width": 988,
+        "height": 1778
+      },
+      "dark-ru": {
+        "file": "17-panel-spend.dark.png",
+        "width": 988,
+        "height": 1773
+      },
+      "dark-en": {
+        "file": "17-panel-spend.dark.en.png",
+        "width": 988,
+        "height": 1778
+      }
+    },
     "connect/18-panel-delete": {
       "light-ru": {
         "file": "18-panel-delete.png",
@@ -389,44 +431,44 @@
       "light-ru": {
         "file": "02-mode-menu.png",
         "width": 388,
-        "height": 278
+        "height": 277
       },
       "light-en": {
         "file": "02-mode-menu.en.png",
         "width": 388,
-        "height": 260
+        "height": 259
       },
       "dark-ru": {
         "file": "02-mode-menu.dark.png",
         "width": 388,
-        "height": 278
+        "height": 277
       },
       "dark-en": {
         "file": "02-mode-menu.dark.en.png",
         "width": 388,
-        "height": 260
+        "height": 259
       }
     },
     "route/01-model-card": {
       "light-ru": {
         "file": "01-model-card.png",
         "width": 988,
-        "height": 635
+        "height": 634
       },
       "light-en": {
         "file": "01-model-card.en.png",
         "width": 988,
-        "height": 635
+        "height": 634
       },
       "dark-ru": {
         "file": "01-model-card.dark.png",
         "width": 988,
-        "height": 635
+        "height": 634
       },
       "dark-en": {
         "file": "01-model-card.dark.en.png",
         "width": 988,
-        "height": 635
+        "height": 634
       }
     },
     "route/02-chat-header": {
@@ -455,44 +497,44 @@
       "light-ru": {
         "file": "01-rules-panel.png",
         "width": 433,
-        "height": 632
+        "height": 631
       },
       "light-en": {
         "file": "01-rules-panel.en.png",
         "width": 433,
-        "height": 614
+        "height": 613
       },
       "dark-ru": {
         "file": "01-rules-panel.dark.png",
         "width": 433,
-        "height": 632
+        "height": 631
       },
       "dark-en": {
         "file": "01-rules-panel.dark.en.png",
         "width": 433,
-        "height": 614
+        "height": 613
       }
     },
     "rules/02-rules-ours": {
       "light-ru": {
         "file": "02-rules-ours.png",
         "width": 433,
-        "height": 1555
+        "height": 1534
       },
       "light-en": {
         "file": "02-rules-ours.en.png",
         "width": 433,
-        "height": 1516
+        "height": 1515
       },
       "dark-ru": {
         "file": "02-rules-ours.dark.png",
         "width": 433,
-        "height": 1555
+        "height": 1534
       },
       "dark-en": {
         "file": "02-rules-ours.dark.en.png",
         "width": 433,
-        "height": 1516
+        "height": 1515
       }
     },
     "rules/03-rules-conflicts": {
@@ -565,44 +607,44 @@
       "light-ru": {
         "file": "03-shim-card.png",
         "width": 988,
-        "height": 283
+        "height": 282
       },
       "light-en": {
         "file": "03-shim-card.en.png",
         "width": 988,
-        "height": 283
+        "height": 282
       },
       "dark-ru": {
         "file": "03-shim-card.dark.png",
         "width": 988,
-        "height": 283
+        "height": 282
       },
       "dark-en": {
         "file": "03-shim-card.dark.en.png",
         "width": 988,
-        "height": 283
+        "height": 282
       }
     },
     "scripted/04-image-menu": {
       "light-ru": {
         "file": "04-image-menu.png",
         "width": 388,
-        "height": 242
+        "height": 241
       },
       "light-en": {
         "file": "04-image-menu.en.png",
         "width": 388,
-        "height": 242
+        "height": 241
       },
       "dark-ru": {
         "file": "04-image-menu.dark.png",
         "width": 388,
-        "height": 242
+        "height": 241
       },
       "dark-en": {
         "file": "04-image-menu.dark.en.png",
         "width": 388,
-        "height": 242
+        "height": 241
       }
     },
     "scripted/05-image-card": {
@@ -631,44 +673,44 @@
       "light-ru": {
         "file": "06-switch-button.png",
         "width": 988,
-        "height": 1613
+        "height": 1627
       },
       "light-en": {
         "file": "06-switch-button.en.png",
         "width": 988,
-        "height": 1601
+        "height": 1615
       },
       "dark-ru": {
         "file": "06-switch-button.dark.png",
         "width": 988,
-        "height": 1613
+        "height": 1627
       },
       "dark-en": {
         "file": "06-switch-button.dark.en.png",
         "width": 988,
-        "height": 1601
+        "height": 1615
       }
     },
     "scripted/07-smoke-red": {
       "light-ru": {
         "file": "07-smoke-red.png",
         "width": 988,
-        "height": 1784
+        "height": 1778
       },
       "light-en": {
         "file": "07-smoke-red.en.png",
         "width": 988,
-        "height": 1744
+        "height": 1738
       },
       "dark-ru": {
         "file": "07-smoke-red.dark.png",
         "width": 988,
-        "height": 1784
+        "height": 1778
       },
       "dark-en": {
         "file": "07-smoke-red.dark.en.png",
         "width": 988,
-        "height": 1744
+        "height": 1738
       }
     }
   }

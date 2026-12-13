@@ -152,7 +152,10 @@ export const PLATFORM_DEFAULT_CONSUMERS: readonly PlatformConsumerId[] = [
  * которая тихо сделает больше обещанного.
  */
 export type PlatformConsumerReason =
-  'no_env_section' | 'no_documented_base_url' | 'gateway_dialect' | 'file_only';
+  | 'no_env_section'
+  | 'no_documented_base_url'
+  | 'gateway_dialect'
+  | 'file_only';
 
 /** Строка списка «Где работает контур» — то, что рисует мастер. */
 export interface PlatformConsumerOption {

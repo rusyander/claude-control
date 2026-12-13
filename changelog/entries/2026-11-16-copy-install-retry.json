@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро задач: разовый сбой установки зависимостей в копии больше не закрывает задачу с красными проверками",
+    "en": "Task core: a one-off dependency install failure in a copy no longer closes the task with red checks"
+  },
+  "summary": {
+    "ru": "Когда несколько копий задачи настраивались одновременно на машине, где pnpm ещё не скачал свою версию, одна из установок иногда падала. Ядро записывало провал и больше не ставило зависимости: проверки единицы шли без node_modules, оставались красными при любых правках, и задача закрывалась с красными проверками и неполным MR. Теперь установки одного установщика идут по очереди, пока первая не пройдёт, а упавшая установка повторяется перед первым шагом, который правит копию.",
+    "en": "When several copies of a task were set up at once on a machine where pnpm had not yet fetched its own version, one of the installs sometimes failed. The core recorded the failure and never installed again: the unit's checks ran without node_modules, stayed red whatever was edited, and the task closed with red checks and an incomplete MR. Now installs of one installer run in turn until the first one succeeds, and a failed install is retried before the first step that edits the copy."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Установки зависимостей в копиях задач идут по очереди, пока первая не пройдёт, поэтому одновременные копии больше не мешают друг другу при первой установке.",
+        "en": "Dependency installs across task copies run in turn until the first one succeeds, so simultaneous copies no longer get in each other's way on the first install."
+      },
+      "how": {
+        "ru": "Очередь общая для одного установщика во всех задачах и держится только до первой установки, которая не упала с ошибкой: после неё установки снова идут параллельно и делят общее хранилище пакетов. Установка, вышедшая по сроку или не запустившаяся, очередь тоже снимает: зависший реестр одного репозитория задерживает установки остальных задач не дольше одного срока установки.",
+        "en": "The queue is shared per installer across all tasks and holds only until the first install that does not fail with an error: after it installs run in parallel again and share the package store. An install that runs past its deadline or cannot start also releases the queue: a hung registry of one repository delays installs of other tasks by at most one install deadline."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Упавшая установка зависимостей повторяется перед первым шагом, который правит копию; если повтор тоже не прошёл, шаг получает хвост лога установки.",
+        "en": "A failed dependency install is retried before the first step that edits the copy; if the retry fails too, the step gets the tail of the install log."
+      },
+      "how": {
+        "ru": "Повтор возможен только до того, как в копии начал работу шаг правки. Дальше установка не повторяется, в том числе при новом заходе того же шага, после проваленного шага или после перезапуска ядра: повторная установка откатила бы правки lock-файлов, сделанные в задаче. Непрочитанный профиль репозитория не повторяется вовсе: повтор его не исправит. Отложенная установка копии оценки по-прежнему доставляется первым шагом правки.",
+        "en": "A retry is possible only until an editing step has started working in the copy. After that the install is not repeated, including a new attempt of the same step, a step after a failed one, or a core restart: a repeated install would revert lock file edits made in the task. An unreadable repository profile is never retried: a retry would not fix it. The deferred install of an estimation copy is still delivered by the first editing step."
+      }
+    }
+  ]
+}

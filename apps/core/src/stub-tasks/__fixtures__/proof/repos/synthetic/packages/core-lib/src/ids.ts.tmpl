@@ -1,0 +1,15 @@
+export interface IdSource {
+  next(): string;
+}
+
+/** Sequential ids with a prefix (`tx-0001`): stable in tests, readable in exports. */
+export function createIdSource(prefix: string, start = 1): IdSource {
+  let counter = start;
+  return {
+    next() {
+      const id = `${prefix}-${String(counter).padStart(4, '0')}`;
+      counter += 1;
+      return id;
+    },
+  };
+}

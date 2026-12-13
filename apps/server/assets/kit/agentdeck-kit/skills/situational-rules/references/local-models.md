@@ -6,7 +6,7 @@ frozen a desktop for ~15 minutes while the agent kept working. Treat GPU memory 
 ## Before starting
 
 - **Say what is being loaded and whether it fits**: model, its size, free VRAM (`nvidia-smi
---query-gpu=memory.used,memory.total --format=csv`). Prefer the smallest model that answers the
+  --query-gpu=memory.used,memory.total --format=csv`). Prefer the smallest model that answers the
   question; a 7B that proves the path beats a 14B that proves it prettier.
 - **One at a time.** No parallel runs, no second model "to compare", no warm spare. Never leave a
   server running past the measurement.
@@ -19,7 +19,9 @@ frozen a desktop for ~15 minutes while the agent kept working. Treat GPU memory 
 1. Unload the model: `ollama stop <model>` (or a request with `keep_alive: 0`). Killing the server
    first is what orphans the runner child and keeps the VRAM.
 2. `ollama ps` — must be empty.
-3. Stop the server you started (`taskkill //IM ollama.exe //F` on Windows) — only one you started.
+3. Stop the server you started by its PID — recorded at start, or `netstat -ano | grep LISTENING |
+   grep :11434` — `taskkill //PID <pid> //T //F` on Windows, `kill <pid>` elsewhere. Never by image
+   name: `taskkill //IM ollama.exe` also stops the user's own instance.
 4. `tasklist | grep -i ollama` — nothing of yours left.
 5. `nvidia-smi` — the VRAM is actually back. **Report the number**; "should be freed" is not a check.
 

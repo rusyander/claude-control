@@ -1,0 +1,41 @@
+import {
+  createIdSource,
+  emptyLedger,
+  postTransfer,
+  type Account,
+  type IdSource,
+  type Ledger,
+  type Transfer,
+} from '@ledgerly/core-lib';
+
+/** In-memory state of one API process. Swappable for a database-backed store later. */
+export class Store {
+  private ledger: Ledger;
+  private readonly entryIds: IdSource = createIdSource('tx');
+  private readonly accountIds: IdSource = createIdSource('acc');
+
+  constructor(accounts: readonly Account[] = []) {
+    this.ledger = emptyLedger(accounts);
+  }
+
+  get current(): Ledger {
+    return this.ledger;
+  }
+
+  listAccounts(): Account[] {
+    return [...this.ledger.accounts.values()];
+  }
+
+  addAccount(input: Omit<Account, 'id' | 'archived'>): Account {
+    const account: Account = { ...input, id: this.accountIds.next(), archived: false };
+    const accounts = new Map(this.ledger.accounts);
+    accounts.set(account.id, account);
+    this.ledger = { accounts, entries: this.ledger.entries };
+    return account;
+  }
+
+  transfer(transfer: Transfer): Ledger {
+    this.ledger = postTransfer(this.ledger, transfer, () => this.entryIds.next());
+    return this.ledger;
+  }
+}

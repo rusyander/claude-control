@@ -2,11 +2,11 @@
 # Adapt to the project/monorepo (context, --filter <pkg>). Infra is read-only: apply on consent.
 
 # --- Build stage ---
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
 RUN corepack enable
-# Dependency cache: manifests first
-COPY package.json pnpm-lock.yaml* ./
+# Dependency cache: manifests first (pnpm-workspace.yaml holds allowBuilds — pnpm 12 refuses unlisted builds)
+COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml* ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build

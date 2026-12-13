@@ -18,8 +18,11 @@ export interface QueueView {
 
 export type Liveness = 'alive' | 'dead' | 'unknown';
 
-/** Почему билет не получил слот в этот проход. */
-export type BlockReason = 'slot' | 'share-cap' | 'single-flight';
+/**
+ * Почему билет не получил слот в этот проход. `copy-busy` — его след (копия + пакеты) пересёкся со
+ * следом идущего прогона тестов: два раннера в одних каталогах покрытия роняют друг друга.
+ */
+export type BlockReason = 'slot' | 'share-cap' | 'single-flight' | 'copy-busy';
 
 /** План выдачи (чистая модель): кому слот, кто ждёт и почему, что убрать как устаревшее. */
 export interface GrantPlan {

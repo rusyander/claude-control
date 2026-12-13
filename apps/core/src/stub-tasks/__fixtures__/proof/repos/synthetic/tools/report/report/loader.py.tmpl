@@ -1,0 +1,53 @@
+"""Reading entries out of the CLI ledger file."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import Any, Iterable
+
+
+@dataclass(frozen=True)
+class Entry:
+    id: str
+    account_id: str
+    amount_minor: int
+    currency: str
+    booked_on: str
+    memo: str = ""
+
+    @property
+    def month(self) -> str:
+        return self.booked_on[:7]
+
+
+class LedgerFileError(ValueError):
+    """The ledger file is not the shape the CLI writes."""
+
+
+def _entry(raw: dict[str, Any]) -> Entry:
+    try:
+        amount = raw["amount"]
+        minor = amount["amountMinor"]
+        if not isinstance(minor, int) or isinstance(minor, bool):
+            raise LedgerFileError(f"entry {raw.get('id')}: amountMinor must be an integer")
+        return Entry(
+            id=str(raw["id"]),
+            account_id=str(raw["accountId"]),
+            amount_minor=minor,
+            currency=str(amount["currency"]),
+            booked_on=str(raw["bookedOn"]),
+            memo=str(raw.get("memo", "")),
+        )
+    except KeyError as missing:
+        raise LedgerFileError(f"entry {raw.get('id')}: missing field {missing}") from None
+
+
+def parse_entries(data: dict[str, Any]) -> list[Entry]:
+    entries: Iterable[dict[str, Any]] = data.get("entries", [])
+    return [_entry(raw) for raw in entries]
+
+
+def load_entries(path: str) -> list[Entry]:
+    with open(path, encoding="utf-8") as handle:
+        return parse_entries(json.load(handle))

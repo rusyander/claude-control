@@ -1,5 +1,6 @@
 import type { BrowseChecks } from '@agentdeck/contracts/core/browse';
 import type { Page, Request } from 'playwright-core';
+import { clip } from '../../lib/clip.ts';
 
 /**
  * Проверки ядра вокруг действия (P177): ошибки консоли и страницы, упавшие запросы своего
@@ -52,8 +53,7 @@ export interface WatchSlice {
 
 const NETWORK_ECHO = /^Failed to load resource:/;
 
-const cut = (text: string, max = 300): string =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+const cut = (text: string): string => clip(text, 300);
 
 export function watchPage(page: Page): PageWatch {
   const consoleLines: string[] = [];

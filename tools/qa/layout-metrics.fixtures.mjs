@@ -233,6 +233,20 @@ export const FIXTURES = [
     }),
   },
   {
+    name: 'A: кнопка внизу строки с полем, под которым подсказка',
+    expect: ['A'],
+    html: shell(
+      `${header}<div style="display:flex;align-items:flex-end;gap:8px"><div style="display:flex;flex-direction:column;gap:4px"><label>Система</label><select><option>Jira</option></select><small>Подсказка под полем в одну строку</small></div><button>Добавить источник</button></div>`,
+    ),
+  },
+  {
+    name: 'A не срабатывает: кнопка по низу поля без подсказки, по центру поля другой высоты, у верха textarea',
+    expect: [],
+    html: shell(
+      `${header}<div style="display:flex;align-items:flex-end;gap:8px"><div style="display:flex;flex-direction:column;gap:4px"><label>Система</label><select style="height:32px"><option>Jira</option></select></div><button>Добавить источник</button></div><div style="display:flex;align-items:center;gap:8px"><input style="height:40px"><button>Найти</button></div><div style="display:flex;align-items:flex-start;gap:8px"><textarea style="height:80px"></textarea><button>Отправить</button></div>`,
+    ),
+  },
+  {
     name: 'X: блок шире области контента',
     expect: ['X'],
     html: shell(`${header}<div style="width:4000px;height:40px">широкий</div>`),

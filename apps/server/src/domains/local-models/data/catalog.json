@@ -299,6 +299,384 @@
       "source": "huggingface.co/unsloth/Qwen3.8-27B-GGUF tree re-checked 2026-10-15 (24 quants, sizes equal); GGUF header: 65 layers (64 + MTP head blk.64 inside every quant file, nextn=1), 16 with KV, 4 KV heads x 256. Separate MTP/mtp-Qwen3.8-27B-Q4_0.gguf not needed. reasoning_effort default is xhigh upstream; medium per unsloth docs"
     },
     {
+      "tag": "qwen4:35b-a3b",
+      "title": "Qwen4 35B-A3B",
+      "family": "qwen4",
+      "coding": "general",
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "quants": [
+        {
+          "id": "UD-IQ1_S",
+          "file": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+          "sizeBytes": 21272334624,
+          "parts": [
+            {
+              "file": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+              "sizeBytes": 9752076384
+            },
+            {
+              "file": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ1_M",
+          "file": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
+          "sizeBytes": 22346076448,
+          "parts": [
+            {
+              "file": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf",
+              "sizeBytes": 10825818208
+            },
+            {
+              "file": "UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ2_XXS",
+          "file": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+          "sizeBytes": 23396782368,
+          "parts": [
+            {
+              "file": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf",
+              "sizeBytes": 11876524128
+            },
+            {
+              "file": "UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ2_XS",
+          "file": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+          "sizeBytes": 24474366240,
+          "parts": [
+            {
+              "file": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+              "sizeBytes": 12954108000
+            },
+            {
+              "file": "UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ2_S",
+          "file": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf",
+          "sizeBytes": 25540333856,
+          "parts": [
+            {
+              "file": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf",
+              "sizeBytes": 14020075616
+            },
+            {
+              "file": "UD-IQ2_S/Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ2_M",
+          "file": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+          "sizeBytes": 26612994336,
+          "parts": [
+            {
+              "file": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00001-of-00002.gguf",
+              "sizeBytes": 15092736096
+            },
+            {
+              "file": "UD-IQ2_M/Qwen4-35B-A3B-UD-IQ2_M-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-Q2_K_XL",
+          "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+          "sizeBytes": 27681796384,
+          "parts": [
+            {
+              "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00001-of-00002.gguf",
+              "sizeBytes": 16161538144
+            },
+            {
+              "file": "UD-Q2_K_XL/Qwen4-35B-A3B-UD-Q2_K_XL-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ3_XXS",
+          "file": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+          "sizeBytes": 28735222048,
+          "parts": [
+            {
+              "file": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf",
+              "sizeBytes": 17214963808
+            },
+            {
+              "file": "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ3_S",
+          "file": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+          "sizeBytes": 29809193248,
+          "parts": [
+            {
+              "file": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00001-of-00002.gguf",
+              "sizeBytes": 18288935008
+            },
+            {
+              "file": "UD-IQ3_S/Qwen4-35B-A3B-UD-IQ3_S-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-Q3_K_XL",
+          "file": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+          "sizeBytes": 30881001760,
+          "parts": [
+            {
+              "file": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+              "sizeBytes": 19360743520
+            },
+            {
+              "file": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ4_XS",
+          "file": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+          "sizeBytes": 32036540704,
+          "parts": [
+            {
+              "file": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+              "sizeBytes": 20516282464
+            },
+            {
+              "file": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-IQ4_NL",
+          "file": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00001-of-00002.gguf",
+          "sizeBytes": 33102024992,
+          "parts": [
+            {
+              "file": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00001-of-00002.gguf",
+              "sizeBytes": 21581766752
+            },
+            {
+              "file": "UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-Q4_K_S",
+          "file": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf",
+          "sizeBytes": 34175766816,
+          "parts": [
+            {
+              "file": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf",
+              "sizeBytes": 22655508576
+            },
+            {
+              "file": "UD-Q4_K_S/Qwen4-35B-A3B-UD-Q4_K_S-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-Q4_K_M",
+          "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+          "sizeBytes": 35184587040,
+          "parts": [
+            {
+              "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+              "sizeBytes": 23664328800
+            },
+            {
+              "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-Q4_K_XL",
+          "file": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+          "sizeBytes": 36239364384,
+          "parts": [
+            {
+              "file": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+              "sizeBytes": 24719106144
+            },
+            {
+              "file": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
+              "sizeBytes": 11520258240
+            }
+          ],
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "UD-Q5_K_S",
+          "file": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00001-of-00002.gguf",
+          "sizeBytes": 41258550048,
+          "parts": [
+            {
+              "file": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00001-of-00002.gguf",
+              "sizeBytes": 25898205792
+            },
+            {
+              "file": "UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00002-of-00002.gguf",
+              "sizeBytes": 15360344256
+            }
+          ],
+          "pleBytes": 15360344064
+        },
+        {
+          "id": "UD-Q5_K_M",
+          "file": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf",
+          "sizeBytes": 42378167072,
+          "parts": [
+            {
+              "file": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf",
+              "sizeBytes": 27017822816
+            },
+            {
+              "file": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00002-of-00002.gguf",
+              "sizeBytes": 15360344256
+            }
+          ],
+          "pleBytes": 15360344064
+        },
+        {
+          "id": "UD-Q5_K_XL",
+          "file": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf",
+          "sizeBytes": 43198980896,
+          "parts": [
+            {
+              "file": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf",
+              "sizeBytes": 27838636640
+            },
+            {
+              "file": "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00002-of-00002.gguf",
+              "sizeBytes": 15360344256
+            }
+          ],
+          "pleBytes": 15360344064
+        },
+        {
+          "id": "UD-Q6_K",
+          "file": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00001-of-00002.gguf",
+          "sizeBytes": 50947469600,
+          "parts": [
+            {
+              "file": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00001-of-00002.gguf",
+              "sizeBytes": 29186981984
+            },
+            {
+              "file": "UD-Q6_K/Qwen4-35B-A3B-UD-Q6_K-00002-of-00002.gguf",
+              "sizeBytes": 21760487616
+            }
+          ],
+          "pleBytes": 21760487424
+        },
+        {
+          "id": "UD-Q6_K_XL",
+          "file": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf",
+          "sizeBytes": 52211487008,
+          "parts": [
+            {
+              "file": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00001-of-00002.gguf",
+              "sizeBytes": 30450999392
+            },
+            {
+              "file": "UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+              "sizeBytes": 21760487616
+            }
+          ],
+          "pleBytes": 21760487424
+        },
+        {
+          "id": "Q8_0",
+          "file": "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+          "sizeBytes": 59993231392,
+          "parts": [
+            {
+              "file": "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+              "sizeBytes": 38232743776
+            },
+            {
+              "file": "Q8_0/Qwen4-35B-A3B-Q8_0-00002-of-00002.gguf",
+              "sizeBytes": 21760487616
+            }
+          ],
+          "pleBytes": 21760487424
+        },
+        {
+          "id": "UD-Q8_K_XL",
+          "file": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+          "sizeBytes": 62290657568,
+          "parts": [
+            {
+              "file": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00001-of-00002.gguf",
+              "sizeBytes": 40530169952
+            },
+            {
+              "file": "UD-Q8_K_XL/Qwen4-35B-A3B-UD-Q8_K_XL-00002-of-00002.gguf",
+              "sizeBytes": 21760487616
+            }
+          ],
+          "pleBytes": 21760487424
+        }
+      ],
+      "defaultQuant": "UD-IQ4_XS",
+      "paramsB": 56.4,
+      "activeParamsB": 3,
+      "pleParamsB": 20.5,
+      "arch": {
+        "layers": 41,
+        "kvLayers": 10,
+        "kvHeads": 2,
+        "headDim": 256
+      },
+      "contextMax": 1048576,
+      "defaultContext": 131072,
+      "mtp": true,
+      "agentic": true,
+      "toolsProbe": "unknown",
+      "released": "2026-12",
+      "source": "huggingface.co/unsloth/Qwen4-35B-A3B-GGUF tree 2026-12-05; every quant is a folder of two files: part 1 = the model, part 2 = the per_layer_token_embd table (IQ4_NL / Q5_1 / Q8_0 by tier), which llama.cpp b11583 reads lazily from disk (TENSOR_READ_LAZY) and so keeps out of VRAM and resident RAM; the MTP/ draft file and BF16 are not listed; GGUF header: arch qwen4exp, 41 layers, 10 with KV, 2 KV heads x 256, 256 experts / 8 used, nextn=1 (MTP layer in part 1); chat template default reasoning_effort is high (medium raises an error, so no chat kwargs); tool use and Claude Code system-message path not yet checked"
+    },
+    {
       "tag": "qwen3.6:27b-coding",
       "title": "Qwen3.6 27B Coding",
       "family": "qwen3.6",
@@ -1269,6 +1647,100 @@
       "agentic": false,
       "released": "2024-11",
       "source": "huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF tree 2026-10-13; GGUF header: 28 layers, 28 with KV, 4 KV heads x 128"
+    },
+    {
+      "tag": "qwen4:35b-a3b-uncensored",
+      "title": "Qwen4 35B-A3B Uncensored",
+      "family": "qwen4",
+      "coding": "general",
+      "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+      "quants": [
+        {
+          "id": "IQ2_XXS",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS.gguf",
+          "sizeBytes": 23139428640,
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "IQ2_XS",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-IQ2_XS.gguf",
+          "sizeBytes": 24229947680,
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "IQ3_S",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-IQ3_S.gguf",
+          "sizeBytes": 31088349472,
+          "pleBytes": 11520258048
+        },
+        {
+          "id": "IQ4_XS",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-IQ4_XS.gguf",
+          "sizeBytes": 35430220064,
+          "pleBytes": 12800286720
+        },
+        {
+          "id": "Q4_K_M",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-Q4_K_M.gguf",
+          "sizeBytes": 38576714016,
+          "pleBytes": 14080315392
+        },
+        {
+          "id": "Q5_K_M",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-Q5_K_M.gguf",
+          "sizeBytes": 43652587808,
+          "pleBytes": 15360344064
+        },
+        {
+          "id": "Q6_K",
+          "file": "Qwen4-35B-A3B-Uncensored-AD-Q6_K-00001-of-00002.gguf",
+          "sizeBytes": 54142177792,
+          "parts": [
+            {
+              "file": "Qwen4-35B-A3B-Uncensored-AD-Q6_K-00001-of-00002.gguf",
+              "sizeBytes": 44791266816
+            },
+            {
+              "file": "Qwen4-35B-A3B-Uncensored-AD-Q6_K-00002-of-00002.gguf",
+              "sizeBytes": 9350910976
+            }
+          ],
+          "pleBytes": 21760487424
+        },
+        {
+          "id": "Q8_0",
+          "file": "Qwen4-35B-A3B-Uncensored-Q8_0-00001-of-00002.gguf",
+          "sizeBytes": 59993231840,
+          "parts": [
+            {
+              "file": "Qwen4-35B-A3B-Uncensored-Q8_0-00001-of-00002.gguf",
+              "sizeBytes": 44911526656
+            },
+            {
+              "file": "Qwen4-35B-A3B-Uncensored-Q8_0-00002-of-00002.gguf",
+              "sizeBytes": 15081705184
+            }
+          ],
+          "pleBytes": 21760487424
+        }
+      ],
+      "defaultQuant": "Q4_K_M",
+      "paramsB": 56.4,
+      "activeParamsB": 3,
+      "pleParamsB": 20.5,
+      "arch": {
+        "layers": 41,
+        "kvLayers": 10,
+        "kvHeads": 2,
+        "headDim": 256
+      },
+      "contextMax": 1048576,
+      "defaultContext": 131072,
+      "mtp": true,
+      "agentic": true,
+      "toolsProbe": "unknown",
+      "released": "2026-12",
+      "source": "huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF tree 2026-12-05 (refreshed upstream the same day; Q6_K and Q8_0 are two files, the per-layer table sits in part 1); GGUF header: arch qwen4exp, 41 layers, 10 with KV (full attention every 4th), 2 KV heads x 256, 256 experts / 8 used, nextn=1 (MTP head inside every file), 56.4B total params (name says 35B; the rest is the per-layer embedding table, read lazily from disk by llama.cpp and counted out of memory). The pinned b11583 has qwen4exp with that lazy table; output quality against the upstream fixes is not checked; tool use and Claude Code system-message template not yet checked"
     }
   ]
 }

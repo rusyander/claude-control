@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Телефон: сообщение, которое не дошло до панели, видно и уходит повторно без дубля",
+    "en": "Phone: a message that did not reach the panel is visible and is resent without a duplicate"
+  },
+  "summary": {
+    "ru": "Когда связь с панелью обрывается посреди отправки, телефон оставляет сообщение в очереди с пометкой «не дошло» и отправляет его при возвращении связи. Повтор не создаёт второго хода и второго сообщения.",
+    "en": "When the link to the panel drops mid-send, the phone keeps the message in the queue marked as not delivered and sends it when the link returns. A repeat creates neither a second run nor a second message."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Телефон", "en": "Phone" },
+      "text": {
+        "ru": "Сообщение в чат, которое не удалось отправить с первой попытки, раньше жило только в памяти приложения: после перезапуска оно пропадало, а в списке не было видно, что оно не доставлено. Теперь оно сохраняется в очереди вместе с идентификатором отправки, помечено «не дошло до панели» и уходит само, когда связь вернётся, в том числе после перезапуска приложения. Ручной повтор и ответ в ход, который уже идёт, используют тот же идентификатор, поэтому панель узнаёт повтор и не начинает второй ход.",
+        "en": "A chat message that failed on the first attempt used to live only in the app memory: it vanished after a restart, and the list did not show that it was not delivered. Now it is kept in the queue together with its send identifier, marked as not reaching the panel, and goes out on its own when the link returns, a restart of the app included. A manual retry and a reply into a run that is already going use the same identifier, so the panel recognises the repeat and does not start a second run."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Телефон", "en": "Phone" },
+      "text": {
+        "ru": "Сообщение в сессию вне панели теперь несёт идентификатор отправки: если ответ панели потерялся, повторная отправка не создаёт второе сообщение, а при обрыве связи текст остаётся в поле с пояснением. Решение по запросу прав, повторённое после потерянного ответа, принимается как уже выполненное, а не показывается ошибкой. Команды ядра с телефона при повторе сохраняют свой идентификатор, поэтому отвечать на уже отвеченный вопрос повторно не требуется.",
+        "en": "A message to a session outside the panel now carries a send identifier: if the panel reply is lost, sending again does not create a second message, and on a dropped link the text stays in the field with an explanation. A permission decision repeated after a lost reply is accepted as already done instead of showing an error. Core commands from the phone keep their identifier on a retry, so an already answered question does not have to be answered twice."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Панель", "en": "Panel" },
+      "text": {
+        "ru": "Отметки о принятых сообщениях телефона хранятся на диске, а не только в памяти: после перезапуска панели повторная отправка того же сообщения не запускает второй ход.",
+        "en": "Marks of accepted phone messages are stored on disk, not only in memory: after a panel restart, sending the same message again does not start a second run."
+      }
+    }
+  ]
+}

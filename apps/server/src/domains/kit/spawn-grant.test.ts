@@ -52,6 +52,12 @@ function run(
       AGENTDECK_STEP_KIND: opts.splitChild ? 'implement' : '',
       AGENTDECK_KIT_SPAWN_GUARD: '',
       CLAUDE_SPAWN_GUARD: '',
+      // Model routing reads the machine: pin the session model, the env default and the settings dir.
+      ANTHROPIC_MODEL: 'opus',
+      CLAUDE_CODE_SUBAGENT_MODEL: '',
+      CLAUDE_CONFIG_DIR: state,
+      AGENTDECK_KIT_MODEL_ROUTING: '',
+      CLAUDE_MODEL_ROUTING: '',
     },
     timeout: 15_000,
   });
@@ -90,7 +96,9 @@ function stand(opts: { runner?: string; splitChild?: boolean } = {}) {
           tool_name: 'Agent',
           tool_input: {
             description: 'fix parser',
-            subagent_type: 'lane-high',
+            // The agent inherits the session model and carries its reason: the spawn the guard asks about
+            // (lane-high is Sonnet by frontmatter and passes with no verdict at all).
+            subagent_type: 'lane-xhigh',
             prompt: PROMPT,
             ...toolInput,
           },
@@ -428,7 +436,7 @@ describe('spawn-grant: файл разрешения пишет только ч�
         hook_event_name: 'PreToolUse',
         cwd: human.state,
         tool_name: 'Agent',
-        tool_input: { description: 'fix parser', subagent_type: 'lane-high', prompt: PROMPT },
+        tool_input: { description: 'fix parser', subagent_type: 'lane-xhigh', prompt: PROMPT },
       },
       { splitChild: true },
     );

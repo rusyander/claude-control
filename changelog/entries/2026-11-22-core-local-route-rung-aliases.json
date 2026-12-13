@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: агенты набора работают на локальной модели",
+    "en": "Core: kit agents run on a local model"
+  },
+  "summary": {
+    "ru": "Агенты набора закреплены на model: sonnet. На задаче ядра со своей или пользовательской локальной моделью судья отказывал им, потому что у имени локальной модели нет ступени. Если потолок задачи назван моделью Claude, вызов проходил, но CLI просил у сервера модели claude-sonnet-5-5 и получал 404. Теперь на локальном маршруте имена ступеней Claude ведут в модель сеанса.",
+    "en": "Kit agents are pinned to model: sonnet. On a core task running on the own or a user local model the judge refused them, because the local model name has no rung. With a Claude task ceiling the call went through, but the CLI asked the model server for claude-sonnet-5-5 and got 404. Claude rung names now lead to the session model on a local route."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "На локальном маршруте сеанс Claude получает ANTHROPIC_DEFAULT_OPUS_MODEL, ANTHROPIC_DEFAULT_SONNET_MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL и ANTHROPIC_DEFAULT_FABLE_MODEL, равные модели аренды. Судья пускает субагента со ступенью (opus, sonnet, haiku, fable, в любом регистре, с хвостом [1m], а также opusplan) как субагента на модели сеанса, как и субагента на самой модели аренды под именем, которое знает сервер. Полное имя Claude, которого локальный сервер не знает, отклоняется с причиной subagent-model-unknown, а не уходит на сервер. Шлюз и ключ вендора на модели Claude эти переменные не получают и судят ступень по рангу, как раньше. На модели не от Claude (локальный сервер за адресом панели, пресеты шлюза llama.cpp, Ollama, vLLM) они получают их так же, как локальный маршрут: имя модели доходит до сервера как есть, и полное имя Claude такой сервер не знает.",
+        "en": "On a local route the Claude session gets ANTHROPIC_DEFAULT_OPUS_MODEL, ANTHROPIC_DEFAULT_SONNET_MODEL, ANTHROPIC_DEFAULT_HAIKU_MODEL and ANTHROPIC_DEFAULT_FABLE_MODEL equal to the lease model. The judge lets a subagent with a rung (opus, sonnet, haiku, fable, in any case, with a [1m] suffix, and opusplan) run as a subagent on the session model, as well as a subagent on the lease model itself under the name the server knows. A full Claude name the local server does not know is refused with reason subagent-model-unknown instead of being sent to the server. Gateway and vendor key routes on a Claude model get none of these variables and rank the rung as before. On a model not from Claude (a local server behind a panel endpoint, the llama.cpp, Ollama, vLLM gateway presets) they get them like a local route: the model name reaches the server as is, and such a server does not know a full Claude name."
+      }
+    }
+  ]
+}

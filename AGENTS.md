@@ -50,13 +50,15 @@ default and the only verified one. No database — **source of truth = Claude Co
   > 260-char paths; `AGENTDECK_APK_DIR` moves it), `clean-mobile-build.mjs` (Gradle native intermediates ~10 GB per
   > build + that mirror; the build sweeps them, `--keep-build` opts out, `--dry` measures), `make-mobile-icons.mjs`
   > (one SVG → every icon/splash); `tests-cli.mjs` (`pnpm tests list|show|run|import|export|report|lint|diff|plan|
-case|record|gaps|delivery` — QA workspace without the panel; exit 1: `report` failure outside quarantine, `diff`
+  > case|record|gaps|delivery` — QA workspace without the panel; exit 1: `report` failure outside quarantine, `diff`
   > NEW failures only, `lint` only with `--fail-on`, `gaps`/`delivery` any gap — the delivery check itself, which
   > the panel no longer runs after a turn); `docs/` PDF guides: `shots-{chat,tests}-guide.mjs` shoot a stubbed panel, `build-guide.mjs` prints via
   > Chromium → `docs/{CHAT,TESTS}-GUIDE.ru.pdf`; sources/frames `.agent/{chat,tests}-guide/`, out of git (fresh clone
   > re-shoots on a running stand); `PAGES=<dir>` rasterises — every page looked at before a PDF is handed over
 
-Needs **Node 22.6+** (server runs with `--experimental-strip-types`), pnpm 10, `claude` in PATH.
+Needs **Node 22.12+** (server alone starts from 22.6 — `--experimental-strip-types`; vitest 5 needs
+`^22.12 || ^24 || >=26`, so odd 23/25 = doctor warning, not a block), pnpm 12 (pinned; a global pnpm ≥10.34.5 / ≥11.10.0 switches to the pin,
+older breaks — doctor fails it), `claude` in PATH.
 
 ## Triage in 60 seconds
 
@@ -100,6 +102,9 @@ a new entry goes into the area file, never back here.
 ## Working rules
 
 - Verify by running, not by reasoning — `tools/qa/` drives the real UI per area.
+- Mid-work checks: `pnpm test:since [pkg…]` (`--since-last-run` from the dependency records a whole-suite run
+  leaves; a package with none is refused — then `pnpm -C <pkg> exec vitest run --changed`). Whole suite and gate
+  once, at the end.
 - Never repeat failed logins (brute-force lockouts).
 - Help is part of the code: documents `pages/Help/topics/*.tsx`, texts
   `shared/config/i18n/help/{ru,en}/topics/<topic>.ts` (one module per topic incl. shot and diagram captions;
@@ -114,20 +119,21 @@ a new entry goes into the area file, never back here.
   entry** (id from `HELP_GROUPS`, document path, narrow `path`+`why` list, empty `sha`) then that command.
 - `en.ts` is typed against `ru.ts` — a missing key fails the build; edit both in one pass.
 - **Changelog travels with the change** (owner 12.10.2026). Tab «Что нового» (default tab of `/history`) = curated
-  `changelog/entries/<YYYY-MM-DD>-<slug>.json` (one per push/MR) + git facts. A commit/push with a
+  `changelog/entries/<YYYY-MM-DD>-<slug>.json` (one per theme of a push/MR) + git facts. A commit/push with a
   user-visible change (feature, fix, behaviour, UI, help) adds or updates its entry IN THE SAME commit, never a
-  follow-up; later commits of that push/MR update it. Pure internal work (refactor, tests, agent docs, CI) needs
+  follow-up; later commits of that push/MR update it (a commit editing 2–4 entries belongs to each of them; 5 or more
+  = bulk maintenance, anchors nothing). Pure internal work (refactor, tests, agent docs, CI) needs
   none — its commit message shows as is. Draft `pnpm changelog:new`, then rewrite by the authoring rules in
   `.agent/changelog-page-plan.agent.md` §Authoring (published text: Russian, impersonal, no local paths; a
   visible fix carries its before/after pair, stubbed data only — public repo). Format change → contracts schema,
   this rule and help topic `history` in one pass. `pnpm changelog:remind` in pre-commit warns, never blocks.
 
 Gate before "done": `pnpm type-check && pnpm lint && pnpm test && pnpm depcruise && pnpm compromises
-&& pnpm negatives && pnpm shots && pnpm brand && pnpm mobile:contracts && node tools/qa/audit-layout.mjs && node tools/qa/check-a11y.mjs && node tools/qa/check-keyboard.mjs && node
+&& pnpm negatives && pnpm shots && pnpm brand && pnpm citations && pnpm mobile:contracts && node tools/qa/audit-layout.mjs && node tools/qa/check-a11y.mjs && node tools/qa/check-keyboard.mjs && node
 tools/qa/check-etag.mjs` (the last four drive the live stand; `check-etag` reads the wire status through CDP,
 because Playwright reports a 304 revalidation as the cached 200). `pnpm test` measures coverage every run and fails below the thresholds
 pinned in each `vitest.config.ts` (raise them when coverage grows, never lower silently). The same
-gate runs unattended: pre-commit (husky + lint-staged: eslint, prettier check, LF + raw-NUL check —
+gate runs unattended: pre-commit (husky + lint-staged: oxlint, oxfmt check, LF + raw-NUL check —
 `tools/check-lf.mjs`) and `.github/workflows/ci.yml` (format:check → type-check → lint → test →
 depcruise, plus mobile type-check + tests). Area checks on top (help, contour wire + run env, our layers, images,
 core) — each the only one that sees its real path: [agents-area-checks.agent.md](.agent/agents-area-checks.agent.md),
@@ -151,8 +157,14 @@ run beside it proves nothing about the block. Store: `.agent/tests/` (cases, gro
 ## Layer boundaries — checked, not just described
 
 Both apps' layer maps are enforced by `.dependency-cruiser.cjs` (`pnpm depcruise`, path resolver
-`tsconfig.depcruise.json`), NOT ESLint; `eslint.config.mjs` keeps only resolver-free rules (no default
-exports, no nested ternaries, `max-lines` 400 as a warning).
+`tsconfig.depcruise.json`), NOT the linter. Lint = oxlint, config `.oxlintrc.json` (the one source of lint rules;
+web keeps only resolver-free ones: no default exports, no nested ternaries, `max-lines` 400 as a warning). Rules run
+natively in oxlint except the `eslint-js/*` ones — ESLint/typescript-eslint's own code via the JS plugin
+`tools/eslint-rules/oxlint-plugins.mjs` (no-restricted-syntax, no-undef, no-unused-vars, no-useless-assignment,
+no-unsafe-optional-chaining, no-dupe-args, no-octal), plus `agentdeck-core/no-absent-in-catch`; disable directives
+name them that way. `pnpm lint` = `tools/lint.mjs`, 4 oxlint processes (JS-plugin rules are single-threaded).
+Format = oxfmt, pinned exact (pre-1.0, a bump may reprint files), config `.oxfmtrc.jsonc`; its `ignorePatterns` are the
+former `.prettierignore`, each with its reason; Prettier is gone. Reformat commits go into `.git-blame-ignore-revs`.
 
 - **Web**: `app → pages → features → entities → shared`, downward only, cross-feature forbidden
   (one exception, `features/ResourceFiles`, documented in the config); a foreign slice is reachable

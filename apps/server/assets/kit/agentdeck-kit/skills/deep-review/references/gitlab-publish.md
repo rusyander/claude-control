@@ -5,10 +5,11 @@ login (`glab api`, `gh api`). Neither connected → say "forge not connected —
 hand the user the findings file instead. Tool names below are the GitLab MCP ones; the CLI forms hit
 the same REST endpoints (`projects/:id/merge_requests/:iid/{versions,discussions,draft_notes}`).
 
-Reads are free; **every write waits for an explicit yes** — one confirmation covering the whole batch,
-named concretely ("posting the summary + 13 inline threads to MR '<title>'"). The
-comment is read by the whole team and the author is a live human: there is no "harmless" note that
-skips the confirmation.
+**A review of someone else's MR is published unasked**: the review request is the yes, so threads +
+summary note go out right after the report in this standard shape — no "found it, publish?" round. One
+line before the first write names the batch ("posting the summary + 8 threads to MR '<title>'"). Skipped
+only on "don't publish" / "report only". The checks below still run — fresh discussions read, overlap,
+guard, verify; the author is a live human, so the shape stays strict.
 
 Comments are addressed to the **MR author** (`author.username` on the MR), who is not always the author
 of the commits. Check both before writing "you did …".
@@ -22,7 +23,9 @@ is said out loud — the findings are about the sha that was read, not the one t
 
 **Take the versions at the START of the review**, right after the MR read, not at publish time: the shas pin what is being read, and a head that moves later is only visible against them. The version tools sit in the `merge_requests` category — not listed in the session → `discover_tools` for that category first, never fall back to a shell guess of the shas. The same call loads `create_merge_request_note`, the summary's tool — found missing at publish time it cost two tool-search misses and a summary refused as a thread.
 
-The threads read, ready to paste — the answer is `{items, pagination}`, so a projection starts at `items` (one from the root, `[?…]` or `[].notes[]`, returns `null`):
+Shapes differ per tool: `mr_discussions` answers `{items, pagination}`; `list_merge_requests` and `list_merge_request_versions` answer a bare array, newest version first, so their projection starts at `[0]` or `[]` (measured: seven `null` calls lost on assuming `items`).
+
+The threads read, ready to paste — a projection starts at `items` (one from the root, `[?…]` or `[].notes[]`, returns `null`):
 
 ```
 jmespath: {total: pagination.x_total, pages: pagination.x_total_pages, human: items[?notes[0].system==`false`].{id: id, author: notes[0].author.username, path: notes[0].position.new_path, line: notes[0].position.new_line, resolved: notes[0].resolved, n: length(notes), last: notes[-1].body}}
@@ -33,10 +36,12 @@ against what is already there. Reviews land while yours is being written: on one
 at the start returned only system notes, two humans had reviewed in the meantime, and three of their findings
 went out a second time. Anything a human already raised is dropped, or answered in their thread instead
 of opening a new one. A `review-publish-guard` hook denies the write when this read is missing or older
-than fifteen minutes, and after a refusal only a discussions read made AFTER it opens the gate —
-repeating the call opens nothing.
+than fifteen minutes. A publish in progress keeps its read: each write within fifteen minutes of the last,
+up to an hour from the read, since a 50-thread MR outlasts any shorter window. After a refusal only a
+discussions read made AFTER it opens the gate — repeating the call opens nothing. The evidence read needs
+ids only: `{items: items[].id, pagination: pagination}`.
 
-**A failed read is not an empty MR.** A list tool answers `{items, pagination}`: `items: []` with `x_total: 0` is an MR with no discussions; `null`, an error, an empty result or `items: []` without the total is a read that did not happen — the guard stamps nothing for it and the next write is denied. A multi-page list needs every page (`page` / `per_page`, up to `x_total_pages`) before the diff against it counts. The CLI form (`glab api …/discussions`, `gh api …/comments`) follows the same rule: an empty body or a non-zero exit is a failed read.
+**A failed read is not an empty MR.** A list tool answers `{items, pagination}`: `items: []` with `x_total: 0` is an MR with no discussions; `null`, an error, an empty result, `items: []` without the total or a projection whose every key is null is a read that did not happen — the guard stamps nothing for it and the next write is denied. A multi-page list needs every page (`page` / `per_page`, up to `x_total_pages`) before the diff against it counts. The CLI form (`glab api …/discussions`, `gh api …/comments`) follows the same rule: an empty body or a non-zero exit is a failed read.
 
 ## 2. Draft first, publish once
 
@@ -100,10 +105,10 @@ list in the summary note. The visual weight of a comment is itself a severity si
 
 ## 5. Order and wording
 
-Summary note first, inline threads after: the author gets the frame before the details, and the summary
-can name which findings block precisely because it is read first. It carries what was checked (commands
-run), the verdict on the claimed change, what blocks, what is at the author's discretion, anything
-outside the diff — and the praise, in one paragraph. Praise inside threads gets in the way of reading.
+Inline threads first, the summary note last, because it links them; the author reads the note as the
+frame. It carries what was checked (commands run), the verdict on the claimed change, what blocks, what is
+at the author's discretion, anything outside the diff — and the praise, in one paragraph. Praise inside
+threads gets in the way of reading.
 
 A thread is a **finding card** — template [finding-card.md](finding-card.md): severity + id + bold
 one-line thesis · `Where` path:start-end · the lines quoted · cause · how found (numbered steps) · how

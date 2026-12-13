@@ -10,6 +10,8 @@ import {
   choiceOfValue,
   emptyDraft,
   fieldsOf,
+  reviewModeClaimOf,
+  reviewWordsOf,
   scenarioOptions,
   scenarioValue,
 } from './launchDraft';
@@ -466,6 +468,38 @@ describe('core launch failures and CLI override', () => {
     expect(withCliPath(back, 'claude', '').doc).toEqual({
       routes: { stub: [] },
       grantRequired: [],
+    });
+  });
+});
+
+describe('core launch review mode words', () => {
+  const ticket = (body: string) => ({
+    sources: [
+      {
+        kind: 'tracker' as const,
+        key: 'PROJ-7',
+        body,
+        fetchedAt: 1,
+        digest: 'b'.repeat(64),
+      },
+    ],
+  });
+
+  it('ticket text pasted into the request never picks the mode', () => {
+    const body = 'нужно строгое ревью платёжной формы';
+    expect(reviewWordsOf(`посмотри ${body}`, ticket(body))).toBeNull();
+    expect(reviewModeClaimOf({ ...emptyDraft(), request: body }, ticket(body))).toBeUndefined();
+  });
+
+  it('the human word beside a pasted ticket wins over the ticket word', () => {
+    const body = 'нужно строгое ревью платёжной формы';
+    expect(reviewWordsOf(`быстрое ревью: ${body}`, ticket(body))?.mode).toBe('fast');
+    expect(
+      reviewModeClaimOf({ ...emptyDraft(), request: `быстрое ревью ${body}` }, ticket(body)),
+    ).toEqual({
+      mode: 'fast',
+      source: 'words',
+      word: expect.any(String),
     });
   });
 });

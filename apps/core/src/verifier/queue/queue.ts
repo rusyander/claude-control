@@ -12,7 +12,7 @@ import { factReason, type Fact } from '../../platform/os-kind.ts';
 import { writeFileAtomic } from '../../platform/safe-io/atomic-write.ts';
 import { listDir, readBytesSync } from '../../platform/safe-io/files.ts';
 import { removeVerified } from '../../platform/safe-io/remove.ts';
-import { holderKey, isIdle, isSilent, MIN_BEAT_MS, planGrants } from './order.ts';
+import { holderKey, isIdle, isSilent, MIN_BEAT_MS, planGrants, staleOf } from './order.ts';
 import type {
   AcquireAnswer,
   HeartbeatAnswer,
@@ -59,6 +59,12 @@ export interface CheckQueue {
   release(leaseId: string): boolean;
   idle(): Promise<Fact<boolean>>;
   view(): Fact<QueueView>;
+  /**
+   * Аренды, которые очередь считает живыми: `view()` без устаревших по тому же правилу, что и выдача
+   * (`order.ts` `staleOf`: молчит три удара И держатель доказанно мёртв). Для текста отказа — кого
+   * называть держателем копии; `view()` остаётся сырым снимком каталога.
+   */
+  liveLeases(): Promise<Fact<QueueLease[]>>;
   inflight(project: string, key: string): Fact<InflightHold | null>;
   claimInflight(
     project: string,
@@ -360,6 +366,20 @@ export function createCheckQueue(deps: CheckQueueDeps): CheckQueue {
     },
 
     view,
+
+    async liveLeases() {
+      const v = view();
+      if (!('value' in v)) return v;
+      const config = configNow();
+      const now = deps.now();
+      const { staleLeases } = staleOf({
+        view: v.value,
+        now,
+        config,
+        liveness: await livenessOf(v.value, now, config.beatMs),
+      });
+      return { value: v.value.leases.filter((l) => !staleLeases.includes(l.leaseId)) };
+    },
 
     inflight(project, key) {
       const read = readHolder(flightPath(project, key));

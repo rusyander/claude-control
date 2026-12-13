@@ -1,4 +1,5 @@
 import type { OutgoingHttpHeaders, ServerResponse } from 'node:http';
+import { own } from '../../../lib/own.ts';
 import { hopText as serverText } from '../texts.ts';
 
 /**
@@ -166,7 +167,7 @@ export function responsesRequestToChat(body: unknown): BridgedRequest | BridgeRe
     if (!isRecord(item)) continue;
     const type = item.type ?? (item.role ? 'message' : undefined);
     if (type === 'message') {
-      const role = ROLE[String(item.role)];
+      const role = own(ROLE, String(item.role));
       if (!role) {
         dropped.push(`role:${String(item.role)}`);
         continue;

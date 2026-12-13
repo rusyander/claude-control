@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { i18n } from '@shared/config/i18n';
 import type { TelegramCardViewProps } from './TelegramCard.types';
 import { TelegramCardView } from './TelegramCardView';
 import { TelegramAdvanced } from '../TelegramAdvanced/TelegramAdvanced';
+import { TelegramExamples, TelegramRelayLine } from './TelegramGuide';
 
 /**
  * Карточка Telegram после «мешанины» (владелец 25.10.2026): до подключения —
@@ -49,6 +51,7 @@ function props(over: Partial<TelegramCardViewProps> = {}): TelegramCardViewProps
     onReconnect: noop,
     advanced: <div data-slot="advanced" />,
     helpLink: <a href="/help?topic=integrations">?</a>,
+    examples: <div data-slot="examples" />,
     ...over,
   };
 }
@@ -70,8 +73,9 @@ describe('карточка Telegram', () => {
     expect(html).toContain('2. Вы');
     expect(html).toContain('data-slot="connect"');
     expect(html).not.toContain('role="switch"');
-    expect(html).not.toContain('Когда звать');
-    expect(html).not.toContain('Отправить пробное');
+    // Шаги называют «Когда звать» и «Отправить пробное» словами; самих групп и кнопки нет.
+    expect(html).not.toContain('Агент ждёт тебя — вопрос или разрешение');
+    expect(html).not.toMatch(/<button(?:(?!<\/button>).)*Отправить пробное/);
   });
 
   it('подключено — «работает · @бот», «Вы: имя», три группы, пробное и «Сохранить»', () => {
@@ -153,5 +157,70 @@ describe('карточка Telegram', () => {
     expect(html).toContain('data-telegram-budget-hint');
     expect(html).toContain('Переподключить бота');
     expect(html).not.toContain('опрос ответов');
+  });
+});
+
+/**
+ * Знакомство с нуля (паритет с личным мостом, 15.11.2026): человек без бота
+ * видит, зачем это, шесть шагов и как выглядят сообщения; подключённый — пишут
+ * ли сюда сессии в терминале и VS Code и где это включить.
+ */
+describe('карточка Telegram: зачем, шаги, примеры, сессии вне панели', () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage('ru');
+  });
+
+  it('не подключено — «Зачем это» на виду, шаги открыты, их шесть, примеры на месте', () => {
+    const html = render({ connected: false });
+    expect(html).toContain('data-telegram-why');
+    expect(html).toContain('засчитывается первый ответ');
+    expect(html).toMatch(
+      /<details[^>]*open=""[^>]*data-telegram-howto|<details[^>]*data-telegram-howto[^>]*open=""/,
+    );
+    expect(html.match(/data-telegram-step=/g)).toHaveLength(6);
+    expect(html).toContain('Откройте @BotFather, отправьте /newbot');
+    expect(html).toContain('Настройки → Телефон → «Агент на компьютере»');
+    expect(html).toContain('«Дополнительно» → «Токен отдельного бота»');
+    expect(html).toContain('data-slot="examples"');
+  });
+
+  it('подключено — шаги свёрнуты и «Зачем это» внутри них; строка сессий вне панели перед кнопками', () => {
+    const html = render({
+      relayLine: (
+        <TelegramRelayLine on={false} enable={<a href="/settings?tab=phone">Включить</a>} />
+      ),
+    });
+    expect(html).not.toMatch(/data-telegram-howto[^>]*open=""|open=""[^>]*data-telegram-howto/);
+    const howTo = html.slice(html.indexOf('data-telegram-howto'));
+    expect(howTo).toContain('data-telegram-why');
+    expect(html.indexOf('data-telegram-relay=')).toBeLessThan(html.indexOf('Отправить пробное'));
+    expect(html).toContain('data-slot="examples"');
+  });
+
+  it('пересылка выключена — «сюда не пишут» и ссылка в «Телефон»; включена — «тоже пишут», без ссылки', () => {
+    const link = <a href="/settings?tab=phone">Включить</a>;
+    const off = renderToStaticMarkup(<TelegramRelayLine on={false} enable={link} />);
+    expect(off).toContain('data-telegram-relay="off"');
+    expect(off).toContain('Сессии в терминале и VS Code сюда не пишут.');
+    expect(off).toContain('href="/settings?tab=phone"');
+    const on = renderToStaticMarkup(<TelegramRelayLine on enable={link} />);
+    expect(on).toContain('data-telegram-relay="on"');
+    expect(on).toContain('Сессии в терминале и VS Code тоже пишут сюда.');
+    expect(on).not.toContain('href=');
+  });
+
+  it('примеры — три кадра справки с подписями карточки, не ключами словаря справки', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <TelegramExamples />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('data-telegram-examples');
+    expect(html.match(/<figure/g)).toHaveLength(3);
+    expect(html).toContain('Вопрос агента: варианты — кнопками');
+    expect(html).toContain('Запрос разрешения: ✅, ⛔ и «✍️ Свой ответ»');
+    expect(html).toContain('Конец хода, где агент ждёт вас');
+    expect(html).not.toContain('help.shots');
   });
 });

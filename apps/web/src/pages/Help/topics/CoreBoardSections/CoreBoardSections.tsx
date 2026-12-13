@@ -4,7 +4,9 @@ import { HelpSection, GuideSteps, GuideStep, HelpShot, HelpDiagram } from '../..
 /**
  * Доска задач в документе «Задачи ядра»: колонки и пределы, входящие из трекера, «В очередь» с
  * экрана запуска, ручное вмешательство и карточка «ждёт окна лимита». Кадры входящих снимает
- * `tools/help-shots/core-inbox.mjs`, связанных карточек — `tools/help-shots/core-related.mjs`.
+ * `tools/help-shots/core-inbox.mjs` (фильтр, свойства тикета, выбор карточек и выбор от ассистента
+ * — `core-inbox-filter.mjs`),
+ * связанных карточек — `tools/help-shots/core-related.mjs`.
  *
  * Стоит сразу за запуском ядра: доска — первое, что человек видит в разделе, и без неё
  * непонятно, почему задача «Очереди» не стартует. Кадры снимает `tools/help-shots/core-board.mjs`
@@ -47,6 +49,19 @@ export function CoreBoardSections() {
           </GuideStep>
           <GuideStep title={tr('inboxPreset')} text={tr('inboxPresetText')}>
             <HelpShot topic="core" scenario="inbox" frame="04-preset" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('inboxFilter')} text={tr('inboxFilterText')}>
+            <HelpShot topic="core" scenario="inbox-filter" frame="01-filter" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('inboxCard')} text={tr('inboxCardText')}>
+            <HelpShot topic="core" scenario="inbox-filter" frame="02-card" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('boardSelect')} text={tr('boardSelectText')}>
+            <HelpShot topic="core" scenario="inbox-filter" frame="03-selection" side="panel" />
+          </GuideStep>
+          <GuideStep title={tr('boardBulk')} text={tr('boardBulkText')} />
+          <GuideStep title={tr('boardAssistant')} text={tr('boardAssistantText')}>
+            <HelpShot topic="core" scenario="inbox-filter" frame="04-prepared" side="panel" />
           </GuideStep>
         </GuideSteps>
         <HelpDiagram topic="core" name="inbox-flow" />
@@ -93,6 +108,7 @@ export function CoreBoardSections() {
             <HelpShot topic="core" scenario="board" frame="05-window-card" side="panel" />
           </GuideStep>
           <GuideStep title={tr('windowSwitch')} text={tr('windowSwitchText')} />
+          <GuideStep title={tr('windowStepDown')} text={tr('windowStepDownText')} />
         </GuideSteps>
         <HelpDiagram topic="core" name="limit-window" />
       </HelpSection>

@@ -20,6 +20,7 @@ import { ownDir, ownOptions } from './local/own/__fixtures__/own-options.ts';
 import { createOwnRoute } from './local/own/own.ts';
 import { createSlotQueue } from './local/own/slot.ts';
 import { createStubRoute } from './stub/stub.ts';
+import { expectNoLeaks } from './__fixtures__/no-leaks.ts';
 
 /**
  * F-73: `Route.endpoint` отдаёт адрес только доказанно живому серверу — личность (pid + старт)
@@ -132,7 +133,7 @@ describe('F-73 stub route endpoint — only a proven-alive server gets an addres
     const restarted = createStubRoute({ name: 'ep-dead', script: ['x'] });
     expect(await restarted.endpoint(lease, r.record)).toBeNull();
     expect(r.decisions).toEqual([refusal(), refusal()]);
-    expect((await restarted.release(lease, rec().record)).leaks).toEqual([]);
+    expectNoLeaks((await restarted.release(lease, rec().record)).leaks);
   }, 60_000);
 
   it('F-73 stub: the pid reads dead by start (reused by another process) → null even though a process with that pid lives', async () => {
@@ -147,7 +148,7 @@ describe('F-73 stub route endpoint — only a proven-alive server gets an addres
     expect(await route.endpoint(lease, r.record)).toBeNull();
     expect(r.decisions).toEqual([refusal()]);
     pids.clear();
-    expect((await route.release(lease, rec().record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, rec().record)).leaks);
   }, 60_000);
 
   it('F-73 stub: the port re-bound by a foreign listener (identity path answers another owner) → null', async () => {

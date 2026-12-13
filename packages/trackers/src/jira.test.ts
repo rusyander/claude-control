@@ -311,10 +311,40 @@ describe('trackers/jira: задача, записи, проекты', () => {
       description: undefined,
       labels: [],
       links: [],
+      components: [],
     });
     expect(
       issueOf(site, { key: 'PROJ-2', fields: { labels: 'x', parent: { key: 'PROJ-1' } } }, true),
     ).toMatchObject({ labels: [], parent: { key: 'PROJ-1' } });
     expect(fromAdf(42)).toBe('42');
+  });
+
+  it('автор и компоненты: имя автора, без имени — логин; пустые компоненты выброшены; без автора — нет ключа', () => {
+    const site: TrackerSite = { baseUrl: 'https://tracker.example.com', deployment: 'server' };
+    const fields = {
+      reporter: { displayName: 'Мария Орлова', name: 'morlova' },
+      components: [{ name: 'Платежи' }, { name: '  ' }, {}, { name: 'Вход' }],
+    };
+    expect(issueOf(site, { key: 'PROJ-1', fields }, true)).toMatchObject({
+      author: 'Мария Орлова',
+      components: ['Платежи', 'Вход'],
+    });
+    expect(
+      issueOf(site, { key: 'PROJ-1', fields: { reporter: { name: 'morlova' } } }, true).author,
+    ).toBe('morlova');
+    const none = issueOf(site, { key: 'PROJ-1', fields: { reporter: null } }, true);
+    expect(none).not.toHaveProperty('author');
+    const card = issueOf(site, { key: 'PROJ-1', fields }, false);
+    expect(card).not.toHaveProperty('author');
+    expect(card).not.toHaveProperty('components');
+  });
+
+  it('`related` по HTTP: автор и компоненты приходят с заглушки', async () => {
+    const { site, send, stub } = await siteOf();
+    stub.upsertIssue({ key: 'PROJ-2', reporter: 'owner', components: ['Платежи'] });
+    const [issue] = await searchIssues(site, send, { jql: 'key = PROJ-2', related: true });
+    expect(issue).toMatchObject({ key: 'PROJ-2', components: ['Платежи'] });
+    expect(issue?.author).toBe(stub.users[1]!.displayName);
+    expect(stub.requests.at(-1)?.path).toContain(',reporter,components');
   });
 });

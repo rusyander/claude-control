@@ -88,4 +88,15 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rolldownOptions: {
+      experimental: {
+        // С Rolldown 1.2 этот проход по умолчанию включён и переносит в стартовый чанк модули,
+        // общие для всех импортёров ленивого раздела: стартовая загрузка росла с 228 до 389 кБ
+        // gzip (тесты, markdown-it, контракты ядра). Выключен — разделы снова грузятся лениво,
+        // стартовый чанк тот же, что был на Rolldown 1.1.
+        chunkOptimization: { avoidRedundantChunkLoads: false },
+      },
+    },
+  },
 });

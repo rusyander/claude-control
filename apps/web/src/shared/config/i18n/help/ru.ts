@@ -45,6 +45,7 @@ import { localModelsRu } from './ru/topics/localModels';
 import { kitRu } from './ru/topics/kit';
 import { coreRu } from './ru/topics/core';
 import { sandboxRu } from './ru/topics/sandbox';
+import { workVolumeRu } from './ru/topics/workVolume';
 export const helpRu = {
   index: {
     subtitle: 'Как работает каждый раздел панели',
@@ -169,6 +170,7 @@ export const helpRu = {
     kit: kitRu.shots,
     core: coreRu.shots,
     sandbox: sandboxRu.shots,
+    workVolume: workVolumeRu.shots,
   },
 
   /**
@@ -240,6 +242,7 @@ export const helpRu = {
     kit: kitRu.topic,
     core: coreRu.topic,
     sandbox: sandboxRu.topic,
+    workVolume: workVolumeRu.topic,
     platform: platformRu.topic,
     endpoints: endpointsRu.topic,
     providers: providersRu.topic,

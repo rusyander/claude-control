@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Требование, которое держат несколько частей, не закрывается словами «не моя работа» одной из них",
+    "en": "A requirement held by several parts is no longer closed by one part saying «not my work»"
+  },
+  "summary": {
+    "ru": "Когда несколько частей одной задачи делят требование, последняя в цепочке часть, например с документацией, отвечала «не моя работа», ревью это подтверждало, и требование закрывалось для всех. Часть, которая должна была его выполнить, оставалась без проверки, а задача кончалась «готово» с проваленным скрытым тестом. Теперь такой ответ только отпускает требование: оно передаётся оставшимся частям, затем единице сборки, бриф новой части называет, кто и почему его передал, и закрывает его только последняя держащая часть. Часть, уже сдавшая MR, и единица сборки после зелёного получают требование обратно, а задача с делением с открытым требованием в конце заканчивается «не выполнена», а не «готово».",
+    "en": "When several parts of one task share a requirement, the last part in the chain, for example the documentation part, answered «not my work», the review confirmed it and the requirement closed for everyone. The part that had to implement it stayed unchecked, and the task ended «done» with a failed hidden test. Now such an answer only releases the requirement: it is passed on to the remaining parts, then to the integration unit, the brief of the new holder names who passed it on and why, and only the last part holding it closes it. A part that already delivered its MR and an integration unit that is already green get the requirement back, and a split task with a requirement still open at the end ends «not done», never «done»."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "n/a, подтверждённое ревью одной части, больше не закрывает требование, которое держит другая часть деления: оно передаётся ей, а при отсутствии других держателей — единице сборки. Новый держатель получает чужое n/a только как непринятое заявление, и его собственное ревью должно его подтвердить.",
+        "en": "An n/a confirmed by the review of one part no longer closes a requirement another part of the split holds: it is passed on to that part, or to the integration unit when nobody else holds it. The new holder gets another unit's n/a only as an unconfirmed claim, and its own review must confirm it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Часть, сдавшая MR раньше отпустившей требование, возвращается к ответу с этого требования, а зелёная единица сборки начинает новый круг ворот. Задача, разделённая на две части и больше, с открытым или неизвестным требованием в конце заканчивается «не выполнена»; у задачи из одной части, например ревью MR по ссылке, открытое требование конец не меняет.",
+        "en": "A part that delivered its MR before the releasing part returns to answering from that requirement, and a green integration unit starts a new gate round. A task split into two or more parts with an open or unknown requirement at the end ends as «not done»; for a single-part task, such as a review of an MR by link, an open requirement does not change the end."
+      }
+    }
+  ]
+}

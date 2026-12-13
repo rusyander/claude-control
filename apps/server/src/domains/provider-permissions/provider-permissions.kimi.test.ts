@@ -46,7 +46,7 @@ describe('Kimi config.toml: режим аппрувов и правила', () =
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   const CONFIG = `# конфигурация Kimi Code
-model = "kimi-k2"
+model = "kimi-k3.1-pro"
 default_permission_mode = "auto"
 
 [mcp]
@@ -91,7 +91,7 @@ base_url = "https://api.moonshot.ai/v1"
 
   it('файл есть, ни режима, ни правил → «на дефолтах»', () => {
     const filePath = join(root, 'other.toml');
-    writeFileSync(filePath, `model = "kimi-k2"\n`, 'utf8');
+    writeFileSync(filePath, `model = "kimi-k3.1-pro"\n`, 'utf8');
     expect(readKimi(filePath)).toMatchObject({ mode: 'manual', rules: [], usingDefaults: true });
   });
 
@@ -149,7 +149,7 @@ base_url = "https://api.moonshot.ai/v1"
 
     const text = readFileSync(filePath, 'utf8');
     expect(text).toContain('# конфигурация Kimi Code');
-    expect(text).toContain('model = "kimi-k2"');
+    expect(text).toContain('model = "kimi-k3.1-pro"');
     expect(text).toContain('startup_timeout_ms = 10000');
     expect(text).toContain('base_url = "https://api.moonshot.ai/v1"');
     expect(readKimi(filePath)).toEqual({

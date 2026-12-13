@@ -1,0 +1,17 @@
+import { balanceOf, type Ledger } from '@ledgerly/core-lib';
+import { escapeHtml } from '../escape.ts';
+import { translate, type Locale } from '../i18n/index.ts';
+import { balanceBadge } from './balanceBadge.ts';
+
+export function accountList(ledger: Ledger, locale: Locale): string {
+  const accounts = [...ledger.accounts.values()];
+  if (accounts.length === 0) {
+    // TODO(proof:web-empty-state): show an empty state with a call to action instead of a bare line.
+    return '<p class="accounts accounts--empty">No accounts</p>';
+  }
+  const items = accounts.map((a) => {
+    const archived = a.archived ? ` <em>${translate(locale, 'accounts.archived')}</em>` : '';
+    return `<li data-account="${escapeHtml(a.id)}">${escapeHtml(a.name)}${archived} ${balanceBadge(balanceOf(ledger, a.id), locale)}</li>`;
+  });
+  return `<section class="accounts"><h2>${translate(locale, 'accounts.heading')}</h2><ul>${items.join('')}</ul></section>`;
+}

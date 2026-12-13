@@ -32,7 +32,7 @@ Before any shot or measurement, in this order:
 3. Images/lazy content: scroll the page through once, wait for `img` `complete`, scroll back.
 4. Kill motion for this pass: emulate `prefers-reduced-motion: reduce` **and** inject
    `*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;
-transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}`.
+   transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}`.
    Belt and braces — apps that ignore the media query still get frozen.
 5. Freeze the volatile: stub `Date.now`/`new Date` to a fixed timestamp, seed randomness,
    pin feature flags, prefer a seeded fixture user. Relative dates ("2 min ago"), generated

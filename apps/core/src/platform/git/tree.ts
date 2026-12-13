@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdtempSync, statSync, utimesSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Fact } from '@agentdeck/contracts/core/facts';
@@ -43,10 +43,16 @@ export function parseLsTree(out: string): TreeRow[] {
   return rows;
 }
 
-async function lsTree(repo: string, tree: string, options: GitOptions): Promise<TreeRow[]> {
+async function lsTree(
+  repo: string,
+  tree: string,
+  options: GitOptions,
+  extraEnv?: Record<string, string>,
+): Promise<TreeRow[]> {
   const out = await git(repo, ['ls-tree', '-r', '-z', '--full-tree', tree], {
     ...options,
     timeoutMs: TIMEOUT_MS,
+    ...(extraEnv ? { extraEnv } : {}),
   });
   return parseLsTree(out.stdout);
 }
@@ -69,20 +75,44 @@ async function revTreeId(repo: string, rev: string, options: GitOptions): Promis
  * копия настоящего индекса: его кэш stat — `add -A` перечитывает только изменённое, а режим
  * файла (exec-бит при `core.fileMode=false` на Windows) берётся оттуда же, как при коммите.
  * Копия не годится (разделённый индекс, битый файл) — затравка `read-tree HEAD`.
+ *
+ * Объекты (blob файлов, деревья) пишутся не в хранилище репозитория, а во временный каталог
+ * рядом с индексом; настоящее хранилище подключено как дополнительное — только на чтение. Иначе
+ * содержимое файлов, спрятанных от git локально (`.env` в глобальном excludesFile), оседало бы
+ * висячим blob в `.git/objects` и уезжало с каталогом в резервные копии. `read` исполняется, пока
+ * каталог жив: id дерева без объектов ничего не прочтёт.
  */
-async function scratchTreeId(repo: string, options: GitOptions): Promise<string> {
-  const indexOut = await git(repo, ['rev-parse', '--path-format=absolute', '--git-path', 'index'], {
-    ...options,
-    timeoutMs: TIMEOUT_MS,
-  });
-  const realIndex = indexOut.stdout.trim();
+async function inScratchTree<T>(
+  repo: string,
+  options: GitOptions,
+  local: boolean,
+  read: (id: string, objectEnv: Record<string, string>) => Promise<T>,
+): Promise<T> {
+  const where = await git(
+    repo,
+    ['rev-parse', '--path-format=absolute', '--git-path', 'index', '--git-path', 'objects'],
+    { ...options, timeoutMs: TIMEOUT_MS },
+  );
+  const [realIndex, realObjects] = where.stdout.split('\n').map((l) => l.replace(/\r$/, ''));
+  if (!realIndex || !realObjects) throw new Error('rev-parse --git-path: no index or objects path');
   const dir = mkdtempSync(join(tmpdir(), 'agentdeck-index-'));
   try {
+    const objects = join(dir, 'objects');
+    mkdirSync(objects);
+    const objectEnv = {
+      GIT_OBJECT_DIRECTORY: objects,
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: realObjects,
+    };
+    let id: string;
     try {
-      return await buildTree(repo, join(dir, 'copy'), realIndex, options);
-    } catch {
-      return await buildTree(repo, join(dir, 'fresh'), null, options);
+      id = await buildTree(repo, join(dir, 'copy'), realIndex, options, local, objectEnv);
+    } catch (error) {
+      // Потолок локально исключённых файлов — ответ, а не сбой копии индекса: повтор с нуля
+      // удвоил бы цену (весь `add -A` + `ls-files`) и бросил бы то же самое.
+      if (error instanceof LocalExcludedCapError) throw error;
+      id = await buildTree(repo, join(dir, 'fresh'), null, options, local, objectEnv);
     }
+    return await read(id, objectEnv);
   } finally {
     // Временный индекс — ресурс чтения: уходит в любом исходе (P40).
     removeVerified(dir);
@@ -120,13 +150,83 @@ async function clearHidingFlags(
       await git(repo, ['update-index', flag, '--', ...paths.slice(i, i + FLAG_CHUNK)], call);
 }
 
+/**
+ * Сколько локально исключённых файлов дерево ещё снимает; больше — дерево `unknown` (прогон).
+ * Те же числа у прокладки захвата (`LOCAL_EXCLUDED_CAP` в `capture-preload.cjs`): её личность
+ * дерева и дерево ключа обязаны совпасть, тест сверяет оба.
+ */
+export const LOCAL_EXCLUDED_CAP = { files: 2000, bytes: 256 * 1024 * 1024 };
+
+/** Каталог зависимостей: его состав задаёт отпечаток инструмента и lock-файл, а не дерево ключа. */
+export const LOCAL_EXCLUDED_SKIP_DIR = 'node_modules';
+
+/** Потолок локально исключённых файлов пробит — ответ дерева «ключа нет», а не сбой чтения. */
+class LocalExcludedCapError extends Error {}
+
+/**
+ * Неотслеживаемые файлы, которые от `add -A` прячут только ЛОКАЛЬНЫЕ исключения —
+ * `.git/info/exclude` и `core.excludesFile` (ts-l-03 D7): их нет в содержимом репозитория, но
+ * проверка над деревом (`eslint .`) их читает. Модель дописала `.agent/` в info/exclude — красный
+ * ключа не видел файла, и его удаление ключ не сдвигало. `.gitignore` остаётся в силе: это
+ * содержимое репозитория, его правка и так в ключе. Вложенный репозиторий (`dir/`) не берётся.
+ * `node_modules` не берётся: когда его прячет только глобальный excludesFile, тысячи файлов
+ * зависимостей пробивали потолок, и ключа не было у каждой проверки репозитория (до D7 он был).
+ * Файлов или байт больше потолка — исключение: дерево `unknown`, ключа нет, проверка идёт.
+ */
+async function addLocallyExcluded(
+  repo: string,
+  call: GitOptions & { timeoutMs: number; extraEnv: Record<string, string> },
+): Promise<void> {
+  const out = await git(
+    repo,
+    [
+      '-c',
+      'core.untrackedCache=false',
+      'ls-files',
+      '-z',
+      '--others',
+      '--exclude-per-directory=.gitignore',
+      '--',
+      '.',
+    ],
+    call,
+  );
+  const paths = out.stdout
+    .split('\0')
+    .filter((p) => p !== '' && !p.endsWith('/') && !p.split('/').includes(LOCAL_EXCLUDED_SKIP_DIR));
+  if (paths.length === 0) return;
+  if (paths.length > LOCAL_EXCLUDED_CAP.files)
+    throw new LocalExcludedCapError(
+      `locally excluded files: ${paths.length} > ${LOCAL_EXCLUDED_CAP.files}`,
+    );
+  let bytes = 0;
+  for (const path of paths)
+    bytes += statSync(join(repo, path), { throwIfNoEntry: false })?.size ?? 0;
+  if (bytes > LOCAL_EXCLUDED_CAP.bytes)
+    throw new LocalExcludedCapError(
+      `locally excluded bytes: ${bytes} > ${LOCAL_EXCLUDED_CAP.bytes}`,
+    );
+  for (let i = 0; i < paths.length; i += FLAG_CHUNK)
+    await git(
+      repo,
+      ['--literal-pathspecs', 'add', '-f', '--', ...paths.slice(i, i + FLAG_CHUNK)],
+      call,
+    );
+}
+
 async function buildTree(
   repo: string,
   indexFile: string,
   seedFrom: string | null,
   options: GitOptions,
+  local: boolean,
+  objectEnv: Record<string, string>,
 ): Promise<string> {
-  const call = { ...options, timeoutMs: TIMEOUT_MS, extraEnv: { GIT_INDEX_FILE: indexFile } };
+  const call = {
+    ...options,
+    timeoutMs: TIMEOUT_MS,
+    extraEnv: { ...objectEnv, GIT_INDEX_FILE: indexFile },
+  };
   const seed = seedFrom === null ? undefined : statSync(seedFrom, { throwIfNoEntry: false });
   if (seedFrom !== null && seed !== undefined) {
     retryTransient(() => copyFileSync(seedFrom, indexFile), DEFAULT_RETRY, READ_TRANSIENT_CODES);
@@ -147,29 +247,50 @@ async function buildTree(
     ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', 'add', '-A', '--', '.'],
     call,
   );
+  if (local) await addLocallyExcluded(repo, call);
   const out = await git(repo, ['write-tree'], call);
   const id = out.stdout.trim();
   if (!OID.test(id)) throw new Error(`write-tree garbage: ${id.slice(0, 80)}`);
   return id;
 }
 
-/** Id дерева рабочей копии как факт класса `git.tree`. */
-export function scratchIndexTree(repo: string, options: GitOptions = {}): Promise<Fact<string>> {
-  return readFact('git.tree', () => scratchTreeId(repo, options));
+/**
+ * Id дерева рабочей копии как факт класса `git.tree`. `checkReads` — то же дерево, что считает
+ * ключ проверки (`treeRows(…, true)`): с файлами под локальными исключениями. Личность прогона,
+ * по которой очередь принимает запись (`spool-sink.ts`), берётся именно им: иначе правка такого
+ * файла между прогоном и забором не сдвигала бы личность, а ключ сдвигала.
+ */
+export function scratchIndexTree(
+  repo: string,
+  options: GitOptions = {},
+  checkReads = false,
+): Promise<Fact<string>> {
+  return readFact('git.tree', () =>
+    inScratchTree(repo, options, checkReads, (id) => Promise.resolve(id)),
+  );
 }
 
 /**
  * Строки дерева ревизии или рабочей копии. «Нет» — только когда git прочитал и ревизии нет;
  * любой сбой — `unknown` (ключ не считается, проверка идёт, 04:55).
+ *
+ * `checkReads` — дерево того, что читает ПРОВЕРКА (только ключ проверки, ts-l-03 D7): рабочая
+ * копия плюс файлы, спрятанные локальными исключениями (`addLocallyExcluded`). Дифф единицы,
+ * дерево сборки коммитов и публикации берут дерево без них: коммит этих файлов не несёт, и
+ * сверка «собранное дерево = проверенное» иначе не сошлась бы никогда.
  */
 export function treeRows(
   repo: string,
   rev: TreeRev,
   options: GitOptions = {},
+  checkReads = false,
 ): Promise<Fact<TreeRow[]>> {
   return readFact('git.tree', async () => {
-    const tree =
-      rev === 'worktree' ? await scratchTreeId(repo, options) : await revTreeId(repo, rev, options);
+    if (rev === 'worktree')
+      return inScratchTree(repo, options, checkReads, (id, objectEnv) =>
+        lsTree(repo, id, options, objectEnv),
+      );
+    const tree = await revTreeId(repo, rev, options);
     if (tree === null) return absent();
     return lsTree(repo, tree, options);
   });

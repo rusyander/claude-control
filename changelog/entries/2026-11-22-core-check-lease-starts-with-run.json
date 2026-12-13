@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Ядро: чтение таблицы процессов больше не задерживает отметки аренды и срок прогона проверки",
+    "en": "Core: reading the process table no longer delays the lease marks and the deadline of a check run"
+  },
+  "summary": {
+    "ru": "Прогон проверки читал данные о процессе, прежде чем запустить отметки аренды и срок. На Windows это чтение занимает 1,3–1,5 с, под нагрузкой дольше, а зависшее чтение оставляло прогон без отметок и без срока. Теперь отметки и срок запускаются сразу со стартом прогона, а чтение идёт параллельно и нужно только снятию дерева процессов.",
+    "en": "A check run read process data before it started the lease marks and the deadline. On Windows that read takes 1.3-1.5 s, longer under load, and a stuck read left the run without marks and without a deadline. The marks and the deadline now start together with the run, while the read goes in parallel and only the process-tree kill needs it."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Данные о процессе прогона проверки читаются параллельно: отметки аренды и срок запускаются сразу со стартом, а снятие дерева процессов дожидается этих данных само. Первая отметка по-прежнему приходит через шаг отметок (5 с), поэтому прогон короче шага может кончиться без единой отметки; выданная аренда при этом свежая, а брошенной она считается только после трёх шагов молчания.",
+        "en": "The check run's process data is read in parallel: the lease marks and the deadline start together with the run, and the process-tree kill waits for that data on its own. The first mark still comes after one mark step (5 s), so a run shorter than the step can end without a single mark; the issued lease is fresh then, and counts as abandoned only after three silent steps."
+      }
+    }
+  ]
+}

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  inputSchemaOf,
   MODEL_TOOL_NAMES,
   SESSION_STEP_KINDS,
+  sessionToolsFor,
+  STEP_DONE_KIND_FIELDS,
   toolPlanFor,
   type StepDoneCall,
 } from '@agentdeck/contracts/core/model-tools';
@@ -192,6 +195,8 @@ describe('model tools', () => {
       toolDeps({ 'rec-green': 'pass' }),
     );
     expect(reply).toMatchObject({ ok: false, code: 'foreign-step' });
+    // Продолженная сессия могла не увидеть новый id (этап 13, дефект c): отказ его называет.
+    expect((reply as { message: string }).message).toContain(`this session is on step ${b.stepId}`);
     task.close();
   });
 
@@ -295,6 +300,44 @@ describe('model tools', () => {
     task.close();
   });
 
+  // Прогоны этапа 13: ~60 отказов step_done — поля чужого вида шага (map в intake и plan,
+  // classProposal в plan, findings в work и fix, reviewTargets в review): схема в tools/list была
+  // одна на все виды. Отказы доказательств — typecheck/vet и путь к файлу вместо номера записи.
+  it('tools/list shows step_done with only the fields of its step kind, and the evidence rules in the schema', () => {
+    const schemaOf = (kind: string) =>
+      sessionToolsFor(kind).find((t) => t.name === 'step_done')?.inputSchema as {
+        properties: Record<string, unknown>;
+        required: string[];
+      };
+    for (const kind of SESSION_STEP_KINDS) {
+      if (!toolPlanFor(kind)?.modelTools.includes('step_done')) continue;
+      const { properties, required } = schemaOf(kind);
+      for (const [field, kinds] of Object.entries(STEP_DONE_KIND_FIELDS)) {
+        expect(field in properties, `${kind}.${field}`).toBe(kinds.includes(kind as never));
+      }
+      for (const common of ['stepId', 'outcome', 'requirements', 'summary', 'handoff', 'forks']) {
+        expect(Object.keys(properties), kind).toContain(common);
+      }
+      expect(
+        required.filter((f) => !(f in properties)),
+        kind,
+      ).toEqual([]);
+    }
+    expect(Object.keys(schemaOf('plan').properties)).not.toContain('map');
+    expect(Object.keys(schemaOf('research').properties)).toContain('map');
+    expect(Object.keys(schemaOf('review').properties)).not.toContain('reviewTargets');
+    expect(Object.keys(schemaOf('work').properties)).not.toContain('findings');
+    // Правила доказательства — в описании поля, которое модель заполняет.
+    const work = JSON.stringify(schemaOf('work'));
+    expect(work).toContain('never a file path');
+    expect(work).toContain('A static check (typecheck, lint, vet) never covers a requirement');
+    expect(work).toContain('run the check again');
+    // Без вида шага (разбор, диалекты заглушки) — полная схема, как была.
+    const full = inputSchemaOf('step_done') as { properties: Record<string, unknown> };
+    for (const field of Object.keys(STEP_DONE_KIND_FIELDS))
+      expect(full.properties).toHaveProperty(field);
+  });
+
   it('check returns a shaped no-verdict result while the verifier does not exist', async () => {
     const { task, b } = await stepOf('work');
     const before = task.state.seq;
@@ -394,6 +437,40 @@ describe('model tools', () => {
     const asked = lines(task).filter((l) => l.kind === 'human.asked');
     expect(asked.map((l) => (l.data as { point: number }).point)).toEqual([1]);
     expect(task.state.steps[b.stepId]?.state).toBe('waiting-human');
+    task.close();
+  });
+
+  it('a requirement-conflict blocker proceeds with a claimed n/a (03:77-78), any other non-access blocker with finishing blocked', async () => {
+    // Настоящий прогон ts-l-02: рекомендация «закончи шаг как blocked» гоняла круг до потолка раундов,
+    // а конфликт требований каноническим исходом имеет заявленное «не применимо» с причиной под судом ревью.
+    const { task, b } = await stepOf('work');
+    const conflict = handleModelTool(
+      task,
+      b,
+      'blocker',
+      { kind: 'requirement-conflict', detail: 'needs web/src/state.ts, no unit owns it' },
+      toolDeps(),
+    );
+    expect(conflict).toMatchObject({
+      ok: true,
+      result: {
+        humanPoint: false,
+        blocking: false,
+        proceedWith: expect.stringMatching(/claim the conflicting requirement n\/a/),
+      },
+    });
+    const env = handleModelTool(
+      task,
+      b,
+      'blocker',
+      { kind: 'env', detail: 'no docker' },
+      toolDeps(),
+    );
+    expect(env).toMatchObject({
+      ok: true,
+      result: { humanPoint: false, proceedWith: 'finish the step as blocked' },
+    });
+    expect(task.state.steps[b.stepId]?.state).toBe('running');
     task.close();
   });
 

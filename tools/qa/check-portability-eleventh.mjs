@@ -330,7 +330,7 @@ function checkRoster(ctx, damage) {
       failures.push(`живой приёмки нет ни для одного пункта CLI «${id}»`);
       continue;
     }
-    // Переносы строк в пункте ставит prettier, и проба легко оказывается разорвана
+    // Переносы строк в пункте ставит форматтер, и проба легко оказывается разорвана
     // посередине: сравнивать надо текст, а не то, как он разложен по строкам.
     const flat = body.replace(/\s+/g, ' ');
     const missing = probes.filter((probe) => !flat.includes(probe));

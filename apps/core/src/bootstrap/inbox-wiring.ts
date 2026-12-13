@@ -87,8 +87,9 @@ export function createInboxWiring(deps: InboxWiringDeps): InboxWiring {
   const tickMs = deps.tickMs ?? INBOX_TICK_MS;
   const poller = createInboxPoller({
     config: () => deps.config.view(),
-    tracker: () => jiraOfPanel(deps.panelAppData, deps.net),
-    forgeInbox: () => forgeInboxOfPanel(deps.panelAppData, deps.net),
+    // Каждый источник — своим подключением (P207, P209); нет поля — основное.
+    tracker: (source) => jiraOfPanel(deps.panelAppData, source.connection, deps.net),
+    forgeInbox: (source) => forgeInboxOfPanel(deps.panelAppData, source.connection, deps.net),
     board: deps.board,
     autoQueueCmd: (source) =>
       inboxAutoQueueOf(deps.config.view(), boardSourceOf(source))

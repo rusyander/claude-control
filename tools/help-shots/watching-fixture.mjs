@@ -248,7 +248,7 @@ function rng(seed) {
   };
 }
 
-const MODELS = ['claude-opus-4-8', 'claude-sonnet-5', 'claude-haiku-4-5'];
+const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 // Заголовок — слова самой модели, поэтому на английских кадрах он английский.
 const TITLES =
   process.env.GUIDE_LANG === 'en'

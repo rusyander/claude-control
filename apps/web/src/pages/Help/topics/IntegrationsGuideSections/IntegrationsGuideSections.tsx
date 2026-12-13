@@ -1,8 +1,17 @@
-import { HelpSection, Callout, GuideSteps, GuideStep, HelpShot, HelpDiagram } from '../../ui';
+import {
+  HelpSection,
+  Callout,
+  GuideSteps,
+  GuideStep,
+  HelpShot,
+  HelpDiagram,
+  OptionCards,
+} from '../../ui';
 import type { SectionProps } from './IntegrationsGuideSections.types';
 
 /**
- * Середина документа «Интеграции»: схема направлений и два пути по входу.
+ * Середина документа «Интеграции»: схема направлений, два пути по входу,
+ * Telegram с нуля и мост агента в Telegram.
  *
  * Делятся именно по входу, а не по карточкам. В первый приходят за внешним
  * КОНТЕКСТОМ (требования, задачи, дефекты) и спрашивают «чем панель
@@ -65,8 +74,44 @@ export function IntegrationsGuideSections({ tr }: SectionProps) {
           <GuideStep title={g('notifyEvents')} text={g('notifyEventsText')}>
             <HelpShot topic="integrations" scenario="notify" frame="03-events" side="panel" />
           </GuideStep>
+        </GuideSteps>
+      </HelpSection>
+
+      {/* Telegram с нуля — своим разделом: за ним приходят с вопросом «зачем и как»,
+          а не «что уйдёт наружу». Кадры 06/07 — карточка (`access-integrations.mjs`),
+          пузыри — настоящие сообщения (`telegram-examples.mjs`). */}
+      <HelpSection title={g('tgTitle')} caption={g('tgCaption')}>
+        <GuideSteps>
+          <GuideStep title={g('tgWhy')} text={g('tgWhyText')}>
+            <HelpShot
+              topic="integrations"
+              scenario="notify"
+              frame="06-telegram-howto"
+              side="panel"
+            />
+          </GuideStep>
           <GuideStep title={g('notifyTelegram')} text={g('notifyTelegramText')}>
             <HelpShot topic="integrations" scenario="notify" frame="04-telegram" side="panel" />
+          </GuideStep>
+          <GuideStep title={g('tgExamples')} text={g('tgExamplesText')}>
+            <HelpShot
+              topic="integrations"
+              scenario="telegram-examples"
+              frame="01-question"
+              side="phone"
+            />
+            <HelpShot
+              topic="integrations"
+              scenario="telegram-examples"
+              frame="02-permission"
+              side="phone"
+            />
+            <HelpShot
+              topic="integrations"
+              scenario="telegram-examples"
+              frame="03-turn-end"
+              side="phone"
+            />
           </GuideStep>
           <GuideStep title={g('notifyAnswers')} text={g('notifyAnswersText')}>
             <HelpShot
@@ -76,8 +121,29 @@ export function IntegrationsGuideSections({ tr }: SectionProps) {
               side="panel"
             />
           </GuideStep>
+          <GuideStep title={g('tgOutside')} text={g('tgOutsideText')}>
+            <HelpShot
+              topic="integrations"
+              scenario="notify"
+              frame="07-telegram-examples"
+              side="panel"
+            />
+          </GuideStep>
           <GuideStep title={g('notifyCommands')} text={g('notifyCommandsText')} />
         </GuideSteps>
+      </HelpSection>
+
+      {/* Второй отправитель тех же вопросов — мост самого агента. Справка называет
+          поле, по которому он уступает, и случай, когда пишут оба (C6). */}
+      <HelpSection title={g('bridgeTitle')} caption={g('bridgeCaption')}>
+        <HelpDiagram topic="integrations" name="telegram-writers" />
+        <OptionCards
+          items={[
+            { title: g('bridgeNoPoll'), text: g('bridgeNoPollText') },
+            { title: g('bridgeContract'), text: g('bridgeContractText') },
+            { title: g('bridgeBoth'), text: g('bridgeBothText') },
+          ]}
+        />
       </HelpSection>
 
       {/* Ядро задач в Telegram (этап 12): кадры — `tools/help-shots/core-inbox.mjs`. */}

@@ -1,5 +1,5 @@
 import { toolPlanFor } from '@agentdeck/contracts/core/model-tools';
-import type { PermissionAsk } from '../../adapters/adapter.types.ts';
+import type { PermissionAsk, SubagentModelEnv } from '../../adapters/adapter.types.ts';
 import { deny, type Refusal } from './judge-helpers.ts';
 import type { PermitContext } from './permit.types.ts';
 
@@ -23,16 +23,43 @@ export function skillVerdict(ask: PermissionAsk, ctx: PermitContext): LayerVerdi
   return deny('skills-off', `skill ${ask.target}: ${why}`, null);
 }
 
-/** `inherit` в определении — то же, что нет модели: модель сеанса, не выше её. */
-const named = (model: string | null | undefined): string | null =>
-  model && model !== 'inherit' ? model : null;
+/** Модель, которой пойдёт подагент, и её источник; `session` — модель сеанса (не выше потолка). */
+type ModelPick = { model: string; source: string } | { session: string };
+
+/**
+ * Модель подагента в порядке CLI (Claude Code 2.1.322, `jq`/`IJe`, D1): `_FORCE` — модель окружения
+ * поверх вызова и определения (модель вызова под `_FORCE` не судится вовсе, и `inherit` тоже: схема
+ * инструмента её снимает — отказ надёжнее догадки); иначе вызов (`inherit` — модель сеанса) >
+ * определение (`inherit` — модель сеанса, окружение не действует) > окружение > модель сеанса.
+ */
+function pickModel(
+  ask: PermissionAsk,
+  sub: NonNullable<PermitContext['subagents']>,
+  env: SubagentModelEnv | undefined,
+): ModelPick {
+  if (env?.force) {
+    const by = env.forceSource ?? 'forced env';
+    return env.model
+      ? { model: env.model, source: `${by}: env ${env.source}` }
+      : { session: `${by}, no env model (${env.source}): the session model` };
+  }
+  const requested = ask.model || null;
+  if (requested === 'inherit') return { session: 'requested inherit: the session model' };
+  if (requested !== null) return { model: requested, source: 'requested' };
+  const defined = sub.definitionModel?.(ask.target) || null;
+  if (defined === 'inherit')
+    return { session: `definition ${ask.target} says inherit: the session model` };
+  if (defined !== null) return { model: defined, source: `definition ${ask.target}` };
+  if (env?.model) return { model: env.model, source: `env ${env.source}` };
+  return { session: 'inherits the session model' };
+}
 
 /**
  * Подагент: пущен пробой (`caps.subagentHooks`), на шаге чтения — только если запреты держатся
- * внутри него; модель вызова или определения не выше потолка, ранг неизвестен — отказ. Потолок не
- * назван — модель, названная CLI этому сеансу; не известен и так — чат пускает модель с рангом.
- * Сеанс единицы под ведением (этап 11, P141) подагента не зовёт вовсе: суд по типизированному
- * действию `subagent`, а не по имени инструмента (у каждого CLI своё).
+ * внутри него; модель, которой он пойдёт (`pickModel`: вызов, определение, окружение сеанса), не
+ * выше потолка, ранг неизвестен — отказ. Потолок не назван — модель, названная CLI этому сеансу; не
+ * известен и так — чат пускает модель с рангом. Сеанс единицы под ведением (этап 11, P141)
+ * подагента не зовёт вовсе: суд по типизированному действию `subagent`, а не по имени инструмента.
  */
 export function subagentVerdict(
   ask: PermissionAsk,
@@ -58,16 +85,32 @@ export function subagentVerdict(
         null,
       );
   }
-  const explicit = named(ask.model);
-  const fromDefinition = explicit === null ? named(sub.definitionModel?.(ask.target)) : null;
-  const model = explicit ?? fromDefinition;
-  if (model === null)
-    return {
-      allow: true,
-      signal: null,
-      reason: `subagent ${ask.target}: inherits the session model`,
-    };
-  const source = explicit !== null ? 'requested' : `definition ${ask.target}`;
+  const env = sub.subagentEnv?.();
+  if (env === null)
+    return deny(
+      'subagent-model-unknown',
+      `subagent ${ask.target}: the session's subagent model environment could not be read`,
+      null,
+    );
+  const picked = pickModel(ask, sub, env);
+  if ('session' in picked)
+    return { allow: true, signal: null, reason: `subagent ${ask.target}: ${picked.session}` };
+  const { model, source } = picked;
+  // Маршрут знает одну модель (F-36): ступень, направленная привязкой, — та же модель сеанса;
+  // прочее имя сервер не найдёт, и ранг против потолка тут ничего не доказывает.
+  if (sub.servedAsSession) {
+    if (sub.servedAsSession(model))
+      return {
+        allow: true,
+        signal: null,
+        reason: `subagent ${ask.target}: ${source} model ${model} — the route maps it to the session model`,
+      };
+    return deny(
+      'subagent-model-unknown',
+      `subagent ${ask.target}: ${source} model ${model} is unknown to the route — it serves only the session model`,
+      null,
+    );
+  }
   const rank = sub.modelRank(model);
   if (rank === null)
     return deny(

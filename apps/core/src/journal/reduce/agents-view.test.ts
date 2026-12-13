@@ -278,6 +278,20 @@ describe('stage 11 agents fold on every input order (P146)', () => {
     expect(touched.at(-1)).toEqual([IDS.sessionId, SUB]);
     expect(agentTreeOf(fold).nodes.find((n) => n.nodeId === SUB)?.status).toBe('lost');
   });
+
+  it('stage 8 mute start: a session ended by mute-start shows as failed, not completed', () => {
+    const fold = initAgentsFold(IDS.taskId);
+    const lines = journalLines([
+      ...head,
+      {
+        kind: 'session.transition',
+        sessionId: IDS.sessionId,
+        data: { sessionId: IDS.sessionId, event: 'mute-start', from: 'live', to: 'ended' },
+      },
+    ]);
+    for (const l of lines) stepAgents(fold, l);
+    expect(agentTreeOf(fold).nodes.find((n) => n.nodeId === IDS.sessionId)?.status).toBe('failed');
+  });
 });
 
 /**
@@ -317,7 +331,8 @@ describe('stage 11 agents fold over the recorded Claude probe rows (zone I1 seam
       kind: 'subagent',
       parentId: IDS.sessionId,
       status: 'completed',
-      model: 'sonnet',
+      // Ответившая модель (имя сообщения хода субагента), а не просимый параметр `sonnet`.
+      model: 'claude-sonnet-5-5',
       background: true,
       // msg_stub_3 (10 + 0 + 1), пришедший после agent.ended, — расход субагента.
       spend: { tokens: 11 },

@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Повтор красных тестов в ядре доходит до всех тестов и не ходит по кругу на красных наборах",
+    "en": "Core retry of red tests reaches every test and no longer loops on red suites"
+  },
+  "summary": {
+    "ru": "На прогоне задачи по настоящему репозиторию итог трижды отказал с классом «дефект» на 48 тестах, которые от изменения не зависят. Причин было три. На Windows команда повтора мерилась по сырому списку аргументов, а cmd.exe через обёртку раннера видит строку в полтора раза длиннее: куски повтора не влезали и умирали без вердикта за доли секунды. Повтор просился только тогда, когда ни один тест дельты ещё не был в повторе, поэтому после ответа части кусков остальные тесты уходили в дефект без своего круга. Красный, названный по имени набора (describe), не считался доказанным прошедшими тестами этого набора, и тот же повтор просился каждый круг итога. Теперь длина команды мерится по строке cmd.exe, каждый тест получает свой круг повтора, а красный набора доказывается прошедшими тестами под ним.",
+    "en": "On a run of a task over a real repository the final gate refused three times with the class \"defect\" on 48 tests that do not depend on the change. There were three causes. On Windows the retry command was measured on the raw argument list, while cmd.exe sees a line one and a half times longer through the runner shim: retry chunks did not fit and died with no verdict within a fraction of a second. A retry was asked for only when no delta test had been in a retry yet, so after some chunks answered the remaining tests went to defect without their own round. A red named by a suite (describe) was not proven by the passing tests of that suite, and the same retry was asked every gate round. Now the command length is measured on the cmd.exe line, every test gets its own retry round, and a suite red is proven by the passing tests under it."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Куски повтора на Windows делятся по длине строки cmd.exe с экранированием, а не по сырому списку аргументов: повтор больше не отказывает «Слишком длинная командная строка».",
+        "en": "Retry chunks on Windows are split by the escaped cmd.exe line length, not by the raw argument list: a retry no longer fails with \"command line too long\"."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Тесты из куска повтора, который умер без вердикта, повторяются снова, даже если другие куски уже ответили, и не попадают в дефект без ответа. Тест, который повторить нельзя, сразу получает класс, а не пустые круги итога.",
+        "en": "Tests of a retry chunk that died with no verdict are retried again even when other chunks have already answered, and no longer land in defect without an answer. A test that cannot be retried gets its class at once instead of empty gate rounds."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Красный, названный по имени набора, снимается прошедшими тестами этого набора, и итог больше не просит тот же повтор каждый круг.",
+        "en": "A red named by a suite is cleared by the passing tests of that suite, and the final gate no longer asks the same retry every round."
+      }
+    }
+  ]
+}

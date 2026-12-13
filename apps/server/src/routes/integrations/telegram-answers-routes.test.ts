@@ -16,7 +16,7 @@ import {
   registerDeferredRoutes,
 } from '../chat/deferred-routes/deferred-routes.ts';
 import { deferredAsksOf } from '../chat/deferred-routes/deferred-store.ts';
-import { deferredVanished } from './telegram-answers-routes.ts';
+import { deferredVanished, relayVanished } from './telegram-answers-routes.ts';
 
 /**
  * Telegram и D-n на НАСТОЯЩЕМ маршруте решения (`/api/chat/deferred/:id/decision`):
@@ -270,5 +270,29 @@ describe('deferredVanished', () => {
     now += 61_000;
     expect(asks.get(expired)?.state).toBe('expired');
     expect(deferredVanished(asks, expired)).toEqual({ kind: 'stale' });
+  });
+});
+
+/**
+ * Запрос хука панели пропал из сводки. Хук видел ответ в окне — сообщение
+ * закрывается «✅ Отвечено на компьютере» в ближайшую сверку; иначе прежнее
+ * «не актуально» после паузы. Сбой справки — тоже прежнее поведение.
+ */
+describe('relayVanished', () => {
+  it('отпущен с причиной pc — onComputer с моментом; иначе, без записи или сбой — stale', () => {
+    const ended = new Map([
+      ['pc', { by: 'pc' as const, at: 7 }],
+      ['other', { by: 'elsewhere' as const, at: 8 }],
+    ]);
+    const of = (id: string) => ended.get(id);
+    expect(relayVanished(of, 'pc')).toEqual({ kind: 'onComputer', at: 7 });
+    expect(relayVanished(of, 'other')).toEqual({ kind: 'stale' });
+    expect(relayVanished(of, 'none')).toEqual({ kind: 'stale' });
+    expect(relayVanished(undefined, 'pc')).toEqual({ kind: 'stale' });
+    expect(
+      relayVanished(() => {
+        throw new Error('relay down');
+      }, 'pc'),
+    ).toEqual({ kind: 'stale' });
   });
 });

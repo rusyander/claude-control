@@ -17,21 +17,23 @@ function versionPrice(
   model: string,
   spec: HopPriceSpec,
   at: number,
+  promptTokens: number,
 ): { price: ModelPricing; version: string } | undefined {
   const name = model.toLowerCase();
   // Шлюз назвал цену своей модели точно — она точнее общего прайса (как в ядре и панели).
   const declared =
     spec.declared && Object.hasOwn(spec.declared, name) ? spec.declared[name] : undefined;
   if (declared) return { price: declared, version: `declared:${name}` };
-  const entry = findEntry(model, spec.entries ?? BUILT_IN_ENTRIES, at);
+  const entry = findEntry(model, spec.entries ?? BUILT_IN_ENTRIES, at, promptTokens);
   return entry ? { price: entry.price, version: versionLabel(entry) } : undefined;
 }
 
-/** У одной модели строки прайса делятся датами (вводная цена) — дата входит в имя версии. */
+/** Даты строки (смена цены по расписанию) и ступень по размеру запроса — в имени версии, как в ядре. */
 function versionLabel(entry: PricingEntry): string {
-  if (entry.from) return `${entry.id}@${entry.from}`;
-  if (entry.until) return `${entry.id}..${entry.until}`;
-  return entry.id;
+  const tier = entry.promptAbove !== undefined ? `>${entry.promptAbove}` : '';
+  if (entry.from) return `${entry.id}@${entry.from}${tier}`;
+  if (entry.until) return `${entry.id}..${entry.until}${tier}`;
+  return `${entry.id}${tier}`;
 }
 
 export function hopPriceOf(
@@ -49,7 +51,9 @@ export function hopPriceOf(
   if (unit === 'gpu-time') return { money: null, reason: 'gpu-time' };
   if (unit === 'none') return { money: null, reason: 'no-price' };
   if (model === 'unknown') return { money: null, reason: 'unknown-model' };
-  const found = versionPrice(model, spec, at);
+  // Звено считает каждый ответ верха отдельно (`spend.add` на ответ): это один вызов API, и его
+  // размер выбирает ступень цены — так же, как `priceOf` ядра.
+  const found = versionPrice(model, spec, at, usage.input + usage.cacheRead + usage.cacheWrite);
   if (!found) return { money: null, reason: 'unknown-price' };
   const money = costOf(found.price, {
     input: usage.input,

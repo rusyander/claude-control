@@ -21,8 +21,10 @@ import { kitEn } from './kit/en.ts';
 import { sandboxPromptsEn } from './sandbox-prompts/en.ts';
 import { telegramAnswersEn } from './telegram-answers/en.ts';
 import { telegramCardEn } from './telegram-card/en.ts';
+import { extraConnectionsEn } from './extra-connections/en.ts';
 import { deferredAsksEn } from './deferred-asks/en.ts';
 import { phoneSigningEn } from './phone-signing/en.ts';
+import { workVolumeEn } from './work-volume/en.ts';
 import { turnTrailEn } from './turn-trail/en.ts';
 import { agentTreeEn } from './agent-tree/en.ts';
 import { coreTimelineEn } from './core-timeline/en.ts';
@@ -56,10 +58,12 @@ export const en: TranslationSchema = {
   mascot: mascotEn,
   telegramAnswers: telegramAnswersEn,
   telegramCard: telegramCardEn,
+  extraConnections: extraConnectionsEn,
   usageLimits: usageLimitsEn,
   devRestart: devRestartEn,
   deferredAsks: deferredAsksEn,
   phoneSigning: phoneSigningEn,
+  workVolume: workVolumeEn,
   turnTrail: turnTrailEn,
   agentTree: agentTreeEn,
   coreTimeline: coreTimelineEn,
@@ -1341,9 +1345,13 @@ export const en: TranslationSchema = {
     answerRefusedForChild: 'Answer for “{{title}}” was not accepted: {{message}}',
     pickOption: 'Answer with this option',
     permissionTitle: 'The agent needs permission',
-    permissionGuard: 'Backend guard: {{reason}}',
-    permissionGuardMatch: 'Matched: {{match}}',
+    permissionGuardTitle: 'The backend guard recognised in this call:',
+    permissionGuardCwd: 'Folder:',
+    permissionGuardOneRun:
+      'Allow opens one run of exactly this call — the next identical call asks again.',
+    permissionGuardCall: 'The whole call',
     permissionGuardRules: {
+      'guard-config': 'the call touches the guard settings themselves',
       'prod-target': 'the command targets production',
       'sql-drop': 'dropping a table, database or schema',
       'sql-truncate': 'emptying a table',
@@ -1368,7 +1376,7 @@ export const en: TranslationSchema = {
     deny: 'Deny',
     model: 'Model',
     modelHint: 'Model for this conversation. Empty — as set in Settings.',
-    modelClaudeDefault: 'Opus 4.8 (1M)',
+    modelClaudeDefault: 'Default model',
     modelCliDefault: 'CLI default',
     effort: 'Thinking effort',
     effortAuto: 'default',
@@ -3065,7 +3073,7 @@ export const en: TranslationSchema = {
       'best-effort': 'Warn and leave the decision to you.',
     },
     modeRequiredWarning:
-      'With the AgentDeck core off the gateway is closed, and a CLI pointed at it is left without a model: it gets a connection refusal instead of quietly going to the cloud.',
+      'If the AgentDeck core is off, the gateway is closed, and a CLI pointed at it is left without a model: it gets a connection refusal instead of quietly going to the cloud.',
     budgetLabel: 'Key budget, $',
     budgetHint: 'Type the number from the admin console. Zero — do not track.',
     budgetManual: 'The contour exposes no route for the remainder — the number is typed by hand.',
@@ -3171,7 +3179,7 @@ export const en: TranslationSchema = {
     toolShimDropped:
       'Requests with tools dropped: {{count}}. The shim is off and this contour does not accept a tools field — the agent was left without hands. The “Tool shim” switch on the contour card turns it on.',
     toolShimTurns: 'turns with tools: {{turns}}',
-    toolShimCalls: '{{calls}} calls across {{requests}} requests with tools',
+    toolShimCalls: 'calls: {{calls}}, requests with tools: {{requests}}',
     toolShimClaimed_one:
       'In {{count}} turn the model described an action and called nothing: the answer looks fine, the work is missing.',
     toolShimClaimed_few:
@@ -4100,7 +4108,7 @@ export const en: TranslationSchema = {
     tabsLabel: 'Settings sections',
     tab_general: 'General',
     tabHint_general:
-      'Theme, accent, language, accessibility, the panel as an app and the editor project files open in.',
+      'Theme, accent, language, accessibility, the panel as an app, the editor project files open in, and the work volume for copies and temporary files.',
     tab_access: 'Access',
     tabHint_access:
       'The Claude Code account, where the panel takes access from, which configuration directory it reads and who it lets in from outside.',
@@ -4503,7 +4511,7 @@ export const en: TranslationSchema = {
       'Apply to all chats. A single chat can override them locally — the global settings stay unchanged.',
     chatModel: 'Default model',
     chatModelHint: 'Which model to use for new conversations.',
-    chatModelAuto: 'Whatever Claude picks (Opus 4.8, 1M)',
+    chatModelAuto: 'Whatever Claude picks',
     chatEffort: 'Default thinking effort',
     chatEffortHint: 'How deeply the agent reasons about the answer.',
     deliverToMr: 'Take tasks to a ready MR',
@@ -4640,6 +4648,8 @@ export const en: TranslationSchema = {
     pricingActions: 'Own price',
     pricingOwn: 'own price',
     pricingUntil: 'until {{date}}',
+    pricingPromptUpTo: 'prompt up to {{tokens}} tokens',
+    pricingPromptAbove: 'prompt over {{tokens}} tokens',
     pricing_input: 'Input',
     pricing_output: 'Output',
     pricing_cacheRead: 'Cache read',
@@ -6343,6 +6353,14 @@ export const en: TranslationSchema = {
       jiraProjectHint: 'Where new defects for failed cases are filed.',
       forgeRepo: 'Forge repository',
       forgeRepoHint: 'Fill in when it cannot be derived from the checked project origin.',
+      pin: {
+        jiraConnection: 'Jira connection',
+        confluenceConnection: 'Confluence connection',
+        forgeConnection: 'Forge connection',
+        auto: 'By the link, else the first connected',
+        hint: 'Which site the issues and pages of this link come from and where defects are filed. Changing it clears what was picked on the previous site.',
+        missing: '{{id}} — not in Settings',
+      },
       note: 'Note',
       noteHint: 'In your own words: what exactly lives here. Reaches the agent as is.',
       detach: 'Remove link',

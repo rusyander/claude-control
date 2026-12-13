@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Тесты: прогон по списку кейсов называет кейсы в архиве архивом",
+    "en": "Tests: a run by case list names archived cases as archived"
+  },
+  "summary": {
+    "ru": "Команда tests-cli run --case отказывала кейсу в архиве словами «Кейсов нет в проекте», хотя кейс лежит в файле группы и находится командой show. Теперь отказ называет такие кейсы отдельно.",
+    "en": "The tests-cli run --case command refused an archived case with \"no such cases in the project\", although the case sits in the group file and show finds it. The refusal now names such cases separately."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "tests-cli run --case с кейсом в архиве отвечает «Кейсы в архиве, прогон их не берёт: …», а «Кейсов нет в проекте» остаётся только для кейсов, которых в проекте действительно нет. Ничего не запускается, как и раньше.",
+        "en": "tests-cli run --case with an archived case answers \"archived cases, the run does not take them: …\", and \"no such cases in the project\" stays for cases that really are absent. Nothing is started, as before."
+      }
+    }
+  ]
+}

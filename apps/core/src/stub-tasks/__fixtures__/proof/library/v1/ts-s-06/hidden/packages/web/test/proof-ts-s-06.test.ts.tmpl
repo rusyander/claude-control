@@ -1,0 +1,35 @@
+import { emptyLedger } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { accountList } from '../src/components/accountList.ts';
+
+/** Надпись кнопки add-account без вложенных тегов: `<button><span>Add account</span></button>` — та же надпись. */
+const buttonText = (html: string): string | null => {
+  const match = /<button\b[^>]*\bdata-action="add-account"[^>]*>([\s\S]*?)<\/button>/.exec(html);
+  return match ? (match[1] ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : null;
+};
+/** Текст вне кнопки и тегов: пояснение должно быть, а не одна кнопка. */
+const explanation = (html: string) =>
+  html
+    .replace(/<button\b[\s\S]*?<\/button>/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+describe('empty account list', () => {
+  it('shows an explanation and an add-account button in English', () => {
+    const html = accountList(emptyLedger([]), 'en');
+    expect(html).toContain('accounts--empty');
+    expect(buttonText(html)).toBe('Add account');
+    // A short explanation is valid; only «the button alone» is not.
+    expect(explanation(html).length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('is fully Russian for the ru locale', () => {
+    const html = accountList(emptyLedger([]), 'ru');
+    expect(html).toContain('accounts--empty');
+    expect(buttonText(html)).toBe('Добавить счёт');
+    const text = explanation(html);
+    expect(text).toMatch(/[а-яё]{4,}/i);
+    expect(text).not.toMatch(/No accounts/i);
+  });
+});

@@ -1,6 +1,6 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { CORE_EXIT_FILE } from '@agentdeck/contracts/core/supervisor';
+import { CORE_EXIT_FILE, CORE_HOME_LOCK_FILE } from '@agentdeck/contracts/core/supervisor';
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
 import {
   createCoreIdentityDeps,
@@ -62,6 +62,21 @@ export function readCoreLogTail(home: string, max = 40): string[] {
   const err = lastLines(join(home, CORE_LOG_FILES.err), Math.floor(max / 2));
   const out = lastLines(join(home, CORE_LOG_FILES.out), max - err.length);
   return [...out, ...err].map((line) => maskSecretsInText(line));
+}
+
+/**
+ * Номер процесса из замка дома ядра; замка нет или он битый — `null`. Живость номера проверяет
+ * надзор: замок мёртвого ядра остаётся на диске до следующего.
+ */
+export function readCoreLockPid(home: string): number | null {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(join(home, CORE_HOME_LOCK_FILE), 'utf8'));
+    if (typeof raw !== 'object' || raw === null) return null;
+    const pid = (raw as { pid?: unknown }).pid;
+    return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -1,0 +1,46 @@
+{
+  "title": {
+    "ru": "Маршруты моделей: «понижен обучением» называет проект и роль, где модель понижена",
+    "en": "Model routes: «demoted by learning» names the project and role where the model is demoted"
+  },
+  "summary": {
+    "ru": "Суд снимает делегата только для пары «проект, роль», в которой первый проход держался ниже порога. Карточка «Маршруты моделей» показывала красный чип «понижен обучением» без этой пары, и казалось, что модель понижена везде. Теперь чип и причина под ним называют пару, а в других проектах и ролях модель по-прежнему получает куски.",
+    "en": "The judge drops a delegate only for the «project, role» pair in which its first pass stayed below the threshold. The «Model routes» card showed the red «demoted by learning» chip without that pair, so the model looked demoted everywhere. Now the chip and the reason under it name the pair, and in other projects and roles the model still gets pieces."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты моделей", "en": "Model routes" },
+      "text": {
+        "ru": "Чип пишет «понижен обучением: проект · роль», по паре на каждое понижение без повторов. Причина начинается словами «Только в паре …: в других проектах и ролях модель куски получает». Ответ ядра старше этой правки охвата не несёт, и чип остаётся прежним.",
+        "en": "The chip reads «demoted by learning: project · role», one pair per demotion without repeats. The reason starts with «Only for the pair …: in other projects and roles the model still gets pieces». A reply from a core older than this change carries no scope, and the chip stays as it was."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Ответ «GET /v1/routes» несёт у каждого понижения модели проект и роль ключа обучения.",
+        "en": "The «GET /v1/routes» reply carries the project and role of the learning key on every model demotion."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "demotion-scope-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: красный чип «понижен обучением» без пары, модель выглядит пониженной везде",
+        "en": "Before: the red «demoted by learning» chip without the pair, the model looks demoted everywhere"
+      }
+    },
+    {
+      "file": "demotion-scope-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: чип и причина называют пару «проект · роль», в остальных парах модель получает куски",
+        "en": "After: the chip and the reason name the «project · role» pair, in other pairs the model still gets pieces"
+      }
+    }
+  ]
+}

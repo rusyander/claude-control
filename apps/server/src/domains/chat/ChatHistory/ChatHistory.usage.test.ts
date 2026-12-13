@@ -50,7 +50,7 @@ describe('readChatMessages — расход шага', () => {
         timestamp: '2026-07-18T10:00:05.000Z',
         message: {
           role: 'assistant',
-          model: 'claude-opus-4-8',
+          model: 'claude-opus-5-5',
           content: [{ type: 'text', text: 'готово' }],
           usage: {
             input_tokens: 12,
@@ -71,7 +71,7 @@ describe('readChatMessages — расход шага', () => {
       cacheRead: 5600,
       cacheCreation: 780,
       cacheCreation1h: undefined,
-      model: 'claude-opus-4-8',
+      model: 'claude-opus-5-5',
     });
   });
 
@@ -84,7 +84,7 @@ describe('readChatMessages — расход шага', () => {
         timestamp: '2026-07-18T10:00:05.000Z',
         message: {
           role: 'assistant',
-          model: 'claude-opus-4-8',
+          model: 'claude-opus-5-5',
           content: [{ type: 'text', text: 'готово' }],
           usage: {
             input_tokens: 0,
@@ -140,7 +140,7 @@ describe('readChatMessages — расход шага', () => {
       message: {
         id: 'msg_1',
         role: 'assistant',
-        model: 'claude-opus-4-8',
+        model: 'claude-opus-5-5',
         content: [block],
         usage,
       },
@@ -174,7 +174,7 @@ describe('readChatMessages — расход шага', () => {
         timestamp: '2026-07-18T10:00:05.000Z',
         message: {
           role: 'assistant',
-          model: 'claude-opus-4-8',
+          model: 'claude-opus-5-5',
           content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }],
           usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3 },
         },
@@ -185,7 +185,7 @@ describe('readChatMessages — расход шага', () => {
         timestamp: '2026-07-18T10:00:09.000Z',
         message: {
           role: 'assistant',
-          model: 'claude-haiku-4-5',
+          model: 'claude-haiku-5-5',
           content: [{ type: 'text', text: 'вот список' }],
           usage: { input_tokens: 40, output_tokens: 50, cache_read_input_tokens: 60 },
         },
@@ -195,8 +195,8 @@ describe('readChatMessages — расход шага', () => {
     const page = await readChatMessages(projectsDir, 's');
 
     expect(page.messages[1]?.usage?.output).toBe(2);
-    expect(page.messages[1]?.usage?.model).toBe('claude-opus-4-8');
+    expect(page.messages[1]?.usage?.model).toBe('claude-opus-5-5');
     expect(page.messages[2]?.usage?.output).toBe(50);
-    expect(page.messages[2]?.usage?.model).toBe('claude-haiku-4-5');
+    expect(page.messages[2]?.usage?.model).toBe('claude-haiku-5-5');
   });
 });

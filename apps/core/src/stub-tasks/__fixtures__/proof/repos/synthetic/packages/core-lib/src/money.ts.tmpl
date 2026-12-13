@@ -1,0 +1,54 @@
+import { currencyOf, type CurrencyCode } from './currency.ts';
+import { LedgerError } from './errors.ts';
+
+/**
+ * An amount in minor units (cents) of one currency. Integers only: floating point never
+ * touches stored money.
+ */
+export interface Money {
+  // TODO(proof:rename-amount-minor): rename `amountMinor` to `minor` across every package.
+  amountMinor: number;
+  currency: CurrencyCode;
+}
+
+export function money(amountMinor: number, currency: CurrencyCode): Money {
+  if (!Number.isSafeInteger(amountMinor)) {
+    throw new LedgerError('invalid-amount', `amount must be a safe integer, got ${amountMinor}`);
+  }
+  return { amountMinor, currency };
+}
+
+function sameCurrency(a: Money, b: Money): void {
+  if (a.currency !== b.currency) {
+    throw new LedgerError('currency-mismatch', `${a.currency} and ${b.currency} do not mix`);
+  }
+}
+
+export function addMoney(a: Money, b: Money): Money {
+  sameCurrency(a, b);
+  return money(a.amountMinor + b.amountMinor, a.currency);
+}
+
+export function subtractMoney(a: Money, b: Money): Money {
+  sameCurrency(a, b);
+  return money(a.amountMinor - b.amountMinor, a.currency);
+}
+
+/** Multiplies by a rate (interest, a split share); the result is rounded half away from zero. */
+export function multiplyMoney(a: Money, factor: number): Money {
+  // TODO(proof:money-bankers-rounding): use banker's rounding for statement interest.
+  const raw = a.amountMinor * factor;
+  const rounded = Math.sign(raw) * Math.round(Math.abs(raw));
+  return money(rounded === 0 ? 0 : rounded, a.currency);
+}
+
+/** `12345 EUR` → `€123.45`; negative amounts keep the sign in front of the symbol. */
+export function formatAmount(m: Money): string {
+  const currency = currencyOf(m.currency);
+  const sign = m.amountMinor < 0 ? '-' : '';
+  const abs = Math.abs(m.amountMinor);
+  const scale = 10 ** currency.minorUnits;
+  const whole = Math.floor(abs / scale);
+  const fraction = String(abs % scale).padStart(currency.minorUnits, '0');
+  return `${sign}${currency.symbol}${whole}.${fraction}`;
+}

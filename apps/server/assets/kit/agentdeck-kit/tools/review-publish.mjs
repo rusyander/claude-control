@@ -10,12 +10,16 @@
 // a bold one-line thesis, `**Where:** path:start-end` equal to the anchor) and `F-NN.pos.json` (`position`
 // for create_merge_request_thread, plus the GitHub form), and `manifest.json`. A site outside the diff is
 // re-anchored to its shown part or the first shown «other sites» entry (the card's `**Where:**` rewritten to
-// match); none shown → `outside`, it goes to the summary note. «same as F-NN» folds into F-NN. Scaffolding
-// words are stripped where the rewrite is safe and FLAGGED where it needs a sentence rewritten — the
-// orchestrator edits only the flagged lines (exit 4 while flags remain; a rerun after the edits is not
-// needed — edit the card files in place).
-// index writes the summary-note draft: verdict and praise from the report, outside-diff sites, the finding
-// list by severity linked to the `**Thread:**` URLs review-sync wrote into the report.
+// match); none shown → `outside`, it goes to the summary note. Past 3 plain 🟢 beside any 🔴/🟡/❓ the 🟢
+// go to the summary note too (`note`). «same as F-NN» folds into F-NN. Scaffolding words, local paths and
+// cross-references to another finding are stripped where the rewrite is safe and FLAGGED where it needs a
+// sentence rewritten — the orchestrator edits only the flagged lines (exit 4 while flags remain; a rerun
+// after the edits is not needed — edit the card files in place).
+// index writes the summary-note draft: verdict, the report's coverage line (review-publish-guard refuses a
+// "no blocking" note without one), outside-diff findings whole in `<details>`, praise, and the finding list
+// by severity linked to the `**Thread:**` URLs review-sync wrote into the report; folded 🟢 in `<details>`.
+// This tool holds no forge client: it writes files only. Posting, dedupe and read-back belong to the core
+// publisher in a core session (its forge MCP only reads there), else to the forge calls `prepare` prints.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -25,6 +29,7 @@ const LABEL = { '🔴': 'blocking', '🟡': 'before merge', '🟢': 'nit', '❓'
 const SEV_ORDER = ['🔴', '🟡', '❓', '🟢'];
 // Review-only fields: the author reads the card, not the review's bookkeeping.
 const DROP_FIELD = /^\s*-\s+\*\*(Status|Axis|Thread|Synced):\*\*/;
+const GREEN_THREADS_MAX = 3;
 const FOLD = /^same as\s+(F-\d+)\s*[:.,—-]?\s*/i;
 const OTHER_SITES = /\(other sites:\s*([^)]*)\)/;
 
@@ -35,17 +40,34 @@ export const SCRUB = [
   [/\s*`?--label claude\.ephemeral=1`?/g, ''],
   [/\s*--rm --label claude\.ephemeral=1/g, ' --rm'],
 ];
-/** Left for a human-grade rewrite: the sentence around them must change, not one word. */
+/**
+ * Left for a human-grade rewrite: the sentence around them must change, not one word. The third field says the
+ * flag also reads a fenced block: quoted output keeps its words, but a local path in it still leaks.
+ */
 export const FLAGS = [
   [/\bL[0-4]\b/, 'rung label'],
-  [/zz_lane[\w.-]*|\bprobe\d*\.mjs\b/i, 'probe file name'],
+  [/\bzz_[\w.-]*|\bprobe[\w.-]*\.(?:mjs|cjs|js|py|go|sh|ps1)\b/i, 'probe file name', true],
   [/\bclone\b/i, '«clone» — say «the branch» / «the head»'],
-  [/scratch/i, 'scratch dir'],
-  [/claude\.ephemeral/, 'container label'],
+  [/scratch/i, 'scratch dir', true],
+  [
+    /(?<![A-Za-z])[A-Za-z]:[\\/]|\/c\/Users\/|AppData|\.agent\//i,
+    'local path or working file',
+    true,
+  ],
+  [/claude\.ephemeral/, 'container label', true],
   // `I` case-sensitive and not `I/O`; the rest lowercase as prose writes them
   [/\b(?:I(?![/\w])|I'm|I've|me|my|mine)\b/, 'first person'],
   [/\b(?:lane|prover|brief)s?\b/i, 'review machinery'],
+  [
+    /(?<![\w-])M\d{2,3}(?:\.\d+)?(?!\w)/,
+    'merge id left (Mxx): the reader has no such number',
+    true,
+  ],
+  [/\(MR description\)[^\n]*\(MR description\)/i, 'doubled citation'],
 ];
+/** What stays visible to the flags inside a code span: everything else in one is code, not prose. */
+const LEAK_IN_CODE =
+  /\bzz_|\bprobe[\w.-]*\.(?:mjs|cjs|js|py|go|sh|ps1)\b|claude\.ephemeral|\bclone\b|scratch|(?<![A-Za-z])[A-Za-z]:[\\/]|\/c\/Users\/|AppData|\.agent\//i;
 
 const git = (repo, ...a) => {
   const r = spawnSync('git', ['-C', repo, ...a], {
@@ -196,15 +218,22 @@ function scrub(text) {
   for (const [re, to] of SCRUB) t = t.replace(re, to);
   return t;
 }
-function flagsOf(id, text) {
+export function flagsOf(id, text) {
   const out = [];
+  let fence = false;
   text.split('\n').forEach((line, i) => {
-    // code spans are code — except the scaffolding names, which stay visible to the flags
-    const bare = line.replace(/`[^`]*`/g, (s) =>
-      /zz_lane|probe\d*\.mjs|claude\.ephemeral|\bclone\b/i.test(s) ? s : '``',
-    );
-    for (const [re, what] of FLAGS)
-      if (re.test(bare)) out.push(`${id}.md:${i + 1} ${what} — ${line.trim().slice(0, 110)}`);
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fence = !fence;
+      return;
+    }
+    // code spans are code — except the scaffolding names and local paths, which stay visible to the flags
+    const scan = fence ? line : line.replace(/`[^`]*`/g, (c) => (LEAK_IN_CODE.test(c) ? c : '``'));
+    const say = (what) => out.push(`${id}.md:${i + 1} ${what} — ${line.trim().slice(0, 110)}`);
+    for (const [re, what, inFence] of FLAGS) if ((!fence || inFence) && re.test(scan)) say(what);
+    // A thread is read alone: another finding's number points at nothing the reader has.
+    const other =
+      id !== 'index' && [...scan.matchAll(/(?<![\w-])F-\d+(?!\d)/g)].find((m) => m[0] !== id);
+    if (other) say(`cross-reference ${other[0]} — name the place or repeat the fact`);
   });
   return out;
 }
@@ -327,6 +356,13 @@ function prepare(o) {
   const manifest = [];
   const flags = [];
   const bodies = new Map();
+  // One thread per finding is the rule; past this many 🟢 beside a 🔴, 🟡 or ❓ they go out as one folded list in
+  // the summary note, since a thread per nit buries the findings that matter. With nothing to bury every 🟢
+  // keeps its thread.
+  const live = findings.filter((x) => !x.foldedInto);
+  const foldGreens =
+    live.some((x) => x.sev !== '🟢') &&
+    live.filter((x) => x.sev === '🟢' && !x.sec).length > GREEN_THREADS_MAX;
   for (const f of findings) if (!f.foldedInto) bodies.set(f.id, cardOf(f));
   for (const f of findings.filter((x) => x.foldedInto)) {
     const target = bodies.get(f.foldedInto);
@@ -348,7 +384,8 @@ function prepare(o) {
     const places = whereLine ? placesOf(whereLine[2]) : [];
     let pos = null;
     let reanchored = false;
-    for (const [i, p] of places.entries()) {
+    const inNote = foldGreens && f.sev === '🟢' && !f.sec;
+    for (const [i, p] of inNote ? [] : places.entries()) {
       pos = tryPos(p.file, p.from, p.to);
       if (pos) {
         reanchored = i > 0 || pos.from !== p.from || pos.to !== p.to;
@@ -359,7 +396,16 @@ function prepare(o) {
       const main = places[0];
       const at = `${pos.file}:${pos.from}${pos.to > pos.from ? `-${pos.to}` : ''}`;
       const paren = whereLine[2].match(OTHER_SITES);
-      const others = [`\`${main.text}\``, ...(paren ? [paren[1]] : [])].join(', ');
+      // The place the thread sits on leaves the list, being named right before it. A range cut down to the
+      // shown lines stays: it names lines the anchor does not.
+      const isChosen = (e) => {
+        const c = e.replace(/`/g, '').match(/^(.*?):(\d+)(?:[-–](\d+))?$/);
+        return (
+          c && (!c[1] || c[1] === pos.file) && +c[2] === pos.from && +(c[3] ?? c[2]) === pos.to
+        );
+      };
+      const rest = paren ? paren[1].split(/,\s*/).filter((e) => !isChosen(e)) : [];
+      const others = [`\`${main.text}\``, ...rest].join(', ');
       text = text.replace(
         whereLine[0],
         `${whereLine[1] ?? ''}**Where:** \`${at}\` (other sites: ${others})`,
@@ -377,7 +423,7 @@ function prepare(o) {
       id: f.id,
       sev: f.sev,
       sec: f.sec,
-      kind: pos ? 'thread' : 'outside',
+      kind: pos ? 'thread' : inNote ? 'note' : 'outside',
       body: `${f.id}.md`,
       ...(pos
         ? { position: `${f.id}.pos.json`, anchor: `${pos.file}:${pos.from}-${pos.to}`, reanchored }
@@ -398,7 +444,7 @@ function prepare(o) {
   }
   const count = (k) => manifest.filter((m) => m.kind === k).length;
   console.log(
-    `\n${count('thread')} thread card(s), ${count('outside')} outside the diff, ${count('folded')} folded → ${path.join(o.out, 'manifest.json')}`,
+    `\n${count('thread')} thread card(s), ${count('outside')} outside the diff, ${count('note')} 🟢 in the summary note, ${count('folded')} folded → ${path.join(o.out, 'manifest.json')}`,
   );
   if (flags.length) {
     console.log(
@@ -430,6 +476,45 @@ function index(o) {
   const findings = parseReport(text).filter((f) => !f.foldedInto);
   const man =
     o.manifest && existsSync(o.manifest) ? JSON.parse(readFileSync(o.manifest, 'utf8')).cards : [];
+  const byId = new Map(man.map((m) => [m.id, m]));
+  const cardText = (id) => {
+    const m = byId.get(id);
+    try {
+      return m?.body
+        ? readFileSync(path.join(path.dirname(o.manifest), m.body), 'utf8').trim()
+        : null;
+    } catch {
+      return null;
+    }
+  };
+  // The card is what goes out and what FLAGS asked to rewrite, so it outranks the report's heading.
+  const headOf = (f) =>
+    plain(
+      cardText(f.id)
+        ?.split('\n')[0]
+        .replace(/^.*?(?<![\w-])F-\d+\s+/, '') || f.thesis,
+    );
+  const noteRow = (f) => {
+    const card = cardText(f.id);
+    const more =
+      f.nit && card
+        ? card
+            .split('\n')
+            .slice(1)
+            .filter((l) => l.trim() && !l.includes('**Where:**'))
+        : [];
+    const where = card?.match(/\*\*Where:\*\*\s+(.+)/)?.[1] ?? f.where;
+    return `- ${f.id} — ${[headOf(f), ...more].join(' ')}${where ? ` — ${where}` : ''}`;
+  };
+  // Whether a thread already sits on the MR is the core publisher's to know (it posts and reads back);
+  // the session's forge access only reads, so the row says what the report holds.
+  const threadRow = (f) => {
+    const sec = f.sec ? ' 🔵' : '';
+    if (f.thread) return `- [${f.id}](${f.thread})${sec} — ${headOf(f)}`;
+    if (byId.get(f.id)?.kind === 'outside')
+      return `- ${f.id}${sec} — ${headOf(f)} (outside the diff, in full above)`;
+    return `- ${f.id}${sec} — ${headOf(f)} (no thread in the report — run review-sync --write first)`;
+  };
   const outside = man.filter((m) => m.kind === 'outside');
   const re = man.filter((m) => m.reanchored);
   const count = (s) => findings.filter((f) => f.sev === s).length;
@@ -442,16 +527,34 @@ function index(o) {
   if (verdict) lines.push(`**Verdict.** ${verdict}`, '');
   const checked = text.match(/^\*\*Verified:\*\*\s*(.+)$/m)?.[1];
   if (checked) lines.push(`**What was checked.** ${scrub(checked)}`, '');
-  if (outside.length || re.length) {
-    lines.push('**Outside the diff.**');
-    for (const m of outside)
+  // review-publish-guard refuses a "no blocking" note with no coverage line.
+  const coverage =
+    text.match(/^\*\*Coverage:\*\*.*$/m)?.[0] ??
+    text.match(/^\*\*Ledger:\*\*.*$/m)?.[0]?.replace(/ · lanes \d+.*$/, '');
+  if (coverage) lines.push(scrub(coverage), '');
+  if (outside.length) {
+    lines.push(
+      '**Outside the diff.** No thread can be pinned to these lines, so the whole finding is here.',
+      '',
+    );
+    for (const m of outside) {
+      const f = findings.find((x) => x.id === m.id);
       lines.push(
-        `- ${m.id} — \`${m.site}\`: no thread can be pinned to the line, the whole finding is here.`,
+        `<details><summary>${m.sev} ${m.id} — ${f ? headOf(f) : m.site}</summary>`,
+        '',
+        cardText(m.id) ?? `\`${m.site}\``,
+        '',
+        '</details>',
+        '',
       );
-    for (const m of re)
-      lines.push(
-        `- ${m.id} — root outside the shown lines; thread pinned to \`${m.anchor}\`, the original site named in it.`,
-      );
+    }
+  }
+  if (re.length) {
+    lines.push(
+      '**Thread near the root.** The root is outside the shown lines; the original site is named in the thread itself.',
+      '',
+    );
+    for (const m of re) lines.push(`- ${m.id} — thread pinned to \`${m.anchor}\`.`);
     lines.push('');
   }
   const good = sectionOf(text, 'Done well');
@@ -467,15 +570,19 @@ function index(o) {
   lines.push('**Findings.**', '');
   for (const s of SEV_ORDER) {
     const list = findings.filter((f) => f.sev === s);
-    if (!list.length) continue;
-    lines.push(`${s} ${s === '🟢' ? "nits, at the author's discretion" : LABEL[s]}`);
-    for (const f of list) {
-      const short = plain(clause(f.thesis)[0]).slice(0, 110);
+    const folded = list.filter((f) => byId.get(f.id)?.kind === 'note');
+    const rows = list.filter((f) => byId.get(f.id)?.kind !== 'note');
+    const label = s === '🟢' ? "nits, at the author's discretion" : LABEL[s];
+    if (rows.length) lines.push(`${s} ${label}`, ...rows.map(threadRow), '');
+    if (folded.length)
       lines.push(
-        `- ${f.id}${f.sec ? ' 🔵' : ''} ${f.thread ? `[${short}](${f.thread})` : `${short} (no thread in the report — run review-sync --write first)`}`,
+        `<details><summary>${s} ${label} — ${folded.length}</summary>`,
+        '',
+        ...folded.map(noteRow),
+        '',
+        '</details>',
+        '',
       );
-    }
-    lines.push('');
   }
   const body = lines.join('\n').trimEnd() + '\n';
   writeFileSync(o.out, body);

@@ -7,7 +7,13 @@ import { writeFileAtomic } from '../../platform/safe-io/atomic-write.ts';
 import { listDir, readBytesSync } from '../../platform/safe-io/files.ts';
 import { defaultRoleOf } from '../tier-ladder.ts';
 import { learnFrom, samplesOfJournal } from './derive.ts';
-import type { JournalSamples, LearnedCache, LearnedReset, LearnedTable } from './learned.types.ts';
+import type {
+  JournalSamples,
+  LearnOptions,
+  LearnedCache,
+  LearnedReset,
+  LearnedTable,
+} from './learned.types.ts';
 
 /**
  * Выученное с диска: законченные журналы `<home>/tasks/*`, кэш их вкладов в
@@ -72,18 +78,19 @@ const writeResets = (path: string, resets: Record<string, LearnedReset>): void =
   );
 
 /**
- * Версия кэша: v2 поднимается (`upcastLearnedCache`), другая (старее) — кэш пересобирается из
- * журналов, вклады старой формы не читаются.
+ * Версия кэша: v2 поднимается (`upcastLearnedCache`), другая — кэш пересобирается из журналов,
+ * вклады старой формы не читаются. v3 (этап 11) пересобирается нарочно: его пробы без руки, и
+ * пониженные остались бы в кольце потолка (ref B1); модель, версию CLI и переделку знает журнал.
  */
-const LEARNED_CACHE_VERSION = 3;
+export const LEARNED_CACHE_VERSION = 4;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * Кэш v2 → v3 (этап 11): ключ шага получает роль вида шага (`defaultRoleOf`), проба первого
- * прохода — `null` (v2 её не снимал), сбросов нет; строки и числа вклада те же. v3 — как есть.
- * Чужая форма — `null` (кэш пересобирается из журналов).
+ * Кэш v2 → v4 (этап 11): ключ шага получает роль вида шага (`defaultRoleOf`), проба первого
+ * прохода — `null` (v2 её не снимал, поднимать нечего), сбросов нет; строки и числа вклада те же.
+ * v4 — как есть. v3 и чужая форма — `null` (кэш пересобирается из журналов).
  */
 export function upcastLearnedCache(parsed: unknown): LearnedCache | null {
   if (!isRecord(parsed) || !isRecord(parsed.journals)) return null;
@@ -107,7 +114,7 @@ export function upcastLearnedCache(parsed: unknown): LearnedCache | null {
   return { version: LEARNED_CACHE_VERSION, journals, resets: {} };
 }
 
-/** Кэш с диска; `raised` — прочитан кэш старой версии (v2): его стоит переписать как v3. */
+/** Кэш с диска; `raised` — прочитан кэш старой версии (v2): его стоит переписать как v4. */
 function readCacheOf(path: string): { cache: LearnedCache; raised: boolean } {
   const empty: LearnedCache = { version: LEARNED_CACHE_VERSION, journals: {}, resets: {} };
   const read = readBytesSync(path);
@@ -115,6 +122,10 @@ function readCacheOf(path: string): { cache: LearnedCache; raised: boolean } {
   try {
     const parsed: unknown = JSON.parse(read.value.toString('utf8'));
     const cache = upcastLearnedCache(parsed);
+    // Кэш v3 пересобирается, но сбросы, которые он ещё мог нести, переносятся (`readLearned`):
+    // вклады — из журналов, сброс человека — не терять.
+    if (!cache && isRecord(parsed) && parsed.version === 3 && isRecord(parsed.resets))
+      return { cache: { ...empty, resets: parsed.resets as LearnedCache['resets'] }, raised: true };
     if (!cache) return { cache: empty, raised: false };
     return { cache, raised: isRecord(parsed) && parsed.version !== LEARNED_CACHE_VERSION };
   } catch {
@@ -151,7 +162,11 @@ function rederive(paths: LearnedPaths, taskId: string): JournalSamples | null {
   }
 }
 
-export function readLearned(paths: LearnedPaths): Promise<Fact<LearnedTable>> {
+/** `options.capabilityOf` — нынешняя таблица классов: класс проб без записи выводится при сборке. */
+export function readLearned(
+  paths: LearnedPaths,
+  options: LearnOptions = {},
+): Promise<Fact<LearnedTable>> {
   return readFact('durations.learned', () => {
     const listed = listDir(paths.tasksDir);
     if ('unknown' in listed) throw new Error(listed.unknown);
@@ -204,6 +219,6 @@ export function readLearned(paths: LearnedPaths): Promise<Fact<LearnedTable>> {
     if (Object.keys(cache.journals).some((id) => !(id in kept))) changed = true;
     if (changed || carried.length > 0)
       writeCache(paths.cacheFile, { version: LEARNED_CACHE_VERSION, journals: kept, resets: {} });
-    return learnFrom(out, skipped, resets);
+    return learnFrom(out, skipped, resets, options);
   });
 }

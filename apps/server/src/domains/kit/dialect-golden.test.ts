@@ -135,6 +135,28 @@ const CASES: Case[] = [
       }),
   },
   {
+    // lane-xhigh inherits the session model and carries its reason (open path): the verdict is the question.
+    name: 'claude: Agent spawn with a stated reason → spawn-cost-guard',
+    event: 'pre',
+    payload: () =>
+      base('g-claude-agent-reason', {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Agent',
+        tool_input: { description: 'helper', subagent_type: 'lane-xhigh', prompt: SPAWN_PROMPT },
+      }),
+  },
+  {
+    // Sonnet by frontmatter: no verdict at all.
+    name: 'claude: Agent spawn on lane-high → silent',
+    event: 'pre',
+    payload: () =>
+      base('g-claude-agent-sonnet', {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Agent',
+        tool_input: { description: 'helper', subagent_type: 'lane-high', prompt: SPAWN_PROMPT },
+      }),
+  },
+  {
     name: 'claude: post-any Bash',
     event: 'post-any',
     payload: () =>
@@ -291,6 +313,12 @@ function runAll(): Record<string, string> {
         AGENTDECK_KIT_CLI: '',
         AGENTDECK_STEP_KIND: '',
         AGENTDECK_KIT_STATE: state,
+        // Model routing reads the machine: pin the session model, the env default and the settings dir.
+        ANTHROPIC_MODEL: 'opus',
+        CLAUDE_CODE_SUBAGENT_MODEL: '',
+        CLAUDE_CONFIG_DIR: state,
+        AGENTDECK_KIT_MODEL_ROUTING: '',
+        CLAUDE_MODEL_ROUTING: '',
       },
       timeout: 20_000,
     });
@@ -310,7 +338,14 @@ describe('кит: Claude Code и Codex отвечают как до диалек
     for (const name of Object.keys(golden)) expect(now[name], name).toBe(golden[name]);
     // Слепок, где всё пусто, ничего бы не держал: отказы и вопрос в нём есть.
     expect(golden['claude: sed -i → inline-edit-guard']).toMatch(/inline-edit-guard/);
-    expect(golden['claude: Agent spawn → spawn-cost-guard']).toMatch(/"permissionDecision":"ask"/);
+    // A top-tier spawn with no reason is refused, with a reason it asks, on a Sonnet lane it is silent.
+    expect(golden['claude: Agent spawn → spawn-cost-guard']).toMatch(
+      /"permissionDecision":"deny".*model-routing/,
+    );
+    expect(golden['claude: Agent spawn with a stated reason → spawn-cost-guard']).toMatch(
+      /"permissionDecision":"ask"/,
+    );
+    expect(golden['claude: Agent spawn on lane-high → silent']).toBe('');
     expect(golden['codex: spawn → ask turned deny']).toMatch(/Needs the user's yes first/);
     expect(golden['claude: stop after an edit with no check']).toMatch(/verify-at-stop/);
   });

@@ -1,0 +1,397 @@
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index c6ecefc..01f1d35 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -1,6 +1,6 @@
+ # Contributing
+ 
+-- Money is always an integer of minor units (`Money.amountMinor`); never a float in storage.
++- Money is always an integer of minor units (`Money.minor`); never a float in storage.
+ - `core-lib` has no runtime dependencies and no Node APIs: the web page bundles it.
+ - Every package keeps its tests in `test/`; a fix comes with a test that fails without it.
+ - User-visible text lives in the catalogs (`packages/web/src/i18n`, `packages/cli/src/messages.ts`),
+diff --git a/packages/api/src/handlers/transfers.ts b/packages/api/src/handlers/transfers.ts
+index 009f201..8aecd4f 100644
+--- a/packages/api/src/handlers/transfers.ts
++++ b/packages/api/src/handlers/transfers.ts
+@@ -11,16 +11,16 @@ import type { Store } from '../store.ts';
+ 
+ function parseTransfer(body: unknown): Transfer | string {
+   if (!isRecord(body)) return 'body must be a JSON object';
+-  const { from, to, amountMinor, currency, bookedOn, memo } = body;
++  const { from, to, minor, currency, bookedOn, memo } = body;
+   if (typeof from !== 'string' || typeof to !== 'string') return 'from and to are required';
+-  if (typeof amountMinor !== 'number') return 'amountMinor must be a number';
++  if (typeof minor !== 'number') return 'minor must be a number';
+   if (typeof currency !== 'string' || !isCurrencyCode(currency)) return 'unsupported currency';
+   if (typeof bookedOn !== 'string') return 'bookedOn is required';
+   try {
+     return {
+       from,
+       to,
+-      amount: money(amountMinor, currency),
++      amount: money(minor, currency),
+       bookedOn,
+       memo: typeof memo === 'string' ? memo : '',
+     };
+diff --git a/packages/api/test/accounts.test.ts b/packages/api/test/accounts.test.ts
+index 082b64d..55e1e14 100644
+--- a/packages/api/test/accounts.test.ts
++++ b/packages/api/test/accounts.test.ts
+@@ -47,7 +47,7 @@ describe('accounts API', () => {
+     const app = createApp([{ id: 'a', name: 'Cash', kind: 'cash', currency: 'USD', archived: false }]);
+     expect(app.handle(req('GET', '/accounts/a/balance')).body).toEqual({
+       accountId: 'a',
+-      balance: { amountMinor: 0, currency: 'USD' },
++      balance: { minor: 0, currency: 'USD' },
+       formatted: '$0.00',
+     });
+     expect(app.handle(req('GET', '/accounts/zz/balance')).status).toBe(404);
+diff --git a/packages/api/test/transfers.test.ts b/packages/api/test/transfers.test.ts
+index 854a5ed..4504f20 100644
+--- a/packages/api/test/transfers.test.ts
++++ b/packages/api/test/transfers.test.ts
+@@ -16,7 +16,7 @@ describe('transfers API', () => {
+   it('posts a transfer and moves the balances', () => {
+     const app = createApp(accounts);
+     const res = app.handle(
+-      post({ from: 'a', to: 'b', amountMinor: 1999, currency: 'EUR', bookedOn: '2026-04-01' }),
++      post({ from: 'a', to: 'b', minor: 1999, currency: 'EUR', bookedOn: '2026-04-01' }),
+     );
+     expect(res.status).toBe(201);
+     const balance = (id: string) =>
+@@ -29,14 +29,14 @@ describe('transfers API', () => {
+   it('rejects a malformed body with 400', () => {
+     const app = createApp(accounts);
+     expect(app.handle(post({ from: 'a' })).body).toEqual({ error: 'from and to are required' });
+-    expect(app.handle(post({ from: 'a', to: 'b', amountMinor: 1.5, currency: 'EUR', bookedOn: '2026-04-01' })).status).toBe(
++    expect(app.handle(post({ from: 'a', to: 'b', minor: 1.5, currency: 'EUR', bookedOn: '2026-04-01' })).status).toBe(
+       400,
+     );
+   });
+ 
+   it('returns every validation issue with 422', () => {
+     const app = createApp(accounts);
+-    const res = app.handle(post({ from: 'a', to: 'zz', amountMinor: 0, currency: 'EUR', bookedOn: '2026-04-31' }));
++    const res = app.handle(post({ from: 'a', to: 'zz', minor: 0, currency: 'EUR', bookedOn: '2026-04-31' }));
+     expect(res.status).toBe(422);
+     expect((res.body as { details: { field: string }[] }).details.map((d) => d.field)).toEqual([
+       'to',
+diff --git a/packages/cli/src/commands/report.ts b/packages/cli/src/commands/report.ts
+index 50e2712..e8b1b72 100644
+--- a/packages/cli/src/commands/report.ts
++++ b/packages/cli/src/commands/report.ts
+@@ -7,7 +7,7 @@ import { t } from '../messages.ts';
+ export function monthlyInflow(ledger: Ledger): Map<string, Money> {
+   const totals = new Map<string, Money>();
+   for (const entry of ledger.entries) {
+-    if (entry.amount.amountMinor <= 0) continue;
++    if (entry.amount.minor <= 0) continue;
+     const key = `${monthKey(entry.bookedOn)} ${entry.accountId}`;
+     const sum = totals.get(key) ?? money(0, entry.amount.currency);
+     totals.set(key, addMoney(sum, entry.amount));
+diff --git a/packages/cli/test/commands.test.ts b/packages/cli/test/commands.test.ts
+index 722b86d..20cddaf 100644
+--- a/packages/cli/test/commands.test.ts
++++ b/packages/cli/test/commands.test.ts
+@@ -62,8 +62,8 @@ describe('commands', () => {
+   it('reports monthly inflow per account', () => {
+     const out = reportCommand(seeded().ledger, parseArgs(['report', '--json']));
+     expect(JSON.parse(out)).toEqual({
+-      '2026-02 card': { amountMinor: 4000, currency: 'EUR' },
+-      '2026-03 cash': { amountMinor: 1525, currency: 'EUR' },
++      '2026-02 card': { minor: 4000, currency: 'EUR' },
++      '2026-03 cash': { minor: 1525, currency: 'EUR' },
+     });
+   });
+ });
+diff --git a/packages/core-lib/src/ledger.ts b/packages/core-lib/src/ledger.ts
+index 2f2c69b..87698d4 100644
+--- a/packages/core-lib/src/ledger.ts
++++ b/packages/core-lib/src/ledger.ts
+@@ -41,7 +41,7 @@ export function postTransfer(ledger: Ledger, transfer: Transfer, nextId: () => s
+   const debit: Entry = {
+     id: nextId(),
+     accountId: transfer.from,
+-    amount: money(-transfer.amount.amountMinor, transfer.amount.currency),
++    amount: money(-transfer.amount.minor, transfer.amount.currency),
+     bookedOn: transfer.bookedOn,
+     memo: transfer.memo,
+   };
+diff --git a/packages/core-lib/src/money.ts b/packages/core-lib/src/money.ts
+index 6aa42a6..eecbdb4 100644
+--- a/packages/core-lib/src/money.ts
++++ b/packages/core-lib/src/money.ts
+@@ -6,16 +6,15 @@ import { LedgerError } from './errors.ts';
+  * touches stored money.
+  */
+ export interface Money {
+-  // TODO(proof:rename-amount-minor): rename `amountMinor` to `minor` across every package.
+-  amountMinor: number;
++  minor: number;
+   currency: CurrencyCode;
+ }
+ 
+-export function money(amountMinor: number, currency: CurrencyCode): Money {
+-  if (!Number.isSafeInteger(amountMinor)) {
+-    throw new LedgerError('invalid-amount', `amount must be a safe integer, got ${amountMinor}`);
++export function money(minor: number, currency: CurrencyCode): Money {
++  if (!Number.isSafeInteger(minor)) {
++    throw new LedgerError('invalid-amount', `amount must be a safe integer, got ${minor}`);
+   }
+-  return { amountMinor, currency };
++  return { minor, currency };
+ }
+ 
+ function sameCurrency(a: Money, b: Money): void {
+@@ -26,18 +25,18 @@ function sameCurrency(a: Money, b: Money): void {
+ 
+ export function addMoney(a: Money, b: Money): Money {
+   sameCurrency(a, b);
+-  return money(a.amountMinor + b.amountMinor, a.currency);
++  return money(a.minor + b.minor, a.currency);
+ }
+ 
+ export function subtractMoney(a: Money, b: Money): Money {
+   sameCurrency(a, b);
+-  return money(a.amountMinor - b.amountMinor, a.currency);
++  return money(a.minor - b.minor, a.currency);
+ }
+ 
+ /** Multiplies by a rate (interest, a split share); the result is rounded half away from zero. */
+ export function multiplyMoney(a: Money, factor: number): Money {
+   // TODO(proof:money-bankers-rounding): use banker's rounding for statement interest.
+-  const raw = a.amountMinor * factor;
++  const raw = a.minor * factor;
+   const rounded = Math.sign(raw) * Math.round(Math.abs(raw));
+   return money(rounded === 0 ? 0 : rounded, a.currency);
+ }
+@@ -45,8 +44,8 @@ export function multiplyMoney(a: Money, factor: number): Money {
+ /** `12345 EUR` → `€123.45`; negative amounts keep the sign in front of the symbol. */
+ export function formatAmount(m: Money): string {
+   const currency = currencyOf(m.currency);
+-  const sign = m.amountMinor < 0 ? '-' : '';
+-  const abs = Math.abs(m.amountMinor);
++  const sign = m.minor < 0 ? '-' : '';
++  const abs = Math.abs(m.minor);
+   const scale = 10 ** currency.minorUnits;
+   const whole = Math.floor(abs / scale);
+   const fraction = String(abs % scale).padStart(currency.minorUnits, '0');
+diff --git a/packages/core-lib/src/validation.ts b/packages/core-lib/src/validation.ts
+index e6c2b9a..83bf465 100644
+--- a/packages/core-lib/src/validation.ts
++++ b/packages/core-lib/src/validation.ts
+@@ -18,7 +18,7 @@ export function validateTransfer(ledger: Ledger, transfer: Transfer): TransferIs
+   if (from?.archived) issues.push({ field: 'from', message: 'source account is archived' });
+   if (to?.archived) issues.push({ field: 'to', message: 'target account is archived' });
+   // TODO(proof:transfer-same-account): reject a transfer whose source and target are the same account.
+-  if (transfer.amount.amountMinor <= 0) {
++  if (transfer.amount.minor <= 0) {
+     issues.push({ field: 'amount', message: 'amount must be positive' });
+   }
+   if (from && from.currency !== transfer.amount.currency) {
+diff --git a/packages/core-lib/test/ledger.test.ts b/packages/core-lib/test/ledger.test.ts
+index ee64cf7..ba826bf 100644
+--- a/packages/core-lib/test/ledger.test.ts
++++ b/packages/core-lib/test/ledger.test.ts
+@@ -15,7 +15,7 @@ describe('ledger', () => {
+       { from: 'a1', to: 'a2', amount: money(2500, 'EUR'), bookedOn: '2026-03-01', memo: 'top up' },
+       () => ids.next(),
+     );
+-    expect(ledger.entries.map((e) => [e.id, e.accountId, e.amount.amountMinor])).toEqual([
++    expect(ledger.entries.map((e) => [e.id, e.accountId, e.amount.minor])).toEqual([
+       ['tx-0001', 'a1', -2500],
+       ['tx-0002', 'a2', 2500],
+     ]);
+diff --git a/packages/web/src/components/balanceBadge.ts b/packages/web/src/components/balanceBadge.ts
+index 65f096a..b43b1c9 100644
+--- a/packages/web/src/components/balanceBadge.ts
++++ b/packages/web/src/components/balanceBadge.ts
+@@ -3,7 +3,7 @@ import { translate, type Locale } from '../i18n/index.ts';
+ 
+ /** `€12.00` with a state class: `badge--positive` / `badge--negative` / `badge--zero`. */
+ export function balanceBadge(balance: Money, locale: Locale): string {
+-  const state = balance.amountMinor > 0 ? 'positive' : balance.amountMinor < 0 ? 'negative' : 'zero';
++  const state = balance.minor > 0 ? 'positive' : balance.minor < 0 ? 'negative' : 'zero';
+   const title = state === 'zero' ? '' : ` title="${translate(locale, `balance.${state}`)}"`;
+   return `<span class="badge badge--${state}"${title}>${formatAmount(balance)}</span>`;
+ }
+diff --git a/services/ledger/internal/httpapi/handler_test.go b/services/ledger/internal/httpapi/handler_test.go
+index 4c22f2f..6cbea76 100644
+--- a/services/ledger/internal/httpapi/handler_test.go
++++ b/services/ledger/internal/httpapi/handler_test.go
+@@ -11,8 +11,8 @@ import (
+ 
+ func fixture() []ledger.Entry {
+ 	return []ledger.Entry{
+-		{ID: "1", AccountID: "cash", Amount: ledger.Money{AmountMinor: -700, Currency: "EUR"}, BookedOn: "2026-03-01"},
+-		{ID: "2", AccountID: "card", Amount: ledger.Money{AmountMinor: 700, Currency: "EUR"}, BookedOn: "2026-03-01"},
++		{ID: "1", AccountID: "cash", Amount: ledger.Money{Minor: -700, Currency: "EUR"}, BookedOn: "2026-03-01"},
++		{ID: "2", AccountID: "card", Amount: ledger.Money{Minor: 700, Currency: "EUR"}, BookedOn: "2026-03-01"},
+ 	}
+ }
+ 
+@@ -42,7 +42,7 @@ func TestListBalances(t *testing.T) {
+ 
+ func TestOneBalance(t *testing.T) {
+ 	rec, body := get(t, New(fixture()), "/balances/card")
+-	if rec.Code != http.StatusOK || body["amountMinor"].(float64) != 700 {
++	if rec.Code != http.StatusOK || body["minor"].(float64) != 700 {
+ 		t.Fatalf("status %d body %v", rec.Code, body)
+ 	}
+ 	rec, _ = get(t, New(fixture()), "/balances/none")
+@@ -52,7 +52,7 @@ func TestOneBalance(t *testing.T) {
+ }
+ 
+ func TestMixedCurrencyIsServerError(t *testing.T) {
+-	entries := append(fixture(), ledger.Entry{ID: "3", AccountID: "cash", Amount: ledger.Money{AmountMinor: 1, Currency: "USD"}, BookedOn: "2026-03-02"})
++	entries := append(fixture(), ledger.Entry{ID: "3", AccountID: "cash", Amount: ledger.Money{Minor: 1, Currency: "USD"}, BookedOn: "2026-03-02"})
+ 	rec, body := get(t, New(entries), "/balances")
+ 	if rec.Code != http.StatusInternalServerError || body["error"] != "account cash mixes EUR and USD" {
+ 		t.Fatalf("status %d body %v", rec.Code, body)
+diff --git a/services/ledger/internal/ledger/balance.go b/services/ledger/internal/ledger/balance.go
+index 4539b54..0141a16 100644
+--- a/services/ledger/internal/ledger/balance.go
++++ b/services/ledger/internal/ledger/balance.go
+@@ -24,7 +24,7 @@ func Balances(entries []Entry) ([]Balance, error) {
+ 		if b.Currency != e.Amount.Currency {
+ 			return nil, fmt.Errorf("account %s mixes %s and %s", e.AccountID, b.Currency, e.Amount.Currency)
+ 		}
+-		b.AmountMinor += e.Amount.AmountMinor
++		b.Minor += e.Amount.Minor
+ 	}
+ 	out := make([]Balance, 0, len(byAccount))
+ 	for _, b := range byAccount {
+@@ -39,7 +39,7 @@ func Balances(entries []Entry) ([]Balance, error) {
+ func Overdrawn(balances []Balance) []string {
+ 	var ids []string
+ 	for _, b := range balances {
+-		if b.AmountMinor < 0 {
++		if b.Minor < 0 {
+ 			ids = append(ids, b.AccountID)
+ 		}
+ 	}
+diff --git a/services/ledger/internal/ledger/balance_test.go b/services/ledger/internal/ledger/balance_test.go
+index 3a4f7eb..5dfb21b 100644
+--- a/services/ledger/internal/ledger/balance_test.go
++++ b/services/ledger/internal/ledger/balance_test.go
+@@ -6,7 +6,7 @@ import (
+ )
+ 
+ func entry(id, account string, minor int64, currency string) Entry {
+-	return Entry{ID: id, AccountID: account, Amount: Money{AmountMinor: minor, Currency: currency}, BookedOn: "2026-03-01"}
++	return Entry{ID: id, AccountID: account, Amount: Money{Minor: minor, Currency: currency}, BookedOn: "2026-03-01"}
+ }
+ 
+ func TestBalancesSumsPerAccountSorted(t *testing.T) {
+@@ -19,8 +19,8 @@ func TestBalancesSumsPerAccountSorted(t *testing.T) {
+ 		t.Fatal(err)
+ 	}
+ 	want := []Balance{
+-		{AccountID: "card", Money: Money{AmountMinor: 2100, Currency: "EUR"}},
+-		{AccountID: "cash", Money: Money{AmountMinor: -2500, Currency: "EUR"}},
++		{AccountID: "card", Money: Money{Minor: 2100, Currency: "EUR"}},
++		{AccountID: "cash", Money: Money{Minor: -2500, Currency: "EUR"}},
+ 	}
+ 	if !reflect.DeepEqual(got, want) {
+ 		t.Fatalf("got %+v, want %+v", got, want)
+@@ -36,9 +36,9 @@ func TestBalancesRefusesMixedCurrency(t *testing.T) {
+ 
+ func TestOverdrawn(t *testing.T) {
+ 	got := Overdrawn([]Balance{
+-		{AccountID: "a", Money: Money{AmountMinor: -1}},
+-		{AccountID: "b", Money: Money{AmountMinor: 0}},
+-		{AccountID: "c", Money: Money{AmountMinor: -900}},
++		{AccountID: "a", Money: Money{Minor: -1}},
++		{AccountID: "b", Money: Money{Minor: 0}},
++		{AccountID: "c", Money: Money{Minor: -900}},
+ 	})
+ 	if !reflect.DeepEqual(got, []string{"a", "c"}) {
+ 		t.Fatalf("got %v", got)
+diff --git a/services/ledger/internal/ledger/entry.go b/services/ledger/internal/ledger/entry.go
+index 18c2c02..e9b5b8b 100644
+--- a/services/ledger/internal/ledger/entry.go
++++ b/services/ledger/internal/ledger/entry.go
+@@ -20,8 +20,8 @@ type Entry struct {
+ 
+ // Money is an integer amount of minor units in one currency.
+ type Money struct {
+-	AmountMinor int64  `json:"amountMinor"`
+-	Currency    string `json:"currency"`
++	Minor    int64  `json:"minor"`
++	Currency string `json:"currency"`
+ }
+ 
+ var isoDate = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+diff --git a/services/ledger/internal/ledger/entry_test.go b/services/ledger/internal/ledger/entry_test.go
+index b6ecc68..e0817d1 100644
+--- a/services/ledger/internal/ledger/entry_test.go
++++ b/services/ledger/internal/ledger/entry_test.go
+@@ -7,25 +7,25 @@ import (
+ )
+ 
+ func TestDecodeEntries(t *testing.T) {
+-	in := `[{"id":"tx-1","accountId":"cash","amount":{"amountMinor":-500,"currency":"EUR"},"bookedOn":"2026-03-01","memo":"coffee"}]`
++	in := `[{"id":"tx-1","accountId":"cash","amount":{"minor":-500,"currency":"EUR"},"bookedOn":"2026-03-01","memo":"coffee"}]`
+ 	entries, err := DecodeEntries(strings.NewReader(in))
+ 	if err != nil {
+ 		t.Fatalf("decode: %v", err)
+ 	}
+-	if len(entries) != 1 || entries[0].Amount.AmountMinor != -500 || entries[0].Memo != "coffee" {
++	if len(entries) != 1 || entries[0].Amount.Minor != -500 || entries[0].Memo != "coffee" {
+ 		t.Fatalf("unexpected entries: %+v", entries)
+ 	}
+ }
+ 
+ func TestDecodeEntriesRefusesUnknownFields(t *testing.T) {
+-	in := `[{"id":"tx-1","accountId":"cash","amount":{"amountMinor":1,"currency":"EUR"},"bookedOn":"2026-03-01","memo":"","extra":true}]`
++	in := `[{"id":"tx-1","accountId":"cash","amount":{"minor":1,"currency":"EUR"},"bookedOn":"2026-03-01","memo":"","extra":true}]`
+ 	if _, err := DecodeEntries(strings.NewReader(in)); err == nil {
+ 		t.Fatal("expected an error for an unknown field")
+ 	}
+ }
+ 
+ func TestValidate(t *testing.T) {
+-	good := Entry{ID: "tx-1", AccountID: "cash", Amount: Money{AmountMinor: 1, Currency: "EUR"}, BookedOn: "2026-03-01"}
++	good := Entry{ID: "tx-1", AccountID: "cash", Amount: Money{Minor: 1, Currency: "EUR"}, BookedOn: "2026-03-01"}
+ 	cases := map[string]func(e *Entry){
+ 		"empty id":      func(e *Entry) { e.ID = "" },
+ 		"empty account": func(e *Entry) { e.AccountID = "" },
+diff --git a/tools/report/report/loader.py b/tools/report/report/loader.py
+index 13a875c..5e3cd88 100644
+--- a/tools/report/report/loader.py
++++ b/tools/report/report/loader.py
+@@ -28,9 +28,9 @@ class LedgerFileError(ValueError):
+ def _entry(raw: dict[str, Any]) -> Entry:
+     try:
+         amount = raw["amount"]
+-        minor = amount["amountMinor"]
++        minor = amount["minor"]
+         if not isinstance(minor, int) or isinstance(minor, bool):
+-            raise LedgerFileError(f"entry {raw.get('id')}: amountMinor must be an integer")
++            raise LedgerFileError(f"entry {raw.get('id')}: minor must be an integer")
+         return Entry(
+             id=str(raw["id"]),
+             account_id=str(raw["accountId"]),
+diff --git a/tools/report/tests/test_loader.py b/tools/report/tests/test_loader.py
+index 59f5b45..385b336 100644
+--- a/tools/report/tests/test_loader.py
++++ b/tools/report/tests/test_loader.py
+@@ -11,7 +11,7 @@ RAW = {
+         {
+             "id": "tx-0001",
+             "accountId": "cash",
+-            "amount": {"amountMinor": -500, "currency": "EUR"},
++            "amount": {"minor": -500, "currency": "EUR"},
+             "bookedOn": "2026-03-01",
+             "memo": "coffee",
+         }
+@@ -36,7 +36,7 @@ class LoaderTest(unittest.TestCase):
+ 
+     def test_float_amount_is_refused(self):
+         broken = json.loads(json.dumps(RAW))
+-        broken["entries"][0]["amount"]["amountMinor"] = 5.5
++        broken["entries"][0]["amount"]["minor"] = 5.5
+         with self.assertRaisesRegex(LedgerFileError, "must be an integer"):
+             parse_entries(broken)
+ 

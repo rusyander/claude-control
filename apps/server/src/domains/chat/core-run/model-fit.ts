@@ -13,7 +13,7 @@ const CLAUDE_ALIASES: ReadonlySet<string> = new Set(
 
 /** Имя модели Claude: алиас `--model` (`opus`, `fable`, …) или полное имя `claude-*`. */
 export function isClaudeModelId(model: string): boolean {
-  // Окно в имени (`opus[1m]`, `claude-opus-4-8[1m]`) — та же модель.
+  // Окно в имени (`opus[1m]`, `claude-opus-5-5[1m]`) — та же модель.
   const bare = model
     .trim()
     .toLowerCase()

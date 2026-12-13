@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
+import { deadPort } from '../../lib/__fixtures__/dead-port.ts';
 import { builtinKitDir } from './service.ts';
 
 /**
@@ -119,7 +120,7 @@ describe('F4 rule-injector: строка разового разрешения �
   mkdirSync(join(copy, '.git'), { recursive: true });
   afterAll(() => rmSync(copy, { recursive: true, force: true }));
   const CHILD = { AGENTDECK_STEP_KIND: 'implement' };
-  const UI = join(copy, 'inst-admin-ui/src/pages/users/CreateRolePage/index.tsx');
+  const UI = join(copy, 'admin-ui/src/pages/users/CreateRolePage/index.tsx');
   const input = { file_path: UI, old_string: 'a', new_string: 'b' };
   const empty = transcript([prompt('сделай')]);
   const editPre = (session: string, tp = empty, given: object = input) =>
@@ -179,15 +180,6 @@ describe('F5 wait-for: ожидание сервера одним вызовом
       return (e as { code?: number }).code ?? -1;
     }
   };
-  const freePort = () =>
-    new Promise<number>((done) => {
-      const s = createServer();
-      s.listen(0, '127.0.0.1', () => {
-        const { port } = s.address() as { port: number };
-        s.close(() => done(port));
-      });
-    });
-
   it('порт поднят — 0; никто не слушает — 1 по таймауту; без цели — 2', async () => {
     // Помощник рвёт соединение сразу после подключения — сброс со стороны сервера не ошибка теста.
     const server = createServer((c) => {
@@ -199,7 +191,7 @@ describe('F5 wait-for: ожидание сервера одним вызовом
     expect(await waitFor(String(port), '--timeout', '5')).toBe(0);
     expect(await waitFor(`127.0.0.1:${port}`, '--timeout', '5')).toBe(0);
     await new Promise<void>((done) => server.close(() => done()));
-    expect(await waitFor(String(await freePort()), '--timeout', '1', '--interval', '0.2')).toBe(1);
+    expect(await waitFor(String(await deadPort()), '--timeout', '1', '--interval', '0.2')).toBe(1);
     expect(await waitFor()).toBe(2);
   });
 

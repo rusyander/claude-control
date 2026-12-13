@@ -1,0 +1,32 @@
+{
+  "title": {
+    "ru": "Ядро замечает правку конфигов oxfmt и oxlint, справка тестов описывает уборку после прогона",
+    "en": "The core notices edits to oxfmt and oxlint configs, and the tests help describes cleanup after a run"
+  },
+  "summary": {
+    "ru": "Профиль проверок проекта пересчитывается, когда меняются его входы: конфиги TypeScript, ESLint, Prettier, Biome, тестовых раннеров. Конфиги oxfmt и oxlint в этот список не входили, поэтому правка `.oxfmtrc.jsonc` или `.oxlintrc.json` оставляла профиль прежним, а в пространстве пакетов такой файл не считался общей механикой. Теперь оба конфига — входы профиля. Отдельно справка раздела «Тесты» описывает, что прогон из командной строки убирает за собой временные каталоги.",
+    "en": "A project's check profile is recomputed when its inputs change: TypeScript, ESLint, Prettier, Biome and test runner configs. The oxfmt and oxlint configs were not on that list, so editing `.oxfmtrc.jsonc` or `.oxlintrc.json` left the profile as it was, and in a workspace such a file did not count as shared machinery. Both configs are profile inputs now. Separately, the Tests help describes how a command-line run cleans up its temporary folders."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Правка `.oxfmtrc.json`, `.oxfmtrc.jsonc` или `.oxlintrc.json` сдвигает отпечаток входов профиля, и профиль обнаруживается заново; в корне пространства пакетов эти файлы — общая механика.",
+        "en": "Editing `.oxfmtrc.json`, `.oxfmtrc.jsonc` or `.oxlintrc.json` moves the profile's inputs fingerprint, and the profile is detected again; at a workspace root these files are shared machinery."
+      },
+      "how": {
+        "ru": "Имена `.oxfmtrc` и `.oxlintrc` добавлены в список префиксов конфигов, по которому профиль отбирает входы и общую механику пространства пакетов.",
+        "en": "The `.oxfmtrc` and `.oxlintrc` names are added to the config prefix list the profile uses to pick its inputs and a workspace's shared machinery."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Справка «Тесты», раздел «Без панели»: каталоги, которые снятый по пределу прогон оставил во временной папке, run убирает сам, а свой каталог отчётов удаляет при любом выходе.",
+        "en": "Tests help, «Without the panel»: folders a run stopped by its time limit left in the temp directory are removed by run itself, and its own report folder is deleted on any exit."
+      }
+    }
+  ]
+}

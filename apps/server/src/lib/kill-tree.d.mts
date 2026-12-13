@@ -33,11 +33,19 @@ export interface TreeKillOptions {
    * код выхода CLI, если жив. Снимка нет — не снимается ничего.
    */
   keepRoot?: boolean;
+  /**
+   * Windows: не вышедший снимок повторить с пределом `PATIENT_SNAPSHOT_TIMEOUT_MS`, а не
+   * сдаваться на снятие корня. Для вызывающих вне обработчика `exit` (сторож стенда).
+   */
+  patientSnapshot?: boolean;
 }
 
 export interface TreeKillImpl {
   platform?: string;
-  readTable?: () => ProcessRow[] | undefined;
+  /** `timeoutMs` — предел ожидания снимка; без него — обычный. */
+  readTable?: (timeoutMs?: number) => ProcessRow[] | undefined;
+  /** Асинхронный снимок для `killProcessTreeAsync`; `timeoutMs` — предел ожидания. */
+  readTableAsync?: (timeoutMs?: number) => Promise<ProcessRow[] | undefined>;
   /** Номера и группы POSIX (`ps -o pid=,pgid=`) — для группы без лидера. */
   readGroups?: () => PosixGroupRow[] | undefined;
   kill?: (pid: number, signal: NodeJS.Signals) => void;
@@ -46,6 +54,15 @@ export interface TreeKillImpl {
    * снимаем по номеру. Не задано при заданном `kill` — сразу по номеру.
    */
   terminate?: (targets: readonly KillTarget[]) => Map<number, KillOutcome> | undefined;
+  /** Асинхронное снятие по дескриптору для `killProcessTreeAsync` (по умолчанию — настоящее). */
+  terminateAsync?: (
+    targets: readonly KillTarget[],
+  ) => Promise<Map<number, KillOutcome> | undefined>;
+  /**
+   * `killProcessTreeAsync`: после ожидания снимка корень всё ещё тот, кого снимаем? `false` —
+   * не снимать ничего (вышедший процесс отдал номер чужому).
+   */
+  isStillTarget?: () => boolean;
 }
 
 export interface PosixGroupRow {
@@ -75,7 +92,12 @@ export type SnapshotRun = (
   args: readonly string[],
   options: object,
 ) => { stdout?: unknown; status: number | null; error?: Error };
-export declare function readProcessTable(run?: SnapshotRun): ProcessRow[] | undefined;
+export declare function readProcessTable(
+  run?: SnapshotRun,
+  timeoutMs?: number,
+): ProcessRow[] | undefined;
+/** Предел повторного снимка при `patientSnapshot`. */
+export declare const PATIENT_SNAPSHOT_TIMEOUT_MS: number;
 /** Номер и время создания из снимка — то, с чем сверяется дескриптор. */
 export interface KillTarget {
   pid: number;
@@ -88,6 +110,16 @@ export declare function terminateByHandle(
   targets: readonly KillTarget[],
   run?: SnapshotRun,
 ): Map<number, KillOutcome> | undefined;
+/** `terminateByHandle` без блокировки цикла событий: `run` — подмена `execFile`. */
+export declare function terminateByHandleAsync(
+  targets: readonly KillTarget[],
+  run?: (
+    command: string,
+    args: readonly string[],
+    options: object,
+    done: (error: Error | null, stdout: string) => void,
+  ) => unknown,
+): Promise<Map<number, KillOutcome> | undefined>;
 /** `etime` из `ps` (`[[дд-]чч:]мм:сс`) → секунды; не разобрать — `undefined`. */
 export declare function etimeSeconds(text: string): number | undefined;
 export declare function parsePosixProcessTable(
@@ -110,6 +142,11 @@ export declare function killChildProcessTree(
   options?: TreeKillOptions,
   impl?: TreeKillImpl,
 ): number[];
+export declare function killChildProcessTreeAsync(
+  child: KillableProcess,
+  options?: TreeKillOptions,
+  impl?: TreeKillImpl,
+): Promise<number[]>;
 /**
  * Снять дерево и через `graceMs` (5 с) добить живой корень SIGKILL; возвращает отмену добивания.
  * `unref` — таймер не держит процесс; `impl.killChild` — своё снятие дерева вместо встроенного.
@@ -127,7 +164,16 @@ export declare function planLeftoverKill(
   known: ReadonlyMap<number, bigint>,
   options?: { slackMs?: number; selfPid?: number },
 ): number[];
-export declare function readProcessTableAsync(platform?: string): Promise<ProcessRow[] | undefined>;
+export declare function readProcessTableAsync(
+  platform?: string,
+  timeoutMs?: number,
+): Promise<ProcessRow[] | undefined>;
+/** `killProcessTree` без блокировки цикла событий на снимке (Windows); прочие платформы — как есть. */
+export declare function killProcessTreeAsync(
+  pid: number,
+  options?: TreeKillOptions,
+  impl?: TreeKillImpl,
+): Promise<number[]>;
 export declare function killLeftovers(
   known: ReadonlyMap<number, bigint>,
   options?: { slackMs?: number; selfPid?: number },

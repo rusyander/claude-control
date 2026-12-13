@@ -23,7 +23,7 @@ import { spawnSync } from 'node:child_process';
 
 const PATCH_KEYS = ['decisions', 'conventions', 'blockers', 'notes'];
 const CONFIG_DEFAULTS = {
-  model: 'claude-sonnet-5',
+  model: 'claude-sonnet-5-5',
   allowedTools: ['Read', 'Edit', 'Write', 'Grep', 'Glob'],
   permissionMode: 'acceptEdits',
   gate: null,

@@ -1,5 +1,13 @@
 import { spawn } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
@@ -16,6 +24,7 @@ import { CREATED, tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import { readJournalLines } from '../journal/read-lines.ts';
 import type { LiveTask } from '../journal/resume.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
+import { shortNameRoot } from '../platform/__fixtures__/short-name-root.ts';
 import { toolchainReadRoots } from '../platform/toolchain-roots.ts';
 import type { RouteRegistry } from '../routes/registry.ts';
 import { roadStart, roadTask } from './__fixtures__/road-start.ts';
@@ -24,6 +33,7 @@ import { releaseTaskLeases } from './session-road/lease-release.ts';
 import { qwenHookCommand } from '../adapters/qwen/qwen.ts';
 import { bootCore, type BootedCore } from './boot.ts';
 import type { RoadStart } from './session-road.ts';
+import { expectNoLeaks } from '../routes/__fixtures__/no-leaks.ts';
 
 /**
  * Дорога сессии ядра (03 §Launcher, 06 §Session permissions) на НАСТОЯЩЕЙ загрузке: одна точка
@@ -326,7 +336,8 @@ describe('session road: one entry from compat to resource release', () => {
     // берёт команду хука только словами без пробелов — короткое имя 8.3 даёт такое слово, и хук
     // ядра доходит до ядра тем путём, каким его зовёт Qwen на Windows.
     if (process.platform === 'win32') {
-      const spaced = join(tempDir('road-space-'), 'node dir with space');
+      // Под корнем, где у нового каталога есть имя 8.3: temp прогона бывает на томе без 8.3 (ReFS).
+      const spaced = join(mkdtempSync(join(shortNameRoot(), 'road-space-')), 'node dir with space');
       spacedDirs.push(dirname(spaced));
       mkdirSync(spaced, { recursive: true });
       copyFileSync(process.execPath, join(spaced, 'node.exe'));
@@ -420,7 +431,7 @@ describe('session road: one entry from compat to resource release', () => {
     expect(late.body).toMatchObject({ code: 'session-ended' });
 
     const released = await core.road.releaseTask(live);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(existsSync(leftover)).toBe(false);
     const rid = (created[0]!.data as { rid: string }).rid;
     expect(live.state.resources[rid]?.status).toBe('verified');
@@ -659,7 +670,7 @@ describe('session road: one entry from compat to resource release', () => {
     expect(await answers(thirdOrigin)).toBe(true);
 
     const released = await core.road.releaseTask(live);
-    expect(released.leaks).toEqual([]);
+    expectNoLeaks(released.leaks);
     expect(released.verified.map((v) => v.rid)).toEqual([leaseOf(third.prepared)]);
     for (const rid of [leaseOf(p), leaseOf(second.prepared), leaseOf(third.prepared)]) {
       expect(live.state.resources[rid]?.status).toBe('verified');

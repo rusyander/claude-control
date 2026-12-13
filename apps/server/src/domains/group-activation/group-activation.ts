@@ -1,6 +1,7 @@
 import type { Group } from '@agentdeck/contracts';
 import { normalizeProjectPath } from '../../lib/app-store/projects.ts';
 import { WORKTREES_DIR_SUFFIX } from '../project-git/worktrees.ts';
+import { workVolumeView } from '../work-volume/work-volume.ts';
 import type { EntityToggleDeps } from '../entity-toggle.ts';
 import type { ChatEvent } from '../chat/chat-events.ts';
 import { setGroupEnabled } from '../group-toggle.ts';
@@ -26,10 +27,18 @@ import { setGroupEnabled } from '../group-toggle.ts';
  * лежат в СОСЕДНЕМ каталоге `<репозиторий>-worktrees/<ветка>` (иначе сборщики
  * и наблюдатели файлов ушли бы в копию рекурсивно). Для человека это тот же
  * проект, и набор в копии должен быть тем же.
+ *
+ * Копия на рабочем томе (`<том>/c/work/app-worktrees/<ветка>`, S6) сначала читается как
+ * та копия, которую она представляет рядом с репозиторием (`logicalCopyPath`), и дальше
+ * узнаётся тем же правилом. `logical` — подмена для тестов; по умолчанию — общий вид тома.
  */
-export function matchesProject(projectPath: string, cwd: string): boolean {
+export function matchesProject(
+  projectPath: string,
+  cwd: string,
+  logical: (path: string) => string = (path) => workVolumeView().logicalPath(path),
+): boolean {
   const project = normalizeProjectPath(projectPath);
-  const target = normalizeProjectPath(cwd);
+  const target = normalizeProjectPath(logical(cwd));
   if (!project) return false;
 
   return (

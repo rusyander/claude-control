@@ -1,10 +1,6 @@
-import {
-  scenarioProblems,
-  type Scenario,
-  type ScenarioRef,
-  type StepDef,
-} from '@agentdeck/contracts/core/scenario';
+import type { Scenario, ScenarioRef, StepDef } from '@agentdeck/contracts/core/scenario';
 import { isPresetId } from './presets.ts';
+import { scenarioProblemsOf } from './problems.ts';
 
 /**
  * Правка сценария на ходу (02:35, G11, P70): новая версия целиком, записанная один раз. Чистые
@@ -19,10 +15,14 @@ export interface EditFields {
 }
 
 export type EditRefusalCode =
-  'state-conflict' | 'preset-id-reserved' | 'invalid-scenario' | 'version-mismatch';
+  | 'state-conflict'
+  | 'preset-id-reserved'
+  | 'invalid-scenario'
+  | 'version-mismatch';
 
 export type EditPlan =
-  { ok: true; to: ScenarioRef } | { ok: false; code: EditRefusalCode; reasons: string[] };
+  | { ok: true; to: ScenarioRef }
+  | { ok: false; code: EditRefusalCode; reasons: string[] };
 
 /**
  * Годна ли правка. Отказ называет каждое невыполненное условие разом (P01), код — первого по
@@ -46,7 +46,7 @@ export function planScenarioEdit(
       code: 'preset-id-reserved',
       reason: `${scenario.id} is a built-in preset id; save the edit under a new id`,
     });
-  for (const problem of scenarioProblems(scenario))
+  for (const problem of scenarioProblemsOf(scenario))
     failed.push({ code: 'invalid-scenario', reason: problem });
   const expected = latestInLibrary + 1;
   if (scenario.version !== expected)

@@ -73,9 +73,12 @@ const stdioDraft = {
 describe('Codex config.toml: хирургия в CRLF-файле', () => {
   it('вставленный блок mcp_servers идёт в CRLF — смешения окончаний нет', () => {
     const target = mcpTarget('codex', 'config.toml', 'toml');
-    const original = ['model = "gpt-5"', '# мой комментарий', 'approval_policy = "never"', ''].join(
-      '\r\n',
-    );
+    const original = [
+      'model = "gpt-6.1-sol"',
+      '# мой комментарий',
+      'approval_policy = "never"',
+      '',
+    ].join('\r\n');
     writeFileSync(target.filePath, original, 'utf8');
 
     upsertProviderMcpServer(target, null, stdioDraft, undefined);
@@ -85,13 +88,13 @@ describe('Codex config.toml: хирургия в CRLF-файле', () => {
     expect(text).toContain('[mcp_servers.ripgrep]\r\n');
     // Исходные строки целы, файл по-прежнему валидный TOML.
     expect(text).toContain('# мой комментарий');
-    expect((parseToml(text) as { model: string }).model).toBe('gpt-5');
+    expect((parseToml(text) as { model: string }).model).toBe('gpt-6.1-sol');
     expect(readProviderMcpServers(target)[0]!.command).toBe('rg');
   });
 
   it('BOM: файл читается (не fail-closed) и BOM остаётся на месте после записи', () => {
     const target = mcpTarget('codex', 'config.toml', 'toml');
-    writeFileSync(target.filePath, `${BOM}model = "gpt-5"\n`, 'utf8');
+    writeFileSync(target.filePath, `${BOM}model = "gpt-6.1-sol"\n`, 'utf8');
 
     // Раньше TOML-парсер падал на ведущем BOM → раздел уходил в read-only.
     expect(readProviderMcpServers(target)).toEqual([]);
@@ -111,7 +114,7 @@ describe('Codex config.toml: хирургия в CRLF-файле', () => {
       filePath: join(dir, 'config.toml'),
       cliDetected: true,
     };
-    writeFileSync(target.filePath, 'model = "gpt-5"\r\n', 'utf8');
+    writeFileSync(target.filePath, 'model = "gpt-6.1-sol"\r\n', 'utf8');
 
     saveProviderEnvVars(target, [{ key: 'NO_COLOR', value: '1' }], undefined);
     const text = readFileSync(target.filePath, 'utf8');
@@ -127,7 +130,11 @@ describe('Codex config.toml: хирургия в CRLF-файле', () => {
       filePath: join(dir, 'config.toml'),
       cliDetected: true,
     };
-    writeFileSync(target.filePath, `${BOM}model = "gpt-5"\r\n\r\n[profiles.safe]\r\n`, 'utf8');
+    writeFileSync(
+      target.filePath,
+      `${BOM}model = "gpt-6.1-sol"\r\n\r\n[profiles.safe]\r\n`,
+      'utf8',
+    );
 
     saveProviderPermissions(
       target,

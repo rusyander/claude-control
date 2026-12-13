@@ -6,6 +6,8 @@ import type { ProjectTestGroup, ProjectTestRunRecord } from '@agentdeck/contract
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppStore } from '../../../lib/app-store/app-store.ts';
 import { writeSettings, writeToken } from '../../integrations/store/store.ts';
+import { saveConnection } from '../../integrations/connections/connections.ts';
+import { writeLink } from '../../integrations/links.ts';
 import {
   WORKING_TREE_RANGE,
   collectSource,
@@ -144,6 +146,48 @@ describe('project-tests/generate-sources: требование', () => {
         description: 'Ссылка живёт 15 минут.',
       },
     });
+  });
+
+  it('two Jira sites: an issue link reads its own host with its key, a bare key follows the project pin (P207)', async () => {
+    connectJira();
+    saveConnection(
+      store,
+      dir,
+      'jira',
+      'second-site',
+      {
+        label: 'Второй',
+        enabled: true,
+        baseUrl: 'https://jira.second.example.com',
+        email: '',
+        deployment: 'server',
+      },
+      'SECOND-SECRET',
+    );
+    const calls: Array<{ url: string; auth: string }> = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({ url: String(url), auth: headers.get('authorization') ?? '' });
+      return Promise.resolve(
+        new Response(JSON.stringify({ key: 'QA-42', fields: { summary: 'Со второго сайта' } })),
+      );
+    });
+
+    const byLink = await collectSource(
+      deps(),
+      { ...request, projectPath: root, sourceRef: 'https://jira.second.example.com/browse/QA-42' },
+      [],
+    );
+    expect(calls[0]?.url).toMatch(
+      /^https:\/\/jira\.second\.example\.com\/rest\/api\/2\/issue\/QA-42/,
+    );
+    expect(calls[0]?.auth).toBe('Bearer SECOND-SECRET');
+    expect(byLink?.requirement?.title).toBe('Со второго сайта');
+
+    writeLink(store, root, undefined, { jiraConnection: 'second-site' });
+    await collectSource(deps(), { ...request, projectPath: root, sourceRef: 'QA-42' }, []);
+    expect(calls[1]?.url).toMatch(/^https:\/\/jira\.second\.example\.com\//);
+    expect(calls.every((call) => !call.auth.includes('ATL-SECRET'))).toBe(true);
   });
 
   it('без подключённой Jira прогон не начинается — причина названа', async () => {

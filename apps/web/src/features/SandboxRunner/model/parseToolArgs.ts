@@ -11,7 +11,8 @@
  * (тот же приём, что и в healthFromError).
  */
 export type ToolArgsResult =
-  { ok: true; args: Record<string, unknown> } | { ok: false; error: string };
+  | { ok: true; args: Record<string, unknown> }
+  | { ok: false; error: string };
 
 export function parseToolArgs(raw: string, t: (key: string) => string): ToolArgsResult {
   // Пустое поле — это «параметров нет», а не ошибка ввода.

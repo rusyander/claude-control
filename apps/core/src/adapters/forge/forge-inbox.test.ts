@@ -1,6 +1,7 @@
 import type { ForgeInbox, ForgeInboxMr, ForgeIssue } from '@agentdeck/contracts/core/forge';
 import { startStubForge, type StubForge } from '@agentdeck/stub-forge';
 import { afterEach, describe, expect, it } from 'vitest';
+import { gitlabInboxMr, gitlabIssue } from './gitlab-map.ts';
 import { createForgeInbox, INBOX_UNSUPPORTED } from './index.ts';
 
 /**
@@ -56,6 +57,51 @@ function thread(s: StubForge, mrIid: number, resolved: boolean): void {
   if (resolved) s.act('reviewer', { type: 'resolve', mrIid, threadId: d.id });
 }
 
+describe('gitlab inbox people (card facts, not the digest)', () => {
+  const row = {
+    iid: 7,
+    title: 'Кнопка',
+    web_url: 'https://forge.example.com/g/p/-/issues/7',
+    references: { full: 'g/p#7' },
+    labels: ['area::frontend'],
+    description: '',
+  };
+
+  it('maps names, falls back to the username, dedupes and caps assignees at ten', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ username: `u${i}`, name: '' }));
+    const issue = gitlabIssue({
+      ...row,
+      assignees: [{ username: 'apetrova', name: 'Анна Петрова' }, { username: 'ikim' }, ...many],
+      author: { username: 'morlova' },
+    });
+    expect(issue?.assignees).toHaveLength(10);
+    expect(issue?.assignees?.slice(0, 3)).toEqual(['Анна Петрова', 'ikim', 'u0']);
+    expect(issue?.author).toBe('morlova');
+    const mr = gitlabInboxMr({
+      ...row,
+      references: { full: 'g/p!7' },
+      assignee: { username: 'ikim', name: 'Иван Ким' },
+    });
+    expect(mr).toMatchObject({ assignees: ['Иван Ким'] });
+    expect(mr).not.toHaveProperty('author');
+  });
+
+  it('carries the forge issue_type for the card, never into the digest; an absent type stays absent', () => {
+    const incident = gitlabIssue({ ...row, issue_type: 'incident' });
+    expect(incident?.type).toBe('incident');
+    expect(gitlabIssue({ ...row, issue_type: ' task ' })?.type).toBe('task');
+    expect(gitlabIssue(row)).not.toHaveProperty('type');
+    expect(gitlabIssue({ ...row, issue_type: '  ' })).not.toHaveProperty('type');
+    expect(incident?.digest).toBe(gitlabIssue({ ...row, issue_type: 'issue' })?.digest);
+  });
+
+  it('a new assignee leaves the digest as it was', () => {
+    const a = gitlabIssue({ ...row, assignees: [{ username: 'a' }] });
+    const b = gitlabIssue({ ...row, assignees: [{ username: 'b' }] });
+    expect(a?.digest).toBe(b?.digest);
+  });
+});
+
 describe('forge inbox (I4)', () => {
   describe('assignedIssues', () => {
     it('returns my open issues carrying every label, newest first, with links and epic', async () => {
@@ -91,6 +137,8 @@ describe('forge inbox (I4)', () => {
         description: 'fresh body',
         epic: '7&4',
         links: [`acme/app#${old}`],
+        assignees: ['publisher'],
+        author: 'reviewer',
       });
       // Связь двусторонняя: старая видит свежую, средняя без связей.
       expect(o.links).toEqual([`acme/app#${fresh}`]);
@@ -134,6 +182,43 @@ describe('forge inbox (I4)', () => {
         await inbox(s, { maxPages: 2 }).assignedIssues({ labels: [] }),
       );
       expect(whole).toHaveLength(100);
+    });
+
+    // P209: область источника. «Чьи угодно» с проектами — чтение по каждому проекту, не по сайту;
+    // «мои» — по сайту, но задачи вне выбранных проектов не возвращаются.
+    it('a project scope reads label-only issues per project and drops issues outside the scope', async () => {
+      const s = await world();
+      s.act('reviewer', { type: 'issue-open', title: 'theirs', labels: ['core'] });
+      s.act('reviewer', {
+        type: 'issue-open',
+        title: 'mine',
+        labels: ['core'],
+        assignees: ['publisher'],
+      });
+      const anyone = value<ForgeIssue[]>(
+        await inbox(s).assignedIssues({
+          labels: ['core'],
+          assignedToMe: false,
+          projects: ['acme/app'],
+        }),
+      );
+      expect(anyone.map((i) => i.title).sort()).toEqual(['mine', 'theirs']);
+      const calls = apiCalls(s).map((r) => r.path);
+      expect(calls.some((p) => p.startsWith('/api/v4/issues?'))).toBe(false);
+      expect(
+        calls.find((p) =>
+          p.startsWith(`/api/v4/projects/${encodeURIComponent('acme/app')}/issues?`),
+        ),
+      ).toContain('scope=all');
+      const mine = value<ForgeIssue[]>(
+        await inbox(s).assignedIssues({ labels: ['core'], projects: ['other/thing'] }),
+      );
+      expect(mine).toEqual([]);
+      expect(
+        value<ForgeIssue[]>(await inbox(s).assignedIssues({ labels: ['core'], projects: [] })).map(
+          (i) => i.title,
+        ),
+      ).toEqual(['mine']);
     });
 
     it('a failed links read is unknown for the whole list', async () => {

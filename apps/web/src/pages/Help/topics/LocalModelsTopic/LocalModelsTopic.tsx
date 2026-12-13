@@ -12,6 +12,7 @@ import {
   HelpShot,
   HelpDiagram,
   PageTabsSection,
+  TopicCard,
 } from '../../ui';
 
 /**
@@ -216,6 +217,17 @@ export function LocalModelsTopic() {
               badgeTone: 'info',
             },
           ]}
+        />
+      </HelpSection>
+
+      {/* Своя модель как делегат ядра: описание живёт в документе ядра, здесь условия и ссылка.
+          Выключатель и пометку строки, которые подпись называет, наблюдает sources.json. */}
+      <HelpSection title={tr('coreLinkTitle')} caption={tr('coreLinkCaption')}>
+        <TopicCard
+          topicId="core"
+          icon="layers"
+          title={t('help.topics.core.title')}
+          summary={t('help.topics.core.summary')}
         />
       </HelpSection>
 

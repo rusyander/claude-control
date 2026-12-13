@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Задача ядра на своей модели зовёт модель тем именем, под которым её знает маршрутизатор",
+    "en": "A core task on an own model calls the model by the name its router knows it under"
+  },
+  "summary": {
+    "ru": "Маршрутизатор llama-server может перечислять пресет в другом регистре (`qwen3.8:27B` вместо `qwen3.8:27b`) и искать имя точно. Сеанс задачи на маршруте своей модели говорит с маршрутизатором напрямую и слал имя из настроек — каждый запрос получал отказ «модель не загружена», и ход оставался без ответа модели. Теперь сеанс берёт имя из списка моделей маршрутизатора, а журнал, траты и вид агентов по-прежнему считают модель по её имени из настроек.",
+    "en": "A llama-server router may list a preset in a different letter case (`qwen3.8:27B` instead of `qwen3.8:27b`) and match the name exactly. A task session on an own-model route talks to the router directly and sent the name from the settings — every request was refused with «model is not loaded», and the turn got no model answer. Now the session takes the name from the router's model list, while the journal, spend and agents view still count the model by its name from the settings."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Сеанс задачи на своей модели получает имя модели из списка маршрутизатора, в том числе через звено; совпадение ищется без учёта регистра. Список не прочитан за 3 секунды, ответ с ошибкой или нечитаемый — сеанс идёт с именем из настроек, и отказ, если он будет, назовёт сам маршрутизатор.",
+        "en": "A task session on an own model gets the model name from the router's list, a hop included; the match ignores letter case. When the list is not read within 3 seconds, or the reply is an error or unreadable, the session goes with the name from the settings, and a refusal, if any, is named by the router itself."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Траты, строка «модель ответа» и вид агентов не раскалывают одну модель на две, когда поток называет её именем маршрутизатора в другом регистре. Другое имя по-прежнему видно как подмена модели.",
+        "en": "Spend, the «served model» line and the agents view no longer split one model in two when the stream names it by the router's name in another letter case. A different name is still shown as a model substitution."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Вид удержания своей модели в панели не ждёт список моделей маршрутизатора: повисший список больше не задерживает вид.",
+        "en": "The own-model hold view in the panel no longer waits for the router's model list: a hanging list no longer delays the view."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    }
+  ]
+}

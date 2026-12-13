@@ -40,17 +40,18 @@ function parseArgs(argv: readonly string[], cwd: string): ParsedArgs | string {
     const arg = argv[i] ?? '';
     if (arg === '--root') {
       const next = argv[(i += 1)];
-      if (!next) return '--root без каталога';
+      if (!next || next.startsWith('--')) return '--root needs a directory';
       root = isAbsolute(next) ? next : resolve(cwd, next);
     } else if (arg === '--wait') {
-      const seconds = Number(argv[(i += 1)]);
-      if (!Number.isFinite(seconds) || seconds < 0) return '--wait ждёт число секунд';
+      const given = argv[(i += 1)] ?? '';
+      const seconds = given.trim() === '' ? Number.NaN : Number(given);
+      if (!Number.isFinite(seconds) || seconds < 0) return '--wait needs a number of seconds';
       waitMs = seconds * 1000;
-    } else if (arg.startsWith('--')) return `неизвестный флаг ${arg}`;
+    } else if (arg.startsWith('--')) return `unknown flag ${arg}`;
     else if (plan === undefined) plan = isAbsolute(arg) ? arg : resolve(cwd, arg);
-    else return `лишний аргумент ${arg}`;
+    else return `unexpected argument ${arg}`;
   }
-  if (plan === undefined) return 'нет файла плана';
+  if (plan === undefined) return 'no plan file';
   return { plan, root, waitMs };
 }
 
@@ -70,7 +71,7 @@ export async function runMutateCommand(
   // Сигнал посреди мутанта: файлы — назад синхронно, до выхода; невернувшиеся названы, журнал остаётся.
   const onSignal = (signal: string): void => {
     const stuck = restoreActive();
-    if (stuck.length > 0) io.err(`mutate: ${signal}: НЕ ВЕРНУЛИСЬ ${stuck.join(', ')}`);
+    if (stuck.length > 0) io.err(`mutate: ${signal}: DID NOT COME BACK ${stuck.join(', ')}`);
     process.exit(130);
   };
   for (const s of SIGNALS) process.on(s, onSignal);
@@ -78,7 +79,7 @@ export async function runMutateCommand(
     const text = readBytesSync(args.plan);
     if (!('value' in text)) {
       io.err(
-        `mutate: план ${args.plan} не читается: ${'unknown' in text ? text.unknown : 'нет файла'}`,
+        `mutate: plan ${args.plan} is unreadable: ${'unknown' in text ? text.unknown : 'no such file'}`,
       );
       return 2;
     }

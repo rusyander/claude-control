@@ -102,18 +102,8 @@ export interface TopicNavProps {
   nextLabel: string;
 }
 
-/** Чья это сторона на снимке: подпись говорит это первым словом. */
-export type HelpShotSide = 'platform' | 'panel' | 'phone';
-
-export interface HelpShotProps {
-  /** Раздел справки — он же папка каталога и первая часть ключа подписи. */
-  topic: string;
-  /** Один путь через раздел от начала до конца: `connect`, `split`, `run`. */
-  scenario: string;
-  /** Кадр: `NN-слаг`, имя файла без расширения и последняя часть ключа. */
-  frame: string;
-  side: HelpShotSide;
-}
+// Кадр справки живёт в `@shared/ui/help-shot`: его показывают и карточки настроек.
+export type { HelpShotSide, HelpShotProps } from '@shared/ui/help-shot';
 
 export interface HelpDiagramProps {
   /** Раздел справки — папка каталога и первая часть ключа подписи. */

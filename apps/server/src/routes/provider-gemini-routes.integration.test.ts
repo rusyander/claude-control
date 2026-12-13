@@ -91,7 +91,7 @@ export HTTPS_PROXY="http://127.0.0.1:8080" # прокси
         vars: [
           { key: 'GEMINI_API_KEY', value: 'new' },
           { key: 'HTTPS_PROXY', value: 'http://127.0.0.1:8080' },
-          { key: 'GEMINI_MODEL', value: 'gemini-2.5-pro' },
+          { key: 'GEMINI_MODEL', value: 'gemini-3.1-pro-preview' },
         ],
       },
     });
@@ -101,7 +101,7 @@ export HTTPS_PROXY="http://127.0.0.1:8080" # прокси
 
 GEMINI_API_KEY=new
 export HTTPS_PROXY="http://127.0.0.1:8080" # прокси
-GEMINI_MODEL=gemini-2.5-pro
+GEMINI_MODEL=gemini-3.1-pro-preview
 `);
   });
 

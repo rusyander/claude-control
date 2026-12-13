@@ -10,6 +10,7 @@ import type {
   RouteEndpoint,
   RouteLease,
 } from '@agentdeck/contracts/core/routes';
+import { aliasesToLeaseModel } from '@agentdeck/contracts/core/routes';
 import type {
   AdapterRegistry,
   CliAdapter,
@@ -19,9 +20,9 @@ import type {
   SessionHandle,
   SessionSpec,
 } from '../../adapters/index.ts';
-import { SESSION_TMP } from '../../adapters/launcher/index.ts';
 import { sessionPermitDeny } from '../../adapters/deny-overlay.ts';
 import { taskAttachmentsDir } from '../../conductor/attachments/attachments.ts';
+import { leadConfigOf } from '../../conductor/classify/index.ts';
 import { bindingOf } from '../../conductor/model-tools/binding.ts';
 import { ActionFailed, runAction } from '../../conductor/outbox.ts';
 import type { ReleaseDeps } from '../../conductor/services.ts';
@@ -34,6 +35,9 @@ import { CAPTURE_SHIM } from '../../platform/capture-shim.ts';
 import type { CoreHomeLayout } from '../../platform/core-home.ts';
 import { currentOs, type OsKind } from '../../platform/os-kind.ts';
 import { longForm } from '../../platform/paths.ts';
+import { pinSessionTemp, sessionTempOf, taskTempOf } from '../../platform/session-temp.ts';
+import { workVolumeFor, type WorkVolume } from '../work-volume/state.ts';
+import { journalTmpdirOnce } from '../work-volume/task-temp.ts';
 import { toolchainReadRoots } from '../../platform/toolchain-roots.ts';
 import { buildReadScope } from '../../policy/permit/read-scope-build.ts';
 import type { PermitContext } from '../../policy/permit/permit.types.ts';
@@ -45,6 +49,7 @@ import { PERMIT_SELF_TOOL, type SessionRuntime } from '../session-runtime.ts';
 import { compat as judgeCompat } from '../../routes/compat/compat.ts';
 import { modelRequired } from '../../routes/lease.ts';
 import { adoptRefusal } from './adopt-gate.ts';
+import { END_BOUNDS, stopBounded, type EndBounds } from './end-bounds.ts';
 import {
   compatInputs,
   compatRecord,
@@ -79,7 +84,15 @@ import {
 import type { SessionKeyBook } from '../session-keys.ts';
 import { sessionPath, type LoginPathReader } from './launch-env.ts';
 import { briefWithHabits, stepEconomy } from './economy.ts';
-import { createLeaseBook, journalLease, leaseInDialect } from './lease-release.ts';
+import { modelRank as rankOnLadder } from '../../economy/tier-ladder.ts';
+import { briefWithLeadWorker, isLeadWorker, withLeadWorkerDeny } from './lead-worker.ts';
+import { briefWithReviewMode, reviewModeFor } from './review-mode.ts';
+import {
+  createLeaseBook,
+  journalLease,
+  leaseInDialect,
+  releaseTaskLeases,
+} from './lease-release.ts';
 import {
   mcpPicksFor,
   sessionMcp,
@@ -112,10 +125,18 @@ import type {
   Prepared,
   RoadAttach,
   RoadSession,
+  RefusalKind,
   RoadStart,
   SessionEnd,
   TaskRelease,
 } from './road.types.ts';
+import {
+  createConsultBook,
+  journaledAddress,
+  restoreConsult,
+  type ConsultBook,
+} from './route-consult.ts';
+import { routeRefusal } from './route-refusal.ts';
 import { releaseTaskEnd } from './task-release.ts';
 import { taskEnvRefusal, taskEnvSecrets } from './task-env-gate.ts';
 import { sessionCarryRefusal } from './session-carry-gate.ts';
@@ -135,6 +156,14 @@ export const DEFAULT_NODE_ARGV: readonly string[] = [
   '--experimental-strip-types',
   '--no-warnings',
 ];
+
+/**
+ * Модель аренды — модель лестницы CLI (ранг известен), то есть модель вендора CLI: такой сервер
+ * обслуживает и имена ступеней (`aliasesToLeaseModel`, F-36). Лестницы нет — не ступень.
+ */
+function isRung(adapter: CliAdapter | undefined, model: string | null): boolean {
+  return model !== null && rankOnLadder(adapter?.ladder, model) !== null;
+}
 
 /**
  * Ключ на адрес без ссылки на ключ (заглушка, своя модель на loopback): CLI требует непустое
@@ -166,6 +195,11 @@ export interface RoadDeps {
   panelBridgeScript?: string;
   os?: OsKind;
   readers?: ResourceReaders;
+  /**
+   * Рабочий том (`workVolume`): база временного каталога новой сессии. Нет — общий на дом ядра
+   * (`workVolumeFor`); том выключен или не годен — прежний `<каталог сессии>/tmp`.
+   */
+  volume?: Pick<WorkVolume, 'freshTempBase'>;
   /** Корни кешей и инструментов для области чтения; по умолчанию — факты платформы. */
   toolchainRoots?: (copyRoot: string) => string[];
   /** Копии живых задач — изменчивое для защищённых корней (их меняет их работа); нет — пусто. */
@@ -177,6 +211,8 @@ export interface RoadDeps {
   forgeHosts?: () => readonly string[];
   /** Реестр стендов: стенд ядра, снятый концом задачи, снимается и с наблюдения (A2r5-F04). */
   stands?: ReleaseDeps['stands'];
+  /** Потолки конца сеанса (`end-bounds.ts`); нет — `END_BOUNDS`. */
+  endBounds?: EndBounds;
   /**
    * Хост звеньев (11 §Hop chain, G4): ключ из хранилища панели, перевод диалекта, шлюз контура,
    * маска политики. Нет — сеанс, которому нужно звено, отказывает с причиной.
@@ -211,7 +247,8 @@ export interface LaunchOptions {
 }
 
 export type LaunchResult =
-  { ok: true; handle: SessionHandle; layer: LayerRun } | { ok: false; reason: string };
+  | { ok: true; handle: SessionHandle; layer: LayerRun }
+  | { ok: false; reason: string };
 
 export interface SessionRoad {
   prepare(start: RoadStart): Promise<PrepareOutcome>;
@@ -230,8 +267,20 @@ export interface SessionRoad {
    */
   searchPath(prefix?: readonly string[]): Promise<string>;
   releaseTask(task: LiveTask): Promise<TaskRelease>;
+  /**
+   * Только аренды маршрутов задачи (журнал + память дороги) — тем же протоколом маршрута, что в
+   * конце задачи; копии и сервисы не трогаются. Для задачи, которая своих сеансов больше не
+   * откроет, а живёт дальше (родитель XL ждёт детей). Конец задачи потом их пропускает: снятое
+   * подтверждено.
+   */
+  releaseLeases(task: LiveTask): Promise<TaskRelease>;
   /** Опись слоя человека у сеанса (кран слоя: кандидаты безымянного отказа); нет — `null`. */
   layerInventory(sessionId: string): UserLayerInventory | null;
+  /**
+   * Спрос маршрута живого сеанса после хода, кончившегося ошибкой маршрута (`route-consult.ts`):
+   * `null` — тот же адрес отвечает; иначе отказ с причиной и кодом.
+   */
+  consult: ConsultBook['consult'];
 }
 
 const OPEN = new Set(['starting', 'live', 'quiet']);
@@ -281,12 +330,29 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
   const leases = createLeaseBook();
   const toolchain = deps.toolchainRoots ?? ((copyRoot: string) => toolchainReadRoots({ copyRoot }));
   const liveCopies = deps.liveCopies ?? (() => []);
+  const volume = deps.volume ?? workVolumeFor(deps.layout.config, deps.note);
+  /**
+   * Временный каталог сессии на рабочем томе (`session-temp.ts`): пин в каталоге сессии, каталог
+   * задачи под базой тома — строкой ресурса `tmpdir` на конец задачи (её снимает уборка задачи,
+   * как каталог вопроса). Том выключен или не годен — пина нет, место прежнее.
+   */
+  const pinTemp = async (start: RoadStart): Promise<void> => {
+    const base = await volume.freshTempBase();
+    const temp = pinSessionTemp(longForm(start.dir, os), base, start.task.taskId, start.sessionId);
+    if (base !== undefined && temp.startsWith(base))
+      journalTmpdirOnce(start.task, taskTempOf(base, start.task.taskId));
+  };
   // Снимки до запуска — в памяти дороги и в доме ядра, никогда из каталога сессии (её пишет
   // сама сессия, ревью B2r4-F02/F04); дом ядра — для сессии, прикреплённой после перезапуска.
   const stateDir = join(deps.layout.root, 'session-state');
   const held = new Map<string, { baseline: Baseline; protected: ProtectedHeld }>();
   // Метки сеансов у звена: снимаются на остановке сеанса, на отказе подготовки и запуска.
   const linked = new Map<string, Pick<HopLinked, 'handle' | 'tag'>>();
+  // Маршрут, аренда и адрес сеансов этого ядра: спрос маршрута после хода с ошибкой маршрута.
+  const consults = createConsultBook();
+  // Что привязка сеанса сделала с именами ступеней (F-36): имя модели аренды на проводе — направила
+  // их в неё, `null` — не направляла. Ставит подготовка, снимает остановка и отказ подготовки.
+  const aliasedTo = new Map<string, string | null>();
   const unlink = async (sessionId: string): Promise<void> => {
     const link = linked.get(sessionId);
     if (!link) return;
@@ -359,6 +425,21 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     );
   };
 
+  /**
+   * Модель аренды, в которую привязка направила имена ступеней (F-36), — судье подагента; `null` —
+   * не направляла. Сеанс, подготовленный этим ядром, судится по тому, что привязка сделала на деле
+   * (адаптерный канал, имя на проводе). Сеанс, прикреплённый после перезапуска ядра, подготовки здесь
+   * не проходил: та же возможность маршрута и имя запроса — лучшее, что известно без привязки.
+   */
+  const leaseModelOf = (start: RoadStart, adapter: CliAdapter | undefined): string | null => {
+    const bound = aliasedTo.get(start.sessionId);
+    if (bound !== undefined) return bound;
+    // `?.`: тестовые сборки дороги (`machine-deny`, `permit-sources`…) реестра маршрутов не дают.
+    const route = deps.routes?.get(start.routeId);
+    if (route === undefined || start.model === null) return null;
+    return aliasesToLeaseModel(route.kind, isRung(adapter, start.model)) ? start.model : null;
+  };
+
   const contextFor = (start: RoadStart): PermitContext => {
     const { task } = start;
     // Судья решает по тем же запретам, что оверлей CLI получил при запуске (F-11): платформа,
@@ -383,12 +464,22 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     // Слой CLI (каталоги только для чтения, файлы учётных данных) — факт переходника с пином
     // задачи; переходника нет — пусто, и эти каталоги вне копии отказываются.
     const adapter = deps.adapters.get(start.adapterId);
+    const layer = adapter ? adapter.readLayer(start.pin) : { dirs: [], credentials: [] };
     const built = buildReadScope({
       copyRoot: start.cwd,
-      sessionTemp: join(longForm(start.dir, os), SESSION_TMP),
+      sessionTemp: sessionTempOf(longForm(start.dir, os)),
       // Копии вложений человека этой задачи (s10 G11): модель читает их, а не файл в доме панели.
       taskAttachments: longForm(taskAttachmentsDir(deps.layout.tasks, task.taskId), os),
-      layer: adapter ? adapter.readLayer(start.pin) : { dirs: [], credentials: [] },
+      // Разговор CLI — продолженный (`--resume`) или новый под id сеанса (`--session-id`).
+      ...(layer.spill
+        ? {
+            sessionSpill: {
+              ...layer.spill,
+              conversationId: start.resume?.conversationId ?? start.sessionId,
+            },
+          }
+        : {}),
+      layer,
       toolchainRoots: toolchain(start.cwd),
       humanAllow: allow.entries,
     });
@@ -401,6 +492,7 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
       copyRoot: start.cwd,
       sourceRepo: sourceOf(start),
       config: deps.layout.config,
+      coreHome: deps.layout.root,
     });
     for (const p of human.problems) signal('permit-sources-unread', 'warn', p.subject, p.why);
     return {
@@ -411,11 +503,13 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
       endpointSources: human.endpointSources,
       grantRequired: human.grantRequired,
       grants: human.grants,
+      // Защита бэкенда проекта (P04 исключение): узнанный exec/mcp ждёт человека, пункт 3.
+      backendGuard: human.backendGuard,
       readScope: built.scope,
       // Границы правки сеанса от вызывающего (этап 10, F6): агент тестов пишет только каталог
       // тестов и названные файлы, команды, двигающие историю, — отказ судьи с записью в журнал.
       ...(task.state.created?.session?.scope ? { scope: task.state.created.session.scope } : {}),
-      ...layers.context(start, adapter),
+      ...layers.context(start, adapter, leaseModelOf(start, adapter)),
     };
   };
 
@@ -519,36 +613,52 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     const prior =
       start.lease === undefined ? undefined : leaseInDialect(task, start.lease, dialect.dialect);
     const acquired = prior === undefined;
-    const lease: RouteLease =
-      prior ??
-      (await route.acquire(
-        {
-          taskId: task.taskId,
-          sessionId: start.sessionId,
-          // `null` — модель выбирает CLI: её берёт только вход CLI, остальные отказывают сами.
-          model: start.model,
-          ...dialect,
-        },
-        recorder,
-      ));
+    let lease: RouteLease;
+    try {
+      lease =
+        prior ??
+        (await route.acquire(
+          {
+            taskId: task.taskId,
+            sessionId: start.sessionId,
+            // `null` — модель выбирает CLI: её берёт только вход CLI, остальные отказывают сами.
+            model: start.model,
+            ...dialect,
+            ...(start.signal ? { signal: start.signal } : {}),
+            ...(start.noWait ? { noWait: true } : {}),
+          },
+          recorder,
+        ));
+    } catch (error) {
+      // Отказ маршрута при аренде (мало памяти, снятие) — отказ подготовки с кодом, а не бросок:
+      // брошенный, он ронял действие исполнителя, и шаг стоял `running` без строки в журнале.
+      const refused = routeRefusal(error);
+      if (!refused) throw error;
+      return { ok: false, ...refused, compat };
+    }
     // Взятая аренда — в книгу дороги и строкой журнала до первого отказа: запуск, который так и
     // не состоялся, снимается в конце задачи, и после перезапуска ядра тоже (ревью B2r4-F06).
     leases.remember(task.taskId, { routeId: route.id, lease });
     if (acquired) journalLease(task, start.sessionId, { routeId: route.id, lease, ...dialect });
-    const refuse = async (reason: string): Promise<PrepareOutcome> => {
+    const refuse = async (reason: string, kind?: RefusalKind): Promise<PrepareOutcome> => {
       held.delete(start.sessionId);
+      consults.forget(start.sessionId);
+      aliasedTo.delete(start.sessionId);
       await unlink(start.sessionId);
       if (acquired) {
         await route.release(lease, recorder).catch(() => undefined);
         leases.forget(task.taskId, lease.leaseId);
       }
-      return { ok: false, reason, compat };
+      return { ok: false, reason, compat, ...(kind ? { kind } : {}) };
     };
     // Бросок любого звена после аренды (снимки, обёртки, контекст) — отказ через `refuse`: аренда
-    // снимается сразу, а не ждёт конца задачи (ревью B2r4-F05).
+    // снимается сразу, а не ждёт конца задачи (ревью B2r4-F05). Отказ маршрута (адрес: упавшая
+    // модель не загрузилась, снятие) — со своим кодом: исполнитель судит по нему, не по тексту.
     try {
       return await afterLease({ start, adapter, route, lease, compat, refuse });
     } catch (error) {
+      const refused = routeRefusal(error);
+      if (refused) return refuse(refused.reason, refused.kind);
       return refuse(`prepare failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -558,17 +668,34 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     const { task } = start;
     const recorder = journalRecorder(task);
     const channel = compat.channel;
+    // ── временный каталог: решён здесь и закреплён пином до контекста судьи и запуска ──
+    await pinTemp(start);
     // ── адрес маршрута ──
     let endpoint: SessionSpec['endpoint'];
     let credentialKind: CredentialKind = route.kind === 'cli-login' ? 'cli-store' : 'none';
     // Пин сеанса: через звено — без ключей и с адресом звена (`applyHopEnv`, P112).
     let pin = start.pin;
     let hops: Prepared['hops'] = [];
+    let boundUrl: string | undefined;
+    // Имя модели на проводе: сервер маршрута может знать её под своим именем (`RouteEndpoint.model`,
+    // маршрутизатор llama-server). Его получают адрес и `--model` CLI; журнал сеанса, траты и окно
+    // держат имя запроса (`start.model`) — одна модель не раскалывается на две.
+    let wireModel = start.model;
     if (isAdapterChannel(channel)) {
       // Сюда без модели не доходят (`modelRequired`); проверка — для типа и на случай нового пути.
       if (start.model === null) return refuse(modelRequired(route, null) ?? 'model required');
-      const got = await route.endpoint(lease, recorder);
+      const got = await route.endpoint(lease, recorder, start.signal);
       if (!got) return refuse(`route ${route.id} gave no live endpoint`);
+      const consult = { task, route, lease, baseUrl: got.baseUrl };
+      consults.remember(start.sessionId, consult);
+      // Адрес — и в `session.started.lease`: сеанс, прикреплённый новым ядром, спрашивает маршрут
+      // так же (`attach`).
+      boundUrl = got.baseUrl;
+      wireModel = got.model ?? start.model;
+      // Маршрут знает только модель аренды (F-36): имена ступеней CLI переходник направит в неё.
+      const aliases = aliasesToLeaseModel(route.kind, isRung(adapter, wireModel))
+        ? { aliasesToModel: true }
+        : {};
       const reason = hopReason(route, got, compat, deps.hops);
       if (reason !== null) {
         // ── звено (G4): CLI говорит со звеном своим диалектом, ключ подставляет только звено ──
@@ -594,8 +721,9 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
           endpoint: {
             baseUrl: link.baseUrl,
             dialect: channel.dialect,
-            model: start.model,
+            model: wireModel,
             key: link.key,
+            ...aliases,
           },
         };
       } else {
@@ -610,8 +738,9 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
           endpoint: {
             baseUrl: got.baseUrl,
             dialect: got.dialect,
-            model: start.model,
+            model: wireModel,
             key: key.key,
+            ...aliases,
           },
         };
       }
@@ -653,7 +782,7 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
         reason: stateCommand.reason,
       });
     }
-    // Захват проверок (03 §Process capture): обёртки PATH над go/pytest/cargo … и прокладка
+    // Захват проверок (03b §Process capture): обёртки PATH над go/pytest/cargo … и прокладка
     // `--require` в NODE_OPTIONS CLI; какие дороги захвачены, а какие нет — сигналом в журнал.
     const capture = installCaptureWrappers({
       dir: start.dir,
@@ -690,6 +819,12 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     });
     held.set(start.sessionId, { baseline, protected: protectedHeld });
 
+    // Судья подагента — по тому, что привязка на деле попросила (F-36): вход CLI и маршрут без
+    // привязки имён ступеней их никуда не направляют.
+    aliasedTo.set(
+      start.sessionId,
+      endpoint?.endpoint.aliasesToModel === true ? endpoint.endpoint.model : null,
+    );
     const context = contextFor(start);
     // ── токен — последним звеном (ревью B2r4-F05): отзыва у токенов нет, а отказ после чеканки
     // оставил бы действующий токен сессии, которой не будет ──
@@ -761,15 +896,24 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     );
     if (econ.problem)
       deps.note('session.economy.unread', { sessionId: start.sessionId, reason: econ.problem });
+    // Исполнитель под ведением: инструмента подагента нет, бриф говорит, что сеанс работает один.
+    const leadWorker = isLeadWorker(task.state, start.stepKind);
     const spec: SessionSpec = {
       sessionId: start.sessionId,
       dir: start.dir,
       // Проект в подпапке репозитория: процесс — в подпапке копии, права и git — от корня копии.
       cwd: start.workDir ?? start.cwd,
       // Нет модели — нет `--model`: CLI берёт свою по умолчанию.
-      ...(start.model !== null ? { model: start.model } : {}),
+      ...(wireModel !== null ? { model: wireModel } : {}),
       ...(start.effort ? { effort: start.effort } : {}),
-      brief: briefWithHabits(start.brief, econ.economy),
+      brief: briefWithLeadWorker(
+        briefWithReviewMode(
+          briefWithHabits(start.brief, econ.economy),
+          reviewModeFor(task.state, start.stepKind, leadConfigOf(deps.layout).section),
+          start.stepKind,
+        ),
+        leadWorker,
+      ),
       ...(econ.economy ? { economy: econ.economy } : {}),
       ...(start.resume
         ? {
@@ -780,7 +924,7 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
           }
         : {}),
       ...(endpoint ? { endpoint } : {}),
-      deny: withMcpDeny(start.deny, mcp),
+      deny: withLeadWorkerDeny(withMcpDeny(start.deny, mcp), leadWorker),
       platform: platformOf(human),
       tools: start.tools,
       coreHook: hook.command,
@@ -821,6 +965,7 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
         credentialKind,
         routeKind: route.kind,
         hops,
+        ...(boundUrl ? { boundUrl } : {}),
         ...(mcp ? { mcpHash: mcp.hash } : {}),
         hint: `${TREE_MARKER}=${start.sessionId}`,
       },
@@ -910,7 +1055,11 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
         resumeOf: p.start.resume?.of ?? null,
         cacheAgeMs: p.start.resume?.cacheAgeMs ?? null,
         layer: journaledLayer,
-        lease: { leaseId: p.lease.leaseId, rids: p.lease.resources.map((r) => r.rid) },
+        lease: {
+          leaseId: p.lease.leaseId,
+          rids: p.lease.resources.map((r) => r.rid),
+          ...(p.boundUrl ? { baseUrl: journaledAddress(p.boundUrl) } : {}),
+        },
       },
     });
     task.append({
@@ -940,6 +1089,12 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     const { task, sessionId, adapter, handle } = input;
     const bound = bindingOf(task, sessionId);
     if (!('binding' in bound)) throw new Error(`session ${sessionId}: ${bound.reason}`);
+    // Сеанс прежнего ядра (перезапуск): спрос маршрута — из журнала, иначе после хода с ошибкой
+    // упавшая своя модель не перезагрузилась бы, а сдвинутый адрес не был бы виден (ревью 1h, R1).
+    if (!consults.knows(sessionId)) {
+      const restored = restoreConsult(task, sessionId, deps.routes);
+      if (restored) consults.remember(sessionId, restored);
+    }
     const attached = deps.sessions.attach({
       task,
       binding: bound.binding,
@@ -958,16 +1113,22 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
       const ctx: ScanContext = {
         task,
         handle,
-        tmpDir: join(handle.dir, SESSION_TMP),
+        tmpDir: sessionTempOf(handle.dir),
         readers,
         note: deps.note,
         baseline: mine ? { value: mine.baseline } : readBaseline(task, stateDir, sessionId),
-        liveCopies: liveCopies(),
+        liveCopies,
       };
       // Порты — пока их владелец жив: после остановки слушателя уже не назвать.
       const before = await scanBeforeStop(ctx, { name: TREE_MARKER, value: sessionId });
-      const stop = await adapter.stop(handle, mode);
-      await attached.done;
+      const stop = await stopBounded({
+        stop: adapter.stop(handle, mode),
+        done: attached.done,
+        detach: attached.detach,
+        bounds: deps.endBounds ?? END_BOUNDS,
+        note: deps.note,
+        facts: { taskId: task.taskId, sessionId, mode },
+      });
       const state = task.state.sessions[sessionId]?.state ?? '';
       if (OPEN.has(state)) {
         task.append({
@@ -987,10 +1148,14 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
         cwd: input.cwd,
         ownCopies: ownCopiesOf(task),
         liveCopies: liveCopies(),
+        tasksDir: deps.layout.tasks,
+        ...(adapter.humanWrites ? { humanWrites: adapter.humanWrites } : {}),
         ...(mine ? { held: mine.protected } : {}),
       });
       held.delete(sessionId);
       layers.forget(sessionId);
+      consults.forget(sessionId);
+      aliasedTo.delete(sessionId);
       // Метка у звена — после остановки CLI: до неё сеанс ещё шлёт запросы через звено.
       await unlink(sessionId);
       return { stop, found: after.found, unread: after.unread, protectedRoots };
@@ -1009,6 +1174,7 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
     attach,
     contextFor,
     layerInventory: layers.inventoryOf,
+    consult: consults.consult,
     searchPath: async (prefix = []) => sessionPath('', prefix, await deps.loginPath()),
     releaseTask: async (task) => {
       // Конец задачи — и страницы всех её сессий, в том числе прикреплённых прежним ядром.
@@ -1020,5 +1186,6 @@ export function createSessionRoad(deps: RoadDeps): SessionRoad {
         ...(deps.stands ? { stands: deps.stands } : {}),
       });
     },
+    releaseLeases: (task) => releaseTaskLeases(task, deps.routes, leases.of(task.taskId)),
   };
 }

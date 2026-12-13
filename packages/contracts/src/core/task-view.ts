@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BOARD_STOPS } from './board.ts';
+import { capabilityClassSchema, DELEGATION_DIFFICULTIES } from './capability.ts';
 import { registryId, sha256Hex, uuidv7 } from './ids.ts';
 import {
   HUMAN_ASK_SOURCES,
@@ -192,6 +193,54 @@ export const splitViewSchema = z.strictObject({
   units: splitProposed.shape.units,
 });
 
+/**
+ * Кусок делегирования (этап 18, §5): первый вердикт суда `delegate` по единице — отдан или оставлен
+ * на D, трудность, пол класса, причины дословно; `route` — тройка делегата, когда кусок отдавался;
+ * `returned` — делегат не прошёл ступени, кусок повторён на D. `expectedSaving` — оценка окна при
+ * решении (токены бюджета), `null` — суд её не считал (нет истории): не нуль.
+ */
+export const delegationPieceViewSchema = z.strictObject({
+  unitId: uuidv7,
+  name: z.string().nullable(),
+  stepId: uuidv7.nullable(),
+  verdict: z.enum(['delegate', 'keep']),
+  difficulty: z.enum(DELEGATION_DIFFICULTIES),
+  floor: capabilityClassSchema,
+  reasons: z.array(z.string()),
+  route: z.string().nullable(),
+  returned: z.boolean(),
+  expectedSaving: z.number().int().nullable(),
+});
+export type DelegationPieceView = z.infer<typeof delegationPieceViewSchema>;
+
+/**
+ * Счёт экономии делегирования (P204): по куску верх D минус делегат, повтор и лишнее ревью —
+ * ЗНАКОВОЕ целое: возвращённый кусок уходит в минус, и вид это не прячет. Кусок без оценки верха
+ * (`unpriced`) в итог не входит.
+ */
+export const savingViewSchema = z.strictObject({
+  total: z.number().int(),
+  unpriced: nonNeg,
+  pieces: z.array(
+    z.strictObject({
+      unitId: uuidv7,
+      route: z.string(),
+      saving: z.number().int(),
+      returned: z.boolean(),
+      line: z.string(),
+    }),
+  ),
+  /** Строки счёта по порядку: по куску и итог со знаком. */
+  lines: z.array(z.string()),
+});
+export type SavingView = z.infer<typeof savingViewSchema>;
+
+export const delegationViewSchema = z.strictObject({
+  pieces: z.array(delegationPieceViewSchema),
+  saving: savingViewSchema,
+});
+export type DelegationView = z.infer<typeof delegationViewSchema>;
+
 export const taskViewSchema = z.strictObject({
   taskId: uuidv7,
   seq: nonNeg,
@@ -256,6 +305,8 @@ export const taskViewSchema = z.strictObject({
   takeoverOf: z.strictObject({ taskId: uuidv7, unitId: uuidv7 }).optional(),
   /** Этап 12: MR единиц задачи; нет — ни одного MR не открыто. */
   mrs: z.array(mrViewSchema).optional(),
+  /** Этап 18 (§5, P204): куски делегирования и счёт экономии; нет — суд `delegate` не звался. */
+  delegation: delegationViewSchema.optional(),
 });
 
 export type UsageView = z.infer<typeof usageViewSchema>;

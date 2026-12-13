@@ -1,9 +1,12 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { UserLayerInventory } from '@agentdeck/contracts/core/user-layer';
 import { describe, expect, it } from 'vitest';
 import { claudeRunFacts } from '@agentdeck/providers/claude';
 import { tierLadderOf } from '@agentdeck/providers/ladder';
 import type { CliAdapter, PermissionAsk } from '../../adapters/adapter.types.ts';
 import { mapClaudePermission } from '../../adapters/claude/permission.ts';
+import { createClaudeAdapter } from '../../adapters/claude/claude.ts';
 import { SdkNormaliser } from '../../adapters/sdk-stream/normalise.ts';
 import { seedSession } from '../../conductor/model-tools/__fixtures__/seed.ts';
 import { createEconomyWiring } from '../economy-wiring/index.ts';
@@ -28,6 +31,10 @@ const INVENTORY: UserLayerInventory = {
   agents: [
     { name: 'big', model: 'opus', path: '/a/big.md' },
     { name: 'plain', model: null, path: '/a/plain.md' },
+    // Определение человека с именем встроенного `Plan` (у того `inherit`) — строки модели нет.
+    { name: 'Plan', model: null, path: '/a/Plan.md' },
+    // Агент набора панели: закреплён на ступени (`model: sonnet`), не на `inherit` (F-36).
+    { name: 'lane-high', model: 'sonnet', path: '/a/lane-high.md' },
   ],
   unread: [],
 };
@@ -56,6 +63,13 @@ async function stand(opts: {
   ladder?: boolean;
   /** Модель сеанса (`start.model`); нет — модель CLI по умолчанию. */
   model?: string;
+  /** Пин сеанса (дом CLI) и настоящее чтение окружения модели подагента Claude (D1). */
+  pin?: Record<string, string>;
+  subagentEnv?: boolean;
+  /** Вид маршрута сеанса в реестре дороги (F-36); нет — маршрута в реестре нет. */
+  routeKind?: 'local' | 'gateway' | 'api-key';
+  /** Потолок задачи (`task.created.modelCeiling`); нет — не назван. */
+  ceiling?: string;
 }) {
   const home = tempDir('core-home-');
   const { task } = await openFresh();
@@ -67,24 +81,39 @@ async function stand(opts: {
       ...CREATED,
       repos: [{ repoKey: 'r1', path: tempDir('src-'), baseRef: 'main' }],
       ...(opts.lead ? { lead: { profile: 'balanced' as const } } : {}),
+      ...(opts.ceiling ? { modelCeiling: opts.ceiling } : {}),
     },
   });
   const seeded = seedSession(task, { stepKind });
   const reads: boolean[] = [];
   const ladder = opts.ladder ? tierLadderOf(claudeRunFacts) : undefined;
+  // Окружение модели подагента и встроенные агенты — поля настоящего переходника Claude.
+  const claude = createClaudeAdapter();
   const adapter = {
     id: 'claude',
     ...(ladder ? { ladder } : {}),
     caps: { subagentHooks: opts.subagentHooks },
     readLayer: () => ({ dirs: [], credentials: [] }),
+    ...(opts.subagentEnv
+      ? {
+          subagentModelEnv: claude.subagentModelEnv,
+          builtInAgentModels: claude.builtInAgentModels,
+        }
+      : {}),
+    aliasedRungs: claude.aliasedRungs,
     inventory: (_pin: Record<string, string>, _cwd: string, repoLayer: boolean) => {
       reads.push(repoLayer);
       return INVENTORY;
     },
   } as unknown as CliAdapter;
+  const routeId = `${opts.routeKind ?? 'none'}:r`;
   const road = createSessionRoad({
     layout: layoutOf(home),
     adapters: { get: (id: string) => (id === 'claude' ? adapter : undefined) },
+    routes: {
+      get: (id: string) =>
+        opts.routeKind && id === routeId ? { id, kind: opts.routeKind } : undefined,
+    },
   } as never);
   const start = {
     task,
@@ -92,12 +121,13 @@ async function stand(opts: {
     stepKind,
     sessionId: seeded.sessionId,
     adapterId: 'claude',
+    routeId,
     model: opts.model ?? null,
     cwd: tempDir('copy-'),
     dir: tempDir('session-'),
     deny: { paths: [], commands: [], mcpTools: [], tools: [] },
     layer: { hooks: 'on', skills: opts.skills },
-    pin: {},
+    pin: opts.pin ?? {},
   } as unknown as RoadStart;
   const binding = {
     taskId: task.taskId,
@@ -192,9 +222,104 @@ describe('session road: user layer facts in the permit context', () => {
     expect(decidePermit(agent('plain'), chat.road.contextFor(chat.start), 'chat')).toMatchObject({
       allow: true,
     });
+    // Шаг ревью задачи под ведением зовёт дорожки режима ревью: он не исполнитель ведущего.
+    const review = await stand({
+      skills: 'on',
+      subagentHooks: true,
+      lead: true,
+      stepKind: 'review',
+    });
+    expect(
+      decidePermit(agent('plain'), review.road.contextFor(review.start), 'review'),
+    ).toMatchObject({ allow: true });
     const plain = await stand({ skills: 'on', subagentHooks: true });
     expect(decidePermit(agent('plain'), plain.road.contextFor(plain.start), 'work')).toMatchObject({
       allow: true,
+    });
+  });
+});
+
+describe('session road: the session env model of a subagent without a model (D1)', () => {
+  it('CLAUDE_CODE_SUBAGENT_MODEL from the user settings is ranked against the ceiling, read at each judgement', async () => {
+    const cfg = tempDir('cfg-');
+    const settings = (env: Record<string, string>) =>
+      writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ env }));
+    settings({ CLAUDE_CODE_SUBAGENT_MODEL: 'opus' });
+    const s = await stand({
+      skills: 'on',
+      subagentHooks: true,
+      ladder: true,
+      model: 'sonnet',
+      pin: { CLAUDE_CONFIG_DIR: cfg },
+      subagentEnv: true,
+    });
+    const ctx = s.road.contextFor(s.start);
+    const source = `CLAUDE_CODE_SUBAGENT_MODEL from user settings ${join(cfg, 'settings.json')}`;
+    expect(decidePermit(agent('plain'), ctx, 'work')).toEqual({
+      allow: false,
+      code: 'model-above-ceiling',
+      reason: `subagent plain: env ${source} model opus is above the task ceiling`,
+      humanPoint: null,
+    });
+    settings({ CLAUDE_CODE_SUBAGENT_MODEL: 'haiku' });
+    expect(decidePermit(agent('general-purpose'), ctx, 'work')).toEqual({
+      allow: true,
+      signal: null,
+      reason: `subagent general-purpose: env ${source} model haiku within the ceiling`,
+    });
+    settings({});
+    expect(decidePermit(agent('plain'), ctx, 'work')).toMatchObject({
+      allow: true,
+      reason: 'subagent plain: inherits the session model',
+    });
+  });
+
+  it('a built-in agent is judged by its own model line: inherit beats the env, a named model is ranked, a user definition of that name wins', async () => {
+    const cfg = tempDir('cfg-');
+    const file = join(cfg, 'settings.json');
+    const settings = (env: Record<string, string>) => writeFileSync(file, JSON.stringify({ env }));
+    const source = `CLAUDE_CODE_SUBAGENT_MODEL from user settings ${file}`;
+    const at = (model: string) =>
+      stand({
+        skills: 'on',
+        subagentHooks: true,
+        ladder: true,
+        model,
+        pin: { CLAUDE_CONFIG_DIR: cfg },
+        subagentEnv: true,
+      });
+    // Ceiling = session model sonnet, env opus: built-in Explore says inherit — it runs at sonnet.
+    settings({ CLAUDE_CODE_SUBAGENT_MODEL: 'opus' });
+    const sonnet = await at('sonnet');
+    const ctx = sonnet.road.contextFor(sonnet.start);
+    expect(decidePermit(agent('Explore'), ctx, 'work')).toEqual({
+      allow: true,
+      signal: null,
+      reason: 'subagent Explore: definition Explore says inherit: the session model',
+    });
+    // The user's own Plan (no model line) replaces the built-in Plan (inherit): the env decides.
+    expect(decidePermit(agent('Plan'), ctx, 'work')).toEqual({
+      allow: false,
+      code: 'model-above-ceiling',
+      reason: `subagent Plan: env ${source} model opus is above the task ceiling`,
+      humanPoint: null,
+    });
+    // A built-in with no model line follows the env like a user definition.
+    expect(decidePermit(agent('general-purpose'), ctx, 'work')).toMatchObject({
+      allow: false,
+      code: 'model-above-ceiling',
+    });
+    // Ceiling = session model haiku, env haiku: built-in statusline-setup runs at sonnet.
+    settings({ CLAUDE_CODE_SUBAGENT_MODEL: 'haiku' });
+    const haiku = await at('haiku');
+    expect(
+      decidePermit(agent('statusline-setup'), haiku.road.contextFor(haiku.start), 'work'),
+    ).toEqual({
+      allow: false,
+      code: 'model-above-ceiling',
+      reason:
+        'subagent statusline-setup: definition statusline-setup model sonnet is above the task ceiling',
+      humanPoint: null,
     });
   });
 });
@@ -269,6 +394,70 @@ describe('session road: subagent ceiling of a session on the CLI default model (
       allow: false,
       code: 'model-above-ceiling',
       reason: 'subagent plain: requested model opus is above the task ceiling',
+    });
+  });
+});
+
+describe('session road: kit agents pinned to a rung on a route that knows only the lease model (F-36)', () => {
+  const at = (over: Partial<Parameters<typeof stand>[0]>) =>
+    stand({ skills: 'on', subagentHooks: true, ladder: true, subagentEnv: true, ...over });
+
+  it('local route: the kit sonnet agent, an env alias and a requested alias run on the session model', async () => {
+    const cfg = tempDir('cfg-');
+    writeFileSync(
+      join(cfg, 'settings.json'),
+      JSON.stringify({ env: { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku' } }),
+    );
+    const s = await at({ routeKind: 'local', model: 'local-q', pin: { CLAUDE_CONFIG_DIR: cfg } });
+    const ctx = s.road.contextFor(s.start);
+    expect(decidePermit(agent('lane-high'), ctx, 'work')).toEqual({
+      allow: true,
+      signal: null,
+      reason:
+        'subagent lane-high: definition lane-high model sonnet — the route maps it to the session model',
+    });
+    expect(decidePermit(agent('plain'), ctx, 'work')).toMatchObject({
+      allow: true,
+      reason: expect.stringContaining('model haiku — the route maps it to the session model'),
+    });
+    expect(decidePermit(agent('plain', 'fable'), ctx, 'work')).toMatchObject({ allow: true });
+  });
+
+  it('local route under a Claude task ceiling: a rung is the session model; a full Claude id the server does not know is refused, not sent', async () => {
+    const s = await at({ routeKind: 'local', model: 'local-q', ceiling: 'opus' });
+    const ctx = s.road.contextFor(s.start);
+    expect(decidePermit(agent('lane-high'), ctx, 'work')).toMatchObject({
+      allow: true,
+      reason: expect.stringContaining('the route maps it to the session model'),
+    });
+    expect(decidePermit(agent('plain', 'claude-sonnet-5-5'), ctx, 'work')).toEqual({
+      allow: false,
+      code: 'subagent-model-unknown',
+      reason:
+        'subagent plain: requested model claude-sonnet-5-5 is unknown to the route — it serves only the session model',
+      humanPoint: null,
+    });
+  });
+
+  it('gateway and api-key routes judge the rung by rank as before: sonnet within a sonnet ceiling, opus above it', async () => {
+    for (const routeKind of ['gateway', 'api-key'] as const) {
+      const s = await at({ routeKind, model: 'sonnet' });
+      const ctx = s.road.contextFor(s.start);
+      expect(decidePermit(agent('lane-high'), ctx, 'work')).toEqual({
+        allow: true,
+        signal: null,
+        reason: 'subagent lane-high: definition lane-high model sonnet within the ceiling',
+      });
+      expect(decidePermit(agent('big'), ctx, 'work')).toMatchObject({
+        allow: false,
+        code: 'model-above-ceiling',
+      });
+    }
+    // Потолок задачи ниже ступени агента на шлюзе — отказ рангом, ступень не считается сеансом.
+    const g = await at({ routeKind: 'gateway', model: 'sonnet', ceiling: 'haiku' });
+    expect(decidePermit(agent('lane-high'), g.road.contextFor(g.start), 'work')).toMatchObject({
+      allow: false,
+      code: 'model-above-ceiling',
     });
   });
 });

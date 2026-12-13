@@ -1,7 +1,7 @@
 import type { PushDevice } from '@agentdeck/contracts';
 import type { RelayNotice } from '@agentdeck/contracts/core/relay';
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
-import { essenceLine, headLine } from './telegram-answers/compose.ts';
+import { CORE_QUESTION_LIMIT, essenceLine, headLine } from './telegram-answers/compose.ts';
 import { escapeHtml } from './telegram-answers/html.ts';
 
 // Ссылка на задачу ядра живёт рядом со ссылкой на чат: ею же подписано сообщение с кнопками.
@@ -18,20 +18,21 @@ export { coreTaskLink } from './telegram-answers/compose.ts';
  * вопросов чата панели; ни путей, ни журнала.
  */
 
-/** Предел строки вопроса в Telegram: суть, а не весь текст. */
-const QUESTION_LIMIT = 300;
-
 /** Строка-ссылка на задачу — текстом: кнопкой Telegram адрес loopback не принимает. */
 function taskLinkLine(url: string): string {
   const href = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   return `<a href="${href}">Открыть задачу →</a>`;
 }
 
-/** Сообщение Telegram о вопросе ядра: заголовок задачи, суть вопроса, где ответить, ссылка. */
+/**
+ * Сообщение Telegram о вопросе ядра: заголовок задачи, суть вопроса, где ответить, ссылка. Предел
+ * вопроса тот же, что у карточки с кнопками (`CORE_QUESTION_LIMIT`): после «Шаг исчерпал круги»
+ * вопрос несёт до пяти открытых требований, и человек, не привязанный к боту ответов, видит все.
+ */
 export function coreAskTelegramText(notice: RelayNotice, question: string): string {
   return [
     headLine('Ядро ждёт ответа', escapeHtml(notice.title)),
-    essenceLine(maskSecretsInText(question), QUESTION_LIMIT),
+    essenceLine(maskSecretsInText(question), CORE_QUESTION_LIMIT),
     escapeHtml('Ответить можно в панели или с телефона — Telegram ответ ядру не передаёт.'),
     '',
     taskLinkLine(notice.deepLink),

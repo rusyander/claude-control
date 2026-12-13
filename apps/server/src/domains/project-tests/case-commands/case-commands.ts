@@ -9,7 +9,7 @@ export type { CaseCommand, CaseCommands, ExcludeOutcome } from './case-commands.
 /**
  * Своя команда кейса у этой копии (F3, g0 27.10).
  *
- * Кейс mod-llmbox на Windows идёт только с `--cmd "set PYTHONPATH=.agent/tmp/pyshim;…"`:
+ * Кейс gateway-module на Windows идёт только с `--cmd "set PYTHONPATH=.agent/tmp/pyshim;…"`:
  * группа переписывала строку из блокнота в каждый `run`, `--stale` и `--base` её не знали,
  * и три прогона ушли впустую. Команда задаётся один раз (`tests-cli case-cmd`) и лежит в
  * `.agent/tests/case-commands.json` копии — файле вне git: это рецепт этой машины, не

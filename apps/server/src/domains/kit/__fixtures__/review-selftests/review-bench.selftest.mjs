@@ -821,6 +821,67 @@ if (spawnSync('go', ['version'], { encoding: 'utf8' }).status === 0) {
   );
 } else console.log('skip  go seed build check — no go toolchain');
 
+// `prompts --preset breadth` reaches the frozen review-plan's argv (presets are benched like any edit);
+// without the flag none is passed. The stub plan tool records its argv and stops the run.
+{
+  const cases = path.join(root, 'preset-cases');
+  const repo = path.join(root, 'preset-repo');
+  const stub = path.join(root, 'preset-tools');
+  for (const d of [path.join(cases, 'k1'), repo, stub]) mkdirSync(d, { recursive: true });
+  writeFileSync(
+    path.join(cases, 'k1', 'case.json'),
+    JSON.stringify({
+      id: 'k1',
+      repo,
+      base: 'a'.repeat(40),
+      head: 'b'.repeat(40),
+      seededHead: 'c'.repeat(40),
+    }),
+  );
+  const argvFile = path.join(root, 'preset-argv.json');
+  writeFileSync(
+    path.join(stub, 'review-plan.mjs'),
+    `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)));\nprocess.exit(3);\n`,
+  );
+  const bench = (...extra) => {
+    rmSync(argvFile, { force: true });
+    spawnSync(
+      process.execPath,
+      [
+        TOOL,
+        'prompts',
+        '--case',
+        'k1',
+        '--cases',
+        cases,
+        '--label',
+        'L',
+        '--tools',
+        stub,
+        '--scratch-root',
+        path.join(root, 'preset-scratch'),
+        ...extra,
+      ],
+      { encoding: 'utf8' },
+    );
+    return existsSync(argvFile) ? JSON.parse(readFileSync(argvFile, 'utf8')) : null;
+  };
+  const withPreset = bench('--preset', 'breadth');
+  check(
+    'prompts --preset breadth: the flag reaches review-plan plan',
+    withPreset?.[0] === 'plan' &&
+      withPreset.indexOf('--preset') > 0 &&
+      withPreset[withPreset.indexOf('--preset') + 1] === 'breadth',
+    JSON.stringify(withPreset),
+  );
+  const without = bench();
+  check(
+    'prompts without --preset: no preset passed',
+    Array.isArray(without) && without[0] === 'plan' && !without.includes('--preset'),
+    JSON.stringify(without),
+  );
+}
+
 console.log(`\n${pass} passed, ${fails.length} failed`);
 if (fails.length) {
   for (const f of fails) console.log(`  - ${f}`);

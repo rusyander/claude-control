@@ -12,8 +12,22 @@ import type { MaskFn } from '../journal/journal.types.ts';
  *
  * `keepRouteIds`: `api-key:endpoint:<id>` — id маршрута реестра (W2b): id карточки панели с
  * цифрой иначе шёл за пароль после `api-key:`, и схема отвергала `task.created`.
+ *
+ * `keepCallIds`: id вызова и сообщения вендора (`toolu_…`, `msg_…`) — ключ строк журнала для
+ * узнавания своих после перезапуска (`observer-wiring/tool-events.ts`, `agent-events.ts`); под
+ * маской они сливались в одно «••••••», и история переподключённой сессии писалась заново.
+ *
+ * `keepCopyDirs`: каталог копий `<репозиторий>-worktrees` — журнал хранит пути копий и читает их
+ * обратно как рабочие (`unitCopyOf`); каталог проекта со случайным хвостом шёл за ключ, путь
+ * ложился «••••••», и git шёл в несуществующую папку (16.11, 18 % живых прогонов). Каталог копий
+ * прячется ровно тогда, когда прячется имя самого репозитория; прочие сегменты путей — как были.
  */
-const OPTIONS: MaskOptions = { keepHashes: true, keepRouteIds: true };
+const OPTIONS: MaskOptions = {
+  keepHashes: true,
+  keepRouteIds: true,
+  keepCallIds: true,
+  keepCopyDirs: true,
+};
 
 export const dlpSecretMask: MaskFn = (text) => {
   const count = findSecretSpans(text, OPTIONS).length;

@@ -1,0 +1,85 @@
+import type { Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+
+interface Page {
+  accounts: { id: string }[];
+  nextCursor: string | null;
+}
+
+function many(count: number, archivedEvery = 0): Account[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `id-${String(i + 1).padStart(3, '0')}`,
+    name: `Account ${i + 1}`,
+    kind: 'cash',
+    currency: 'EUR',
+    archived: archivedEvery > 0 && (i + 1) % archivedEvery === 0,
+  }));
+}
+
+function list(app: ReturnType<typeof createApp>, query: string) {
+  return app.handle({ method: 'GET', path: '/accounts', query: new URLSearchParams(query), body: undefined });
+}
+
+function walk(app: ReturnType<typeof createApp>, base: string): string[][] {
+  const pages: string[][] = [];
+  let cursor: string | null = null;
+  do {
+    const query: string = cursor === null ? base : `${base}&cursor=${encodeURIComponent(cursor)}`;
+    const res = list(app, query);
+    expect(res.status).toBe(200);
+    const page = res.body as Page;
+    pages.push(page.accounts.map((a) => a.id));
+    cursor = page.nextCursor;
+    expect(pages.length).toBeLessThan(50);
+  } while (cursor !== null);
+  return pages;
+}
+
+describe('GET /accounts pagination', () => {
+  it('walks every account exactly once, in order', () => {
+    const app = createApp(many(5));
+    expect(walk(app, 'limit=2')).toEqual([
+      ['id-001', 'id-002'],
+      ['id-003', 'id-004'],
+      ['id-005'],
+    ]);
+  });
+
+  it('the last full page has no next cursor', () => {
+    const app = createApp(many(4));
+    expect(walk(app, 'limit=2')).toEqual([
+      ['id-001', 'id-002'],
+      ['id-003', 'id-004'],
+    ]);
+  });
+
+  it('defaults to 50 and accepts up to 200', () => {
+    const app = createApp(many(260));
+    const first = list(app, '').body as Page;
+    expect(first.accounts).toHaveLength(50);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const big = list(app, 'limit=200').body as Page;
+    expect(big.accounts).toHaveLength(200);
+    expect(big.accounts.at(-1)?.id).toBe('id-200');
+  });
+
+  it('rejects a bad limit with 400', () => {
+    const app = createApp(many(3));
+    // An empty `limit=` is not named by the request: `raw ? Number(raw) : 50` treats it as absent.
+    for (const limit of ['0', '201', '-1', 'abc', '2.5']) {
+      expect(list(app, `limit=${limit}`).status, `limit=${limit}`).toBe(400);
+    }
+  });
+
+  it('rejects a cursor it never issued with 400', () => {
+    const app = createApp(many(3));
+    expect(list(app, 'cursor=not-a-cursor').status).toBe(400);
+  });
+
+  it('pages only the visible accounts', () => {
+    const app = createApp(many(7, 3));
+    expect(walk(app, 'limit=2').flat()).toEqual(['id-001', 'id-002', 'id-004', 'id-005', 'id-007']);
+    expect(walk(app, 'limit=3&archived=true').flat()).toHaveLength(7);
+  });
+});

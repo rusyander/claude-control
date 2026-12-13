@@ -81,7 +81,7 @@ const FULL = readFileSync(RULE_FILE, 'utf8')
   .trim()
   .split('<kit>')
   .join(resolve(KIT).split('\\').join('/'));
-const UI = 'inst-admin-ui/src/pages/users/CreateRolePage/index.tsx';
+const UI = 'admin-ui/src/pages/users/CreateRolePage/index.tsx';
 
 const call = (session: string, tool: string, input: object, tp = empty) => ({
   hook_event_name: 'PreToolUse',
@@ -133,10 +133,10 @@ const G9_JOINED = [
   "cat > /tmp/sk.mjs <<'EOF'",
   "import fs from 'node:fs';",
   "const edit = (p, pairs) => { let s = fs.readFileSync(p, 'utf8'); for (const [a, b] of pairs) { if (!s.includes(a)) throw new Error(p + ' miss'); s = s.replace(a, b); } fs.writeFileSync(p, s); };",
-  "const base = 'inst-admin-ui/src/features/skills/ui/SkillForm/';",
+  "const base = 'admin-ui/src/features/skills/ui/SkillForm/';",
   "edit(base + 'SkillForm.tsx', [[`  tools,`, `  tools,\n  toolsDeniedReason,`]]);",
   'EOF',
-  'node /tmp/sk.mjs && sed -n 10,26p inst-admin-ui/src/features/skills/ui/SkillForm/SkillForm.tsx',
+  'node /tmp/sk.mjs && sed -n 10,26p admin-ui/src/features/skills/ui/SkillForm/SkillForm.tsx',
 ].join('\n');
 
 describe('rule-injector: правка скриптом под той же карточкой, что и Edit', () => {
@@ -160,7 +160,7 @@ describe('rule-injector: правка скриптом под той же кар
       "import fs from 'node:fs';",
       "fs.writeFileSync('src/pages/A/index.tsx', 'x');",
       'EOF',
-      'cd inst-admin-ui && node /tmp/cd.mjs',
+      'cd admin-ui && node /tmp/cd.mjs',
     ].join('\n');
     expect(fedDeny(bash('kscript-cd', inPkg))).toBe(true);
   });
@@ -267,10 +267,7 @@ describe('rule-injector: правка скриптом под той же кар
     ['tee -a', `echo 'export const B = 2;' | tee -a ${UI} > /dev/null`],
     ['printf >', `printf '%s\\n' 'export const A = 1;' > ${UI}`],
     ['echo > в кавычках', `echo 'export const A = 1;' > "${UI}"`],
-    [
-      'cd, затем echo >>',
-      `cd inst-admin-ui && echo 'export const B = 2;' >> src/pages/A/index.tsx`,
-    ],
+    ['cd, затем echo >>', `cd admin-ui && echo 'export const B = 2;' >> src/pages/A/index.tsx`],
   ];
   it.each(REDIRECTS)(
     'перенаправление `%s` в UI-файл после сжатия — тот же отказ, что у Edit',

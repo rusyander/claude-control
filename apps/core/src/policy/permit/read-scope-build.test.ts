@@ -46,6 +46,29 @@ describe('F-87 buildReadScope', () => {
     });
   });
 
+  it("the CLI's saved-output place is taken whole; a relative store or a conversation id with a separator is refused", () => {
+    const store = join(base, 'config', 'projects');
+    const spill = {
+      store,
+      conversationId: '01a212b8-e6b1-7000-8304-c7a421c849fb',
+      dir: 'tool-results',
+    };
+    expect(buildReadScope(input({ sessionSpill: spill })).scope.spill).toEqual(spill);
+    for (const bad of [
+      { ...spill, store: 'config/projects' },
+      { ...spill, conversationId: '../conv' },
+      { ...spill, conversationId: '..' },
+      { ...spill, conversationId: '.' },
+      { ...spill, conversationId: '' },
+      { ...spill, conversationId: 'a\\b' },
+      { ...spill, dir: 'a/b' },
+    ]) {
+      const built = buildReadScope(input({ sessionSpill: bad }));
+      expect(built.scope.spill).toBeUndefined();
+      expect(built.refused).toHaveLength(1);
+    }
+  });
+
   it('a relative human entry is taken from the copy root, not from the core cwd', () => {
     const built = buildReadScope(input({ humanAllow: ['../shared-lib'] }));
     expect(built.scope.human).toEqual([join(base, 'shared-lib')]);

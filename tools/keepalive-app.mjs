@@ -11,6 +11,9 @@
  * Включается отдельно (`pnpm keepalive:app`): сторож без окна по-прежнему
  * нужен тем, кто держит панель во вкладке.
  */
+// Первым: починка fs.rmSync (Node 23.0–24.13, Windows) до загрузки остального кода — пути
+// %APPDATA%, temp и проекта с нелатинскими буквами иначе молча остаются на диске.
+import '../packages/fs-repair/src/install.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

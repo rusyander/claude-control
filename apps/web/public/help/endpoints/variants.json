@@ -5,7 +5,7 @@
       "light-ru": {
         "file": "01-empty.png",
         "width": 1116,
-        "height": 230
+        "height": 229
       },
       "light-en": {
         "file": "01-empty.en.png",
@@ -15,7 +15,7 @@
       "dark-ru": {
         "file": "01-empty.dark.png",
         "width": 1116,
-        "height": 230
+        "height": 229
       },
       "dark-en": {
         "file": "01-empty.dark.en.png",
@@ -32,7 +32,7 @@
       "light-en": {
         "file": "02-profile.en.png",
         "width": 1116,
-        "height": 1851
+        "height": 1850
       },
       "dark-ru": {
         "file": "02-profile.dark.png",
@@ -42,14 +42,14 @@
       "dark-en": {
         "file": "02-profile.dark.en.png",
         "width": 1116,
-        "height": 1851
+        "height": 1850
       }
     },
     "local/03-probe": {
       "light-ru": {
         "file": "03-probe.png",
         "width": 1116,
-        "height": 1869
+        "height": 1868
       },
       "light-en": {
         "file": "03-probe.en.png",
@@ -59,7 +59,7 @@
       "dark-ru": {
         "file": "03-probe.dark.png",
         "width": 1116,
-        "height": 1869
+        "height": 1868
       },
       "dark-en": {
         "file": "03-probe.dark.en.png",
@@ -71,7 +71,7 @@
       "light-ru": {
         "file": "04-token.png",
         "width": 1116,
-        "height": 1869
+        "height": 1868
       },
       "light-en": {
         "file": "04-token.en.png",
@@ -81,7 +81,7 @@
       "dark-ru": {
         "file": "04-token.dark.png",
         "width": 1116,
-        "height": 1869
+        "height": 1868
       },
       "dark-en": {
         "file": "04-token.dark.en.png",
@@ -142,7 +142,7 @@
       "light-en": {
         "file": "07-assistant.en.png",
         "width": 1116,
-        "height": 1851
+        "height": 1850
       },
       "dark-ru": {
         "file": "07-assistant.dark.png",
@@ -152,7 +152,7 @@
       "dark-en": {
         "file": "07-assistant.dark.en.png",
         "width": 1116,
-        "height": 1851
+        "height": 1850
       }
     }
   }

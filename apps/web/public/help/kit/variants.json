@@ -10,7 +10,7 @@
       "light-en": {
         "file": "01-modes.en.png",
         "width": 1140,
-        "height": 543
+        "height": 542
       },
       "dark-ru": {
         "file": "01-modes.dark.png",
@@ -20,7 +20,7 @@
       "dark-en": {
         "file": "01-modes.dark.en.png",
         "width": 1140,
-        "height": 543
+        "height": 542
       }
     },
     "page/02-items": {

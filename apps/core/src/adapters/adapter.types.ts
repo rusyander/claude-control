@@ -10,7 +10,9 @@ import type {
   UserLayerInventory,
 } from '@agentdeck/contracts/core/user-layer';
 import type { AgentEndHow, BgEndHow, BgKind } from '@agentdeck/contracts/core/agents';
+import type { CapabilityFacts } from '@agentdeck/contracts/core/capability';
 import type { SendImage } from '@agentdeck/contracts/core/ask';
+import type { Fact } from '@agentdeck/contracts/core/facts';
 import type {
   LocalLayerCarry,
   SessionHooks,
@@ -48,6 +50,12 @@ export interface BoundEndpoint {
   dialect: Dialect;
   model: string;
   key: string;
+  /**
+   * Маршрут знает только модель аренды (`aliasesToLeaseModel`, F-36): переходник направляет имена
+   * своих ступеней (`CliAdapter.aliasedRungs`) в `model`, чтобы подагент с `model: sonnet` шёл на
+   * модель сеанса, а не просил у сервера имя, которого тот не знает. Нет — имена уходят как есть.
+   */
+  aliasesToModel?: boolean;
 }
 
 /** Привязка адреса к ОДНОМУ сеансу: окружение, argv и свои файлы рядом (никогда не файл человека). */
@@ -83,7 +91,10 @@ export interface DenySet {
   tools: CoreToolClass[];
 }
 
-export type CoreToolClass = 'write' | 'edit' | 'shell' | 'web';
+/** `subagent` — инструмент запуска подагента (снят у исполнителя под ведением, P141). */
+export type CoreToolClass = 'write' | 'edit' | 'shell' | 'web' | 'subagent';
+/** Оболочка, которой CLI исполняет строку команды (поле `PermissionAsk.shells`). */
+export type ShellName = 'bash' | 'powershell' | 'cmd';
 
 /**
  * Факты платформы для запретов КАЖДОГО сеанса (`deny-overlay.ts`): каркас переходника вливает
@@ -245,6 +256,23 @@ export interface InventorySession {
   carry?: SessionLayerCarry;
 }
 
+/**
+ * Окружение, которым CLI сеанса выбирает модель подагента (D1): у Claude Code —
+ * `CLAUDE_CODE_SUBAGENT_MODEL` и `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` в том виде, в каком их увидит
+ * процесс CLI: пин запуска, поверх него `env` загруженных источников настроек и `--settings` ядра.
+ * `source` — имя переменной и откуда значение (для причины суда); ядро имён переменных не пишет.
+ */
+export interface SubagentModelEnv {
+  /** Модель подагента из окружения; `null` — переменной нет, пусто или `inherit`. */
+  model: string | null;
+  /** Окружение перебивает модель вызова и модель определения (`_FORCE` включён). */
+  force: boolean;
+  /** Откуда `model`, например `CLAUDE_CODE_SUBAGENT_MODEL from user settings <path>`. */
+  source: string;
+  /** Откуда `force`; нет — не включён. */
+  forceSource?: string;
+}
+
 export interface SessionSpec {
   sessionId: string;
   /** Каталог сеанса в доме ядра. */
@@ -359,10 +387,23 @@ export interface SessionHandle {
  */
 export interface PermissionAsk {
   action:
-    'read' | 'edit' | 'exec' | 'net' | 'mcp' | 'conversation' | 'skill' | 'subagent' | 'other';
+    | 'read'
+    | 'edit'
+    | 'exec'
+    | 'net'
+    | 'mcp'
+    | 'conversation'
+    | 'skill'
+    | 'subagent'
+    | 'other';
   /** Путь, argv[0..], имя инструмента MCP, имя навыка или тип подагента, адрес. */
   target: string;
-  /** `subagent`: модель, которую просит вызов (`null` — наследует модель сеанса). */
+  /**
+   * `subagent`: модель, которую просит вызов; `null` — вызов модели не назвал. Модель подагента
+   * Claude Code (2.1.322, `jq`): модель вызова > модель определения (кроме `inherit` — модель
+   * сеанса) > `CLAUDE_CODE_SUBAGENT_MODEL` (только когда определение модели не называет) > модель
+   * сеанса; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` снимает модель вызова и определения.
+   */
   model?: string | null;
   argv?: string[];
   /**
@@ -371,6 +412,12 @@ export interface PermissionAsk {
    * судья argv не верит и решает fail-closed (F-02). Нет поля — переходник этого не знает.
    */
   argvExact?: boolean;
+  /**
+   * `exec`: каждая оболочка, что может получить весь `display`; судья читает каждую в полную силу.
+   * Одна `bash` — доказанная оболочка, чужие чтения не нужны. Нет поля — оболочка не названа,
+   * читается по имени инструмента.
+   */
+  shells?: readonly ShellName[];
   /**
    * `read`: диапазон чтения (`offset`/`limit` инструмента); `null` — файл целиком; нет поля —
    * переходник диапазон не читает (этап 8, предикаты перечитывания и большого чтения).
@@ -416,6 +463,13 @@ export type AdapterEvent =
       isError: boolean;
       numTurns: number;
       text: string;
+      /**
+       * Ход кончился ошибкой API/транспорта, а не ответом модели (Claude Code: `terminal_reason:
+       * "api_error"`, `api_error_status`): сбой маршрута — напоминать в него бесполезно, ядро
+       * спрашивает маршрут и продолжает ту же сессию. `status` — код HTTP, если CLI его назвал.
+       * Нет поля — переходник этого не различает (codex, acp), ход судится как прежде.
+       */
+      apiError?: { status: number | null };
     }
   | { type: 'turn.cli-initiated'; cause: TurnCause; numTurns: number }
   | {
@@ -429,6 +483,11 @@ export type AdapterEvent =
        * R11). `null` — главный контекст; нет поля — переходник этого ещё не знает.
        */
       parentToolUseId?: string | null;
+      /**
+       * Ответ модели, в котором вызов попросили (Claude: `message.id` строки `assistant`); вызовы
+       * параллельного ответа делят его. Нет поля — переходник ответа не знает.
+       */
+      messageId?: string;
     }
   | {
       type: 'tool.result';
@@ -465,6 +524,21 @@ export type AdapterEvent =
       cliInitiated: boolean;
     }
   | { type: 'error'; code: AdapterErrorCode; detail: string }
+  /**
+   * CLI жив и занят до первого хода (Claude Code: `system hook_started` — запустились хуки
+   * SessionStart, которые могут идти десятки секунд до `queued`). Это не ход, не вывод и не
+   * работа инструмента: наблюдатель засчитывает его только против «немого старта» — сеанс,
+   * подавший голос, не убивается как немой; тишина после него судится обычным путём.
+   */
+  | {
+      type: 'cli.alive';
+      /**
+       * Какая строка хуков подала голос: `started` — хук начался (`hook_started`), `ended` — хук
+       * ответил (`hook_response`). Нет — голос без счёта хуков: немой старт снят, как раньше (D4:
+       * только когда каждый начатый хук ответил, немота после вводной снова судится немым стартом).
+       */
+      hook?: 'started' | 'ended';
+    }
   | AgentSpawnedEvent
   | AgentEndedEvent
   | BgStartedEvent
@@ -488,6 +562,11 @@ export interface AgentSpawnedEvent {
   depth: number | null;
   /** Вводная как её прислал CLI — без маски и обрезки: их делает запись журнала. */
   brief: string | null;
+  /**
+   * Описание запуска (`description` вызова Agent: «deep-review r1 lane Z1») — по нему видно, какая
+   * это дорожка ревью; без маски и обрезки, как вводная.
+   */
+  label: string | null;
 }
 
 export interface AgentEndedEvent {
@@ -617,6 +696,51 @@ export interface ReadLayer {
    * защищённых корней их не сравнивает — иначе каждый шаг ловит сам CLI (P04).
    */
   volatile?: string[];
+  /**
+   * Файлы, которые CLI создаёт сам при первом запуске в свежем доме (Qwen: реестр включённых
+   * расширений): их появление — не эффект шага, а правка уже существующего — находка. От `volatile`
+   * отличается именно этим: изменчивый файл снимок не сравнивает вовсе.
+   */
+  firstRun?: string[];
+  /**
+   * JSON-файлы учётных данных, чьи перечисленные ключи верхнего уровня переписывает интерфейс самого
+   * CLI по выбору человека (Claude Code: выбор модели и усилия пишет `model`, `effortLevel`,
+   * `modelSettings` в `settings.json`). Как и у `volatile`, запись самого CLI — не эффект шага:
+   * снимок защищённых корней сравнивает такой файл без этих ключей, остальные ключи (`env`,
+   * разрешения, хуки) остаются под защитой. Файл — тот же абсолютный путь, что в `credentials`.
+   */
+  uiKeys?: { file: string; keys: readonly string[] }[];
+  /**
+   * Хранилище разговоров самого человека в этом CLI (Claude Code: `<конфиг>/projects`): по нему
+   * `CliAdapter.humanWrites` узнаёт правку слоя самим человеком за окно шага. Только путь — снимок
+   * защищённых корней хранится в доме ядра. Нет — правка человека от разрушения шагом не отличается.
+   */
+  transcripts?: string;
+  /**
+   * Куда CLI сам кладёт длинный вывод инструмента разговора и велит модели его прочитать (Claude
+   * Code: `<конфиг>/projects/<папка проекта>/<id разговора>/tool-results/`). Папку проекта CLI
+   * называет по своему правилу — судья берёт любую одним сегментом, а id разговора — свой.
+   */
+  spill?: { store: string; dir: string };
+  /**
+   * Зеркало навыков аккаунта, которое CLI переписывает сам (Claude Code: `skills/synced`): корзины
+   * `<root>/<корзина>/` с файлом перечня (`manifest`, `skills[].skillId`) и метка корзины на
+   * `<marker><корзина>` рядом. Каталог навыка, которого нет в перечне своей корзины, — находка
+   * (шаг не закрепляет свой навык в слое человека под видом синхронизации); навык, появившийся за
+   * шаг, — находка и тогда, когда перечень правкой за шаг его признал. Зеркало при этом остаётся
+   * в `volatile`: содержимое снимок не сравнивает.
+   */
+  syncedSkills?: { root: string; manifest: string; marker: string };
+}
+
+/** Окно шага и пути находок слоя, для которых ищется запись самим человеком (`humanWrites`). */
+export interface HumanWritesQuery {
+  since: number;
+  until: number;
+  /** Пути находок `config-dir` — ищутся только они. */
+  paths: readonly string[];
+  /** Разговоры ядра (сеансы задач, продолженные чаты): их вызовы — работа шагов, не человека. */
+  exclude: ReadonlySet<string>;
 }
 
 /**
@@ -632,6 +756,11 @@ export interface AdapterLadder {
    * модели не идут. Нет — модель сама не поднимается, только усилие.
    */
   autoCeiling?: string;
+  /**
+   * Пол шага плана (P213, `planFloorOf` фактов CLI): модель по выбору и усилие. Нет — пола у
+   * переходника нет, план идёт обычным выбором.
+   */
+  planFloor?: { standard: string | null; strongest: string | null; effort: string | null };
 }
 
 export interface CliAdapter {
@@ -667,6 +796,20 @@ export interface CliAdapter {
    */
   ladder?: AdapterLadder;
   /**
+   * Написания ступеней, которые привязка направляет в модель адреса, когда адрес этого просит
+   * (`BoundEndpoint.aliasesToModel`, F-36): судья подагента на таком маршруте считает их моделью
+   * сеанса. Написания — в нижнем регистре, с хвостом `[1m]` и без него, `opusplan` в том числе;
+   * судья сводит регистр и пробелы по краям сам (`servedAsSession`). Нет — переходник имён не
+   * направляет, и маршрут, знающий одну модель, их не обслужит.
+   */
+  aliasedRungs?: readonly string[];
+  /**
+   * Классы способности ступеней CLI (этап 18, §3.2) из фактов запуска — данными в суд `tier` и
+   * разрешитель класса. Нет — ни одна ступень класса не называет, для суда всё `unknown` (P108:
+   * факты поставщика читает только переходник своего CLI).
+   */
+  capability?: CapabilityFacts;
+  /**
    * Транскрипт разговора на месте (P15): `false` — нет, `undefined` — неизвестно; нет метода —
    * переходник продолжения по транскрипту не знает.
    */
@@ -694,6 +837,13 @@ export interface CliAdapter {
    */
   toolsNone?: true;
   /**
+   * CLI возвращает нашу отправку эхом в миг, когда её прочёл (`--replay-user-messages`), до
+   * любого ответа модели. Сессия такого CLI, молчащая после вводной дольше срока старта, вводную
+   * не прочла — немой старт (наблюдатель кончает её `mute-start`, повтор шага берёт новая). Нет —
+   * первое слово может ждать модель (загрузка своей модели — минуты), и молчание провалом не судится.
+   */
+  echoesBrief?: true;
+  /**
    * Как переходник держит `SessionSpec.ephemeral` без следа: `flag` — доказанный флаг CLI не
    * пишет разговор на диск вовсе; `session-home` — флага нет, но дом CLI свой у каждого сеанса
    * (внутри `spec.dir`), хранилища человека разговор не касается. Нет — замер базы этот CLI не
@@ -719,6 +869,12 @@ export interface CliAdapter {
   /** Слой чтения CLI с закреплённым окружением задачи (`SessionSpec.env.pin`); без IO. */
   readLayer(pin: Record<string, string>): ReadLayer;
   /**
+   * Какие из `paths` за окно записал САМ человек своими разговорами CLI (`ReadLayer.transcripts`):
+   * вызов инструмента записи с этим путём и его успешный результат внутри окна, разговор не ядра.
+   * Ответ — `pathKey` найденных. Нет метода или `unknown` — находка слоя остаётся (06:98).
+   */
+  humanWrites?(store: string, query: HumanWritesQuery): Fact<string[]>;
+  /**
    * Опись слоя человека с пином задачи (06:114, P87): хуки, навыки, агенты, инструкции и их хеш —
    * для `layer.changed`, решения `layer-run`, ключа замера базы, кандидатов безымянного отказа
    * хука и модели определения подагента. Нет метода — опись неизвестна (`null`), не «пусто».
@@ -729,6 +885,23 @@ export interface CliAdapter {
     repoLayer: boolean,
     session?: InventorySession,
   ): UserLayerInventory;
+  /**
+   * Встроенные агенты CLI и строка `model:` каждого (`'inherit'`, имя модели, `null` — строки нет):
+   * модель определения подагента, когда в описи сеанса агента с этим именем нет (определение
+   * человека с тем же именем старше встроенного). Нет поля — встроенных ядро не знает.
+   */
+  builtInAgentModels?: Readonly<Record<string, string | null>>;
+  /**
+   * Окружение выбора модели подагента в сеансе с этим пином и слоем (D1), читается в момент суда:
+   * CLI перечитывает файлы настроек и посреди сеанса. Нет метода — окружение модели подагента у CLI
+   * не известно ядру, подагент без модели вызова и определения судится как модель сеанса.
+   */
+  subagentModelEnv?(
+    pin: Record<string, string>,
+    cwd: string,
+    repoLayer: boolean,
+    session: InventorySession,
+  ): SubagentModelEnv;
   /**
    * Серверы MCP человека в конфиге самого CLI (P73, s10 p7) — предложения строгого списка шага,
    * в порядке CLI пользователь/проект. Нет метода — CLI предложений не даёт (не «пусто»).
@@ -774,6 +947,13 @@ export interface CliAdapter {
   permitCodec: PermitCodec;
   /** Ответ на `permit.request` (форма ответа — та, что вернул кодек права ядра). */
   answerPermit?(handle: SessionHandle, requestId: string, reply: unknown): Promise<void>;
+  /**
+   * Сменить модель живого сеанса между ходами (`control_request` `set_model` протокола SDK, Claude
+   * Code): следующий ход идёт новой моделью в том же процессе. Ответ CLI `success` — `ok` с
+   * моделью, которую он назвал; отказ (`error`) или тишина до срока — `ok: false` с причиной,
+   * модель прежняя. Нет метода — CLI модель на ходу не меняет, её берёт следующий сеанс.
+   */
+  setModel?(handle: SessionHandle, model: string, requestId: string): Promise<SetModelOutcome>;
   usage(handle: SessionHandle): TurnUsage[];
   /**
    * Нормализатор потока для ВИДА сеанса (этап 10, `GET …/sessions/:sid/stream`): свежий на каждый
@@ -784,6 +964,9 @@ export interface CliAdapter {
    */
   streamNormaliser?(dir: string): StreamNormaliser;
 }
+
+/** Исход смены модели на ходу: `model` — имя, которое назвал CLI (`ok`), иначе причина отказа. */
+export type SetModelOutcome = { ok: true; model: string } | { ok: false; reason: string };
 
 export interface StreamNormaliser {
   expect(cmdId: string, uuid: string): void;

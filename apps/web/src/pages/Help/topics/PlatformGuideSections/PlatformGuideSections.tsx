@@ -139,11 +139,12 @@ export function PlatformGuideSections({ tr }: SectionProps) {
           <GuideStep title={g('pCard')} text={g('pCardText')}>
             <HelpShot topic="platform" scenario="connect" frame="16-panel-card" side="panel" />
           </GuideStep>
-          {/* Без кадра до починки учёта: 13.09.2026 живой стенд присылал
-              расход кадром, которого шлюз не узнавал, и карточка после запроса
-              ничем не отличалась от карточки до него. Кадр вернёт съёмка
-              (`platform-stand-panel.mjs` снимает его, только увидев расход). */}
-          <GuideStep title={g('pSpend')} text={g('pSpendText')} />
+          {/* Кадр снимается, только когда счёт запросов контура вырос после живого
+              запроса (`platform-stand-panel.mjs`): карточка без расхода под этим
+              шагом была бы неправдой, как 13.09.2026. */}
+          <GuideStep title={g('pSpend')} text={g('pSpendText')}>
+            <HelpShot topic="platform" scenario="connect" frame="17-panel-spend" side="panel" />
+          </GuideStep>
         </GuideSteps>
         {/* Цена режима «обязательно» — рядом с шагом, на котором его выбирают,
             а не в конце документа: узнать её лучше до, а не после. */}

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Сито «код без тестов» не срабатывает на правку одних комментариев",
+    "en": "The «code without tests» sieve no longer fires on a comments-only change"
+  },
+  "summary": {
+    "ru": "Сито судило только по путям: любой изменённый файл кода в ветке без изменённого теста считался находкой, даже если в нём поменялись одни комментарии. Публикатор ядра отказывал такой единице и просил шаг исправления, а исправить было нечего: задача «поправь ссылки в комментариях» запрещает трогать код, и шаг полез бы в тест вопреки задаче. Теперь сито смотрит и на строки диффа: файл, у которого все добавленные и удалённые строки — комментарии или пустые, поведения не меняет и теста не требует. Строка кода с хвостовым комментарием, удалённая строка кода, язык вне списка (vue, svelte, html) и правка без строк по-прежнему ловятся. Так же решает заметка «код без тестов» панели при сдаче группы.",
+    "en": "The sieve judged by paths alone: any changed code file in a branch with no changed test was a finding, even when only comments changed in it. The core publisher refused such a unit and asked for a fix step, with nothing to fix: a task «fix the references in comments» forbids touching code, and the step would have edited a test against the task. Now the sieve also reads the diff lines: a file whose every added and removed line is a comment or blank changes no behaviour and needs no test. A code line with a trailing comment, a removed code line, a language outside the list (vue, svelte, html) and a change without lines are still caught. The panel's «code without tests» note on a group delivery decides the same way."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Публикатор ядра не отказывает единице, которая поменяла в файлах кода только комментарии, по ситу «код без тестов»: файл, где все добавленные и удалённые строки — комментарии или пустые, теста не требует.",
+        "en": "The core publisher no longer refuses a unit that changed only comments in code files on the «code without tests» sieve: a file whose every added and removed line is a comment or blank needs no test."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Группы", "en": "Groups" },
+      "text": {
+        "ru": "Заметка «код без тестов» при сдаче группы не называет файлы, в которых поменялись только комментарии.",
+        "en": "The «code without tests» note on a group delivery no longer names files in which only comments changed."
+      }
+    }
+  ]
+}

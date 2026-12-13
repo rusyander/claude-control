@@ -10,6 +10,7 @@ import { signedCoreCommand } from '../../shared/api/signing/coreCommand';
 import { freshNonce, loadKey } from '../../shared/api/signing/keyStore';
 import type { CorePermitAsk } from '@agentdeck/contracts/chat-handoff';
 import type { Dictionary } from '../../shared/config/i18n';
+import { cmdIdFor, settleCmd } from './pendingCmdIds';
 import {
   askCardOf,
   corePermitDrafts,
@@ -106,18 +107,25 @@ export async function sendCoreCommands(
   const key = panel ? await loadKey(panel) : undefined;
   if (!key) return { ok: false, code: 'no-key' };
   for (const draft of drafts) {
+    // Номер команды держится, пока ответа ядра нет: повтор после потерянного ответа — та же
+    // команда для ядра, а не вторая (15.1 ack, `pendingCmdIds`).
     const envelope = signedCoreCommand({
       key,
       panel,
-      command: { ...draft, cmdId: uuidv7(getRandomBytes(10)) },
+      command: { ...draft, cmdId: cmdIdFor(draft, () => uuidv7(getRandomBytes(10))) },
       nonce: freshNonce(),
       time: Date.now(),
     });
     try {
       const reply = await api.post<{ status?: string; code?: string }>('/core/commands', envelope);
+      // Решающий ответ ядра (применено, отказано) закрывает номер; остальное — ждёт повтора.
+      if (reply?.status === 'applied' || reply?.status === 'rejected') settleCmd(draft);
       if (reply?.status !== 'applied')
         return { ok: false, code: reply?.code ?? reply?.status ?? '' };
     } catch (error) {
+      // Отказ панели с кодом 4xx — ответ получен; обрыв сети, срок и 5xx — исход неизвестен.
+      const status = (error as { status?: number }).status ?? 0;
+      if (status >= 400 && status < 500) settleCmd(draft);
       const code = (error as { code?: string; status?: number }).code;
       return { ok: false, code: code ?? String((error as { status?: number }).status ?? '') };
     }

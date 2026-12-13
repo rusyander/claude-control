@@ -1,0 +1,5 @@
+# example.com/ledgerly/ledger/cmd/ledgerd
+# [example.com/ledgerly/ledger/cmd/ledgerd]
+vet.exe: cmd\ledgerd\main.go:32:41: not enough arguments in call to httpapi.New
+	have ([]ledger.Entry)
+	want ([]ledger.Entry, map[string]int64)

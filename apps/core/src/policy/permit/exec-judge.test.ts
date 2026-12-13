@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PermissionAsk } from '../../adapters/adapter.types.ts';
 import { mapClaudePermission } from '../../adapters/claude/permission.ts';
@@ -243,6 +243,83 @@ describe('exec judge — everyday commands stay allowed', () => {
     for (const judge of [claude, qwen])
       expect(judge(command), command).toMatchObject({ allow: true });
   });
+});
+
+describe('exec judge — a bash line continuation is not the drive root (be-m-01f)', () => {
+  // Настоящий прогон be-m-01f: шаг остановлен отказом за `cd … && \` в две строки — `\` словом в
+  // конце строки склеивает строку, а не называет корень диска.
+  it.each([
+    'cd internal/items && \\\nsed -i "s/a/b/" item.go && \\\ngit diff --stat',
+    'go test ./internal/... \\\r\n  -run SQLStore; \\\ngofmt -l .',
+  ])('%s → allowed', (command) => {
+    for (const judge of [claude, qwen])
+      expect(judge(command), command).toMatchObject({ allow: true });
+  });
+
+  // `\` в Windows — корень диска КОПИИ (судья разрешает его от корня копии, как оболочка от своей
+  // папки), предок пути платформы только на том же диске. Путь платформы здесь кладётся на диск
+  // копии: иначе проверка зависела от диска клона — на V: дом ядра (C:) корню V:\ не потомок.
+  const driveCtx: PermitContext = {
+    ...ctx,
+    platformPaths: [join(parse(ctx.copyRoot).root, '.agentdeck-core-judge-test')],
+  };
+  const onCopyDrive = (command: string) =>
+    decidePermit(mapClaudePermission({ tool: 'Bash', input: { command } }), driveCtx, 'work');
+
+  const onUnionDrive = (command: string) =>
+    decidePermit(
+      mapQwenPermission({ tool: 'run_shell_command', input: { command } }),
+      driveCtx,
+      'work',
+    );
+
+  // Словом-аргументом `\` по-прежнему отказ; переносом строки bash считается только `\` вплотную
+  // перед переводом строки.
+  it.runIf(process.platform === 'win32').each([
+    ['drive root argument', 'cp evil \\'],
+    ['drive root as a PowerShell argument', 'Copy-Item evil \\'],
+  ])('%s → denied', (_form, command) => {
+    expect(onCopyDrive(command), command).toMatchObject({ allow: false, code: 'platform-path' });
+  });
+
+  // Только чтение cmd: Git Bash читает `\ ` как экранированный пробел, а `\` перед переводом строки
+  // в слове — как перенос (`C:\Users\u\⏎ls` → одно слово без дома). Строка CLI без доказанной
+  // оболочки (Qwen) по-прежнему читается и как cmd, где `\` — корень диска, а `<дом>\` — дом.
+  it.runIf(process.platform === 'win32')(
+    'drive root before a space and a newline → denied in the union reading, allowed in Git Bash',
+    () => {
+      const command = 'cp evil \\ \nls';
+      expect(onUnionDrive(command), command).toMatchObject({
+        allow: false,
+        code: 'platform-path',
+      });
+      expect(onCopyDrive(command), command).toMatchObject({ allow: true });
+    },
+  );
+
+  it.runIf(process.platform === 'win32')(
+    'home path glued to a backslash before a newline → denied in the union reading, allowed in Git Bash',
+    () => {
+      const command = `cp evil ${homeDir()}\\\nls`;
+      expect(qwen(command), command).toMatchObject({ allow: false, code: 'platform-path' });
+      expect(claude(command), command).toMatchObject({ allow: true });
+    },
+  );
+
+  // Инструмент PowerShell: `\` перед переводом строки там не перенос, а слово — корень диска.
+  it.runIf(process.platform === 'win32')(
+    'PowerShell tool: drive root before a newline → denied',
+    () => {
+      const ask = mapClaudePermission({
+        tool: 'PowerShell',
+        input: { command: 'Copy-Item evil \\\nls' },
+      });
+      expect(decidePermit(ask, driveCtx, 'work')).toMatchObject({
+        allow: false,
+        code: 'platform-path',
+      });
+    },
+  );
 });
 
 describe('exec judge — core home and token are not reachable through the shell (F-05)', () => {

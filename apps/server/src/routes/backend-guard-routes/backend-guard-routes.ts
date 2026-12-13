@@ -17,6 +17,7 @@ import {
   saveGuardSettings,
 } from '../../domains/backend-guard/backend-guard.ts';
 import { isProjectOrCopy } from '../../domains/project-tests/project-tests.ts';
+import { coreHomeOf } from '../../lib/hop-recorder.mjs';
 import { parseBody } from '../../lib/request-body.ts';
 
 /**
@@ -25,7 +26,8 @@ import { parseBody } from '../../lib/request-body.ts';
  * база). Отказы несут `code`, тексты — у клиента.
  */
 export function registerBackendGuardRoutes(app: FastifyInstance, ctx: ServerContext): void {
-  const deps = () => ({ store: ctx.store, backupDir: ctx.backupDir });
+  // Дом ядра читается на каждый запрос: `AGENTDECK_CORE_HOME` у сервера и ядра один.
+  const deps = () => ({ store: ctx.store, backupDir: ctx.backupDir, rulesHome: coreHomeOf() });
 
   const ownProject = (path: string | undefined, reply: FastifyReply): string | undefined => {
     if (!path || !isAbsolute(path)) {

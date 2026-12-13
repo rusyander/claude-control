@@ -115,7 +115,11 @@ describe('queue wiring on a real repo, home and task (zone C)', () => {
     expect(checks.every((c) => c.run?.checkId === 'probe' && c.run.unit === '.')).toBe(true);
 
     const absent = (await w.check(s.task, s.b, { checkId: 'nope' })) as ModelCheckReply;
-    expect(absent).toMatchObject({ verdict: 'fail', reason: 'absent: not in the registry' });
+    // Ответ называет id реестра из настоящей проводки — модели не угадывать (001g).
+    expect(absent).toMatchObject({
+      verdict: 'fail',
+      reason: 'absent: not in the registry; registry checks: probe',
+    });
     s.task.close();
   }, 120_000);
 
@@ -180,6 +184,45 @@ describe('queue wiring on a real repo, home and task (zone C)', () => {
     expect(runs(s.counter)).toBe(0);
     s.task.close();
   });
+});
+
+describe('scope path refusal names the package unit from the real registry (real6 B)', () => {
+  it('a file path inside a package-named unit is refused with that unit named; nothing runs', async () => {
+    const s = await stand();
+    // Единица названа именем пакета, каталог лежит только в её paths: подсказка находит её
+    // лишь по путям реестра, которые обвязка передаёт инструменту.
+    mkdirSync(join(s.repo, 'packages/app/src'), { recursive: true });
+    writeFileSync(join(s.repo, 'packages/app/src/a.ts'), 'export const a = 1;\n');
+    writeFileSync(
+      join(s.repo, '.agentdeck/checks.json'),
+      `${JSON.stringify({
+        v: 1,
+        units: { '@scope/app': { paths: ['packages/app'] } },
+        checks: [
+          {
+            id: 'pkg',
+            class: 'static',
+            unit: 'package',
+            argv: ['node', 'probe.mjs', s.counter, '{units}'],
+          },
+        ],
+      })}\n`,
+    );
+    git(s.repo, 'add', '-A');
+    git(s.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'units');
+    const w = queueWiring({ registry: { live: () => s.task }, layout: s.home });
+    const reply = (await w.check(s.task, s.b, {
+      checkId: 'pkg',
+      scope: ['packages/app/src/a.ts'],
+    })) as ModelCheckReply;
+    expect(reply.verdict).toBe('refused');
+    expect(reply.reason).toContain(
+      'the path is inside unit "@scope/app": pass scope ["@scope/app"]',
+    );
+    expect(runs(s.counter)).toBe(0);
+    await w.stop();
+    s.task.close();
+  }, 60_000);
 });
 
 describe('the check path reads the profile of a copy, never writes it (A2-F08)', () => {
@@ -266,6 +309,8 @@ describe('check process env and tool versions follow the profile (A2-F04, A2-F06
     expect(dirs.some((d) => d.includes('escape'))).toBe(false);
     // Одна переменная PATH: Windows `Path` не раздваивается.
     expect(Object.keys(env.value).filter((k) => k.toUpperCase() === 'PATH')).toHaveLength(1);
+    // pnpm ≥11 в копии не ставит зависимости сам перед `pnpm run`: установка — только шаг ядра.
+    expect(env.value.pnpm_config_verify_deps_before_run).toBe('false');
     s.task.close();
   }, 60_000);
 

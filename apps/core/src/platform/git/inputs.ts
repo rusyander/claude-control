@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import { readFact } from '../../lib/facts/read-fact.ts';
+import { currentOs, type OsKind } from '../os-kind.ts';
 
 /**
  * Входы проверки вне git (D§3.2 `inputs`, D§3.3): `.env*`, скрытые lock-файлы установленных
@@ -110,6 +111,47 @@ function dirDigest(abs: string): string {
   return `dir:${sha(rows.join('\n'))}`;
 }
 
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Отпечаток состояния установки pnpm (`node_modules/.modules.yaml`) без того, что своё у каждой
+ * копии (настоящий прогон этапа 13 ts-l-03): `prunedAt` — время установки, `virtualStoreDir` —
+ * абсолютный путь копии. С ними одна и та же установка давала в копиях преемника и интеграции
+ * разные ключи одной записи на одном дереве (`inputs` 0ccccbf7 и 6514a9eb), запись соседа там
+ * «устаревала». Ключ по-прежнему двигают состав пакетов, версии, связчик — копии одного
+ * репозитория делят записи, как и задумано ключом (`verifier/key/key.ts`).
+ */
+export function installStateText(text: string, top: string, os: OsKind = currentOs()): string {
+  // Регистр пути не различает Windows: на Linux `/Work` и `/work` — разные каталоги, и чужой
+  // путь другого регистра в отпечатке остаётся как есть.
+  const flags = os === 'win32' ? 'gi' : 'g';
+  const roots = new Set<string>();
+  // Короткое имя Windows (`RUSYAN~1`) pnpm пишет длинным: настоящий путь — `realpathSync.native`.
+  for (const root of [top, realOr(top, realpathSync), realOr(top, realpathSync.native)]) {
+    roots.add(root);
+    roots.add(root.replace(/\\/g, '/'));
+    roots.add(JSON.stringify(root).slice(1, -1));
+  }
+  let out = text
+    .split('\n')
+    .filter((line) => !/^\s*"?prunedAt"?\s*:/.test(line))
+    .join('\n');
+  for (const root of [...roots].sort((a, b) => b.length - a.length))
+    if (root) out = out.replace(new RegExp(escapeRe(root), flags), '<copy>');
+  return out;
+}
+
+function realOr(path: string, real: (p: string) => string): string {
+  try {
+    return real(path);
+  } catch {
+    return path;
+  }
+}
+
+const isInstallState = (rel: string): boolean =>
+  rel === 'node_modules/.modules.yaml' || rel.endsWith('/node_modules/.modules.yaml');
+
 /** `путь → sha256 | dir:<sha> | absent` для каждого шаблона; пути от корня копии через `/`. */
 export function inputDigests(
   top: string,
@@ -124,7 +166,10 @@ export function inputDigests(
         const abs = join(top, rel);
         const stats = statSync(abs, { throwIfNoEntry: false });
         if (!stats) out[rel] = 'absent';
-        else out[rel] = stats.isDirectory() ? dirDigest(abs) : sha(readFileSync(abs));
+        else if (stats.isDirectory()) out[rel] = dirDigest(abs);
+        else if (isInstallState(rel))
+          out[rel] = sha(installStateText(readFileSync(abs, 'utf8'), top));
+        else out[rel] = sha(readFileSync(abs));
       }
     }
     return out;

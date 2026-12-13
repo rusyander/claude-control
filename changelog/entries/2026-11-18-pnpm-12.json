@@ -1,0 +1,52 @@
+{
+  "title": {
+    "ru": "Проект переехал на pnpm 12",
+    "en": "The project moved to pnpm 12"
+  },
+  "summary": {
+    "ru": "В `package.json` прибит pnpm 12.21.0. Ставить его отдельно не обязательно: pnpm 10.34.5+ и 11.10.0+ сами переключаются на прибитую версию. Более старые ставят её без исполняемого файла и падают на каждом вызове, поэтому `pnpm run doctor` называет такой pnpm ошибкой и даёт команду обновления. Набор зависимостей прежний: lock-файл получил только запись о самом pnpm.",
+    "en": "`package.json` pins pnpm 12.21.0. Installing it separately is optional: pnpm 10.34.5+ and 11.10.0+ switch to the pinned version by themselves. Older ones install it without an executable and fail on every call, so `pnpm run doctor` reports such a pnpm as an error and gives the upgrade command. The dependency set is unchanged: the lock file only gained a record of pnpm itself."
+  },
+  "items": [
+    {
+      "kind": "changed",
+      "area": { "ru": "Установка", "en": "Setup" },
+      "text": {
+        "ru": "Нужен pnpm 12, либо 10.34.5+ или 11.10.0+, которые переключаются на него сами. `pnpm run doctor` показывает, какой pnpm найден и переключится ли он; инструкции по установке и устранению неполадок обновлены.",
+        "en": "pnpm 12 is required, or 10.34.5+ / 11.10.0+, which switch to it by themselves. `pnpm run doctor` shows which pnpm was found and whether it will switch; the setup and troubleshooting guides are updated."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Несколько копий задач с холодным pnpm больше не ждут установку друг друга целиком: версию pnpm доставляет одна короткая проба, после неё установки идут параллельно.",
+        "en": "Several task copies with a cold pnpm no longer wait for each other's whole install: one short probe delivers the pnpm version, and the installs then run in parallel."
+      },
+      "how": {
+        "ru": "Проба `pnpm --version` запускается в корне копии с её окружением, потому что прибитая версия действует только там. Очередь различает прибитые версии: проект с другим пином прогревает свою. Если проба упала, установки идут по одной, как раньше.",
+        "en": "The `pnpm --version` probe runs in the copy root with its environment, because the pinned version applies only there. The queue tells pinned versions apart: a project with another pin warms its own. If the probe fails, installs run one at a time as before."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Проверки ядра снова дают вердикт на Windows, где pnpm 12 установил себя сам. Его обёртку `pnpm.CMD` в папке `.tools` ядро не узнавало, и каждая JS-проверка заканчивалась без вердикта.",
+        "en": "Core checks give a verdict again on Windows where pnpm 12 installed itself. The core did not recognise its `pnpm.CMD` wrapper in the `.tools` folder, and every JS check ended without a verdict."
+      },
+      "how": {
+        "ru": "Ядро запускает цель обёртки напрямую, без оболочки. Узнаётся только обёртка из двух строк: `@SETLOCAL` и запуск `\"%~dp0\\…\" %*`. Цель без расширения ищется как `.com`, затем как `.exe`; любая другая форма по-прежнему отклоняется.",
+        "en": "The core runs the wrapper's target directly, without a shell. Only a two-line wrapper is recognised: `@SETLOCAL` and the `\"%~dp0\\…\" %*` run line. A target without an extension is looked up as `.com`, then as `.exe`; any other form is still refused."
+      }
+    },
+    {
+      "kind": "internal",
+      "area": { "ru": "Сборка", "en": "Build" },
+      "text": {
+        "ru": "Сборочные скрипты esbuild и @parcel/watcher явно отклонены, как и при pnpm 10. pnpm не ставит зависимости сам перед `pnpm run` ни в репозитории, ни в проверках ядра. Хранилище pnpm 10 и pnpm 12 доступно сеансам для чтения. CI работает на pnpm/action-setup v6, а Linux-образ ядра помечен версией pnpm.",
+        "en": "The esbuild and @parcel/watcher build scripts are explicitly declined, as under pnpm 10. pnpm does not install dependencies by itself before `pnpm run`, neither in the repository nor in core checks. Sessions can read both the pnpm 10 and pnpm 12 stores. CI runs on pnpm/action-setup v6, and the core Linux image is tagged with the pnpm version."
+      }
+    }
+  ]
+}

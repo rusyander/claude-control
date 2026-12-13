@@ -88,8 +88,8 @@ describe('kimi session config', () => {
     expect(checkKimiSession(ok)).toBeNull();
     expect(checkKimiSession({ ...ok, modes: { currentModeId: 'yolo' } })).toMatch(/mode yolo/);
     expect(
-      checkKimiSession({ ...ok, configOptions: [{ id: 'model', currentValue: 'kimi-k2' }] }),
-    ).toMatch(/model kimi-k2/);
+      checkKimiSession({ ...ok, configOptions: [{ id: 'model', currentValue: 'kimi-k3.1-pro' }] }),
+    ).toMatch(/model kimi-k3\.1-pro/);
   });
 });
 

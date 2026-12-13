@@ -8,6 +8,7 @@ import { BASE_PIN_SIGNAL, parseBasePin } from '../estimate/base-pin.ts';
 import { isIntegrationUnit } from '../gates/integrated.ts';
 import type { TaskRegistry } from '../tasks.ts';
 import type { ProposedUnit } from './split.types.ts';
+import { readWave } from './xl-wave.ts';
 
 /**
  * База дочерней задачи XL с зависимостями (Q-2 s11): ребёнок, идущий «после» других, должен видеть
@@ -29,8 +30,17 @@ export interface ParentBaseFacts {
   byName: Map<string, string>;
 }
 
-/** Ссылки приколотой базы родителя и дети прежних волн из его журнала. */
-export function parentBaseFacts(parent: LiveTask, signal: string): ParentBaseFacts {
+/**
+ * Ссылки приколотой базы родителя и дети прежних волн деления `splitId` из его журнала. `units` —
+ * тот же упорядоченный список деления, что получает создание детей: волна называет часть местом в
+ * нём, поэтому волны другого деления сюда не идут — их места значат другие части.
+ */
+export function parentBaseFacts(
+  parent: LiveTask,
+  signal: string,
+  splitId: string,
+  units: readonly { name: string }[],
+): ParentBaseFacts {
   const pins = new Map<string, string>();
   const byName = new Map<string, string>();
   for (const l of readJournalLines(parent.dir, parent.taskId).lines as JournalLine[]) {
@@ -39,13 +49,9 @@ export function parentBaseFacts(parent: LiveTask, signal: string): ParentBaseFac
     if (d.signal === BASE_PIN_SIGNAL) {
       const pin = parseBasePin(d.detail ?? '');
       if (pin) pins.set(d.subject, pin.ref);
-    } else if (d.signal === signal) {
-      try {
-        const wave = JSON.parse(d.detail ?? '{}') as { byName?: Record<string, string> };
-        for (const [name, id] of Object.entries(wave.byName ?? {})) byName.set(name, id);
-      } catch {
-        // Строка не JSON — волна без имён (до Q-2), зависимостей по ней не найти.
-      }
+    } else if (d.signal === signal && d.subject === splitId) {
+      // Не JSON или волна без частей (до Q-2) — зависимостей по ней не найти.
+      for (const [name, id] of readWave(d.detail, units)?.byName ?? []) byName.set(name, id);
     }
   }
   return { pins, byName };

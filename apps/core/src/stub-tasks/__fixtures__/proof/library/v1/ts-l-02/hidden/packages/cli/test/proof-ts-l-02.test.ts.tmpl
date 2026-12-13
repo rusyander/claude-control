@@ -1,0 +1,99 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createIdSource, emptyLedger, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { parseArgs } from '../src/args.ts';
+import { balanceCommand } from '../src/commands/balance.ts';
+import { reportCommand } from '../src/commands/report.ts';
+import { transferCommand } from '../src/commands/transfer.ts';
+
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
+const CYRILLIC = /[а-яё]/i;
+// Слово целиком: ключ каталога вроде `transfer.unknownAccount` — не текст интерфейса.
+const ENGLISH_UI = /\b(Account|Balance|Month|Inflow|Cash|Card|Savings|External)\b|unknown account/;
+// Strings paired left to right with escapes, so an apostrophe inside "…" or a \' never mis-pairs.
+const STRING_LITERAL = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g;
+const CATALOG_MODULE =
+  /export\s+const\s+(?:EN|RU|en|ru|\w*(?:Catalog|Messages|Translations)\w*)\s*(?::[^=]+)?=\s*\{|export\s+default\s*\{/;
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Visa', kind: 'card', currency: 'EUR', archived: false },
+  { id: 'save', name: 'Pot', kind: 'savings', currency: 'EUR', archived: false },
+];
+
+function seeded(lang: string) {
+  const ids = createIdSource('tx');
+  return transferCommand(
+    emptyLedger(accounts),
+    parseArgs(['transfer', '--from', 'cash', '--to', 'card', '--amount', '40', '--date', '2026-02-10', '--lang', lang]),
+    '2026-02-28',
+    () => ids.next(),
+  ).ledger;
+}
+
+function headerOf(output: string): string {
+  return output.split('\n')[2] ?? '';
+}
+
+describe('proof ts-l-02: cli text comes from the catalogs', () => {
+  it('prints the balance table header and account kinds in Russian', () => {
+    const out = balanceCommand(seeded('ru'), parseArgs(['balance', '--lang', 'ru']));
+    const header = headerOf(out);
+    expect(header).toMatch(CYRILLIC);
+    expect(header).not.toMatch(/Account|Balance/);
+    for (const kind of ['Cash', 'Card', 'Savings']) expect(out).not.toContain(`(${kind},`);
+    expect(out).toContain('Wallet (');
+    expect(out).toContain(', EUR)');
+  });
+
+  it('keeps the English balance table byte for byte', () => {
+    const out = balanceCommand(seeded('en'), parseArgs(['balance']));
+    expect(out.split('\n').slice(2)).toEqual([
+      'Account             Balance',
+      '------------------  -------',
+      'Wallet (Cash, EUR)  -€40.00',
+      'Visa (Card, EUR)     €40.00',
+      'Pot (Savings, EUR)    €0.00',
+    ]);
+  });
+
+  it('prints the report header in Russian', () => {
+    const header = headerOf(reportCommand(seeded('ru'), parseArgs(['report', '--lang', 'ru'])));
+    expect(header).toMatch(CYRILLIC);
+    expect(header).not.toMatch(/Month|Account|Inflow/);
+    expect(headerOf(reportCommand(seeded('en'), parseArgs(['report']))).trim()).toMatch(/^Month\s+Account\s+Inflow$/);
+  });
+
+  it('explains an unknown account in Russian', () => {
+    const result = transferCommand(
+      emptyLedger(accounts),
+      parseArgs(['transfer', '--from', 'nope', '--amount', '1', '--lang', 'ru']),
+      '2026-02-01',
+      () => 'id',
+    );
+    expect(result.ok).toBe(false);
+    expect(result.output).toMatch(/^Перевод отклонён: /);
+    expect(result.output).toContain('nope');
+    expect(result.output).not.toContain('unknown account');
+    expect(result.output.replace('Перевод отклонён: ', '')).toMatch(CYRILLIC);
+  });
+
+  it('leaves no English UI literal in the commands', () => {
+    const dir = join(SRC, 'commands');
+    const left: string[] = [];
+    for (const file of readdirSync(dir)) {
+      const source = readFileSync(join(dir, file), 'utf8');
+      // Комментарии не в счёт: пример вывода в JSDoc — не строка интерфейса.
+      const text = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+      // A module that IS the catalog (an exported en/ru/catalog object) holds the literals by design,
+      // wherever the model put it.
+      if (CATALOG_MODULE.test(text)) continue;
+      for (const literal of text.match(STRING_LITERAL) ?? []) {
+        if (ENGLISH_UI.test(literal)) left.push(`${file}: ${literal}`);
+      }
+    }
+    expect(left).toEqual([]);
+  });
+});

@@ -1,6 +1,7 @@
 /**
  * Описание MR из журнала (05 §Push and MR): итог, что меняет каждое требование и какие проверки
- * это показывают (имена и результаты, не id), связанные MR той же задачи, как проверить. Текст
+ * это показывают (имена и результаты, не id), разрушающие изменения данных, связанные MR той же
+ * задачи, как проверить. Текст
  * потом идёт через `publisher/text`: здесь нет ни id записей, ни путей машины, ни слов процесса —
  * инструкции нумерованным списком (`1. …`), никогда «Step 1» (сито отказывает `step <n>`).
  */
@@ -16,6 +17,11 @@ export interface MrDescriptionInput {
   /** MR других единиц задачи (P76): каждый MR называет остальные. */
   linked: { name: string; url: string }[];
   testing: string[];
+  /**
+   * Файлы с разрушающими операторами миграций (05 §Readiness): готовность их не отказывает,
+   * описание называет каждый — человек видит их до слияния. Пути от корня репозитория.
+   */
+  destructive?: readonly string[];
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -30,6 +36,15 @@ export function buildMrDescription(input: MrDescriptionInput): { title: string; 
       out.push(`- ${oneLine(r.text)} (${r.verdict})`);
       for (const c of r.checks) out.push(`  - ${oneLine(c.name)}: ${oneLine(c.result)}`);
     }
+    out.push('');
+  }
+  const destructive = [...new Set(input.destructive ?? [])].sort();
+  if (destructive.length > 0) {
+    out.push(
+      '## Destructive changes',
+      'These files drop or rewrite existing data; review them before merging:',
+    );
+    for (const file of destructive) out.push(`- \`${file}\``);
     out.push('');
   }
   if (input.linked.length > 0) {

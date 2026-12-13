@@ -127,7 +127,7 @@ describe('Codex TOML права: хирургическая правка ска�
   // Файл с моделью, обоими корневыми ключами, mcp_servers, политикой окружения,
   // комментариями И профилем с ОДНОИМЁННЫМИ ключами (в [profiles.x]) — их трогать нельзя.
   const CONFIG = `# Codex config
-model = "gpt-5"
+model = "gpt-6.1-sol"
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
 
@@ -165,7 +165,7 @@ sandbox_mode = "read-only"
 
     // Вне правки — байт-в-байт: модель, комментарии, mcp_servers, env-политика.
     expect(text).toContain('# Codex config');
-    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     expect(text).toContain('# существующий MCP-сервер');
 
     const parsed = asToml(text);
@@ -184,12 +184,12 @@ sandbox_mode = "read-only"
     const filePath = join(root, 'config.toml');
     writeFileSync(
       filePath,
-      'model = "gpt-5"\n\n[profiles.safe]\napproval_policy = "untrusted"\n',
+      'model = "gpt-6.1-sol"\n\n[profiles.safe]\napproval_policy = "untrusted"\n',
       'utf8',
     );
     saveProviderPermissions(targetFor(filePath), draft('untrusted', 'read-only'), backupDir);
     const text = readFileSync(filePath, 'utf8');
-    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     const parsed = asToml(text);
     // Корневые ключи добавлены.
     expect(parsed.approval_policy).toBe('untrusted');
@@ -223,7 +223,7 @@ sandbox_mode = "read-only"
 
   it('нет ключей в непустом файле → дефолты, но usingDefaults', () => {
     const filePath = join(root, 'config.toml');
-    writeFileSync(filePath, 'model = "gpt-5"\n', 'utf8');
+    writeFileSync(filePath, 'model = "gpt-6.1-sol"\n', 'utf8');
     expect(readCodex(filePath)).toEqual({
       kind: 'codex',
       approvalPolicy: 'on-request',
@@ -257,7 +257,7 @@ sandbox_mode = "read-only"
 
   it('непарсящийся TOML → отказ записи (fail-closed), файл не тронут', () => {
     const filePath = join(root, 'config.toml');
-    const broken = 'model = "gpt-5\napproval_policy =';
+    const broken = 'model = "gpt-6.1-sol\napproval_policy =';
     writeFileSync(filePath, broken, 'utf8');
     expect(() =>
       saveProviderPermissions(targetFor(filePath), draft('never', 'read-only'), backupDir),

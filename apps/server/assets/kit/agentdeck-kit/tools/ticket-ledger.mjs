@@ -66,6 +66,7 @@ const STAGES = [
   ['12-finish', 'MR undrafted, QA instructions posted', true],
   ['13-cleanup', 'nothing left running', true],
 ];
+const STAGE_IDS = new Set(STAGES.map(([id]) => id));
 
 const VERDICTS = new Set(['ok', 'red', 'skip', 'stop']);
 /** How many lines sharing one minute count as a batch written afterwards. */
@@ -185,6 +186,9 @@ function requireStage(stage, verdict) {
   const v = String(verdict ?? '').toLowerCase();
   if (!VERDICTS.has(v)) die(`verdict must be one of ${[...VERDICTS].join('|')}, got «${verdict}».`);
   if (!stage) die('no stage given.');
+  // A typo (`10-lve`) would close a stage that does not exist and leave the real one open unnoticed.
+  if (!STAGE_IDS.has(stage))
+    die(`no stage «${stage}» in the conveyor; stages: ${[...STAGE_IDS].join(' ')}.`);
   return v;
 }
 

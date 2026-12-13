@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро задач: прогон базы на Windows, быстрый старт opencode и уборка проб после сбоя ядра",
+    "en": "Core tasks: base runs on Windows, fast opencode start and probe cleanup after a core crash"
+  },
+  "summary": {
+    "ru": "Полная проверка ядра нашла три места, где оно ошибалось или медлило без вины изменения. На Windows прогон базы в воркспейсе pnpm 12 мог краснеть ещё до первого теста: pnpm не пишет файл своего состояния, если путь к нему длиннее 259 знаков, а имя каталога базы съедало лишние 24 знака. Каждый сеанс opencode перед первым ходом ждал установку пакета npm — на Windows около двух минут. После сбоя ядра проба базы, номер которой занял чужой процесс, записывалась как снятая, хотя снимать было некого.",
+    "en": "A full check of the core found three places where it was wrong or slow through no fault of the change. On Windows a base run in a pnpm 12 workspace could go red before the first test: pnpm does not write its state file when the path is longer than 259 characters, and the base directory name used 24 needless characters. Every opencode session waited for an npm package install before its first turn, about two minutes on Windows. After a core crash, a base probe whose process number had been taken by another process was recorded as stopped, though there was nothing to stop."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Каталог дерева базы для итоговой проверки и для «красного до» назван коротким хвостом идентификатора, а не полным. Путь к файлу состояния pnpm 12 в нём укладывается в предел Windows, и прогон базы не краснеет с «не удается найти указанный путь» там, где на самом деле зелёный.",
+        "en": "The base tree directory for the final gate and for red-before is named with a short tail of the id instead of the whole id. The pnpm 12 state file path inside it fits the Windows limit, and a base run no longer goes red with \"path not found\" where it is actually green."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Сеанс opencode в ядре стартует без установки пакета плагинов npm. opencode ставил его в свой каталог конфигурации каждого сеанса и ждал конца установки до первого хода, потому что в конфиге сеанса есть плагин с хуком ядра: на Windows это стоило около двух минут на сеанс, под нагрузкой — больше четырёх. Плагину ядра пакет не нужен, и каталог сеанса заготовлен так, что opencode установку пропускает.",
+        "en": "An opencode session in the core starts without installing the npm plugin package. opencode installed it into every session's own config directory and waited for the install before the first turn, because the session config carries the core hook plugin: on Windows that cost about two minutes per session, over four under load. The core plugin does not need the package, and the session directory is prepared so that opencode skips the install."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Проба базы, пережившая сбой ядра, у которой ни хоста, ни CLI уже нет, а номер занят чужим процессом, при загрузке записывается как потерянная, и её исход говорит, что ядро её не останавливало. Чужой процесс не трогается. Проба с той же личностью хоста, чей канал не отвечает, снимается по личности, как и раньше.",
+        "en": "A base probe that outlived a core crash, whose host and CLI are gone and whose process number belongs to another process, is recorded at boot as lost, and its exit record says the core did not stop it. The other process is left alone. A probe whose host has the same identity but an unresponsive channel is still stopped by identity."
+      }
+    }
+  ]
+}

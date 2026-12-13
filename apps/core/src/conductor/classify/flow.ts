@@ -47,23 +47,32 @@ export function leadSettingsFor(
   state: TaskFoldState | null,
   read: LeadConfigRead,
 ): EffectiveLeadSettings {
-  const created = state?.created ?? null;
-  const repoKey = created?.repos[0]?.repoKey ?? null;
-  const pinned = created?.lead?.profile;
-  const section = read.section;
-  const project = repoKey === null ? undefined : section?.projects?.[repoKey];
-  const pinnedSection: LeadSection | undefined =
-    pinned && repoKey !== null
-      ? {
-          ...section,
-          projects: { ...section?.projects, [repoKey]: { ...project, profile: pinned } },
-        }
-      : section;
+  const repoKey = state?.created?.repos[0]?.repoKey ?? null;
   return resolveLeadSettings({
-    section: pinnedSection,
+    section: pinnedLeadSection(state, read.section),
     repoKey,
     machine: read.sessionSlots === undefined ? {} : { sessionSlots: read.sessionSlots },
   });
+}
+
+/**
+ * Раздел настройки с профилем проекта задачи, замененным приколотым при создании: всё, что судит
+ * настройку «как для этой задачи» (профиль, делегирование в ответе оценки), читает его, а не живой
+ * профиль — иначе строка оценки разошлась бы с прогоном (`delegation-facts.ts` делает то же).
+ */
+export function pinnedLeadSection(
+  state: TaskFoldState | null,
+  section: LeadSection | undefined,
+): LeadSection | undefined {
+  const created = state?.created ?? null;
+  const repoKey = created?.repos[0]?.repoKey ?? null;
+  const pinned = created?.lead?.profile;
+  if (!pinned || repoKey === null) return section;
+  const project = section?.projects?.[repoKey];
+  return {
+    ...section,
+    projects: { ...section?.projects, [repoKey]: { ...project, profile: pinned } },
+  };
 }
 
 /**

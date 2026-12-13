@@ -149,7 +149,7 @@ const out = {
   resumes: thin(resumes, CAP_RESUMES),
   fresh: thin(fresh, CAP_FRESH),
 };
-/** Строка на образец — ровно как её печатает prettier (проверка формата в pre-commit и CI). */
+/** Строка на образец — ровно как её печатает oxfmt (проверка формата в pre-commit и CI). */
 const rows = (list) => `[\n${list.map((r) => `    [${r.join(', ')}]`).join(',\n')}\n  ]`;
 const head = Object.entries(out)
   .filter(([k]) => k !== 'resumes' && k !== 'fresh')

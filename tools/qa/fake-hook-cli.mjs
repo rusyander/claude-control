@@ -9,10 +9,16 @@
  *            вход: session_id, transcript_path, cwd, hook_event_name, timestamp (+ tool_name,
  *            tool_input у BeforeTool); таймаут в мс; отказ — код 2 (причина в stderr) или stdout
  *            `{decision: "deny"|"block", reason}` (docs/hooks/reference.md);
- *   kimi   — `~/.kimi/config.toml`, массив `[[hooks]]` {event, command, matcher, timeout}; вход:
- *            hook_event_name, session_id, cwd, tool_name, tool_input, tool_call_id; таймаут в
- *            секундах; отказ — код 2 или `hookSpecificOutput.permissionDecision == "deny"`
- *            (docs/en/customization/hooks.md, src kimi_cli/hooks/config.py).
+ *   kimi   — Kimi Code: `$KIMI_CODE_HOME/config.toml`, без него `~/.kimi-code/config.toml`, массив
+ *            `[[hooks]]` {event, command, matcher, timeout}; матчер — регулярное выражение по имени
+ *            инструмента (у UserPromptSubmit — по тексту запроса), пустой — всё; вход: hook_event_name,
+ *            session_id, cwd, session_title, tool_name, tool_input, tool_call_id (у запроса — prompt,
+ *            is_steer); таймаут в секундах, 30 по умолчанию; все подошедшие хуки идут разом (повтор
+ *            той же команды — один раз), отказ любого — отказ: код 2 (причина в stderr) или код 0 и
+ *            `hookSpecificOutput.permissionDecision == "deny"`; таймаут и прочие коды — пропуск.
+ *            Инструменты в именах Claude (`Bash`, `Edit`, `Write`, `Read`, `TodoList`…), путь — `path`
+ *            (MoonshotAI/kimi-code docs/en/customization/hooks.md; agent-core-v2 externalHooks
+ *            matchHooks.ts и runHook.ts — сверено по исходнику внутри собранного kimi.exe).
  *
  * Запуск по имени из PATH (обёртка `gemini`/`kimi` зовёт этот файл с `--as`):
  *   gemini tool <имя> '<json входа>' | @<файл с json>   ·   gemini prompt '<текст>'
@@ -96,35 +102,46 @@ function gemini() {
   return { verdict: 'ran', hooks: ran };
 }
 
+/** Матчер Kimi Code: пустой — всё, кривое выражение — ничего (matches в matchHooks.ts). */
+function kimiMatches(pattern, value) {
+  if (!pattern) return true;
+  try {
+    return new RegExp(pattern).test(value);
+  } catch {
+    return false;
+  }
+}
+
 function kimi() {
-  const file = join(home, '.kimi', 'config.toml');
+  const file = join(process.env.KIMI_CODE_HOME || join(home, '.kimi-code'), 'config.toml');
   const config = existsSync(file) ? parseToml(readFileSync(file, 'utf8')) : {};
   const event = kind === 'tool' ? 'PreToolUse' : 'UserPromptSubmit';
-  const target = kind === 'tool' ? a : '';
+  const target = a ?? '';
+  const facts = { hook_event_name: event, session_id: session, cwd, session_title: 'fake' };
   const input =
     kind === 'tool'
-      ? {
-          hook_event_name: event,
-          session_id: session,
-          cwd,
-          tool_name: a,
-          tool_input: json(b) ?? {},
-          tool_call_id: 'call_1',
-        }
-      : { hook_event_name: event, session_id: session, cwd, prompt: a };
-  let ran = 0;
-  for (const hook of config.hooks ?? []) {
-    if (hook.event !== event) continue;
-    // Пустой матчер — всё (HookDef.matcher = "").
-    if (hook.matcher && !new RegExp(hook.matcher).test(target)) continue;
-    const res = exec(hook.command, input, (hook.timeout ?? 30) * 1000);
-    ran += 1;
-    if (res.code === 2) return { verdict: 'blocked', reason: res.err, hooks: ran };
+      ? { ...facts, tool_name: a, tool_input: json(b) ?? {}, tool_call_id: 'call_1' }
+      : { ...facts, prompt: a, is_steer: false };
+  const seen = new Set();
+  const matched = (config.hooks ?? []).filter((hook) => {
+    if (hook.event !== event || !kimiMatches(hook.matcher ?? '', target)) return false;
+    if (seen.has(hook.command)) return false;
+    seen.add(hook.command);
+    return true;
+  });
+  // Kimi Code исполняет все подошедшие хуки (разом) и берёт первый отказ по порядку списка.
+  const results = matched.map((hook) => exec(hook.command, input, (hook.timeout ?? 30) * 1000));
+  for (const res of results) {
+    if (res.code === 2) return { verdict: 'blocked', reason: res.err, hooks: matched.length };
     const h = json(res.out)?.hookSpecificOutput;
     if (res.code === 0 && h?.permissionDecision === 'deny')
-      return { verdict: 'blocked', reason: String(h.permissionDecisionReason ?? ''), hooks: ran };
+      return {
+        verdict: 'blocked',
+        reason: String(h.permissionDecisionReason ?? ''),
+        hooks: matched.length,
+      };
   }
-  return { verdict: 'ran', hooks: ran };
+  return { verdict: 'ran', hooks: matched.length };
 }
 
 const run = { gemini, kimi }[cli];

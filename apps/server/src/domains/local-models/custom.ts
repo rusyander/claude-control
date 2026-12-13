@@ -143,7 +143,15 @@ export async function buildCustomModel(
     family: 'custom',
     coding: 'general',
     repo,
-    quants: quants.map(({ id, file, sizeBytes }) => ({ id, file, sizeBytes })),
+    // Части разрезанного квантования переносятся: без них скачалась бы одна первая.
+    // Ленивая таблица вложений у чужого репозитория не определяется — оценка памяти
+    // выходит с запасом, но не занижена.
+    quants: quants.map(({ id, file, sizeBytes, parts }) => ({
+      id,
+      file,
+      sizeBytes,
+      ...(parts ? { parts } : {}),
+    })),
     defaultQuant: chosen.id,
     paramsB,
     activeParamsB,

@@ -1,0 +1,254 @@
+{
+  "title": {
+    "ru": "Ядро: классы моделей маршрутов, куски делегирования и экономия окна видны в панели",
+    "en": "Core: route model classes, delegation pieces and window saving are visible in the panel"
+  },
+  "summary": {
+    "ru": "Панель показывала маршруты без класса модели, оценку без кусков делегирования, «Сброс обучения» без колец по классам, а в ленте не было счёта экономии. Теперь всё это видно, а предупреждение «отдать некому» учитывает роль «Реализация».",
+    "en": "The panel showed routes without a model class, the estimate without delegation pieces, \"Learning reset\" without rings by class, and the feed had no saving count. All of it is visible now, and the \"nobody can take a piece\" warning counts the implement role."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Маршруты", "en": "Routes" },
+      "text": {
+        "ru": "В карточке маршрутов у каждой модели стоит класс (лёгкий, стандартный, сильный, передовой) и его источник: таблица ядра, запись проекта, запись пользователя, вывод по таблице. Если ядро понизило класс, причины показаны его же словами, а подсказка ведёт в раздел «Сброс обучения» карточки «Настройки ведения», где ключ сбрасывается. Класс модели собственного сервера и локальной модели пользователя выбирается тут же и сохраняется в конфигурацию ядра.",
+        "en": "In the routes card every model carries a class (light, standard, strong, frontier) and its source: the core table, a project entry, a user entry, an inference from the table. When the core demoted a class, the reasons are shown in its own words, and the hint leads to \"Learning reset\" in the \"Leading settings\" card, where the key is reset. The class of an own-server model and of a user's local model is picked right there and saved to the core configuration."
+      },
+      "images": ["routes-card-before.png", "routes-card-after.png"]
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Оценка", "en": "Estimate" },
+      "text": {
+        "ru": "В оценке ведущего перечислены куски делегирования: отдан или оставлен, маршрут, трудность, пол класса, причины дословно и ожидаемая экономия окна по куску и в сумме. Кусок без оценки верха назван неоценённым, а не нулевым.",
+        "en": "The lead estimate lists the delegation pieces: delegated or kept, route, difficulty, class floor, reasons verbatim, and the expected window saving per piece and in total. A piece with no top estimate is called not estimated, not zero."
+      },
+      "images": ["estimate-lead-before.png", "estimate-lead-after.png"]
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Сброс обучения", "en": "Learning reset" },
+      "text": {
+        "ru": "Над формой сброса показаны кольца первого прохода по классу модели: на роль и класс — сколько проб последнего окна прошли с первого раза, по каким рукам они набраны и сколько раз класс выведен по таблице.",
+        "en": "Above the reset form the first-pass rings by model class are shown: per role and class, how many samples of the last window passed first time, which arms they come from and how many times the class was inferred from the table."
+      },
+      "images": ["learned-reset-before.png", "learned-reset-after.png"]
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Лента задачи", "en": "Task feed" },
+      "text": {
+        "ru": "В блоке расхода появилась экономия делегированием: итог со знаком и строка на кусок с маршрутом. Возвращённый кусок идёт минусом, куски без оценки верха посчитаны отдельно.",
+        "en": "The spend block gained the delegation saving: a signed total and a line per piece with its route. A returned piece goes negative, pieces with no top estimate are counted apart."
+      },
+      "images": ["feed-budgets-before.png", "feed-budgets-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ведение", "en": "Leading" },
+      "text": {
+        "ru": "Предупреждение «отдать некому» считало делегируемой только роль «Механическая работа», хотя судья кусков отдаёт и «Реализацию». Теперь отмеченная «Реализация» снимает предупреждение, а одно «Второе ревью» его не снимает: оно кусков работы не берёт. Тексты предупреждений переписаны под это.",
+        "en": "The \"nobody can take a piece\" warning counted only the \"Mechanical work\" role as delegable, although the per-piece judge also hands out \"Implement\". A ticked \"Implement\" now clears the warning, while \"Second review\" alone does not: it takes no work pieces. The warning texts are rewritten accordingly."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты", "en": "Routes" },
+      "text": {
+        "ru": "Чип «понижен обучением» различает основание. Если у модели достаточно своих проб, под ним велено сбросить её ключ; если проб мало и она судится по пробам моделей того же класса, велено сбросить ключи этих моделей, а сброс ключа самой модели не поможет. Раньше один текст смешивал оба случая.",
+        "en": "The \"demoted by learning\" chip now tells the basis apart. When the model has enough samples of its own, the text under it says to reset its key; when samples are few and the model is judged by the samples of models of the same class, it says to reset the keys of those models, and resetting the key of the model itself does not help. Before, one text mixed both cases."
+      },
+      "images": ["routes-card-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты", "en": "Routes" },
+      "text": {
+        "ru": "Пониженный выученный класс учитывает холодный маршрут и окно проекта, а при нечитаемой таблице колец выученное не показывается вместо пустых значений. Выбор класса модели сервера человека не пишет класс модели, которой нет в записанном списке сервера. Класс маршрута по ключу API считается так же, как его судит делегирование.",
+        "en": "A demoted learned class accounts for a cold route and the project window, and with an unreadable ring table the learned value is not shown instead of empty values. Picking the class of a model on the user's own server no longer writes a class for a model absent from the server's recorded list. The class of an API-key route is computed the way delegation judges it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Настройка ядра", "en": "Core settings" },
+      "text": {
+        "ru": "Запись настройки, которая расширила возможности (подняла класс модели, включила делегирование или слияние планов, добавила строки разрешений), называет раздел и слова ядра предупреждением под кнопкой. Расширение судится по действующему значению каждой области отдельно: машины и каждого проекта, причём проект перекрывает машину, а «Максимум качества» засчитывается; снятое перекрытие проекта и смена профиля называются, запись без изменения действующего значения молчит. Карточки объёма работы, серверов MCP и привязки Telegram называют расширение строкой под своей кнопкой, а входящие, экономия и путь к CLI — уведомлением на несколько секунд. Строка настройки больше не может привести делегата или планировщика на платный маршрут (ключ API, шлюз) или на вход чужого CLI. Классы моделей маршрутов из настройки доходят до суда без перезапуска ядра.",
+        "en": "A settings write that widened the configuration (raised a model class, turned delegation or plan fusion on, added permission rows) is named by a warning under the button, with the section and the core's words. A widening is judged by the effective value of each scope separately: the machine and every project, with the project overriding the machine and \"Maximum quality\" counted; a removed project override and a profile switch are named, while a write that leaves the effective value unchanged stays silent. The work volume, MCP servers and Telegram binding cards name a widening in a line under their own button, while the inbox, economy and CLI path name it in a toast of a few seconds. A settings row can no longer lead a delegate or a planner to a paid route (API key, gateway) or to the entry of another CLI. Route model classes from the settings reach the judge without a core restart."
+      },
+      "images": [
+        "work-volume-widening-before.png",
+        "work-volume-widening-after.png",
+        "mcp-picks-widening-before.png",
+        "mcp-picks-widening-after.png",
+        "telegram-owner-widening-before.png",
+        "telegram-owner-widening-after.png",
+        "telegram-repos-widening-before.png",
+        "telegram-repos-widening-after.png"
+      ]
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Настройка ядра", "en": "Core settings" },
+      "text": {
+        "ru": "Если ядро не отвечало при открытии карточки, строка «Настройка ядра не прочитана» оставалась красной, пока страницу не перезагружали. Теперь настройка перечитывается каждые 10 секунд, и карточка открывает рычаги сама, когда ядро вернулось.",
+        "en": "When the core did not answer as the card opened, the \"Core settings could not be read\" line stayed red until the page was reloaded. The settings are now reread every 10 seconds, and the card opens its levers by itself once the core is back."
+      },
+      "images": ["economy-config-healed-before.png", "economy-config-healed-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Маршруты", "en": "Routes" },
+      "text": {
+        "ru": "Команда смены маршрутов отказывает тройке с пустым списком ролей: раньше она молча лишала провайдера по умолчанию всех ролей. Экран маршрутов не перечитывает каталог задач на каждый запрос.",
+        "en": "The route change command refuses a triple with an empty role list: before, it silently stripped the default provider of every role. The routes screen no longer rereads the task directory on every request."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "routes-card-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: маршруты без класса модели",
+        "en": "Before: routes without a model class"
+      }
+    },
+    {
+      "file": "routes-card-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: класс, его источник и выбор класса своей модели",
+        "en": "After: the class, its source and the own-model class picker"
+      }
+    },
+    {
+      "file": "estimate-lead-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: оценка без кусков делегирования",
+        "en": "Before: the estimate without delegation pieces"
+      }
+    },
+    {
+      "file": "estimate-lead-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: куски, вердикты и ожидаемая экономия",
+        "en": "After: pieces, verdicts and the expected saving"
+      }
+    },
+    {
+      "file": "learned-reset-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: «Сброс обучения» без колец по классам",
+        "en": "Before: \"Learning reset\" without rings by class"
+      }
+    },
+    {
+      "file": "learned-reset-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: кольца первого прохода по классу модели",
+        "en": "After: first-pass rings by model class"
+      }
+    },
+    {
+      "file": "work-volume-widening-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: расширение настройки тома — всплывающее уведомление с внутренним именем раздела",
+        "en": "Before: a work volume widening is a toast with the internal section name"
+      }
+    },
+    {
+      "file": "work-volume-widening-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка под названием карточки, раздел назван словами",
+        "en": "After: a line under the card title, the section named in words"
+      }
+    },
+    {
+      "file": "mcp-picks-widening-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: выбор MCP расширил настройку — уведомление «(mcpPicks)»",
+        "en": "Before: an MCP pick widened the settings — a «(mcpPicks)» toast"
+      }
+    },
+    {
+      "file": "mcp-picks-widening-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка под кнопкой «Сохранить выбор», раздел «серверы MCP человека»",
+        "en": "After: a line under the «Save pick» button, the section «user MCP servers»"
+      }
+    },
+    {
+      "file": "telegram-owner-widening-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: включение ответов ядру из Telegram расширило настройку — уведомление «(telegram)»",
+        "en": "Before: turning on core answers from Telegram widened the settings — a «(telegram)» toast"
+      }
+    },
+    {
+      "file": "telegram-owner-widening-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка под переключателем, раздел «Telegram»",
+        "en": "After: a line under the switch, the section «Telegram»"
+      }
+    },
+    {
+      "file": "telegram-repos-widening-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: список репозиториев расширил настройку — уведомление «(telegram)»",
+        "en": "Before: the repository list widened the settings — a «(telegram)» toast"
+      }
+    },
+    {
+      "file": "telegram-repos-widening-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка под кнопкой «Сохранить репозитории», раздел «Telegram»",
+        "en": "After: a line under the «Save repositories» button, the section «Telegram»"
+      }
+    },
+    {
+      "file": "economy-config-healed-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: ядро недоступно — красная строка и «Повторить» вместо рычагов",
+        "en": "Before: the core is unreachable — a red line and \"Retry\" instead of the levers"
+      }
+    },
+    {
+      "file": "economy-config-healed-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: ядро вернулось — карточка сама открыла рычаги экономии",
+        "en": "After: the core is back — the card opened the saving levers by itself"
+      }
+    },
+    {
+      "file": "feed-budgets-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: расход без счёта экономии",
+        "en": "Before: spend without a saving count"
+      }
+    },
+    {
+      "file": "feed-budgets-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: итог экономии со знаком и строки по кускам",
+        "en": "After: a signed saving total and per-piece lines"
+      }
+    }
+  ]
+}

@@ -14,4 +14,15 @@ export {
   registryFp,
 } from './key.ts';
 export { envDigester, readKey, type KeyReadInput } from './read.ts';
+export {
+  NAMED_CAP,
+  freshRecords,
+  freshRecordsAsync,
+  namedByRed,
+  namedByRedAsync,
+  namedPaths,
+  namedPathsAsync,
+  type FreshDeps,
+  type FreshDepsAsync,
+} from './named.ts';
 export type { KeyContext, KeyOf } from './key.types.ts';

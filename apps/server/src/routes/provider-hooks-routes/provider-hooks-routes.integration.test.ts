@@ -79,7 +79,7 @@ describe('provider-hooks-routes: хуки провайдера ключом ко
       JSON.stringify(
         {
           $schema: 'https://opencode.ai/config.json',
-          model: 'anthropic/claude-sonnet-4',
+          model: 'anthropic/claude-sonnet-5-5',
           permission: { edit: 'deny' },
           experimental: {
             policies: [{ effect: 'deny' }],
@@ -120,7 +120,7 @@ describe('provider-hooks-routes: хуки провайдера ключом ко
     // `experimental.hook` исчез из справочника конфигурации OpenCode и из
     // опубликованной схемы (2026-07-25) — панель перестала его писать. Это НЕ
     // ошибка формата: файл в полном порядке, поэтому 409, а не 422.
-    const before = JSON.stringify({ model: 'anthropic/claude-sonnet-4' }, null, 2);
+    const before = JSON.stringify({ model: 'anthropic/claude-sonnet-5-5' }, null, 2);
     writeFileSync(configFile, before);
     await boot('opencode');
 

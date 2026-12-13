@@ -364,7 +364,10 @@ try {
   await saveButton.click();
   await commandField.fill('echo second');
   await firstPut;
-  await page.locator('li[role]', { hasText: 'Настройка копий сохранена' }).last().waitFor();
+  await page
+    .locator('[data-toast-host] li', { hasText: 'Настройка копий сохранена' })
+    .last()
+    .waitFor();
   check(
     (await commandField.inputValue()) === 'echo second' && (await saveButton.isEnabled()),
     'правка, начатая во время сохранения, не стёрта его ответом',

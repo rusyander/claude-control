@@ -7,7 +7,13 @@ import { newId } from '../../lib/ids/uuidv7.ts';
 import { INTAKE_ANSWERS } from '../intake/questions.ts';
 import { PRESETS } from '../scenario/presets.ts';
 import type { AllowedRoute } from '../../economy/tier.types.ts';
-import { CROSS_SKIP, crossAdapterOf, leadGate, leadSkipOf } from './lead-gate.ts';
+import {
+  CROSS_SKIP,
+  TRACKER_STATUS_STEP,
+  crossAdapterOf,
+  leadGate,
+  leadSkipOf,
+} from './lead-gate.ts';
 
 /**
  * Форма ведущего (W2-8, D22) у судьи `next`: класс S пропускает план (`onlyFor`), ревью идёт у
@@ -240,6 +246,73 @@ describe('lead shape at next: the cross review needs an adapter other than the f
     ).toBeNull();
   });
 
+  it('P196 pinned to another CLI whose reviewer is below the author class: skipped by class, not failed at start', () => {
+    const below =
+      "reviewer cannot reach the author's capability frontier on codex (reviewer standard)";
+    const pinned = crossState({ overrides: [{ scope: 'unit', value: 'codex' }] });
+    expect(leadSkipOf(pinned, cross, UNIT, undefined, () => below)).toBe(
+      `cross-review: ${below}; step review-cross skipped, the change has one reviewer`,
+    );
+    expect(leadSkipOf(pinned, cross, UNIT, undefined, () => null)).toBeNull();
+  });
+
+  it('F-249 pinned to the first reviewer CLI while the class floor has a text: the pinned reason wins, the floor is not asked', () => {
+    let asked = 0;
+    const pinned = crossState({ overrides: [{ scope: 'unit', value: 'claude' }] });
+    expect(
+      leadSkipOf(pinned, cross, UNIT, undefined, () => {
+        asked += 1;
+        return 'below the class';
+      }),
+    ).toBe(
+      "cross-review: the human pinned adapter claude, the first reviewer's (step review); step review-cross skipped, the change has one reviewer",
+    );
+    expect(asked).toBe(0);
+  });
+
+  it('F-250 another CLI is allowed but holds no cross-review role: the reason says so, not «no allowed adapter»', () => {
+    const base = crossState({});
+    const roleless = {
+      ...base,
+      created: {
+        ...base.created,
+        defaultAdapter: 'claude',
+        allowedRoutes: [ROUTE_OF('claude'), { ...ROUTE_OF('codex'), roles: ['mechanical'] }],
+      },
+    } as unknown as TaskFoldState;
+    const got = leadSkipOf(roleless, cross, UNIT);
+    expect(got).toContain('carries the cross-review role');
+    expect(got).not.toContain('no allowed adapter other than');
+  });
+
+  it('F-71 the human pins a CLI other than the first reviewer whose triples hold no cross-review role: skipped by role, not failed at start', () => {
+    const withRoles = (roles?: string[]): TaskFoldState => {
+      const base = crossState({ overrides: [{ scope: 'unit', value: 'codex' }] });
+      return {
+        ...base,
+        created: {
+          ...base.created,
+          defaultAdapter: 'claude',
+          allowedRoutes: [
+            ROUTE_OF('claude'),
+            { ...ROUTE_OF('codex'), ...(roles ? { roles } : {}) },
+          ],
+        },
+      } as unknown as TaskFoldState;
+    };
+    const got = leadSkipOf(withRoles(['mechanical']), cross, UNIT);
+    expect(got).toBe(
+      'cross-review: the human pinned adapter codex, none of its allowed triples carries the cross-review role; step review-cross skipped, the change has one reviewer',
+    );
+    // Роль второго ревью у закреплённого CLI есть (явная или голая тройка) — шаг идёт.
+    expect(leadSkipOf(withRoles(['cross-review']), cross, UNIT)).toBeNull();
+    expect(leadSkipOf(withRoles(), cross, UNIT)).toBeNull();
+    // Пол класса остаётся судом закреплённого CLI с ролью.
+    expect(leadSkipOf(withRoles(), cross, UNIT, undefined, () => 'below the class')).toBe(
+      'cross-review: below the class; step review-cross skipped, the change has one reviewer',
+    );
+  });
+
   it('the review ran no session: nothing to cross-check, skipped with the reason', () => {
     expect(leadSkipOf(crossState({ reviewAdapter: null }), cross, UNIT)).toBe(
       'cross-review: step review ran no session, nothing to cross-check; step review-cross skipped, no second reviewer',
@@ -258,5 +331,33 @@ describe('lead shape at next: the cross review needs an adapter other than the f
 
   it('a step without crossOf is never judged by the adapter rule', () => {
     expect(leadSkipOf(crossState({ allowed: ['claude'] }), def('review'), UNIT)).toBeNull();
+  });
+});
+
+describe('lead shape at next: the tracker status is the core comment, never a model step (stage 13 real runs)', () => {
+  const tracker = (version: number) =>
+    PRESETS.find((p) => p.id === 'tracker-ticket' && p.version === version)!;
+  const statusOf = (version: number): StepDef =>
+    tracker(version).steps.find((s) => s.id === TRACKER_STATUS_STEP)!;
+  const onScenario = (id: string, version: number): TaskFoldState => ({
+    ...state({}),
+    scenario: { ref: { id, version }, pending: null, rejected: 0 },
+  });
+
+  it.each([1, 2, 3])(
+    'tracker-ticket@%i: the frozen tracker-status step is skipped by the core, the reason names the core comment',
+    (version) => {
+      const got = leadGate(onScenario('tracker-ticket', version), statusOf(version), UNIT);
+      expect(got).toMatchObject({ kind: 'skip-step', stepDefId: 'tracker-status', basis: 'core' });
+      expect(got?.reason).toContain('written by the core');
+    },
+  );
+
+  it("a human scenario's own tracker-status step runs as written", () => {
+    expect(leadGate(onScenario('team-flow', 1), statusOf(3), UNIT)).toBeNull();
+  });
+
+  it('other tracker-ticket steps are not touched by the rule', () => {
+    expect(leadGate(onScenario('tracker-ticket', 3), def('work'), UNIT)).toBeNull();
   });
 });

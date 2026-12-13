@@ -9,7 +9,7 @@ import type {
 import { judgeTests } from './tests-gate.ts';
 
 /**
- * Прогон на развилке с основной (#g0:109, 25.10): g0 стояла на inst-api-007/014 —
+ * Прогон на развилке с основной (#g0:109, 25.10): g0 стояла на svc-api-007/014 —
  * красных от Windows, но без прогона до старта группы, и доказать «не из-за ветки»
  * было нечем. `tests-cli run --base` снимает этот довод сейчас; ворота берут его
  * первым, но снимают кейс только красным с той же подписью: развилка гонится без
@@ -60,9 +60,9 @@ const run = (id: string, startedAt: string, rows: Row[]): ProjectTestRunRecord =
   }) as ProjectTestRunRecord;
 
 const users = testCase('inst-users-001', { codePaths: ['src/users'] });
-const api = testCase('inst-api-007', { codePaths: ['src/api'] });
+const api = testCase('svc-api-007', { codePaths: ['src/api'] });
 
-const red = (note: string): Row => ['inst-api-007', 'failed', { note }];
+const red = (note: string): Row => ['svc-api-007', 'failed', { note }];
 const own = run('own', AFTER, [['inst-users-001', 'passed'], red(WINDOWS_RED)]);
 
 const judge = (input: {
@@ -83,7 +83,7 @@ describe('прогон на развилке с основной — довод 
   it('без прогона до старта и без развилки — держит, и пробел называет команду развилки ровно на эти кейсы', () => {
     const verdict = judge({ paths: ['src/users/list.ts'] });
     expect(verdict.missing).toEqual([
-      expect.stringContaining('run --project . --case inst:inst-api-007 --base'),
+      expect.stringContaining('run --project . --case inst:svc-api-007 --base'),
     ]);
   });
 
@@ -93,19 +93,19 @@ describe('прогон на развилке с основной — довод 
       baseRuns: [run('fork', ON_BASE, [red(WINDOWS_RED)])],
     });
     expect(verdict.missing).toEqual([]);
-    expect(verdict.noted).toEqual(['inst-api-007']);
+    expect(verdict.noted).toEqual(['svc-api-007']);
     expect(verdict.notes?.[0]).toContain('на развилке с основной');
   });
 
   it('задетый диффом: на развилке тот же красный — заметка; другой красный — держит', () => {
     const paths = ['src/users/list.ts', 'src/api/files.go'];
     const same = judge({ paths, baseRuns: [run('fork', ON_BASE, [red(WINDOWS_RED)])] });
-    expect(same.noted).toEqual(['inst-api-007']);
+    expect(same.noted).toEqual(['svc-api-007']);
     const other = judge({
       paths,
       baseRuns: [run('fork', ON_BASE, [red('TestList: list_test.go:12: want 3, got 2')])],
     });
-    expect(other.missing).toEqual([expect.stringContaining('inst-api-007')]);
+    expect(other.missing).toEqual([expect.stringContaining('svc-api-007')]);
   });
 
   it('незадетый: на развилке красный с другой подписью (нет зависимостей) — держит, ложного «не из-за ветки» нет', () => {
@@ -113,34 +113,34 @@ describe('прогон на развилке с основной — довод 
       paths: ['src/users/list.ts'],
       baseRuns: [run('fork', ON_BASE, [red("Error: Cannot find module 'vitest'")])],
     });
-    expect(verdict.missing).toEqual([expect.stringContaining('inst-api-007')]);
+    expect(verdict.missing).toEqual([expect.stringContaining('svc-api-007')]);
     expect(verdict.noted).toBeUndefined();
   });
 
   it('на развилке красный другой подписью (не собралось) — не довод: прогон до старта судит, как без развилки', () => {
     // g0 25.10: `go.sum` в .gitignore, дерево развилки без него — «(build): missing go.sum entry».
     const broken = run('fork', ON_BASE, [
-      red('(build): # inst-api/internal/pipeline missing go.sum entry'),
+      red('(build): # svc-api/internal/pipeline missing go.sum entry'),
     ]);
     const runs = [run('before', BEFORE, [red(WINDOWS_RED)]), own];
     const untouched = judge({ paths: ['src/users/list.ts'], runs, baseRuns: [broken] });
     expect(untouched.missing).toEqual([]);
-    expect(untouched.noted).toEqual(['inst-api-007']);
+    expect(untouched.noted).toEqual(['svc-api-007']);
     const touched = judge({
       paths: ['src/users/list.ts', 'src/api/files.go'],
       runs,
       baseRuns: [broken],
     });
     expect(touched.missing).toEqual([]);
-    expect(touched.noted).toEqual(['inst-api-007']);
+    expect(touched.noted).toEqual(['svc-api-007']);
   });
 
   it('на развилке зелёный — сильнее прогона до старта: красный ветки держит', () => {
     const verdict = judge({
       paths: ['src/users/list.ts'],
       runs: [run('before', BEFORE, [red(WINDOWS_RED)]), own],
-      baseRuns: [run('fork', ON_BASE, [['inst-api-007', 'passed']])],
+      baseRuns: [run('fork', ON_BASE, [['svc-api-007', 'passed']])],
     });
-    expect(verdict.missing).toEqual([expect.stringContaining('inst-api-007')]);
+    expect(verdict.missing).toEqual([expect.stringContaining('svc-api-007')]);
   });
 });

@@ -1,9 +1,21 @@
-import type { PlanPieceExt, StepDoneCall } from '@agentdeck/contracts/core/model-tools';
+import {
+  ADDED_REQUIREMENT_REF,
+  type PlanPieceExt,
+  type StepDoneCall,
+} from '@agentdeck/contracts/core/model-tools';
+import type { JournalLine } from '@agentdeck/contracts/core/journal';
 import type { StepDef } from '@agentdeck/contracts/core/scenario';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { SplitEnv } from '../estimate/estimate.types.ts';
-import type { SplitDeliverable } from '../split-check/index.ts';
+import { isFusionDefId } from '../fusion/derive.ts';
+import { extractionPlan, requirementsInputOf } from '../requirements/index.ts';
+import {
+  decideSplit,
+  type SplitCheckDecision,
+  type SplitDeliverable,
+} from '../split-check/index.ts';
 import { linesOf, reviewTargetsOf } from './journal-view.ts';
+import { splitInputOf } from './precheck.ts';
 import { afterAccept, proposedOfClaim, proposeSplit, repoKeyFor } from './split.ts';
 import type {
   AfterAccept,
@@ -18,6 +30,8 @@ import type {
  * них (только ревью) — после разбора. Шаг вне оценки (задача уже не `estimating`) не делит.
  */
 export function isSplitPoint(steps: readonly StepDef[], def: StepDef): boolean {
+  // План-кандидат слияния (P229a) не делит: на деление уходят только куски судьи.
+  if (isFusionDefId(def.id)) return false;
   if (def.kind === 'plan' || def.kind === 'split') return true;
   return def.kind === 'intake' && !steps.some((s) => s.kind === 'plan' || s.kind === 'split');
 }
@@ -47,6 +61,57 @@ export interface SplitPointResult {
   after: AfterAccept | null;
 }
 
+/** Предложение точки деления до суда: единицы, автор и вход суда. */
+interface SplitPointProposal {
+  units: ProposedUnit[];
+  by: ProposalSource['by'];
+  input: SplitFlowInput;
+}
+
+/**
+ * Требования, которые заявление ещё только запишет (`applyExtraction` после `step.claimed`):
+ * id-заглушки извлечённых и добавленных сверкой. Предпроверка в `step_done` судит план так, как
+ * его судит конец шага, где эти строки уже есть: ссылка `added:<n>` встаёт на свою заглушку,
+ * новое требование открыто. Шаг уже извлёк (повтор после краха) — заглушек нет, строки журнала.
+ */
+interface PendingRequirements {
+  added: readonly string[];
+  open: readonly string[];
+}
+
+const QUOTE_POINTS = 80;
+
+/** Начало требования для текста отказа: в одну строку, по кодовым точкам — пара не рвётся (F-299, F-300). */
+export function quoteOf(text: string): string {
+  const flat = text.replaceAll('\r', ' ').replaceAll('\n', ' ');
+  const points = Array.from(flat);
+  return points.length <= QUOTE_POINTS ? flat : points.slice(0, QUOTE_POINTS).join('');
+}
+
+function pendingOf(task: LiveTask, stepId: string, claim: StepDoneCall): PendingRequirements {
+  let n = 0;
+  const plan = extractionPlan(
+    claim,
+    stepId,
+    requirementsInputOf(linesOf(task)),
+    () => `pending:${n++}`,
+    task.state.steps[stepId]?.stepKind ?? '',
+  );
+  // Заглушки — словами самой модели: добавленное сверкой зовётся `added:<n>`, как в её ссылках, и
+  // отказ «не покрыто» называет то, что модель может исправить.
+  const added = plan.reviewed?.added ?? [];
+  // Пункт `extracted` того же вызова ссылкой не назвать (схема `acRefs` знает uuid и `added:<n>`):
+  // отказ приводит его текст и просит перенести пункт в `requirementsReview.added` (F-155).
+  const name = (id: string, i: number, text: string): string =>
+    added.includes(id)
+      ? `added:${added.indexOf(id)}`
+      : `extracted:${i} «${quoteOf(text)}» (an acRefs ref cannot name it: move it into requirementsReview.added and cite it as added:<n>)`;
+  return {
+    added: added.map((_, i) => `added:${i}`),
+    open: plan.extracted.map((r, i) => name(r.id, i, r.text)),
+  };
+}
+
 /**
  * Деление в точке конца оценки. Единицы — из заявления плана; разбор ревью с ≥ 2 целями —
  * единица на цель (предлагает ядро, по числу разбора); иначе соло. Проверка и решение — всегда
@@ -60,6 +125,47 @@ export async function runSplitPoint(
   env: SplitEnv,
   knownFiles?: Readonly<Record<string, readonly string[]>>,
 ): Promise<SplitPointResult | null> {
+  const proposal = await splitPointProposal(task, step, claim, scenario, env, knownFiles);
+  if (!proposal) return null;
+  const outcome = proposeSplit(
+    task,
+    proposal.units,
+    { by: proposal.by, stepId: step.stepId },
+    proposal.input,
+    env,
+  );
+  if (outcome.decision.verdict !== 'accepted') return { outcome, after: null };
+  return { outcome, after: await afterAccept(task, outcome, env) };
+}
+
+/**
+ * Суд деления всухую из `step_done` (P219): только заявление с единицами в точке деления на
+ * оценке; то же предложение и тот же суд, что у `runSplitPoint`, но без строк журнала. Не точка
+ * деления или единиц нет — `null`, конец шага идёт прежним путём.
+ */
+export async function precheckSplitPoint(
+  task: LiveTask,
+  step: { stepId: string; def: StepDef },
+  claim: StepDoneCall,
+  scenario: { id: string; steps: readonly StepDef[] },
+  env: SplitEnv,
+  knownFiles?: Readonly<Record<string, readonly string[]>>,
+): Promise<SplitCheckDecision | null> {
+  if (!claim.units || claim.units.length === 0) return null;
+  const pending = pendingOf(task, step.stepId, claim);
+  const proposal = await splitPointProposal(task, step, claim, scenario, env, knownFiles, pending);
+  return proposal ? decideSplit(splitInputOf(task, proposal.units, proposal.input, env)) : null;
+}
+
+async function splitPointProposal(
+  task: LiveTask,
+  step: { stepId: string; def: StepDef },
+  claim: StepDoneCall | null,
+  scenario: { id: string; steps: readonly StepDef[] },
+  env: SplitEnv,
+  knownFiles?: Readonly<Record<string, readonly string[]>>,
+  pending?: PendingRequirements,
+): Promise<SplitPointProposal | null> {
   if (task.state.task !== 'estimating' || !isSplitPoint(scenario.steps, step.def)) return null;
   const repos = task.state.created?.repos ?? [];
   // Заявление этого шага — первым: крючок конца шага может прийти раньше строки `step.claimed`.
@@ -85,17 +191,13 @@ export async function runSplitPoint(
   // Договор плана ведущего судит только куски, которые план заявил сам (соло без заявления — нет).
   const plan =
     by === 'plan' && claim?.units && claim.units.length > 0 && isLedTask(task)
-      ? await planOf(task, claim.units, repos, env)
+      ? await planOf(task, step.stepId, claim.units, repos, env, pending)
       : undefined;
-  const outcome = proposeSplit(
-    task,
+  return {
     units,
-    { by, stepId: step.stepId },
-    { deliverable, ...(knownFiles ? { knownFiles } : {}), ...(plan ? { plan } : {}) },
-    env,
-  );
-  if (outcome.decision.verdict !== 'accepted') return { outcome, after: null };
-  return { outcome, after: await afterAccept(task, outcome, env) };
+    by,
+    input: { deliverable, ...(knownFiles ? { knownFiles } : {}), ...(plan ? { plan } : {}) },
+  };
 }
 
 /**
@@ -136,12 +238,38 @@ export function isLedTask(task: LiveTask | undefined): task is LiveTask {
 
 const PIECE_KEYS = ['check', 'role', 'acRefs', 'inputs', 'spec'] as const;
 
+/**
+ * id требований, которые сверка этого шага добавила (`requirement.reviewed.added`, по порядку
+ * `requirementsReview.added`): ими ядро заменяет ссылки `added:<n>` кусков того же вызова.
+ */
+function addedBy(task: LiveTask, stepId: string): readonly string[] {
+  let added: readonly string[] = [];
+  for (const l of linesOf(task)) {
+    if (l.kind !== 'requirement.reviewed') continue;
+    const d = (l as JournalLine<'requirement.reviewed'>).data;
+    if (d.stepId === stepId) added = d.added;
+  }
+  return added;
+}
+
+/** `added:<n>` → id n-го добавленного требования; ссылка мимо списка остаётся как есть (не покрывает ничего). */
+function resolveRefs(refs: readonly string[], added: readonly string[]): string[] {
+  return refs.map((ref) => {
+    const m = ADDED_REQUIREMENT_REF.exec(ref);
+    return m ? (added[Number(m[1])] ?? ref) : ref;
+  });
+}
+
 /** Поля куска плана сверх единицы — по имени куска; пустые не переносятся. */
-function piecesOf(units: NonNullable<StepDoneCall['units']>): Record<string, PlanPieceExt> {
+function piecesOf(
+  units: NonNullable<StepDoneCall['units']>,
+  added: readonly string[],
+): Record<string, PlanPieceExt> {
   const out: Record<string, PlanPieceExt> = {};
   for (const u of units) {
     const ext: Record<string, unknown> = {};
     for (const k of PIECE_KEYS) if (u[k] !== undefined) ext[k] = u[k];
+    if (u.acRefs) ext.acRefs = resolveRefs(u.acRefs, added);
     out[u.name] = ext as PlanPieceExt;
   }
   return out;
@@ -153,9 +281,11 @@ function piecesOf(units: NonNullable<StepDoneCall['units']>): Record<string, Pla
  */
 async function planOf(
   task: LiveTask,
+  stepId: string,
   claimed: NonNullable<StepDoneCall['units']>,
   repos: NonNullable<LiveTask['state']['created']>['repos'],
   env: SplitEnv,
+  pending?: PendingRequirements,
 ): Promise<NonNullable<SplitFlowInput['plan']>> {
   const registry = new Map<string, ReadonlySet<string>>();
   for (const r of repos) {
@@ -164,12 +294,14 @@ async function planOf(
   }
   const openRequirements = Object.entries(task.state.requirements)
     .filter(([, req]) => req.verdict === 'open' || req.verdict === 'unknown')
-    .map(([id]) => id);
+    .map(([id]) => id)
+    .concat(pending?.open ?? []);
+  const added = pending && pending.added.length > 0 ? pending.added : addedBy(task, stepId);
   return {
     contract: {
       resolvesCheck: (repoKey, checkId) => registry.get(repoKey)?.has(checkId) ?? false,
       openRequirements,
     },
-    pieces: piecesOf(claimed),
+    pieces: piecesOf(claimed, added),
   };
 }

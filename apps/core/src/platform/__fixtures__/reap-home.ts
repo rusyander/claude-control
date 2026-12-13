@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { ProcessIdentity } from '../process-table.ts';
+import { basename, join } from 'node:path';
+import { currentOs, hasValue, type Fact, type OsKind } from '../os-kind.ts';
+import { livenessIn } from '../process-identity.ts';
+import { osProcessTable, type ProcessIdentity } from '../process-table.ts';
+import { powershellExe, runTool } from '../run-tool.ts';
 import { stopTree, type TreeStopDeps } from '../tree-stop.ts';
 
 /**
@@ -155,7 +158,16 @@ export async function reapCoreProcessesUnder(
   const sorted = [...found].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
   const residual: ProcessIdentity[] = [];
   const doubts: string[] = [];
-  for (const id of sorted) {
+  // Одно чтение таблицы на весь снос: остановка дерева читает её заново на каждую личность (~0,75 с
+  // на Windows), а личностей за прогон набора — под сотню на каталог, почти все уже мертвы (уборка
+  // шла 131 с после итога vitest, 11.11). Мёртвый корень дерева не даёт, и без метки поиска его
+  // остановка ничего не снимала бы. Таблица не прочиталась — снимается каждая, как раньше. Зомби —
+  // мёртв (P12): на Linux остановленный хост висит зомби, пока его родитель не собрал код (22.11).
+  const table = await (deps.source ?? osProcessTable(deps.os ?? currentOs())).read();
+  const live = hasValue(table)
+    ? sorted.filter((id) => livenessIn(table.value, id) === 'alive')
+    : sorted;
+  for (const id of live) {
     const report = await stopTree(
       { pid: id.pid, start: id.start },
       { graceMs: 1_000, killWaitMs: 2_000 },
@@ -166,4 +178,118 @@ export async function reapCoreProcessesUnder(
     if (report.unknown) doubts.push(`${id.role} ${id.pid}: ${report.unknown}`);
   }
   return { found, residual, ...(doubts.length > 0 ? { unknown: doubts.join('; ') } : {}) };
+}
+
+export interface CommandLineRow {
+  pid: number;
+  command: string;
+}
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Номера процессов, чья командная строка называет каталог `name` сегментом пути: перед именем —
+ * разделитель, после — разделитель, кавычка, пробел или конец строки (`vl-abc` не ловит `vl-abcd`).
+ * На Windows без учёта регистра: короткая 8.3 и длинная форма пути дают тот же хвост `mkdtemp`.
+ */
+export function pidsNaming(
+  rows: readonly CommandLineRow[],
+  name: string,
+  os: OsKind = currentOs(),
+): number[] {
+  const segment = new RegExp(
+    `[\\\\/]${escapeRegExp(name)}(?=[\\\\/"'\\s]|$)`,
+    os === 'win32' ? 'i' : '',
+  );
+  return rows.filter((row) => segment.test(row.command)).map((row) => row.pid);
+}
+
+/** Командные строки всех процессов ОС. Win32 — CIM (строку PEB `process.title` не трогает). */
+export async function readCommandLines(os: OsKind = currentOs()): Promise<Fact<CommandLineRow[]>> {
+  if (os === 'linux') {
+    const rows: CommandLineRow[] = [];
+    for (const entry of readdirSync('/proc')) {
+      if (!/^\d+$/.test(entry)) continue;
+      try {
+        const command = readFileSync(join('/proc', entry, 'cmdline'), 'utf8').replace(/\0/g, ' ');
+        rows.push({ pid: Number(entry), command });
+      } catch {
+        // Процесс ушёл между обходом и чтением.
+      }
+    }
+    return { value: rows };
+  }
+  // Имя каталога в сценарий не входит: иначе запрос сам попал бы в свою выборку.
+  const run =
+    os === 'win32'
+      ? await runTool(
+          powershellExe(),
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }',
+          ],
+          { timeoutMs: 60_000, maxBuffer: 16 * 1024 * 1024 },
+        )
+      : await runTool('ps', ['-axww', '-o', 'pid=,command='], { timeoutMs: 30_000 });
+  if (!run.ok) return { unknown: `command lines: ${run.reason}` };
+  const rows: CommandLineRow[] = [];
+  for (const line of run.stdout.split(/\r?\n/)) {
+    const match = os === 'win32' ? /^(\d+)\t(.*)$/.exec(line) : /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (match) rows.push({ pid: Number(match[1]), command: match[2]! });
+  }
+  return rows.length > 0 ? { value: rows } : { unknown: 'command lines: no rows' };
+}
+
+export interface NamingDeps extends TreeStopDeps {
+  commandLines?: () => Promise<Fact<CommandLineRow[]>>;
+}
+
+/**
+ * Страховка уборки, когда записи под каталогом прогона уже нет: тест снёс свой стенд целиком
+ * (`rmSync(root)`) вместе с `host.json`, а хост, не ушедший по остановке сессии под нагрузкой
+ * (подключение не ответило, хост пережил срок), остался жить — уборка по записям его не видит
+ * (12.11: хосты с настоящим CLI жили с 01:29, 15:38 и 16:37; хранитель с поддельным роутером — после
+ * уборки, упавшей по сроку). Хост сессии получает каталог сессии аргументом, хранитель и роутер —
+ * пути внутри temp прогона, поэтому уникальное имя каталога прогона (хвост `mkdtemp`) есть в их
+ * командной строке и нет ни у одного чужого процесса. Снимается деревом по личности из таблицы;
+ * сам процесс уборки и его родитель не трогаются.
+ */
+export async function reapProcessesNaming(
+  dir: string,
+  deps: NamingDeps = {},
+): Promise<{ stopped: ProcessIdentity[]; residual: ProcessIdentity[]; unknown?: string }> {
+  const os = deps.os ?? currentOs();
+  const lines = await (deps.commandLines ?? (() => readCommandLines(os)))();
+  if (!hasValue(lines))
+    return { stopped: [], residual: [], unknown: 'unknown' in lines ? lines.unknown : 'absent' };
+  const own = new Set([process.pid, process.ppid]);
+  const pids = pidsNaming(lines.value, basename(dir), os).filter((pid) => !own.has(pid));
+  if (pids.length === 0) return { stopped: [], residual: [] };
+  const table = await (deps.source ?? osProcessTable(os)).read();
+  if (!hasValue(table)) return { stopped: [], residual: [], unknown: 'process table unread' };
+  const stopped: ProcessIdentity[] = [];
+  const residual: ProcessIdentity[] = [];
+  const doubts: string[] = [];
+  for (const pid of pids) {
+    const row = table.value.find((r) => r.pid === pid);
+    if (!row || row.zombie) continue;
+    const report = await stopTree(
+      { pid, start: row.start },
+      { graceMs: 1_000, killWaitMs: 2_000 },
+      deps,
+    );
+    stopped.push({ pid, start: row.start });
+    for (const left of report.residual)
+      if (!residual.some((r) => r.pid === left.pid && r.start === left.start)) residual.push(left);
+    if (report.unknown) doubts.push(`${pid}: ${report.unknown}`);
+  }
+  return { stopped, residual, ...(doubts.length > 0 ? { unknown: doubts.join('; ') } : {}) };
+}
+
+/** Всё, что прогон оставил под своим каталогом: сначала по записям ядра, затем по командной строке. */
+export async function reapRunDir(dir: string): Promise<void> {
+  await reapCoreProcessesUnder(dir).catch(() => undefined);
+  await reapProcessesNaming(dir).catch(() => undefined);
 }

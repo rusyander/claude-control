@@ -146,7 +146,7 @@ function lower(value: string): string {
 const CLAUDE_FAMILIES = ['haiku', 'sonnet', 'opus'] as const;
 
 /**
- * Семейство полного имени Claude: `claude-sonnet-5` → `sonnet`. Только имя вида
+ * Семейство полного имени Claude: `claude-sonnet-5-5` → `sonnet`. Только имя вида
  * `claude-…` с семейством отдельным сегментом: у чужой модели слово «opus»
  * внутри названия семейством Claude не является.
  */
@@ -220,7 +220,7 @@ export function chooseRunModel(rules: PlatformModelRules, asked: string): Platfo
 
   // Строка карты по СЕМЕЙСТВУ. Человек пишет карту так, как модель называется в
   // шапке («sonnet»), а ступень разделения и веера уезжает развёрнутым именем
-  // (`claude-sonnet-5`, `expandAssignedModel` на сервере): без этой строки
+  // (`claude-sonnet-5-5`, `expandAssignedModel` на сервере): без этой строки
   // «модель на группу» молча уходила в модель контура по умолчанию, хотя карта
   // говорила иное. Стоит ПОСЛЕ каталога: точное имя, которое контур знает сам,
   // сильнее догадки по семейству.

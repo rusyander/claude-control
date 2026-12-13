@@ -131,6 +131,8 @@ const itemOf = (view: TaskView, title: string | null = 'Починить вхо�
   ended: view.ended,
   title,
   attention: null,
+  // Как сводка ядра (`conductor/tasks.ts`): оценка, ждущая окна, несёт флаг в строке списка.
+  ...(view.state === 'estimating' && view.windowWait ? { estimateWindow: true as const } : {}),
 });
 
 const window = (seq: number, offers: string[]) =>
@@ -535,7 +537,7 @@ describe('кнопки уведомления — нажатие честное,
 });
 
 describe('карточка окна — варианты перевода', () => {
-  const offers = ['cli:codex', 'model:gpt-5'];
+  const offers = ['cli:codex', 'model:gpt-6.1-sol'];
 
   it('карточка: «Стоп» и вариант на строку; клик по модели — ровно offerCommand, без усилия', async () => {
     const tg = fakeTelegram();
@@ -555,7 +557,7 @@ describe('карточка окна — варианты перевода', () =
         input: {
           kind: 'set-model',
           taskId: T1,
-          fields: { scope: 'task', scopeId: T1, timing: 'now', model: 'gpt-5', effort: null },
+          fields: { scope: 'task', scopeId: T1, timing: 'now', model: 'gpt-6.1-sol', effort: null },
           cmdId: 'cmd-1',
         },
       },
@@ -569,7 +571,9 @@ describe('карточка окна — варианты перевода', () =
     await w.engine.evaluate(T1);
     const card = tg.sends()[0]!;
     const cli = keyboardOf(card)[1]![0]!.text;
-    w.core.put(viewOf(T1, { state: 'waiting-window', windowWait: window(4, ['model:gpt-5']) }));
+    w.core.put(
+      viewOf(T1, { state: 'waiting-window', windowWait: window(4, ['model:gpt-6.1-sol']) }),
+    );
     await w.hooks.press(ctx, pressOf(card, cli));
     expect(w.port.calls).toEqual([]);
     expect(tg.calls.find((one) => one.method === 'answerCallbackQuery')!.body.text).toBe(
@@ -598,6 +602,29 @@ describe('карточка окна — варианты перевода', () =
         ] as unknown as TaskView['asks'],
       }),
     );
+    await w.engine.evaluate(T1);
+    expect(tg.sends()).toHaveLength(0);
+  });
+
+  it('оценка ждёт окна (этап 13): карточка приходит из обхода списка, клик по CLI — set-cli', async () => {
+    const tg = fakeTelegram();
+    const w = world();
+    w.core.put(viewOf(T1, { state: 'estimating', windowWait: window(3, offers) }));
+    await w.engine.pump(DAY);
+    expect(tg.sends()).toHaveLength(1);
+    const card = tg.sends()[0]!;
+    await w.hooks.press(ctx, pressOf(card, keyboardOf(card)[1]![0]!.text));
+    expect(w.port.calls[0]!.input).toMatchObject({
+      kind: 'set-cli',
+      fields: { adapter: 'codex', scope: 'task', timing: 'now' },
+    });
+  });
+
+  it('оценка без ожидания окна — карточки нет', async () => {
+    const tg = fakeTelegram();
+    const w = world();
+    w.core.put(viewOf(T1, { state: 'estimating' }));
+    await w.engine.pump(DAY);
     await w.engine.evaluate(T1);
     expect(tg.sends()).toHaveLength(0);
   });
@@ -971,7 +998,9 @@ describe('тихие часы и сводка', () => {
   it('удержанная карточка окна — утром заново, если окно то же; сменилось — не приходит', async () => {
     const tg = fakeTelegram();
     const w = world({ settings: { quiet: QUIET }, now: NIGHT });
-    w.core.put(viewOf(T1, { state: 'waiting-window', windowWait: window(3, ['model:gpt-5']) }));
+    w.core.put(
+      viewOf(T1, { state: 'waiting-window', windowWait: window(3, ['model:gpt-6.1-sol']) }),
+    );
     w.core.put(viewOf(T2, { state: 'waiting-window', windowWait: window(5, ['cli:codex']) }));
     await w.engine.evaluate(T1);
     await w.engine.evaluate(T2);

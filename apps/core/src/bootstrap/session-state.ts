@@ -3,6 +3,8 @@ import type { SessionStateDoc } from '@agentdeck/contracts/core/user-layer';
 import type { SessionStatePort } from '../api/session-state.types.ts';
 import { sessionStateDoc, type StateDocOutcome } from '../conductor/state-doc/state-doc.ts';
 import { libraryFile, parseScenarioText, presetOf } from '../conductor/scenario/index.ts';
+import { withFusion } from '../conductor/fusion/index.ts';
+import { withHandOffs } from '../conductor/next/index.ts';
 import type { LiveTask } from '../journal/resume.ts';
 import type { TaskFoldState } from '../journal/reduce/reduce.types.ts';
 import { readBytesSync } from '../platform/safe-io/files.ts';
@@ -55,7 +57,12 @@ export function stepDefOf(
   const rec = Object.hasOwn(state.steps, stepId) ? state.steps[stepId] : undefined;
   if (!rec) return null;
   for (const ref of [state.scenario?.ref, state.created?.scenario, state.scenario?.pending?.to]) {
-    const def = ref ? scenarioOf(ref)?.steps.find((d) => d.id === rec.stepDefId) : undefined;
+    const scenario = ref ? scenarioOf(ref) : undefined;
+    // Шаг передачи куска (P228) и план-кандидат слияния (P229) — определения, производные от
+    // сценария (`withHandOffs`, `withFusion`).
+    const def = scenario
+      ? withFusion(withHandOffs(scenario, state), state).steps.find((d) => d.id === rec.stepDefId)
+      : undefined;
     if (def) return def;
   }
   return null;

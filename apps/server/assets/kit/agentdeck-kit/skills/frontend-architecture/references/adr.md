@@ -53,3 +53,17 @@ differently — an ADR gives the language for a deliberate deviation instead of 
 - **Trade-off:** longer import lists; possible name collisions.
 - **Deviate:** the library exports only a namespace/default (`import * as` unavoidable), or a named
   import collides with a local name — then a namespace/alias is justified.
+
+## ADR-008. Flutter: feature packages in a pub workspace + the official guide's layers (MVVM) on the project's state library
+
+- **Compared:** (1) docs.flutter.dev/app-architecture — views + view models, repositories +
+  services, optional domain; (2) Riverpod 4-layer feature-first — same plus an application layer the guide
+  calls optional; (3) BLoC + Clean — use-case and event classes per action, a rewrite of every state file
+  of a Riverpod codebase; (4) modular pub-workspace packages — packaging, orthogonal to 1–3, per-package
+  build/test and a hard dependency graph.
+- **Decision:** 4 + 1. Packages per feature; inside each module the guide's layers (`ui/` views, `state/`
+  view models, `data/` repositories + services, `domain/` models); the state library is the view-model
+  mechanism; use-cases only where one action spans several repositories.
+- **Why:** matches the vendor guide 1:1, keeps an existing Riverpod codebase, every boundary is checkable
+  by an arch test.
+- **Deviate:** greenfield team already fluent in BLoC + Clean.

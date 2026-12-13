@@ -102,7 +102,8 @@ await runOnStand({ label: 'core-panel', core: true }, async (stand, check) => {
   const browser = await chromium.launch();
   try {
     const page = await stand.newPage(browser);
-    await page.goto(`${stand.webUrl}/core`);
+    // С этапа 12 `/core` открывает доску (D13); пустое состояние «Задач пока нет» — у вида «Список».
+    await page.goto(`${stand.webUrl}/core?view=list`);
     await page.getByText('Задач пока нет').waitFor({ timeout: 20_000 });
     check('раздел /core: пустой список задач ядра', true);
     if (SHOTS) {

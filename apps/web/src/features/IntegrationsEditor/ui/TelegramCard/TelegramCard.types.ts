@@ -38,4 +38,8 @@ export interface TelegramCardViewProps {
   advanced: ReactNode;
   /** «?» — справка «Интеграции»: длинные объяснения живут там, а не на карточке. */
   helpLink: ReactNode;
+  /** «Как это выглядит в Telegram» — кадры справки (`TelegramExamples`, нужен react-query). */
+  examples: ReactNode;
+  /** Пишут ли сюда сессии в терминале и VS Code (`TelegramRelayLine`); не знаем — строки нет. */
+  relayLine?: ReactNode;
 }

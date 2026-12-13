@@ -11,6 +11,7 @@ import { coreChatBookPath, createCoreChatBook } from './core-chat-book.ts';
 import { createCoreChatHistory, foldSessionEvents } from './core-chat-history.ts';
 import type { CoreChatPort } from './core-run.types.ts';
 import { SOURCE_OPENER } from '../initiative/initiative.ts';
+import { createStepCost } from '../ChatCost/ChatCost.ts';
 
 /**
  * История разговора не-Claude CLI (этап 11, волна 3): лента, сводка списка и отпечаток опроса —
@@ -62,6 +63,48 @@ describe('foldSessionEvents — a core session view becomes feed messages', () =
       's1:100:user',
       's1:110:assistant',
     ]);
+  });
+
+  // Ре-ревью раунда 2 (🟡-R2): модель сменилась посреди сеанса (`set_model`), сеанс теперь назван
+  // новой — ответы до смены остаются своей модели и своей цены; без модели у расхода — модель сеанса.
+  it('a model switched mid-session: replies before the switch keep their own model and price', () => {
+    const usage = (at: number, model?: string) =>
+      ev(at, 'usage', {
+        messageId: `m${at}`,
+        input: 1000,
+        output: 500,
+        cacheRead: 0,
+        cacheWrite: 0,
+        ...(model ? { model } : {}),
+      });
+    const out = foldSessionEvents(
+      's',
+      [
+        ev(0, 'user-text', { text: 'почини тест. возьми Sonnet', sentAt: T1 }),
+        ev(1, 'assistant-text', { text: 'чиню' }),
+        usage(2, 'claude-sonnet-5-5'),
+        ev(3, 'turn-end', { isError: false }),
+        ev(10, 'user-text', { text: 'дальше', sentAt: T1 + 1000 }),
+        ev(11, 'assistant-text', { text: 'дальше' }),
+        usage(12, 'claude-opus-5-5'),
+        ev(13, 'turn-end', { isError: false }),
+        ev(20, 'user-text', { text: 'итог', sentAt: T1 + 2000 }),
+        ev(21, 'assistant-text', { text: 'итог' }),
+        usage(22),
+        ev(23, 'turn-end', { isError: false }),
+      ],
+      'claude-opus-5-5',
+    );
+    const replies = out.filter((m) => m.role === 'assistant');
+    expect(replies.map((m) => m.usage?.model)).toEqual([
+      'claude-sonnet-5-5',
+      'claude-opus-5-5',
+      'claude-opus-5-5',
+    ]);
+    const priced = replies.map(createStepCost(() => ({})));
+    const cost = (i: number) => priced[i]!.usage!.costUsd!;
+    expect(cost(0)).toBeGreaterThan(0);
+    expect(cost(0)).toBeLessThan(cost(1));
   });
 
   it('a send with no stamp takes the previous turn time; the very first the epoch', () => {
@@ -180,7 +223,7 @@ describe('createCoreChatHistory — feed, list and poll of a non-Claude conversa
       t2: {
         seq: 4,
         ended: null,
-        model: 'qwen3-max',
+        model: 'qwen3.8-max',
         sessions: {
           s2: [
             ...turn(0, `${HUMAN}ист-2`, 'готов', T1 + 1000),
@@ -240,7 +283,7 @@ describe('createCoreChatHistory — feed, list and poll of a non-Claude conversa
         createdAt: new Date(T1).toISOString(),
         updatedAt: new Date(T1 + 2000).toISOString(),
         preview: 'готов',
-        model: 'qwen3-max',
+        model: 'qwen3.8-max',
       },
     ]);
   });

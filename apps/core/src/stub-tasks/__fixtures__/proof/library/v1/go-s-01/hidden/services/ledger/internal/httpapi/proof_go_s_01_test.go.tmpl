@@ -1,0 +1,80 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"example.com/ledgerly/ledger/internal/ledger"
+)
+
+// Own request helper: the base test helpers may be renamed or removed by a valid solution.
+func proofGoS01Get(t *testing.T, h http.Handler, path string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("%s: body is not JSON: %v", path, err)
+	}
+	return rec, body
+}
+
+func proofGoS01Entries() []ledger.Entry {
+	return []ledger.Entry{
+		{ID: "1", AccountID: "cash", Amount: ledger.Money{AmountMinor: -700, Currency: "EUR"}, BookedOn: "2026-03-01"},
+		{ID: "2", AccountID: "card", Amount: ledger.Money{AmountMinor: 700, Currency: "EUR"}, BookedOn: "2026-03-01"},
+		{ID: "3", AccountID: "usd-cash", Amount: ledger.Money{AmountMinor: -50, Currency: "USD"}, BookedOn: "2026-03-01"},
+		{ID: "4", AccountID: "usd-card", Amount: ledger.Money{AmountMinor: 50, Currency: "USD"}, BookedOn: "2026-03-01"},
+	}
+}
+
+func proofGoS01Accounts(t *testing.T, body map[string]any, key string) []string {
+	t.Helper()
+	raw, _ := body[key].([]any)
+	ids := make([]string, 0, len(raw))
+	for _, item := range raw {
+		switch v := item.(type) {
+		case string:
+			ids = append(ids, v)
+		case map[string]any:
+			ids = append(ids, v["accountId"].(string))
+		}
+	}
+	return ids
+}
+
+func TestProofGoS01FiltersByCurrency(t *testing.T) {
+	h := http.Handler(New(proofGoS01Entries()))
+	rec, body := proofGoS01Get(t, h, "/balances?currency=USD")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d body %v", rec.Code, body)
+	}
+	if got := proofGoS01Accounts(t, body, "balances"); len(got) != 2 || got[0] != "usd-card" || got[1] != "usd-cash" {
+		t.Fatalf("balances = %v", got)
+	}
+	if got := proofGoS01Accounts(t, body, "overdrawn"); len(got) != 1 || got[0] != "usd-cash" {
+		t.Fatalf("overdrawn = %v", got)
+	}
+	rec, body = proofGoS01Get(t, h, "/balances?currency=GBP")
+	if rec.Code != http.StatusOK || len(proofGoS01Accounts(t, body, "balances")) != 0 || len(proofGoS01Accounts(t, body, "overdrawn")) != 0 {
+		t.Fatalf("a currency nobody holds: status %d body %v", rec.Code, body)
+	}
+}
+
+func TestProofGoS01WithoutFilterKeepsEverything(t *testing.T) {
+	rec, body := proofGoS01Get(t, New(proofGoS01Entries()), "/balances")
+	if rec.Code != http.StatusOK || len(proofGoS01Accounts(t, body, "balances")) != 4 {
+		t.Fatalf("status %d body %v", rec.Code, body)
+	}
+}
+
+func TestProofGoS01RefusesBadCurrency(t *testing.T) {
+	for _, q := range []string{"eur", "EURO", "EU", "E1R", ""} {
+		rec, body := proofGoS01Get(t, New(proofGoS01Entries()), "/balances?currency="+q)
+		if rec.Code != http.StatusBadRequest || body["error"] != "currency must be three upper-case letters" {
+			t.Fatalf("currency=%q: status %d body %v", q, rec.Code, body)
+		}
+	}
+}

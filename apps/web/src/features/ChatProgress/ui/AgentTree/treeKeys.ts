@@ -7,7 +7,9 @@ export function nodeKey(node: AgentTreeNode): string {
 
 /** Что сделать по клавише на узле дерева. */
 export type TreeKeyAction =
-  { kind: 'focus'; node: AgentTreeNode } | { kind: 'toggle'; open: boolean } | { kind: 'open' };
+  | { kind: 'focus'; node: AgentTreeNode }
+  | { kind: 'toggle'; open: boolean }
+  | { kind: 'open' };
 
 /**
  * Клавиатура ARIA-дерева (WAI-ARIA APG, «Tree View»): ↑↓ — соседний видимый

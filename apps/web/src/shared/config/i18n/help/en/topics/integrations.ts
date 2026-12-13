@@ -19,6 +19,9 @@ export const integrationsEn: typeof integrationsRu = {
     whyBoth: 'Cloud and self-hosted alike',
     whyBothText:
       'Which Atlassian is on the other end the panel finds out with a live check and remembers: cloud uses Basic with email and token, Server/DC uses Bearer, and their API paths differ. There is nothing to choose by hand. Jira and Confluence are two integrations, each with its own URL and key: on an own installation they are separate applications and each issues its own token. Cloud has one key per site — it goes into both cards.',
+    whyExtra: 'A second site of the same system',
+    whyExtraText:
+      'Jira, Confluence, GitLab and GitHub cards end with «Other connections»: a second site or instance with its own name, address and key. Each key goes only to its own site. The name for sources (latin letters from the name) is fixed once saved — an inbox source finds its connection by it in the «Sources» window. Removing warns how many sources on the connection stop reading.',
     whySecret: 'The secret is never shown and never forwarded',
     whySecretText:
       'The token is stored encrypted on this machine. What leaves it — in a response, a ' +
@@ -98,6 +101,12 @@ export const integrationsEn: typeof integrationsRu = {
     fieldProject: 'The Jira project NEW defects are filed into.',
     fieldPage: 'A Confluence page: both the requirements and the place for the report.',
     fieldRepo: 'The forge repository, when it cannot be derived from the project origin.',
+    fieldPin:
+      'The connection to take the issue, project, page and forge from — the Connection choice in ' +
+      'the attachment dialog, shown when one system has two sites. Empty — the site is picked by ' +
+      'the link, otherwise the first connection. A pinned connection removed in Settings is ' +
+      'marked and refused, a neighbouring site is never substituted; changing the site clears ' +
+      'the issue, project and page of the previous one.',
     fieldNote: 'A human note: what exactly lives here.',
 
     testsTitle: 'What appears in Testing',
@@ -154,7 +163,10 @@ export const integrationsEn: typeof integrationsRu = {
       'a Confluence page and overwrite the body of an existing one. The last two are held ' +
       'back only by the tool description (“only when the human asks directly”), not by the ' +
       'panel: the server cannot tell an agent call from a button press. The agent has no ' +
-      'issue transition. Nothing is ever deleted.',
+      'issue transition. Nothing is ever deleted. With two sites every tool takes an optional ' +
+      'connection: jira_connections lists the Jira and Confluence sites (id, name, host, no ' +
+      'token mask), qa_links shows the connection pinned to the project; without it the first ' +
+      'connected site is used, and a named site that is gone is refused, never swapped.',
     noteOfflineTitle: 'A dead integration stops nothing',
     noteOfflineText:
       'Every outward request waits at most 15 seconds; there is one retry, and only when ' +
@@ -175,7 +187,7 @@ export const integrationsEn: typeof integrationsRu = {
 
     guideTitle: 'What this document holds',
     guideText:
-      'A map of who calls whom; two paths by entry point — for outside context (Jira, Confluence, GitLab, carrying over what is already connected) and for notifications (webhook, Telegram); what the tab is NOT; what it writes to disk; tables of integrations, attachments and refusals.',
+      'A map of who calls whom; two paths by entry point — for outside context (Jira, Confluence, GitLab, carrying over what is already connected) and for notifications (webhook); Telegram from zero — why, connecting, what the messages look like; if the agent has its own bridge to Telegram; what the tab is NOT; what it writes to disk; tables of integrations, attachments and refusals.',
 
     wireMapTitle: 'Who calls whom',
     wireMapCaption:
@@ -229,7 +241,8 @@ export const integrationsEn: typeof integrationsRu = {
       notifyTitle: 'Path: get notifications without giving away too much',
       notifyCaption:
         'The same tab, a different question: not “what will the panel fetch” but “what ' +
-        'goes out”. Four frames: receiver and signature, the check, picking events, Telegram.',
+        'goes out”. Three frames: receiver and signature, the check, picking events. Telegram ' +
+        'is the next section.',
       notifyWebhook: '1. The receiver address and the signing secret',
       notifyWebhookText:
         'A webhook is one POST with JSON: Slack, Mattermost, an on-call bot, an internal ' +
@@ -245,10 +258,32 @@ export const integrationsEn: typeof integrationsRu = {
       notifyEventsText:
         'Six events: run finished, run failed, case failed, agent asks for permission, ' +
         'agent asked a question and contour budget running out. This is the webhook list; ' +
-        'Telegram gathers the same events into three groups (step 5), but each card ticks ' +
+        'Telegram gathers the same events into three groups (next section, step 4), but each card ticks ' +
         'its own — an on-call bot usually wants failures only. Core signals about a task’s ' +
         'progress do not come here: they show in the task feed.',
-      notifyTelegram: '4. Telegram: two steps to connect',
+      tgTitle: 'Telegram: why and how to switch it on from zero',
+      tgCaption:
+        'Telegram keeps the agent from standing still while you are away from the computer. ' +
+        'Six steps: why, connecting, what the messages look like, when to call, sessions outside ' +
+        'the panel and the bot commands.',
+      tgWhy: '1. Why, and the steps in order',
+      tgWhyText:
+        'The agent asks questions and requests permissions while you are away. With Telegram, ' +
+        'a question or a permission from panel chats, the terminal and VS Code arrives with ' +
+        'buttons and can be answered from the phone; the first answer counts — from the panel, ' +
+        'the window on the computer or Telegram — and the other messages collapse. Answered in ' +
+        'the window and in Telegram at once — to a permission or a question — and the CLI took the ' +
+        'window: the Telegram message closes with “✅ Отвечено на компьютере”, not the phone’s ' +
+        'answer. The end of a ' +
+        'long turn or of a turn where the agent waits for you arrives too, and so do failures. ' +
+        'The card before connecting says so under “Why this”, and the open “Step-by-step setup” ' +
+        'walks the order: 1) @BotFather → /newbot → the token into the bot token field → Check; ' +
+        '2) Connect → Start in the bot, confirm “is this you?”; 3) Send a test; 4) for terminal ' +
+        'and VS Code sessions — Settings → Phone → “Agent on the computer”; 5) if your agent ' +
+        'already listens to this bot — a second bot, its token in Advanced; 6) “When to call”: ' +
+        'the minutes apply to panel chats, while questions from terminal and VS Code sessions ' +
+        'arrive at once.',
+      notifyTelegram: '2. The bot and you: connecting',
       notifyTelegramText:
         'Until Telegram is connected, the card shows only two steps. “1. Bot” — a token ' +
         'from @BotFather and Check: the panel saves the token and shows the bot’s name. ' +
@@ -258,7 +293,15 @@ export const integrationsEn: typeof integrationsRu = {
         'sent /start and asks “is this you?” — only the confirmation writes you into the ' +
         'card, and the bot writes “Connected to AgentDeck”. /start from a group or after ' +
         'five minutes changes nothing. A bot the agent already listens to cannot be ' +
-        'connected this way: the id goes into Advanced. A message reads at a glance. The ' +
+        'connected this way: the id goes into Advanced.',
+      tgExamples: '3. What it looks like in Telegram',
+      tgExamplesText:
+        'Three frames, real messages: built by the same code that sends to Telegram, with the ' +
+        'bubble drawn from them. A question from a VS Code session with its options as buttons; ' +
+        'a permission with “✅ Разрешить”, “⛔ Запретить” and “✍️ Свой ответ”; a turn end “⏳ Агент ' +
+        'ждёт вас”. Telegram messages are written in Russian, so the frames stay Russian in the ' +
+        'English help too. The same frames open on the card under “What it looks like in ' +
+        'Telegram”. A message reads at a glance. The ' +
         'first line, in bold, is the kind, the project after a folder mark and the session ' +
         '(up to 40 characters): “✅ Задача закрыта · 📁 shop · Аудит проекта”, “⏳ Агент ' +
         'ждёт вас · …”, “❓ ВОПРОС 1/3 · …” and “🔐 РАЗРЕШЕНИЕ · …” (with buttons), “⏳ ' +
@@ -268,10 +311,16 @@ export const integrationsEn: typeof integrationsRu = {
         'The second line is the essence, exactly once: for “Задача закрыта” one or two ' +
         'sentences on what was done; for “Агент ждёт вас” “Нужно решить:” and the question ' +
         'with its options as a numbered list when they are named, or “Нужно разрешение:” and ' +
-        'the tool; for a question with buttons its text (up to 300 characters, then ' +
-        '“…полностью в панели”), the description or the command itself (up to 80 ' +
+        'the tool; for a question with buttons its text (up to 300 characters, up to 1500 ' +
+        'for a core question so every named requirement fits; then “…полностью в панели”; ' +
+        'a core question sent as text without buttons is cut at the same limit with a plain “…” — ' +
+        'the next line of the message already points to the panel; the limit counts UTF-16 units ' +
+        'and a cut spares only a surrogate pair, so an ordinary emoji at the boundary stays whole ' +
+        'while a composite one — a flag, a family — can be split), ' +
+        'the description or the command itself (up to 80 ' +
         'characters), what to decide on a D-n, “Агент упал”, “5 из 120 упали”. ' +
-        'A turn end carries “шёл 12 мин” under the essence. Options ' +
+        'A turn end carries “шёл 12 мин” under the essence (a turn under half a minute goes ' +
+        'without that line). Options ' +
         'of a question with buttons come as a numbered list only ' +
         'when at least one has a description; otherwise the buttons are enough. The command, ' +
         '“why you decide”, the group and the rule code are folded into a quote, and the last ' +
@@ -282,6 +331,10 @@ export const integrationsEn: typeof integrationsRu = {
         'компьютере”): an answer from Telegram would start a copy of that session in the ' +
         'panel while the question there kept waiting. Once the hook takes the question, ' +
         'buttons appear in the same message; there is no second one. ' +
+        'A call with several questions is one message: buttons belong to the current question, ' +
+        'the others are lines under it — upcoming ones “⏭ 2/2 …”, answered ones “✅ 1/2 … — ' +
+        'answer”. The answer goes to the agent once all are answered; an answer in the window ' +
+        'on the computer meanwhile closes the message with “✅ Отвечено на компьютере”. ' +
         'Secrets are masked and paths fold to the file name; notifications without buttons ' +
         'carry no code, prompt or whole agent answer — only those one or two sentences.',
       notifyAnswers: '5. Connected Telegram: when to call',
@@ -293,10 +346,13 @@ export const integrationsEn: typeof integrationsRu = {
         'Reconnect repeats /start. “When to call” — three groups. “The agent waits for you” ' +
         '— a question or a permission you did not answer in the panel within the set ' +
         'minutes: it arrives with Allow / Deny or the options, and a press decides it the ' +
-        'same way as the panel button. A group question and a deferred D-n go at once. ' +
-        'After the panel starts and after the computer wakes from sleep nothing goes out ' +
+        'same way as the panel button. The minutes are for panel chats: a question from a ' +
+        'terminal or VS Code session goes at once, as its own message (step 5). A group ' +
+        'question and a deferred D-n go at once too. ' +
+        'After the panel starts and after the computer wakes from sleep no digest goes out ' +
         'for two minutes: what piled up waits in case you are already answering in the ' +
-        'panel. “Task closed or the agent waits for a decision” — a turn end after work ' +
+        'panel; a terminal or VS Code session question is not held by this pause (step 5). ' +
+        '“Task closed or the agent waits for a decision” — a turn end after work ' +
         'longer than the set minutes, and only two kinds: “✅ Задача закрыта” when the ' +
         'agent itself writes that the whole task is closed (not a “zone”, not a “phase”, ' +
         'not “almost”), and “⏳ Агент ждёт вас” when the turn ended with a question, a ' +
@@ -305,7 +361,9 @@ export const integrationsEn: typeof integrationsRu = {
         'by more work within 20 seconds, a group member, a wake-up the agent scheduled for ' +
         'itself; in doubt, nothing is sent. A question that already went out as its own ' +
         'message is not sent twice. For panel chats the time is the turn; for terminal and ' +
-        'VS Code sessions it counts from your last message, and the panel learns the turn ' +
+        'VS Code sessions it counts from your last message, and their “Агент ждёт вас” ' +
+        'arrives at any turn length: the agent stands still and you are not at the window ' +
+        '(0 minutes switches this off too). The panel learns such a turn ' +
         'ended only from its Stop hook in the Claude Code settings (“Agent on the computer” ' +
         'in the phone app writes it): no hook, or the panel closed at that moment — no ' +
         'message; a turn the Stop hook pushed back or a message from the phone continued has ' +
@@ -317,6 +375,7 @@ export const integrationsEn: typeof integrationsRu = {
         'everything in a message is answered, it collapses at once into an outcome line ' +
         'without buttons: “✅ Разрешено 15:54 · git push · 📁 shop · Аудит проекта”, ' +
         '“✅ Ответ: Хорошо 15:54 · …”, “⛔ Запрещено 15:54 · …”, “💻 Отвечено в панели · …”, ' +
+        '“✅ Отвечено на компьютере · …”, “⛔ Ответ: text 15:54 · …”, ' +
         '“⌛ Уже не актуально · …”; nothing is deleted by itself. A reply to any bot message ' +
         'about a chat — a question, a permission, Done, Error, Tests — goes into that chat ' +
         'as text, and the bot answers “✉️ Отправлено в «чат»”. A reply to an open question ' +
@@ -341,6 +400,27 @@ export const integrationsEn: typeof integrationsRu = {
         'and retries, and messages to one chat do not overtake each other; a dropped ' +
         'network gets one retry. A changed token or switching off restarts or stops the ' +
         'polling by itself.',
+      tgOutside: '5. Terminal and VS Code sessions',
+      tgOutsideText:
+        'A session outside the panel writes to Telegram with buttons only through the panel ' +
+        'hook — “Agent on the computer” writes it (Settings → Phone). A line on the connected ' +
+        'card says whether it is there: “Sessions in the terminal and VS Code write here too” or ' +
+        '“…do not write here” with a Turn on button that leads to Phone. With the hook, a question or ' +
+        'a permission of such a session goes at once, each as its own message, without waiting ' +
+        'for the “When to call” minutes or the two quiet minutes after the panel starts or the ' +
+        'computer wakes: the dialog on the computer is already open, and the agent’s own Telegram ' +
+        'bridge, if there is one, has already yielded the question to the panel. If the panel ' +
+        'restarts mid-question, the hook registers it again by itself and the buttons of the ' +
+        'earlier message keep working; while the panel is down you can answer in the window. ' +
+        'A subagent’s question is found in the subagent’s own transcript and ' +
+        'marked “· субагент” after the session name. A permission gets a third button, “✍️ ' +
+        'Свой ответ”: the bot asks for a text reply, the call is denied, and the agent gets your ' +
+        'text as the answer and carries on with it. Answered in the window on the computer — ' +
+        'the hook releases the request, the panel checks answers at once, and within 6 seconds ' +
+        'the message collapses into “✅ Отвечено на компьютере · 15:54”. Task ' +
+        'core sessions are left alone by this hook: their questions and turn ends go through ' +
+        'the core (section «Telegram and the task core»). Without the hook only notifications ' +
+        'arrive: a question without buttons, with a line saying where to answer it.',
       notifyCommands: '6. Bot commands',
       notifyCommandsText:
         'The owner’s commands work in the private chat with the bot: /status — how many ' +
@@ -358,6 +438,68 @@ export const integrationsEn: typeof integrationsRu = {
         'unnoticed. The “Открыть чат →” link points to 127.0.0.1 — it opens on this ' +
         'computer; the server knows no panel address for the phone.',
 
+      bridgeTitle: 'If the agent has its own bridge to Telegram',
+      bridgeCaption:
+        'The agent’s own Telegram channel, an MCP server or a hook of its own is a second ' +
+        'sender of the same questions. So that a question neither arrives twice nor gets lost, ' +
+        'the bridge has something to ask the panel.',
+      bridgeNoPoll: 'The panel does not listen to someone else’s bot',
+      bridgeNoPollText:
+        'The panel does not poll a bot the agent already listens to for answers: two pollers ' +
+        'of one bot steal each other’s presses. The card says so; answers from the panel need a ' +
+        'second bot — its token goes into Advanced.',
+      bridgeContract: 'What the panel delivers itself',
+      bridgeContractText:
+        'A bridge yields questions and permissions of sessions outside the panel to the panel ' +
+        'only when the Telegram answers settings file says “enabled” and GET ' +
+        '/api/outside/relay answers enabled: true. enabled is the promise “I deliver it ' +
+        'myself”: relaying is on, the panel hooks are in place, and when answers are on, ' +
+        'their bot really listens and writes to the owner without refusals. The same bot as ' +
+        'the agent’s, a webhook, no owner, a polling failure (network, computer asleep) or ' +
+        'Telegram refusing a send — enabled: false with the switch on, and the bridge sends ' +
+        'itself. The panel judges each question the way the bridge ' +
+        'judged it: by what it answered from one second before the hook’s start to three ' +
+        'seconds after the question was registered, since the CLI starts both hooks at once. The bridge ' +
+        'could have yielded — the panel sends; it could not — the panel waits until the bridge ' +
+        'starts watching the call (which it does once it has sent the question) and then stays ' +
+        'silent even after polling is back, so there is usually one message. No watching ' +
+        'within 12 seconds of registration means the bridge skipped the question (for ' +
+        'example, CLAUDE_TG_RELAY=0 in that session’s own environment), and the panel sends ' +
+        'it. On a slow link a bridge that sends AskUserQuestion questions one by one may miss ' +
+        'that deadline — then a repeat is possible, never a loss. A bridge that started ' +
+        'watching and died before the answer (terminal closed, a crash) stops watching, and ' +
+        'when watching does not resume within 10 seconds the panel sends the question. ' +
+        'A question the hook registered again after ' +
+        'a panel restart is sent by the panel. When polling stops on 409 (someone else listens ' +
+        'to the bot) and a yielded question has not gone out yet, it goes at once: sending needs ' +
+        'no polling. A failed send is retried after 5 seconds, then less often, up to a minute, ' +
+        'honouring Telegram’s request to wait; with nothing left to send, the panel checks on ' +
+        'the same schedule that it can write to the owner (a few seconds of “typing…” in the ' +
+        'chat) and, once it can, takes the questions back. Before every send the question is ' +
+        'checked against the session record: if it was already answered in the window, it does ' +
+        'not go out, even when the hook died before letting the request go. ' +
+        'The switch itself is the switchedOn field, ' +
+        'which the panel and the phone show. ' +
+        'The answer carries no token and no chat id. The panel answers from memory without ' +
+        'parsing files: the bridge waits 800 ms for it, and a late answer would mean two ' +
+        'messages about the same question.',
+      bridgeBoth: 'Who writes about what',
+
+      bridgeBothText:
+        'The panel skips the “Агент ждёт вас” turn end of a session outside the panel only ' +
+        'when the bridge has already written about that same turn: the Claude Code settings ' +
+        'hold a hook with the word telegram in its command (the panel’s own hooks aside), and ' +
+        'its “waiting for an answer” note about this turn went out — the panel sees that from ' +
+        'the bridge’s own record. The bridge writes that record before sending, so the panel ' +
+        'trusts it only when the bridge has something to write with: the inbox core lies next ' +
+        'to the hooks layer, and the bot and chat (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) are in ' +
+        'its secrets file or environment. Otherwise the panel sends “Агент ждёт вас” itself. ' +
+        'The bridge’s rule is narrower than the panel’s: it does not ' +
+        'count “Жду отмашки…” or “Шаг за вами” as waiting, and then the panel sends “Агент ждёт ' +
+        'вас” itself, so such a turn is never left without a message. “Задача закрыта” and ' +
+        'everything about panel chats still comes from the panel: the bridge knows nothing ' +
+        'about them.',
+
       coreTitle: 'Telegram and the task core',
       coreCaption:
         'The answers bot also talks to the task core: core questions come with buttons, a ' +
@@ -374,13 +516,16 @@ export const integrationsEn: typeof integrationsRu = {
         'the settings, taking a task over, publishing, allowing a ticket write — only in the ' +
         'panel or from the phone: your Telegram account is reachable from this same machine, the ' +
         'phone key is not. If the core no longer knows the chat (the binding was removed), a ' +
-        'press answers “Ядро не узнало этот чат — включите «Отвечать ядру из Telegram» заново”.',
+        'press answers “Ядро не узнало этот чат — включите «Отвечать ядру из Telegram» заново”. ' +
+        'A write that widened the core settings (the chat binding turned on, a repository added) ' +
+        'is named by a line “Запись расширила настройку (Telegram): …” under the switch and the ' +
+        'repositories field.',
       coreAsks: 'A core question with buttons',
       coreAsksText:
         'The question arrives at once, without the «When to call» delay, one message per ' +
         'question. The buttons are only the options the core accepts from Telegram; when any is ' +
         'hidden, the line “🔒 Остальные варианты — в панели или с телефона” says so. A model ' +
-        'question takes your own text — reply to the message; the «✍️ Свой ответ» button shows only ' +
+        'question takes your own text — reply to the message; the “✍️ Свой ответ” button shows only ' +
         'where the core accepts free text. If the question changed meanwhile — ' +
         '“Вопрос изменился — ничего не отправлено, свежая копия ниже”. Answered in the panel — the ' +
         'message collapses into “Отвечено в панели”, withdrawn — into “Уже не актуально”.',
@@ -422,7 +567,10 @@ export const integrationsEn: typeof integrationsRu = {
         'Jira — tickets by labels, assigned to you or by your own JQL. GitLab — issues by labels ' +
         'or assigned to you, MRs where you are a reviewer, and your MRs with open threads. GitHub ' +
         'is never an inbox source. The tracker itself judges the query; it never goes through a ' +
-        'model.',
+        'model. Assignees, author and components of a ticket are read too — for the board filter ' +
+        'and card. For entries that arrived earlier the core fills them in the background by key, ' +
+        'in batches and at most once every six hours per entry; that never marks the ticket ' +
+        '«changed».',
       inboxFails: 'When the tracker does not answer',
       inboxFailsText:
         'A list longer than 500 entries counts as not read: the search shows «The source did not ' +
@@ -524,7 +672,7 @@ export const integrationsEn: typeof integrationsRu = {
       'shows Telegram’s answer as it came instead of hiding it behind a generic failure.',
     refusalDiscoverTwice: '“Two servers are selected for … — keep one”',
     refusalDiscoverTwiceText:
-      'One system was found in two MCP servers (say, a shared and a project one). The transfer refuses as a whole without writing anything: tick one.',
+      'One system on one site was found in two MCP servers (say, a shared and a project one). The transfer refuses as a whole without writing anything: tick one. Servers of one system on different sites are not a repeat: each lands as its own connection. A site that is already connected is replaced (marked “replaces the saved one”); another site, while the primary is in use, becomes a new connection labelled by its address, and the primary is left alone.',
     refusalDiscoverIncomplete: '“…is missing: …”',
     refusalDiscoverIncompleteText:
       'The server found has no URL, key or chat. Such a finding cannot be carried over — add the integration by hand or complete the server.',
@@ -558,12 +706,24 @@ export const integrationsEn: typeof integrationsRu = {
         'Telegram not connected: the Bot step with the token and the You step — /start arrived, the panel asks “is this you?”',
       '05-telegram-answers':
         'Telegram connected: whether it works, “You: name”, three “When to call” groups and one Save',
+      '06-telegram-howto':
+        'Telegram not connected: “Why this” in view, “Step-by-step setup” open — six steps',
+      '07-telegram-examples':
+        'Telegram connected, “What it looks like in Telegram” open; terminal and VS Code sessions do not write here — Turn on',
+    },
+    'telegram-examples': {
+      '01-question':
+        'A VS Code session’s question: options with descriptions as a list, buttons and “✍️ Свой ответ” (the bot writes in Russian)',
+      '02-permission':
+        'A VS Code session’s permission: “✅ Разрешить”, “⛔ Запретить” and “✍️ Свой ответ” (the bot writes in Russian)',
+      '03-turn-end':
+        'A turn end “⏳ Агент ждёт вас”: what to decide in one line, the chat link below (the bot writes in Russian)',
     },
     'telegram-core': {
       '01-binding':
         'The Telegram card: «Answer the core from Telegram» on, the core knows this chat',
       '02-repos':
-        'The «Repositories for Telegram tasks» field: path and branch, a /task entry starts with «В работу»',
+        'The «Repositories for Telegram tasks» field: path and branch, a /task entry starts with “В работу”',
       '03-quiet':
         'The «Quiet hours» row: 22:00 to 08:00, questions the agent is blocked on are not held',
     },
@@ -572,6 +732,8 @@ export const integrationsEn: typeof integrationsRu = {
   diagrams: {
     'who-calls-whom':
       'The tab’s three directions: the panel fetches context, hands results over on a button, and pushes events outward',
+    'telegram-writers':
+      'Who writes to Telegram: session hook → panel → answers bot; the agent’s own bridge reads enabled and steps aside; core tasks go through the core',
     'telegram-core':
       'Telegram and the task core: chat binding, questions with buttons, notices with rework and stop, /task into «Inbox», quiet hours and the digest',
   },

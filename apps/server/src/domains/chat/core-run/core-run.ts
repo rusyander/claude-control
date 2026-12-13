@@ -1,5 +1,10 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import {
+  BACKEND_GUARD_RULES,
+  type PermissionGuardReason,
+  type PermissionGuardRule,
+} from '@agentdeck/contracts/backend-guard';
 import { CORE_PERMIT_TOOL } from '@agentdeck/contracts/chat-handoff';
 import { estimateFieldsSchema, type ChatAttachment } from '@agentdeck/contracts/core/estimate';
 import type { JournalLine } from '@agentdeck/contracts/core/journal';
@@ -12,8 +17,19 @@ import { sandboxRoot } from '../ChatArtifacts/ChatArtifacts.ts';
 import type { ChatEvent } from '../chat-events.ts';
 import type { RunOptions } from '../run-options/run-options.ts';
 import type { RunLike } from '../ChatRunRegistry/ChatRunRegistry.ts';
-import type { CoreChatRunDeps } from './core-run.types.ts';
+import type { CarriedWords, CoreChatRunDeps } from './core-run.types.ts';
 import { modelForCli } from './model-fit.ts';
+import {
+  chosenWords,
+  refusalOf,
+  turnWordsOf,
+  wordsField,
+  wordsNotice,
+  wordsRefusedNotice,
+  type ChosenWords,
+  type TurnWords,
+} from './model-words.ts';
+import { FOLLOW_UP_WAIT_MS, isSwitchLine, LiveModelSwitch, SWITCH_WAIT_MS } from './live-switch.ts';
 import { coreRefusalText } from './refusal-text.ts';
 import { carryOfRunOptions, type CarryOutcome } from './session-carry.ts';
 import { translate, TURN_ERROR_TEXT } from './translate.ts';
@@ -106,6 +122,10 @@ interface Placed {
   /** С какого смещения вида сеанса начинается этот ход. */
   from: number;
   conversationId: string;
+  /** Заметки ленты этого хода (модель словами человека), уходят после события сеанса. */
+  notices?: ChatEvent[];
+  /** Модель хода, названная словами человека; нет — модель шапки. */
+  model?: string;
 }
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -135,6 +155,19 @@ export class CoreChatRun implements RunLike {
 
   private readonly deps: CoreChatRunDeps;
 
+  /** Модель из слов этого хода, записанная на живой задаче: её исход ждёт конец хода (фаза N). */
+  private liveSwitch: LiveModelSwitch | null = null;
+  /** Смена из прошлого прогона разговора, исход которой не пришёл к концу его ожидания. */
+  private followUp: LiveModelSwitch | null = null;
+  /** Правки модели и сигналы смены, уже прочитанные из журнала: смене, заведённой посреди хода. */
+  private readonly switchLines: JournalLine[] = [];
+  /** `set-model` слов «на ходу», ещё без ответа ядра: конец прогона ждёт их заметку. */
+  private readonly wordsInFlight: Promise<void>[] = [];
+  /** Модель шапки этого прогона — книге слов «на ходу». */
+  private header = '';
+  /** Лента этого прогона — заметке об исходе смены, пришедшей из журнала. */
+  private emit: ((event: ChatEvent) => void) | null = null;
+
   constructor(deps: CoreChatRunDeps) {
     this.deps = deps;
   }
@@ -147,16 +180,18 @@ export class CoreChatRun implements RunLike {
     const refusal = coreChatRefusal(options);
     if (refusal) throw new Error(refusal);
     const startedAt = this.now;
+    this.emit = onEvent;
     try {
       const placed = await this.place(options);
       if (!placed) return;
       onEvent({
         kind: 'session',
         sessionId: placed.conversationId,
-        model: options.model ?? '',
+        model: placed.model ?? options.model ?? '',
         tools: 0,
         startedAt,
       });
+      for (const notice of placed.notices ?? []) onEvent(notice);
       this.watchPermits(placed, options, onEvent);
       await this.readTurn(placed, onEvent, startedAt);
     } catch (error) {
@@ -177,9 +212,14 @@ export class CoreChatRun implements RunLike {
     this.cancel();
   }
 
-  /** Сообщение посреди хода — тому же шагу; ядро доставит его на ближайшей границе хода. */
+  /**
+   * Сообщение посреди хода — тому же шагу; ядро доставит его на ближайшей границе хода. Слова
+   * модели в нём («возьми Sonnet») идут тем же путём, что у хода (ре-ревью раунда 2, 🟡-R1):
+   * `set-model` после принятого сообщения, сверка ядра — с ним, смена — в конце его хода, заметка
+   * исхода — до конца прогона.
+   */
   steer(prompt: string): boolean {
-    const { taskId, stepId } = this;
+    const { taskId, stepId, conversationId } = this;
     if (this.stopped || this.finished || !taskId || !stepId || !prompt.trim()) return false;
     this.owed.push(prompt);
     // Отказ ядра (шаг кончился) или ядро недоступно — доставки не будет, ждать её нечего.
@@ -188,12 +228,20 @@ export class CoreChatRun implements RunLike {
       if (at >= 0) this.owed.splice(at, 1);
       if (this.owed.length === 0 && this.held) this.release?.();
     };
-    void this.deps.port
-      .command(taskId, 'message-to-step', { stepId, text: prompt })
-      .then((outcome) => {
-        if (outcome.status !== 'applied') drop();
-      })
-      .catch(drop);
+    const words = async (cmdId: string): Promise<void> => {
+      if (!conversationId) return;
+      const notices = await this.wordsOnLive(taskId, conversationId, this.header, prompt, cmdId);
+      for (const notice of notices) this.emit?.(notice);
+    };
+    const sent = this.deps.port.command(taskId, 'message-to-step', { stepId, text: prompt }).then(
+      (outcome) =>
+        outcome.status === 'applied'
+          ? // Сбой `set-model` слова не роняет: сообщение уже принято, ход идёт прежней моделью.
+            words(outcome.cmdId).catch(() => undefined)
+          : drop(),
+      drop,
+    );
+    this.wordsInFlight.push(sent);
     return true;
   }
 
@@ -221,16 +269,27 @@ export class CoreChatRun implements RunLike {
 
   private async place(options: RunOptions): Promise<Placed | null> {
     const conversation = options.sessionId;
+    this.header = options.model?.trim() ?? '';
     const turn = turnOf(options.prompt, this.deps.uploadsRoot ?? sandboxRoot());
     if (conversation) {
-      const live = await this.continueLive(conversation, turn);
+      const live = await this.continueLive(
+        conversation,
+        turn,
+        options.model?.trim() ?? '',
+        options.handoff !== true,
+      );
       if (live) return live;
     }
     return this.startTask(options, conversation, turn);
   }
 
   /** Живой шаг разговора: сообщение ему; шаг закрыт или ядро его не знает — `null`. */
-  private async continueLive(conversation: string, turn: Turn): Promise<Placed | null> {
+  private async continueLive(
+    conversation: string,
+    turn: Turn,
+    header: string,
+    human: boolean,
+  ): Promise<Placed | null> {
     const { port, book } = this.deps;
     const entry = book.get(conversation);
     if (!entry) return null;
@@ -268,13 +327,110 @@ export class CoreChatRun implements RunLike {
       this.stepId = undefined;
       return null;
     }
+    // Смена прошлого прогона, исход которой не пришёл к концу его ожидания: заметка исхода — этим.
+    // Только смена ЭТОЙ задачи: строка чужой лежит в чужом журнале, её исхода не дождаться.
+    const kept = this.ownPending(conversation, entry.taskId);
+    if (kept?.pending) {
+      this.followUp = this.track(kept.pending.cmdId, kept, conversation, entry.taskId, true);
+    }
+    // Слова модели — после сообщения: ядро сверяет фразу ровно с этим, уже принятым ходом (N5).
+    const notices = human
+      ? await this.wordsOnLive(entry.taskId, conversation, header, turn.text, sent.cmdId)
+      : [];
     return {
       taskId: entry.taskId,
       stepId: entry.stepId,
       sessionId: session.sessionId,
       from: next,
       conversationId: conversation,
+      ...(notices.length > 0 ? { notices } : {}),
     };
+  }
+
+  /**
+   * Модель словами человека посреди живого разговора (N5, фаза N раунд 2): у задачи чата один шаг,
+   * его идущий сеанс CLI — один процесс на все ходы. `set-model` записан на задаче; в конце этого
+   * хода ядро шлёт модель CLI (`set_model` у Claude) — со следующего хода отвечает она, — и пишет
+   * исход сигналом `model-switch`. Его ловит журнал задачи (`LiveModelSwitch`), заметку ставит
+   * конец хода. Книга несёт модель и в следующую задачу разговора (после «Остановить»): ею CLI,
+   * не сменивший модель на ходу, всё же её возьмёт. Отказ ядра хода не роняет: заметка называет
+   * причину, ход идёт прежней моделью.
+   */
+  private async wordsOnLive(
+    taskId: string,
+    conversation: string,
+    header: string,
+    text: string,
+    turnCmdId?: string,
+  ): Promise<ChatEvent[]> {
+    const { port, book } = this.deps;
+    const said: TurnWords | null = turnWordsOf(book.cliOf(conversation) ?? 'claude', text);
+    if (!said) return [];
+    const out = await port.command(taskId, 'set-model', {
+      scope: 'task',
+      scopeId: taskId,
+      model: said.model,
+      effort: null,
+      timing: 'safe-point',
+      words: wordsField(said, turnCmdId),
+    });
+    if (out.status !== 'applied') return [wordsRefusedNotice(said, refusalOf(out))];
+    book.setWords?.(conversation, { model: said.model, phrase: said.phrase, header });
+    // Новая правка решает и за прежнюю смену: CLI берёт последнюю, её исход — заметка новой.
+    this.followUp = null;
+    this.liveSwitch = this.track(out.cmdId, said, conversation, taskId, false);
+    return [];
+  }
+
+  /**
+   * Смена модели под журналом задачи. Уже прочитанные строки смены — ей сразу: слова «на ходу»
+   * заводят смену посреди хода, когда её правка могла пройти мимо. Срок без исхода — книга помнит
+   * cmdId и задачу (`pending`), следующий прогон разговора в той же задаче ставит заметку
+   * исхода; исход — снимает отметку.
+   */
+  private track(
+    cmdId: string,
+    said: Pick<TurnWords, 'model' | 'phrase'>,
+    conversation: string,
+    taskId: string,
+    quiet: boolean,
+  ): LiveModelSwitch {
+    const { book } = this.deps;
+    const change = new LiveModelSwitch(cmdId, said, (event) => this.emit?.(event), {
+      quiet,
+      onPending: () => {
+        const w = book.wordsOf?.(conversation);
+        if (w) book.setWords?.(conversation, { ...w, pending: { cmdId, taskId } });
+      },
+      onOutcome: () => {
+        const w = book.wordsOf?.(conversation);
+        if (w?.pending?.cmdId !== cmdId) return;
+        const { pending: _done, ...rest } = w;
+        book.setWords?.(conversation, rest);
+      },
+    });
+    for (const line of this.switchLines) change.note(line);
+    return change;
+  }
+
+  /**
+   * Слова разговора для задачи `taskId`: отметка смены другой задачи снимается с книги (разговор
+   * ушёл в новую задачу — «Остановить», шаг закрылся, продолжение), иначе каждый ход ждал бы её
+   * исхода весь срок (ре-ревью раунда 3, 🟡-R3).
+   */
+  private ownPending(conversation: string, taskId: string): CarriedWords | undefined {
+    const kept = this.deps.book.wordsOf?.(conversation);
+    return kept?.pending && kept.pending.taskId !== taskId ? this.dropPending(conversation) : kept;
+  }
+
+  /** Отметка ждущей смены снята с книги; слова разговора остаются. */
+  private dropPending(conversation: string): CarriedWords | undefined {
+    const { book } = this.deps;
+    const kept = book.wordsOf?.(conversation);
+    if (!kept?.pending) return kept;
+    const { pending: _gone, ...rest } = kept;
+    book.setWords?.(conversation, rest);
+    return rest;
   }
 
   private async startTask(
@@ -295,8 +451,23 @@ export class CoreChatRun implements RunLike {
     // с моделью выбор переводит контур (его каталог один у любого CLI и несёт `claude-*`, а CLI
     // видит только модель контура); мимо контура имя Claude другому CLI не уходит (`modelForCli`):
     // тогда модель своего маршрута.
-    const pick = options.model?.trim() ?? '';
-    const routes = this.deps.routes?.(pick, cli);
+    // Модель словами человека этого хода («возьми Sonnet», N5) главнее шапки: это приказ ЭТОЙ
+    // задаче. Без слов в этом ходе — модель, которую слова прежнего хода разговора оставили в
+    // книге, пока шапка та же. Контур с одной моделью слова не меняют — модель держит он.
+    const header = options.model?.trim() ?? '';
+    const headerRoutes = this.deps.routes?.(header, cli);
+    const chosen = contourModelOf(headerRoutes)
+      ? null
+      : chosenWords(
+          // Текст продолжения (задание группы от планировщика) — не слова человека (⚪-4).
+          options.handoff === true ? null : turnWordsOf(cli, turn.text),
+          conversation,
+          header,
+          cli,
+          book,
+        );
+    const pick = chosen?.model ?? header;
+    const routes = chosen ? this.deps.routes?.(pick, cli) : headerRoutes;
     const contourModel = contourModelOf(routes);
     const asked = contourModel ? pick : modelForCli(cli, pick);
     // Слой панели этого старта (G6): строка о тестах, строка профиля, набор, флаги наших слоёв.
@@ -343,32 +514,44 @@ export class CoreChatRun implements RunLike {
     // Выбора нет — `set-model` не нужен: модель маршрута ядро возьмёт само (`modelOn`, «route»).
     const model = asked ? (contourModel ?? asked) : undefined;
     const effort = contourModel ? null : options.effort || null;
+    const setModel = (m: string, e: string | null, words?: ChosenWords['words']) => ({
+      scope: 'task',
+      scopeId: taskId,
+      model: m,
+      effort: e,
+      timing: 'now',
+      ...(words ? { words } : {}),
+    });
     const commands: Array<[Parameters<typeof port.command>[1], Record<string, unknown>]> = [
       ...(routes?.length
         ? ([['set-route', { scope: 'task', scopeId: taskId, allowedRoutes: routes }]] as Array<
             [Parameters<typeof port.command>[1], Record<string, unknown>]
           >)
         : []),
-      ['set-cli', { scope: 'task', scopeId: taskId, adapter: cli, timing: 'now' }],
+      // Этап 18 (G8): CLI чата — провайдер по умолчанию, не закрепление: чужие тройки с ролями
+      // (делегат механики, второе ревью) остаются кандидатами своих ролей.
+      ['set-cli', { scope: 'task', scopeId: taskId, adapter: cli, mode: 'default', timing: 'now' }],
       ...(model
-        ? ([
-            [
-              'set-model',
-              {
-                scope: 'task',
-                scopeId: taskId,
-                model,
-                effort,
-                timing: 'now',
-              },
-            ],
-          ] as Array<[Parameters<typeof port.command>[1], Record<string, unknown>]>)
+        ? ([['set-model', setModel(model, effort, chosen?.words)]] as Array<
+            [Parameters<typeof port.command>[1], Record<string, unknown>]
+          >)
         : []),
       ['launch', {}],
     ];
+    const notices: ChatEvent[] = [];
+    let took = chosen && model ? model : undefined;
     for (const [kind, fields] of commands) {
       if (kind === 'launch') await this.waitEstimated(taskId);
-      const out = await port.command(taskId, kind, fields);
+      let out = await port.command(taskId, kind, fields);
+      // Модель из слов ядро не приняло: заметка с причиной, и ход идёт моделью шапки (N5).
+      if (out.status !== 'applied' && kind === 'set-model' && chosen) {
+        notices.push(wordsRefusedNotice(chosen, refusalOf(out)));
+        if (chosen.carried && conversation) book.setWords?.(conversation, null);
+        took = undefined;
+        const fallback = modelForCli(cli, header);
+        if (!fallback) continue;
+        out = await port.command(taskId, kind, setModel(fallback, options.effort || null));
+      }
       if (out.status !== 'applied') {
         this.cancel();
         throw new Error(
@@ -382,11 +565,28 @@ export class CoreChatRun implements RunLike {
     this.stepId = stepId;
     this.conversationId = conversationId;
     book.set(conversationId, { taskId, stepId, cli, cwd: options.cwd });
+    // Новая задача разговора: смена прежней ждёт исхода в журнале прежней задачи — отметка снята.
+    this.dropPending(conversationId);
+    if (chosen && took) {
+      notices.push(wordsNotice(chosen));
+      // Слова этого хода разговор несёт дальше: следующая его задача начнётся той же моделью.
+      if (!chosen.carried) {
+        book.setWords?.(conversationId, { model: chosen.model, phrase: chosen.phrase, header });
+      }
+    }
     if (this.stopped) {
       this.cancel();
       return null;
     }
-    return { taskId, stepId, sessionId, from: 0, conversationId };
+    return {
+      taskId,
+      stepId,
+      sessionId,
+      from: 0,
+      conversationId,
+      ...(took ? { model: took } : {}),
+      ...(notices.length > 0 ? { notices } : {}),
+    };
   }
 
   /**
@@ -446,7 +646,28 @@ export class CoreChatRun implements RunLike {
     const { port } = this.deps;
     let sessionId = placed.sessionId;
     let from = placed.from;
-    const finish = (): void => {
+    const finish = async (): Promise<void> => {
+      // Слова «на ходу»: их `set-model` может ещё идти — смена, которую он заведёт, тоже ждёт исхода.
+      for (let seen = 0; seen < this.wordsInFlight.length;) {
+        const batch = this.wordsInFlight.slice(seen);
+        seen += batch.length;
+        await Promise.all(batch);
+      }
+      // Модель из слов этого прогона и смена прошлого: заметка исхода — до конца прогона, не позже срока.
+      // Смене прошлого — короткий срок: её держит открытый инструмент, ждать полный на каждом ходе нельзя.
+      const ms = this.deps.switchWaitMs ?? SWITCH_WAIT_MS;
+      const waits: Promise<void>[] = [];
+      if (this.liveSwitch && !this.liveSwitch.settled) {
+        waits.push(this.liveSwitch.settle(ms, this.abort.signal));
+      }
+      if (this.followUp && !this.followUp.settled) {
+        const grace = Math.min(this.deps.followUpWaitMs ?? FOLLOW_UP_WAIT_MS, ms);
+        waits.push(this.followUp.settle(grace, this.abort.signal));
+      }
+      if (waits.length > 0) {
+        await Promise.all(waits);
+        if (this.stopped) return;
+      }
       this.finished = true;
       onEvent({
         kind: 'done',
@@ -535,11 +756,18 @@ export class CoreChatRun implements RunLike {
       stepUnits: new Map(),
       targets: new Map(),
       lastTarget: new Map(),
+      guards: new Map(),
+      lastGuard: new Map(),
     };
     let announced = false;
     void (async () => {
       for await (const line of port.taskEvents(placed.taskId, this.abort.signal)) {
         noteFact(facts, line);
+        if (isSwitchLine(line)) {
+          this.switchLines.push(line);
+          this.liveSwitch?.note(line);
+          this.followUp?.note(line);
+        }
         if (!announced && line.kind === 'unit.created') {
           const project = repoKeyOf(facts, placed.stepId) ?? [...facts.units.values()][0];
           if (project) {
@@ -576,8 +804,11 @@ export class CoreChatRun implements RunLike {
   ): void {
     const project = repoKeyOf(facts, placed.stepId);
     const target = ask.cause !== null ? facts.targets.get(ask.cause) : undefined;
+    // Вопрос защиты бэкенда проекта (ядро, `guard-hold.ts`): карточка называет причину и ничего
+    // не выдаёт грантом — «Разрешить» открывает ровно этот вызов.
+    const guard = ask.cause !== null ? facts.guards.get(ask.cause) : undefined;
     // Маска — от корня копии (cwd прогона), не от ключа репозитория: ключ — имя, а не путь.
-    const glob = target ? grantGlob(target, cwd) : undefined;
+    const glob = target && !guard ? grantGlob(target, cwd) : undefined;
     // Поля ядра — и окну, и брокеру: из брокера сводка ожиданий отдаёт их «Вопросам» телефона,
     // а телефон по ним отвечает ядру подписанными командами (G9).
     const card = {
@@ -594,7 +825,8 @@ export class CoreChatRun implements RunLike {
       },
     };
     this.cards.add(ask.askId);
-    onEvent({ kind: 'permission', ...card });
+    // Причина защиты — только окну чата: телефон и сводка называют её английским вопросом ядра.
+    onEvent({ kind: 'permission', ...card, ...(guard ? { guard } : {}) });
     const { desk } = this.deps;
     if (!desk || !runId) return;
     // Брокер держит карточку ради сводки ожиданий и статуса; снимает её ответ ядра (`settle`).
@@ -643,6 +875,40 @@ interface PermitFacts {
   targets: Map<number, string>;
   /** Цель последнего отказа права по сессии: решение пункта человека за ним цели не несёт. */
   lastTarget: Map<string, string>;
+  /** Причина защиты бэкенда по строке решения (права и пункта человека за ним). */
+  guards: Map<number, PermissionGuardReason>;
+  /** Причина защиты последнего отказа права по сессии — как `lastTarget`. */
+  lastGuard: Map<string, PermissionGuardReason>;
+}
+
+const GUARD_RULES: readonly PermissionGuardRule[] = [...BACKEND_GUARD_RULES, 'guard-config'];
+
+/** Попадание защиты `{rule, match}` с известным правилом; чужое — нет. */
+function guardHitOf(raw: unknown): { rule: PermissionGuardRule; match: string } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { rule, match } = raw as { rule?: unknown; match?: unknown };
+  if (typeof match !== 'string' || typeof rule !== 'string') return undefined;
+  const known = GUARD_RULES.find((r) => r === rule);
+  return known ? { rule: known, match } : undefined;
+}
+
+/**
+ * `guard` решения права ядра (`{rule, match, hits, call, cwd, callHash}`) → причина для карточки:
+ * первое попадание, каждое попадание, вызов целиком и папка; чужое — нет.
+ */
+function guardOf(raw: unknown): PermissionGuardReason | undefined {
+  const first = guardHitOf(raw);
+  if (!first) return undefined;
+  const { hits, call, cwd } = raw as { hits?: unknown; call?: unknown; cwd?: unknown };
+  const known = Array.isArray(hits)
+    ? hits.map(guardHitOf).filter((h): h is NonNullable<typeof h> => h !== undefined)
+    : [];
+  return {
+    ...first,
+    ...(known.length > 0 ? { hits: known } : {}),
+    ...(typeof call === 'string' && call !== '' ? { call } : {}),
+    ...(typeof cwd === 'string' && cwd !== '' ? { cwd } : {}),
+  };
 }
 
 function noteFact(facts: PermitFacts, line: JournalLine): void {
@@ -653,16 +919,24 @@ function noteFact(facts: PermitFacts, line: JournalLine): void {
   } else if (line.kind === 'step.started' && typeof d.stepId === 'string') {
     if (typeof d.unitId === 'string') facts.stepUnits.set(d.stepId, d.unitId);
   } else if (line.kind === 'decision' && d.class === 'permit') {
-    const output = d.output as { target?: unknown } | undefined;
+    const output = d.output as { target?: unknown; guard?: unknown } | undefined;
     if (typeof output?.target !== 'string') return;
     facts.targets.set(line.seq, output.target);
     facts.lastTarget.set(session, output.target);
+    const guard = guardOf(output.guard);
+    if (guard) {
+      facts.guards.set(line.seq, guard);
+      facts.lastGuard.set(session, guard);
+    } else facts.lastGuard.delete(session);
   } else if (line.kind === 'decision' && d.class === 'human-point') {
     // Ядро (`conductor/human/raise.ts`) пишет за отказом права своё решение пункта, и `cause`
     // вопроса указывает на него — цель берётся у отказа той же сессии прямо перед ним.
     const output = d.output as { source?: unknown } | undefined;
+    if (output?.source !== 'permit') return;
     const target = facts.lastTarget.get(session);
-    if (output?.source === 'permit' && target !== undefined) facts.targets.set(line.seq, target);
+    if (target !== undefined) facts.targets.set(line.seq, target);
+    const guard = facts.lastGuard.get(session);
+    if (guard) facts.guards.set(line.seq, guard);
   }
 }
 

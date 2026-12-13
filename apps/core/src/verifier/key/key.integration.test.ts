@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,7 +11,10 @@ import { envDigester, readKey, type KeyReadInput } from './index.ts';
 
 /**
  * Ключ на настоящем git (04:10, D§3.3): коммит, amend, rebase без правок, другая копия с тем же
- * содержимым — один ключ; правка в замыкании, `chmod +x` и новый `.env` — новый.
+ * содержимым — один ключ; правка в замыкании, `chmod +x` и новый `.env` — новый. Две копии со своей
+ * установкой тех же пакетов — один ключ (ts-l-03).
+ *
+ * @covers platform/git/inputs.ts
  */
 
 let root: string;
@@ -98,4 +102,50 @@ describe('verifier/key on real git', () => {
     put(repo, '.env.local', 'A=1\n');
     expect(await keyAt(repo, 'worktree')).not.toBe(committed);
   });
+
+  it('ts-l-03: two copies with their own pnpm install of the same packages share the key (prunedAt and the copy path in .modules.yaml do not count); another install mode moves it', async () => {
+    const repo = join(root, 'install');
+    mkdirSync(repo);
+    await sh(repo, 'init', '-q', '-b', 'main');
+    await sh(repo, 'config', 'user.email', 't@example.com');
+    await sh(repo, 'config', 'user.name', 't');
+    await sh(repo, 'config', 'core.autocrlf', 'false');
+    put(repo, 'apps/app/main.ts', 'export const app = 1;\n');
+    put(repo, 'apps/admin/main.ts', 'export const admin = 1;\n');
+    put(repo, 'packages/shared/index.ts', 'export const s = 1;\n');
+    put(repo, 'vitest.config.ts', 'export default {};\n');
+    put(repo, 'tools/gate.mjs', '\n');
+    put(repo, '.gitignore', 'node_modules/\n');
+    put(repo, 'local/x/package.json', '{"name":"x","version":"1.0.0"}\n');
+    put(
+      repo,
+      'package.json',
+      '{"name":"p","version":"1.0.0","dependencies":{"x":"file:./local/x"}}\n',
+    );
+    await sh(repo, 'add', '-A');
+    await sh(repo, 'commit', '-q', '-m', 'one');
+    const copy = join(root, 'install-copy');
+    expect('created' in (await addDetachedWorktree(repo, copy, 'HEAD'))).toBe(true);
+    // Настоящая установка в каждой копии: свои `prunedAt` и `virtualStoreDir`.
+    const install = (dir: string) =>
+      execSync('pnpm install --offline --ignore-workspace', { cwd: dir, stdio: 'pipe' });
+    install(repo);
+    await new Promise((r) => setTimeout(r, 1100));
+    install(copy);
+    const modules = (dir: string) => readFileSync(join(dir, 'node_modules/.modules.yaml'), 'utf8');
+    expect(modules(repo)).not.toBe(modules(copy));
+    const shared = await keyAt(repo, 'worktree');
+    expect(await keyAt(copy, 'worktree')).toBe(shared);
+
+    // Другое состояние установки (без devDependencies — `included` в `.modules.yaml` пишет любая
+    // версия pnpm; `file:`-пакеты там перечисляет только pnpm 12): ключ двигается.
+    execSync(
+      'pnpm install --offline --ignore-workspace --prod --config.confirm-modules-purge=false',
+      {
+        cwd: copy,
+        stdio: 'pipe',
+      },
+    );
+    expect(await keyAt(copy, 'worktree')).not.toBe(shared);
+  }, 120_000);
 });

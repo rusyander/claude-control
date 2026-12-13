@@ -1,7 +1,7 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
-import type { CheckCall } from '@agentdeck/contracts/core/model-tools';
+import type { CheckCall, StepDoneCall } from '@agentdeck/contracts/core/model-tools';
 import type { LiveTask } from '../../journal/resume.ts';
-import type { VerdictName } from '@agentdeck/contracts/core/records';
+import type { CheckRegistry, VerdictName } from '@agentdeck/contracts/core/records';
 import type { EvidenceNow, EvidenceRecord } from '../requirements/requirements.types.ts';
 import type { PermissionAsk, RawToolCall } from '../../adapters/adapter.types.ts';
 import type { HumanPointPolicy } from '../../policy/human-point/human-point.types.ts';
@@ -64,7 +64,28 @@ export interface ModelToolDeps {
    * браузера отвечают `not-wired`; жест вне умений (`browse_gesture`) пишется пробелом и без него.
    */
   walk?: WalkPort;
+  /**
+   * Суд деления всухую (P219): заявление с единицами в точке деления на оценке судится до конца
+   * шага тем же `decideSplit`, что и конец шага. `null` — не точка деления (или порт не судит):
+   * прежний путь. Нет порта — тоже прежний путь: отказ деления останавливает шаг после него.
+   */
+  splitPrecheck?(
+    task: LiveTask,
+    b: SessionBinding,
+    call: StepDoneCall,
+  ): Promise<SplitPrecheck | null>;
+  /**
+   * Реестр проверок репозитория (тот же порт, что у суда `delegate`: последнее прочитанное, без
+   * ожидания): `hand_off` сверяет с ним `check` в момент вызова. Нет порта или реестр не прочитан
+   * (`unknown`) — проверка принимается как раньше, а ответ называет, что она не сверена.
+   */
+  checkRegistry?(repo: { repoKey: string; path: string }): Fact<CheckRegistry>;
 }
+
+/** Вердикт предпроверки деления: принято — прежний путь, отказ — каждая причина суда. */
+export type SplitPrecheck =
+  | { verdict: 'accepted' }
+  | { verdict: 'refused'; reasons: readonly string[] };
 
 /** Что нужно ответу на вопрос о праве одной сессии: её переходник, кодек и факты копии. */
 export interface PermitCallDeps {

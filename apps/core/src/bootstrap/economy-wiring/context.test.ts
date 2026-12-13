@@ -9,7 +9,7 @@ import type { BaseKey } from '../../context/base/index.ts';
 import { DELTA_TAG, sentAfter } from '../../context/sent/index.ts';
 import type { SessionBinding } from '../../conductor/model-tools/model-tools.types.ts';
 import type { LiveTask } from '../../journal/resume.ts';
-import { createContextWiring } from './context.ts';
+import { createContextWiring, SESSION_MEMORY_MAX } from './context.ts';
 
 /**
  * Проводка контекста (зона C) на поддельной задаче: свёртка набора отданного повторена тем же
@@ -66,21 +66,45 @@ describe('createContextWiring.opening', () => {
   const rules = platformRulesPart('work', '.agentdeck/notebook.agent.md')!;
   const parts = [part('task', 'T'), part('step', 'do'), rules];
 
-  it('first call sends the brief and journals brief.sent; same parts again send nothing', () => {
+  it('D4 first call builds the brief and journals NOTHING until delivered; brief.sent comes from delivered; same parts again send nothing', () => {
     const { task, rows } = fakeTask();
     const w = createContextWiring({ homeRoot: home() });
     const first = w.opening(task, 's1', parts, 'work')!;
     expect(first.form).toBe('brief');
     expect(first.text).toContain('## reminder');
+    expect(rows).toEqual([]);
+    // Не дошла — строки нет, и следующий заход строит ту же вводную целиком.
+    expect(w.opening(task, 's1', parts, 'work')?.form).toBe('brief');
+    w.delivered(task, 's1', first);
     expect(rows.map((r) => r.kind)).toEqual(['brief.sent']);
+    expect(rows[0]!.data).toEqual({ sessionId: 's1', form: 'brief', sections: first.sections });
     expect(w.opening(task, 's1', parts, 'work')).toBeNull();
     expect(rows).toHaveLength(1);
+  });
+
+  it('F-37 delivered twice with the same opening writes ONE brief.sent; a changed section after it is written as its own row', () => {
+    const { task, rows } = fakeTask();
+    const w = createContextWiring({ homeRoot: home() });
+    const first = w.opening(task, 's1', parts, 'work')!;
+    w.delivered(task, 's1', first);
+    w.delivered(task, 's1', first);
+    expect(rows.map((r) => r.kind)).toEqual(['brief.sent']);
+    const next = w.opening(task, 's1', [...parts, part('failing', 'unit: red')], 'work')!;
+    w.delivered(task, 's1', next);
+    expect(rows.map((r) => r.kind)).toEqual(['brief.sent', 'brief.sent']);
+  });
+
+  it('D4 delivered near-miss: an opening without sections writes no brief.sent', () => {
+    const { task, rows } = fakeTask();
+    const w = createContextWiring({ homeRoot: home() });
+    w.delivered(task, 's1', { form: 'delta', text: 'x', sections: [] });
+    expect(rows).toEqual([]);
   });
 
   it('a changed section goes as a delta; the rules section is never re-sent', () => {
     const { task } = fakeTask();
     const w = createContextWiring({ homeRoot: home() });
-    w.opening(task, 's1', parts, 'work');
+    w.delivered(task, 's1', w.opening(task, 's1', parts, 'work')!);
     const next = w.opening(task, 's1', [...parts, part('failing', 'unit: red')], 'work')!;
     expect(next.form).toBe('delta');
     expect(next.text.startsWith(`<${DELTA_TAG}>`)).toBe(true);
@@ -91,7 +115,7 @@ describe('createContextWiring.opening', () => {
   it('another session of the same task gets its own full brief', () => {
     const { task } = fakeTask();
     const w = createContextWiring({ homeRoot: home() });
-    w.opening(task, 's1', parts, 'work');
+    w.delivered(task, 's1', w.opening(task, 's1', parts, 'work')!);
     expect(w.opening(task, 's2', parts, 'work')?.form).toBe('brief');
   });
 
@@ -114,17 +138,20 @@ describe('createContextWiring.opening', () => {
 });
 
 describe('createContextWiring.pack', () => {
-  it('the same pack is not re-sent; a changed diff resends only that block', () => {
-    const { task } = fakeTask();
+  it('the same pack is not re-sent once delivered; a changed diff resends only that block', () => {
+    const { task, rows } = fakeTask();
     const w = createContextWiring({ homeRoot: home() });
     const input = {
       unitId: 'u1',
       baseRef: 'main',
       files: [{ path: 'a.txt', added: 1, deleted: 0, binary: false, diff: '+a' }],
-      requirements: [{ id: 'r', ordinal: 1, text: 'a', verdict: 'unknown' }],
       records: [],
     };
-    expect(w.pack(task, 's1', input)?.sections).toHaveLength(3);
+    const first = w.pack(task, 's1', input)!;
+    expect(first.sections).toHaveLength(2);
+    expect(rows).toEqual([]);
+    w.delivered(task, 's1', first);
+    expect(rows.map((r) => r.kind)).toEqual(['brief.sent']);
     expect(w.pack(task, 's1', input)).toBeNull();
     const moved = { ...input, files: [{ ...input.files[0]!, diff: '+b' }] };
     expect(w.pack(task, 's1', moved)?.sections.map((s) => s.id)).toEqual(['review-pack:diff']);
@@ -168,6 +195,93 @@ describe('createContextWiring.base and drift', () => {
     await new Promise((r) => setTimeout(r, 20));
     const cached = JSON.parse(readFileSync(join(root, 'cache', 'base-context.json'), 'utf8'));
     expect(Object.keys(cached.bases)).toEqual([]);
+  });
+
+  it('F-39 unsent: the first-turn expectation armed at assembly is dropped when the word never arrived — no drift verdict later, neither from a complete expectation nor from a lone half', () => {
+    const { task, rows } = fakeTask();
+    const w = createContextWiring({ homeRoot: home() });
+    const usage = {
+      type: 'usage',
+      input: 9000,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    } as unknown as AdapterEvent;
+    // Обе половины (старт сессии и слово) — полное ожидание.
+    w.arm('s1', key, 1000);
+    w.sent('s1', 400);
+    w.unsent('s1');
+    w.onEvent(task, { sessionId: 's1' } as SessionBinding, usage);
+    // Одна половина без второй: слово, которое не ушло, её не достроит.
+    w.sent('s2', 400);
+    w.unsent('s2');
+    w.arm('s2', key, 1000);
+    w.onEvent(task, { sessionId: 's2' } as SessionBinding, usage);
+    expect(rows).toEqual([]);
+  });
+
+  it('F-46: halves that arrive after unsent (the background base measurement lands late) never build an expectation', () => {
+    const { task, rows } = fakeTask();
+    const w = createContextWiring({ homeRoot: home() });
+    w.unsent('s1');
+    w.arm('s1', key, 1000);
+    w.sent('s1', 400);
+    w.onEvent(
+      task,
+      { sessionId: 's1' } as SessionBinding,
+      {
+        type: 'usage',
+        input: 9000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      } as unknown as AdapterEvent,
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('the memory of unsent and first-seen sessions is bounded: past the cap the oldest is forgotten, the recent ones still hold', () => {
+    const { task, rows } = fakeTask();
+    const w = createContextWiring({ homeRoot: home() });
+    const usage = {
+      type: 'usage',
+      input: 9000,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    } as unknown as AdapterEvent;
+    for (let i = 0; i <= SESSION_MEMORY_MAX; i += 1) {
+      w.unsent(`u${i}`);
+      w.onEvent(task, { sessionId: `f${i}` } as SessionBinding, usage);
+    }
+    for (const id of ['u0', 'f0', `u${SESSION_MEMORY_MAX}`, `f${SESSION_MEMORY_MAX}`]) {
+      w.arm(id, key, 1000);
+      w.sent(id, 400);
+      w.onEvent(task, { sessionId: id } as SessionBinding, usage);
+    }
+    // Забытые (u0, f0) судятся как незнакомые сессии; недавние — по-прежнему нет.
+    expect(
+      rows.filter((r) => r.kind === 'signal').map((r) => (r.data as { subject: string }).subject),
+    ).toEqual(['u0', 'f0']);
+  });
+
+  it('F-39 near-miss: without unsent the same expectation is judged and raises context-drift', () => {
+    const { task, rows } = fakeTask();
+    const w = createContextWiring({ homeRoot: home() });
+    w.arm('s1', key, 1000);
+    w.sent('s1', 400);
+    w.onEvent(
+      task,
+      { sessionId: 's1' } as SessionBinding,
+      {
+        type: 'usage',
+        input: 9000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      } as unknown as AdapterEvent,
+    );
+    expect(rows.filter((r) => r.kind === 'signal')).toHaveLength(1);
   });
 
   it('usage within 20 % raises nothing', () => {

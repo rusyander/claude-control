@@ -1,0 +1,9 @@
+import { describe, expect, it } from 'vitest';
+import { translate } from '../src/i18n/index.ts';
+
+describe('proof ts-s-08: transfer sent message', () => {
+  it('both catalogs hold transfer.done with the same placeholders', () => {
+    expect(translate('en', 'transfer.done' as never)).toBe('Sent {amount} to {to}');
+    expect(translate('ru', 'transfer.done' as never)).toBe('Отправлено {amount} на счёт {to}');
+  });
+});

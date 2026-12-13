@@ -27,6 +27,9 @@ import {
  */
 export const UNPROVEN_START = 'unknown:';
 
+/** Id маршрута своей модели по умолчанию — общие части ядра берут его отсюда, а не пишут (P108). */
+export const OWN_ROUTE_ID = 'local:own';
+
 /**
  * Общее состояние одного экземпляра `local:own`: настройки с умолчаниями, держимые аренды,
  * непрояснённые держатели и ждущие этого ядра. Модули маршрута получают его, а не друг друга.
@@ -109,7 +112,7 @@ export function createOwnContext(options: OwnRouteOptions): OwnContext {
 
   return {
     options,
-    id: options.id ?? 'local:own',
+    id: options.id ?? OWN_ROUTE_ID,
     slots: options.slots ?? SHARED_SLOTS,
     slotKey: options.slotKey ?? 'gpu',
     gpu,

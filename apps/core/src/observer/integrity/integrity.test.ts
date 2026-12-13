@@ -206,6 +206,6 @@ describe('integrity journal-rejected verdict', () => {
       key: 'journal-rejected:r1',
     });
     const long = journalRejectedVerdict({ kind: 'x', issues: ['y'.repeat(900)] }, 'r2');
-    expect(long.fired && long.detail.length).toBe(501);
+    expect(long.fired && long.detail.length).toBe(500);
   });
 });

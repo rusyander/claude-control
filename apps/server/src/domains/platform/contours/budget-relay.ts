@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import type { HopBudgetNotice } from '@agentdeck/contracts/core/hops';
+import { writeTextFile } from '../../../lib/safe-io/safe-io.ts';
 import type { ContourReader } from './contours.types.ts';
 
 /**
@@ -42,10 +42,7 @@ function readCursor(path: string): number {
 }
 
 function writeCursor(path: string, seq: number): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.tmp`;
-  writeFileSync(temp, `${JSON.stringify({ v: 1, seq })}\n`);
-  renameSync(temp, path);
+  writeTextFile(path, `${JSON.stringify({ v: 1, seq })}\n`, { preserveForm: false });
 }
 
 export function createBudgetRelay(deps: BudgetRelayDeps): BudgetRelay {

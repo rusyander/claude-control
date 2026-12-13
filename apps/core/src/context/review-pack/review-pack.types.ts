@@ -10,30 +10,26 @@ export interface PackFile {
   diff: string | null;
 }
 
-export interface PackRequirement {
-  id: string;
-  ordinal: number;
-  text: string;
-  verdict: string;
-}
-
 /** Сводка записи проверки: что гнали, чем кончилось, где запись. */
 export interface PackRecord {
   checkId: string;
   unit: string;
   state: string;
   recordId: string | null;
+  /** Более ранние прогоны той же проверки на той же единице с другим ключом (другое дерево). */
+  stale?: number;
 }
 
 /**
  * Вход пакета ревью. Поля разговора автора здесь нет и быть не может (03 §Context: «never the
  * author's conversation»): ревьюер судит дифф, требования и записи, а не рассказ о работе.
+ * Требований во входе нет: их несёт секция брифа `requirements` (с вердиктами и тем, как их
+ * заявлять) — второй список в пакете повторял её в каждом круге ревью.
  */
 export interface ReviewPackInput {
   unitId: string;
   baseRef: string;
   files: readonly PackFile[];
-  requirements: readonly PackRequirement[];
   records: readonly PackRecord[];
   /** Предел тел диффа в байтах; сверх — список файлов и `unit_diff(file)`. */
   capBytes?: number;

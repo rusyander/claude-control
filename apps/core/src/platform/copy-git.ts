@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { GitOptions, WorktreeAdd } from './git/git.types.ts';
 import { withNoHooks } from './git/no-hooks.ts';
+import { parallelCheckoutArgs } from './git/parallel-checkout.ts';
 import { C_LOCALE, dirOccupied, dropAddedWorktree } from './git/worktree.ts';
 import { git } from './git/run.ts';
 import { currentOs, reasonOf, type OsKind } from './os-kind.ts';
@@ -99,6 +100,7 @@ export async function addBranchWorktree(
   const call = { ...options, timeoutMs: T.long, extraEnv: C_LOCALE };
   let created = false;
   const occupied = dirOccupied(dir);
+  const checkout = parallelCheckoutArgs(options.env);
   try {
     const has = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], {
       ...call,
@@ -107,10 +109,21 @@ export async function addBranchWorktree(
     if (has.code !== 0) created = true;
     await withNoHooks((hooks) =>
       has.code === 0
-        ? git(repo, [...hooks, 'worktree', 'add', '--quiet', dir, branch], call)
+        ? git(repo, [...hooks, ...checkout, 'worktree', 'add', '--quiet', dir, branch], call)
         : git(
             repo,
-            [...hooks, 'worktree', 'add', '--quiet', '--no-track', '-b', branch, dir, base],
+            [
+              ...hooks,
+              ...checkout,
+              'worktree',
+              'add',
+              '--quiet',
+              '--no-track',
+              '-b',
+              branch,
+              dir,
+              base,
+            ],
             call,
           ),
     );

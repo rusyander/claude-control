@@ -255,7 +255,9 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^apps/core/src/(verifier|economy|context|publisher|policy|observer)/',
-        pathNot: '\\.test\\.ts$',
+        // Стенды `__fixtures__/` — код тестов: стенд вида берёт настоящий `riskPathsOf`, иначе
+        // проверял бы свою копию правила риска.
+        pathNot: '/__fixtures__/|\\.test\\.ts$',
       },
       to: {
         path: '^apps/core/src/(?!$1/|journal/|adapters/|routes/|platform/|lib/)',

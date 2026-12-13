@@ -1,4 +1,5 @@
 import type { AdapterEvent, CliAdapter, SessionHandle } from '../../adapters/index.ts';
+import { isRouteFailure } from '../../adapters/route-failure.ts';
 import type { SdkAdapter } from '../../adapters/sdk-stream/sdk-adapter.ts';
 import type {
   LaunchOptions,
@@ -37,7 +38,8 @@ export interface ResumedSession {
 
 export interface RoadPortDeps {
   task: LiveTask;
-  road: Pick<SessionRoad, 'prepare' | 'launch' | 'started' | 'attach' | 'contextFor'>;
+  road: Pick<SessionRoad, 'prepare' | 'launch' | 'started' | 'attach' | 'contextFor'> &
+    Partial<Pick<SessionRoad, 'consult'>>;
   adapterOf(id: string): CliAdapter | undefined;
   /**
    * Запуск сессии шага: копия, бриф, запреты, окружение знает вызывающий; маршрут — из
@@ -91,14 +93,18 @@ export function roadSessionPort(deps: RoadPortDeps): SessionPort & {
    * Хост сеанса доказанно мёртв (`host-dead` → lost: сверка хостов наблюдателя, этап 11): исход
    * хоста не придёт, и поток сам не кончится — шаг ждал бы его вечно, держа место. Насос сеанса
    * закрывается, `done` ведёт к обычному концу (место, исход шага); у переходника без доступа к
-   * насосу конец называется сразу.
+   * насосу конец называется сразу. Немой старт (`mute-start`, наблюдатель уже снял дерево) — так
+   * же: дерево, пережившее остановку, держало бы насос открытым, и шаг ждал бы сеанс, который
+   * журнал уже кончил.
    */
   const unwatch = deps.task.subscribe((line) => {
     if (line.kind !== 'session.transition' || !line.sessionId) return;
-    if ((line.data as { to?: string }).to !== 'lost') return;
+    const d = line.data as { to?: string; event?: string };
+    const mute = d.event === 'mute-start';
+    if (d.to !== 'lost' && !mute) return;
     const o = open.get(line.sessionId);
     if (!o || o.gone) return;
-    deps.note('session.host-lost', { sessionId: line.sessionId });
+    deps.note(mute ? 'session.mute-start' : 'session.host-lost', { sessionId: line.sessionId });
     const pump = 'session' in o.adapter ? (o.adapter as SdkAdapter).session(o.handle) : undefined;
     if (pump) pump.close();
     else ended(o.stepId, line.sessionId, o);
@@ -116,8 +122,18 @@ export function roadSessionPort(deps: RoadPortDeps): SessionPort & {
         // перечитанный вход (`conductor/human/login-ask.ts`). Любая ошибка хода — тоже до конца
         // хода: слово человека без ответа чат повторит новой сессии (этап 12, L3).
         if (event.isError) on.turnError?.(event.text ?? '');
-        if (event.isError && event.text && adapter.loginLost?.(event.text) === true)
-          on.loginLost?.(event.text);
+        const login = event.isError && !!event.text && adapter.loginLost?.(event.text) === true;
+        if (login) on.loginLost?.(event.text);
+        // Ход кончился ошибкой API/транспорта (модель упала, маршрут не отвечает): сбой маршрута,
+        // а не «модель не дала исхода». Потерянный вход решает свой путь (P170) — он побеждает.
+        // Только класс маршрута (связь, 5xx, 400 «модели нет»): 401, 429, переполнение окна —
+        // ошибка хода, прежний путь (`isRouteFailure`).
+        else if (
+          event.isError &&
+          event.apiError &&
+          isRouteFailure(event.apiError, event.text ?? '')
+        )
+          on.routeFailed?.(event.text || 'api error');
         on.turnEnded();
       } else if (event.type === 'tool.requested' && !tools.has(event.toolUseId)) {
         tools.add(event.toolUseId);
@@ -143,7 +159,7 @@ export function roadSessionPort(deps: RoadPortDeps): SessionPort & {
 
   return {
     ends,
-    async open(s, brief, on) {
+    async open(s, brief, on, signal) {
       const resumed = deps.resumeOf?.(s.stepId);
       // Та же сессия уже прикреплена (до шага, пока он ждал проверки): второго прикрепления нет —
       // события переходят к новому владельцу, бриф уйдёт ключом дубля.
@@ -160,8 +176,13 @@ export function roadSessionPort(deps: RoadPortDeps): SessionPort & {
       } else {
         start = deps.startOf(s, newId(), brief);
         if (!start) return { ok: false, reason: 'no session start for this step' };
-        const prepared = await deps.road.prepare(start);
-        if (!prepared.ok) return { ok: false, reason: `session road refused: ${prepared.reason}` };
+        const prepared = await deps.road.prepare(signal ? { ...start, signal } : start);
+        if (!prepared.ok) {
+          const reason = `session road refused: ${prepared.reason}`;
+          // `slot-busy` (делегат не ждёт место карты, F-118) исполнитель знает: отказ записан строкой
+          // `signal` и в предел отказов не входит, повтор судится заново и по занятому месту идёт на D.
+          return { ok: false, reason, ...(prepared.kind ? { kind: prepared.kind } : {}) };
+        }
         const got = await deps.road.launch(prepared.prepared, deps.launch);
         if (!got.ok) return { ok: false, reason: got.reason };
         handle = got.handle;
@@ -208,6 +229,32 @@ export function roadSessionPort(deps: RoadPortDeps): SessionPort & {
       deps.note('session.sent', { sessionId, cmdId, origin, dup: sent.dup });
     },
     end,
+    async consult(sessionId, signal) {
+      // Сеанс уже снят — спрашивать не о чем: повтор не уйдёт, шаг судится своим концом.
+      if (!open.has(sessionId) || !deps.road.consult) return null;
+      const got = await deps.road.consult(sessionId, signal);
+      deps.note('session.route-consult', { sessionId, refused: got?.reason ?? null });
+      return got;
+    },
+    async setModel(sessionId, model, requestId) {
+      const o = open.get(sessionId);
+      if (!o) return { ok: false, reason: 'session is not open in this core' };
+      if (!o.adapter.setModel)
+        return {
+          ok: false,
+          reason: `${o.adapter.id} cannot switch the model of a running session`,
+        };
+      const got = await o.adapter
+        .setModel(o.handle, model, requestId)
+        .catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
+      deps.note('session.set-model', {
+        sessionId,
+        model,
+        ok: got.ok,
+        ...(got.ok ? { named: got.model } : { reason: got.reason }),
+      });
+      return got;
+    },
     async release() {
       for (const sessionId of [...open.keys()]) await end(sessionId, 'soft');
       unwatch();

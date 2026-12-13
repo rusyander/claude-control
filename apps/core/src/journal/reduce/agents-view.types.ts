@@ -39,6 +39,8 @@ export interface NodeAcc {
   refusals: { toolUseId: string; code: string; reason: string }[];
   signals: string[];
   briefExcerpt: string | null;
+  /** Метка запуска субагента (`agent.spawned.label`); у сессии и фона — `null`. */
+  label: string | null;
   returnExcerpt: string | null;
   /** Только у фоновой работы — строка `bg.started` (+ конец). */
   bg: BgItem | null;
@@ -89,7 +91,7 @@ export interface AgentsFold {
   /** Последняя ступень по единице и виду шага: «откуда» следующего подъёма. */
   lastRung: Map<string, string>;
   /** Строки расхода с неизвестным родителем: ждут `agent.spawned`, иначе — чужой расход. */
-  pending: Map<string, MisattributedUsage & { usage: Map<string, number> }>;
+  pending: Map<string, MisattributedUsage & { usage: Map<string, number>; model: string | null }>;
   /** Строки конца (`agent.ended`/`bg.ended`), пришедшие раньше начала своего узла: ждут его. */
   early: Map<string, JournalLine>;
   /**

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро задач: делегат, разжалованный обучением, больше не получает куски",
+    "en": "Core tasks: a delegate demoted by learning no longer receives pieces"
+  },
+  "summary": {
+    "ru": "Экран маршрутов показывал делегата как «понижен обучением», но шаг всё равно отдавал ему кусок: разжалование читали только экран и оценка экономии. Теперь то же правило снимает такого делегата с шага до решения о делегировании.",
+    "en": "The routes screen showed a delegate as demoted by learning, yet the step still handed it the piece: only the screen and the saving estimate read the demotion. Now the same rule removes such a delegate from the step before the delegation decision."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Делегат, у которого в последнем окне доля первых проходов для проекта и роли куска ниже порога (по умолчанию не меньше 8 проб из 20 и ниже 0.85), снимается до суда «Делегирование». Решения «Делегирование» и «Модель» называют снятие с причиной: модель, маршрут, счёт проходов, роль и проект. Кусок остаётся на провайдере по умолчанию или уходит другому годному делегату.",
+        "en": "A delegate whose first-pass rate for the piece's project and role in the latest window is below the threshold (by default at least 8 samples out of 20 and below 0.85) is removed before the Delegation decision. The Delegation and Model decisions name the removal with its reason: model, route, pass count, role and project. The piece stays on the default provider or goes to another usable delegate."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Разжалование действует только для своей пары «проект, роль»: в другом проекте и для другой роли делегат остаётся. Маршрут, у которого своих проб меньше порога (по умолчанию 8), судится по пробам моделей того же класса и той же трудности, а при нехватке и этих проб не разжалуется. Окно и порог берутся из настройки делегирования, если она задана; обучение только снимает делегатов и никогда не возвращает снятых другим правилом.",
+        "en": "A demotion holds only for its own project and role pair: in another project and for another role the delegate stays. A route with fewer own samples than the threshold (8 by default) is judged by samples of models of the same class and difficulty, and with too few of those it is not demoted. The window and threshold come from the delegation setting when it is set; learning only removes delegates and never brings back ones removed by another rule."
+      }
+    }
+  ]
+}

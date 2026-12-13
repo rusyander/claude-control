@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatConsumerOf } from '@agentdeck/contracts/platform-consumers';
 import { useWorkspace } from '@shared/lib/workspace';
@@ -61,7 +61,6 @@ import { useSitePick } from './useSitePick';
 import { ChatSiteStrip } from './ChatSiteStrip';
 import { dockSend } from './dockSend';
 import { downloadChatExport } from '../lib/downloadChatExport';
-import { keepPending } from '../lib/pending';
 import { runAssignment } from '../lib/runAssignment';
 import styles from './ChatPage.module.scss';
 
@@ -100,7 +99,7 @@ export function ChatPage() {
   // Какой разговор открыт, в каком каталоге он идёт и как между разговорами
   // ходят: всё это живёт в одном месте — здесь только читаем.
   const session = useChatSession({ chats: chats.data });
-  const { activeChat, chatId, projectPath, isProjectContext, draftKey, preview, pending } = session;
+  const { activeChat, chatId, projectPath, isProjectContext, draftKey, preview } = session;
   // `?project=` — вкладка этого проекта (W3-17a: туда ведёт и старый адрес `/core/chat`), `?id=`
   // остаётся открытым в ней. Пока список грузится — `undefined`; ошибка списка — `[]`.
   useProjectParam(projects.isPending ? undefined : (projects.data ?? []), session.openAddressTab);
@@ -156,9 +155,10 @@ export function ChatPage() {
   // человек видит и в группе, а её состояние лежит в дереве родителя.
   const child = useChildHub(chats.data, activeChat?.id, activeRuns);
 
-  // Лента: окно истории, история без текущего хода, подсказка контура,
-  // автообновление, прогресс агента и ход субагента справа (подробности — в хуке).
-  const feed = useChatFeed({ activeChatId: activeChat?.id, consumer, run, stream, isRunning });
+  // Лента: окно истории, история без текущего хода, пузыри и снятие их из состояния,
+  // подсказка контура, автообновление, прогресс агента и ход субагента справа
+  // (подробности — в хуке).
+  const feed = useChatFeed({ session, consumer, run, stream, isRunning });
 
   const { artifacts, artifactToDelete, askDelete, cancelDelete, confirmDelete, isDeleting } =
     useChatArtifacts({ chatId, preview, setPreview: session.setPreview });
@@ -183,14 +183,6 @@ export function ChatPage() {
     runId: run.id,
     runStatus: run.status,
   });
-
-  // Снятие оптимистичных пузырей — правило целиком в `keepPending`, вместе с
-  // объяснением, почему одной сверки по тексту не хватает.
-  useEffect(() => {
-    if (pending.length === 0 || !feed.messages.data) return;
-    session.setPending((current) => keepPending(current, feed.messageList));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feed.messages.data]);
 
   const { editMessage, dispatch, send, answerQuestion, forkConfirm } = useChatSend({
     chatId,
@@ -366,7 +358,7 @@ export function ChatPage() {
           />
 
           <ChatThread
-            messages={[...feed.shownHistory, ...pending]}
+            messages={feed.feedMessages}
             conversationId={activeChat?.id}
             liveConversationId={activeChat?.id ?? run.sessionId}
             stream={stream}

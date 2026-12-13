@@ -1,5 +1,6 @@
 import { estimateFieldsSchema, type EstimateFields } from '@agentdeck/contracts/core/estimate';
 import { PRESET_IDS, type PresetId } from '@agentdeck/contracts/core/scenario';
+import { recogniseReviewMode, type ReviewModeWord } from '@agentdeck/contracts/review-mode';
 import { newUuidv7 } from '@entities/CoreTask';
 import type {
   DraftField,
@@ -64,7 +65,37 @@ export function emptyDraft(): LaunchDraft {
     // CI не ждём, пока человек не попросил сам (07:25, R:S1-09).
     ciWait: false,
     source: emptySource(),
+    reviewMode: 'setting',
   };
+}
+
+/** Источники, чей текст — не слова человека: тикет трекера и пункт группы (так же режет ядро, D2). */
+const FOREIGN_KINDS = new Set(['tracker', 'group-item']);
+
+/**
+ * Слово режима ревью в тексте человека: запрос без текста тикета и пунктов группы. Текст источника
+ * режим не выбирает никогда — иначе автор тикета решал бы, сколько стоит ревью.
+ */
+export function reviewWordsOf(request: string, source: SourceFields = {}): ReviewModeWord | null {
+  const all = source.sources ?? (source.source ? [source.source] : []);
+  let text = request;
+  for (const s of all) {
+    if (!FOREIGN_KINDS.has(s.kind)) continue;
+    const foreign = s.body || s.title || s.key || '';
+    if (foreign) text = text.split(foreign).join(' ');
+  }
+  return recogniseReviewMode(text);
+}
+
+/** Режим ревью оценки: выбор в форме главнее слов; «по настройке» без слова — поля нет. */
+export function reviewModeClaimOf(
+  draft: LaunchDraft,
+  source: SourceFields = {},
+): EstimateFields['reviewMode'] {
+  const choice = draft.reviewMode ?? 'setting';
+  if (choice !== 'setting') return { mode: choice, source: 'form' };
+  const found = reviewWordsOf(draft.request.trim(), source);
+  return found ? { mode: found.mode, source: 'words', word: found.word } : undefined;
 }
 
 function scenarioField(choice: ScenarioChoice): EstimateFields['scenario'] {
@@ -93,6 +124,7 @@ export function fieldsOf(
   language?: string,
   source: SourceFields = {},
 ): { ok: true; fields: EstimateFields } | { ok: false; problems: DraftProblem[] } {
+  const claim = reviewModeClaimOf(draft, source);
   const candidate = {
     title: draft.title.trim(),
     request: draft.request.trim() || requestFallback(source),
@@ -104,6 +136,7 @@ export function fieldsOf(
     ciWait: draft.ciWait,
     ...(language ? { lang: language.startsWith('en') ? ('en' as const) : ('ru' as const) } : {}),
     ...source,
+    ...(claim ? { reviewMode: claim } : {}),
   };
   const problems: DraftProblem[] = [];
   if (draft.scenario.kind === 'preset' && draft.scenario.id === FORGE_ONLY_PRESET)

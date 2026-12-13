@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Russian key dropped",
+    "rule": "key-missing",
+    "file": "packages/web/src/i18n/ru.ts",
+    "find": "  'transfer.done': 'Отправлено {amount} на счёт {to}',\n",
+    "replace": ""
+  },
+  {
+    "name": "Russian placeholder renamed",
+    "rule": "placeholder-mismatch",
+    "file": "packages/web/src/i18n/ru.ts",
+    "find": "на счёт {to}'",
+    "replace": "на счёт {recipient}'"
+  },
+  {
+    "name": "Russian brace left open",
+    "rule": "icu-syntax",
+    "file": "packages/web/src/i18n/ru.ts",
+    "find": "Отправлено {amount} на",
+    "replace": "Отправлено {amount на"
+  },
+  {
+    "name": "Russian text emptied",
+    "rule": "empty-value",
+    "file": "packages/web/src/i18n/ru.ts",
+    "find": "'Отправлено {amount} на счёт {to}'",
+    "replace": "''"
+  },
+  {
+    "name": "English quote not closed",
+    "rule": "parse",
+    "file": "packages/web/src/i18n/en.ts",
+    "find": "'Sent {amount} to {to}',",
+    "replace": "'Sent {amount} to {to},"
+  }
+]

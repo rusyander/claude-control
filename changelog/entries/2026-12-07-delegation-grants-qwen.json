@@ -1,0 +1,95 @@
+{
+  "title": {
+    "ru": "Делегирование: строки ролей, Qwen Code и проверка тестов делегата мутантами",
+    "en": "Delegation: role rows, Qwen Code and a mutant check of the delegate's tests"
+  },
+  "summary": {
+    "ru": "Под выключателем делегирования появились строки «кто какие роли несёт»: Claude и Qwen Code на своей модели и Qwen Code на своём входе. Тест, написанный делегатом, проверяется мутантами, а второй ревьюер на другом CLI не ниже класса автора.",
+    "en": "Under the delegation switch, rows of who carries which roles: Claude and Qwen Code on the own model and Qwen Code on its own login. A test the delegate wrote is checked with mutants, and the second reviewer on another CLI is never below the author's class."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Строки «Кто какие роли несёт» под выключателем «Отдавать куски другим CLI и своей модели»: «Claude · своя модель», «Qwen Code · своя модель» и «Qwen Code · свой вход», у каждой галочки «механика» и «реализация». Строка, чей CLI не найден в PATH, помечена «CLI не найден», а строка, чьего маршрута нет в ядре, — «маршрута нет в ядре»; новую галочку в такой строке не поставить, уже стоящую снять можно. Если детект CLI или список маршрутов не пришли, строка помечена «наличие CLI не проверено» или «маршруты ядра не прочитаны», и её галочки открыты. Причину закрытой галочки чтец экрана читает вместе с её именем «строка — роль», а подпись закрытой галочки приглушена. Разрешения, записанные в настройке руками с моделью или для CLI вне строк, названы под строками («руками с моделью: …», «Ещё записано руками и сохраняется: …») теми же словами, что и строки, — свои маршруты и модели под своими именами; правкой галочек они не стираются. Повторы одной строки показаны вместе и сливаются в одну запись. Сетка строк перестраивается по ширине своего блока. Пока настройка ядра читается, карточка ведения пишет «Настройка ядра читается — поля откроются, когда она придёт.» Все строки помечены «не проверено вживую».",
+        "en": "The «Who carries which roles» rows under the «Hand pieces to other CLIs and the own model» switch: «Claude · own model», «Qwen Code · own model» and «Qwen Code · own login», each with the ticks «mechanical» and «implement». A row whose CLI is missing from PATH is marked «CLI not found», and a row whose route the core lacks is marked «no such route in the core»; such a row takes no new tick, while a tick already set can still be cleared. When the CLI detect or the route list did not arrive, the row is marked «CLI presence not checked» or «core routes not read», and its ticks stay open. A screen reader reads the reason of a closed tick with its name «row — role», and the label of a closed tick is dimmed. Grants written in the settings by hand with a model, or for a CLI outside the rows, are named under the rows («hand-written with a model: …», «Also written by hand and kept: …») in the same words as the rows, own routes and models under their own names; a tick never erases them. Repeated entries of one row show together and merge into one. The row grid follows the width of its block. While the core configuration is being read, the leading card says «Reading the core configuration — the fields open once it arrives.» Every row is marked «not verified live»."
+      },
+      "area": {
+        "ru": "Запуск задачи",
+        "en": "Task launch"
+      }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Предупреждения под строками ролей. Выключатель включён, а ни одна строка не отмечена — «Ни одна строка не отмечена — куски никому не отдаются.» Строки отмечены, а взять кусок некому — «Отдать некому» с причиной: у строк и записей с «механикой» или «реализацией» нет CLI или маршрута в ядре (запись руками для CLI вне строк проверяется так же, как строка); ни «механика», ни «реализация» не отмечены ни у одной строки; обе записаны только для собственного входа провайдера по умолчанию — такой вход ядро делегатом не считает. Отмеченная «реализация» предупреждение снимает, одно «второе ревью» — нет.",
+        "en": "Warnings under the role rows. With the switch on and no row ticked: «No row is ticked — no piece is handed to anyone.» With rows ticked but nobody to take a piece: «Nobody can take a piece», naming the cause: the rows and entries with «mechanical» or «implement» lack their CLI or their core route (a hand-written entry for a CLI outside the rows is checked like a row); neither «mechanical» nor «implement» is ticked on any row; both are written only for the default provider’s own login — the core never takes that login as a delegate. A ticked «implement» clears the warning, the «second review» alone does not."
+      },
+      "area": {
+        "ru": "Запуск задачи",
+        "en": "Task launch"
+      }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Qwen Code как делегат: на своей модели через OpenAI chat и на собственном входе CLI. Кусок проходит ту же лестницу проверок, что и у Claude, и при провале уходит провайдеру по умолчанию.",
+        "en": "Qwen Code as a delegate: on the own model over OpenAI chat and on the CLI's own login. The piece climbs the same check ladder as with Claude and goes back to the default provider on a failure."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Новая ступень лестницы делегата — мутанты: в изменённые делегатом строки по очереди вносятся порчи, и мутант, переживший тесты vitest делегата, или тест, красный ещё до мутантов, возвращает кусок провайдеру по умолчанию — даже если тесты другого пакета не прогнались. Тест ищется в пакете своего файла (пакет внутри фикстуры не берётся), так что монорепозиторий с vitest внутри пакета тоже проверяется; повторяющаяся строка кода портится вместе с соседней, файлы с переводом строки CRLF проверяются так же, как с LF. Нет теста vitest, нет vitest у пакета, ни один мутант не лёг в код, дерево занято чужим прогоном, задача кончилась или ждала очереди дольше 30 минут (один предел на ход делегата, ожидания всех его пакетов вместе) — ступень отмечается как непрогнанная, кусок не возвращается. Делегаты, пришедшие к ступени одновременно, идут по очереди; прогонов с мутантами на кусок не больше 20: тестов больше 20 — прогоняются 20 ближайших к изменённому коду, остальные названы непрогнанными; прогон теста — не дольше 5 минут. Ступень, оборванная на позднем пакете, называет и выживших мутантов уже прогнанных пакетов.",
+        "en": "A new rung of the delegate ladder — mutants: faults are put one at a time into the lines the delegate changed, and a mutant that survives the delegate’s vitest tests, or a test already red before any mutant, sends the piece back to the default provider — even when the tests of another package did not run. The test is looked up in the package of its file (a package inside a fixture is passed over), so a monorepo with vitest inside a package is checked too; a repeated code line is faulted together with its neighbour, and files with CRLF line ends are checked like LF ones. With no vitest test, no vitest in the package, no mutant applied to the code, the tree busy with another run, or the task ended or queued over 30 minutes (one limit per delegate turn, the waits of all its packages together), the rung is noted as not run and the piece is not sent back. Delegates reaching the rung at once take turns; at most 20 mutant runs per piece: with over 20 tests, the 20 nearest to the changed code run and the rest are named as not run; each test run at most 5 minutes. A rung cut short on a later package names the surviving mutants of the packages already run too."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Второе ревью на другом CLI подчиняется полу класса: модель слабее автора поднимается, а ревьюер неизвестного класса или без нужной модели второе ревью пропускает с пометкой «cross-review» в разделе «Не проверено» — и тогда, когда CLI ревьюера закреплён. Модель ревьюера, заданная вручную, побеждает с одним предупреждением. Шаг вниз по окну лимита ревьюера ниже автора не опускает: такой шаг ждёт окна, а другой доступный маршрут предлагается кликом — сам шаг маршрут не меняет. Тот же клик есть и у шага, чей выбор уже стоит на нижней ступени маршрута, когда окно стало длинным. Ждущему ревью кликом предлагается только маршрут, на котором ревьюер не ниже автора: клик, после которого ревью упало бы без маршрута, не предлагается. То же правило у вопроса «потерян вход» на шаге ревью: перевод на другой CLI или модель ниже автора в нём не появляется. Переводы в этом вопросе берутся только из маршрутов, которые шаг может взять: маршрут вне маршрутов шага или чужой CLI без роли шага не предлагается.",
+        "en": "The second review on another CLI obeys the class floor: a model weaker than the author is raised, and a reviewer of unknown class or without a strong enough model skips the second review with a «cross-review» note in «Unverified» — also when the reviewer’s CLI is pinned. A reviewer model set by hand wins with one warning. A step down by the limit window never puts the reviewer below the author: such a step waits for the window, and another usable route is offered as a click — the step never switches by itself. The same click also comes with a step whose pick already sits on the route’s lowest rung when the window turns long. A waiting review is offered only a route on which the reviewer is not below the author: a click that would end the review with no route is not offered. The same rule holds for the «login lost» question on a review step: a move to another CLI or model below the author does not appear in it. The moves in that question come only from the routes the step can take: a route outside the step’s routes or another CLI without the step’s role is not offered."
+      },
+      "area": {
+        "ru": "Задачи ядра",
+        "en": "Core tasks"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Маршрут, снятый с настройки маршрутов ядра посреди задачи, следующий шаг больше не выбирает: шаг уходит на другой маршрут набора задачи, а если других нет — кончается отказом с причиной «not in the route registry», а не сбоем запуска сессии. Так же судятся команды смены модели и CLI (set-model, set-cli): модель или CLI, которые несёт только снятый маршрут, отказаны сразу на команде. Обязательный контур эти команды судят так же, как выбор маршрута шага: при недоступном шлюзе контура команда отказана с той же причиной, а принятая называет маршрут шлюза и модель, выбранную по тем же правилам, что у шага: потолок задачи, взятый из лестницы другого CLI, на этот CLI не переносится, а без названной модели берётся модель контура по умолчанию. Модели ревьюера и автора для предупреждения «ревьюер ниже автора» выбираются по тому же входу набора, что у шага: тот же набор маршрутов, роли провайдера по умолчанию, контур и лестницы моделей CLI; факты самого шага (строка роли, эскалация) в эту проверку не входят.",
+        "en": "A route removed from the core's route settings mid-task is no longer picked by the next step: the step moves to another route of the task's set, or, with none left, ends refused with the reason «not in the route registry» instead of a failed session start. The model and CLI commands (set-model, set-cli) are judged the same way: a model or CLI that only the removed route carries is refused at the command. These commands judge a required contour the way the step route choice does: with the contour gateway unavailable the command is refused with the same reason, and an accepted one names the gateway route and the model chosen by the same rules as for the step: a task ceiling taken from another CLI’s ladder is not carried over to this CLI, and with no model named the contour default model is used. The reviewer and author models for the «reviewer below author» warning are chosen from the same set input as the step: the same route set, default provider roles, contour and CLI model ladders; facts of the step itself (role row, escalation) are not part of this check."
+      }
+    },
+    {
+      "kind": "docs",
+      "text": {
+        "ru": "Справка «Ядро»: разделы «Несколько провайдеров (пилот)» и «Второе ревью на другом CLI» описывают строки ролей и их пометки («CLI не найден», «маршрута нет в ядре», «наличие CLI не проверено», «маршруты ядра не прочитаны»), предупреждение «Отдать некому», когда ядро заводит маршрут своей модели, Qwen Code, проверку мутантами с причинами непрогнанной ступени и пол класса второго ревьюера.",
+        "en": "The «Core» help: the sections «Several providers (pilot)» and «A second review on another CLI» describe the role rows and their marks («CLI not found», «no such route in the core», «CLI presence not checked», «core routes not read»), the «Nobody can take a piece» warning, when the core sets up the own model route, Qwen Code, the mutant check with the causes of a not-run rung and the second reviewer’s class floor."
+      },
+      "area": {
+        "ru": "Справка",
+        "en": "Help"
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "grants.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Строки ролей делегирования: Qwen Code не найден в PATH, своей модели в ядре нет — новые галочки закрыты, стоящую можно снять",
+        "en": "Delegation role rows: Qwen Code is missing from PATH and the core has no own model, so new ticks are closed while a set one can be cleared"
+      }
+    }
+  ]
+}

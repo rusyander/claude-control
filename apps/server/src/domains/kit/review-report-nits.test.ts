@@ -32,6 +32,7 @@ interface ReviewReport {
   scoreLines: (p: Parsed) => { itog: string; score: string };
   writeProblems: (text: string) => string[];
   shapeProblems: (text: string) => string[];
+  cleanClaims: (text: string) => string[];
 }
 
 const KIT = builtinKitDir();
@@ -44,7 +45,9 @@ const finding = (id: string, marks: string): string =>
   `- **Evidence (L1 — run):** \`src/a.ts:1\` — quoted line\n- **Status:** open\n`;
 const NIT =
   '- F-03 🟢 `data` says nothing — **Where:** `src/b.ts:3` · **Axis:** style · **Status:** open';
-const head = (ledger: string, coverage: string, green: number): string =>
+const ACCEPT =
+  '**Acceptance:** criteria 4 · met 3 · partly 1 · description 2 claims — true 1 · false 1';
+const head = (ledger: string, coverage: string, green: number, acceptance = ACCEPT): string =>
   [
     '# Review: MR !1 — base abc',
     '',
@@ -55,7 +58,7 @@ const head = (ledger: string, coverage: string, green: number): string =>
     '**Classes:** siblings — rg 0 · parity — 3 · hang — n/a · before gate — n/a · environment — n/a · contract — openapi.yaml:40',
     coverage,
     '**Passes:** promises — a · config — b · parse — c · registries — d · deviance — e · claims — f · history — g · attacker — h',
-    '**Acceptance:** criteria 4 · met 3 · partly 1',
+    acceptance,
     ledger,
     '**Taken on trust:** none',
     `**Summary:** 🔴 1 · 🟡 1 · 🟢 ${green} — blocking: F-01`,
@@ -130,6 +133,39 @@ describe('review-report набора: мелочь одной строкой (g8
   });
 });
 
+/**
+ * Ложное заявление описания MR — 🔴 (axis-2 §f). Строка приёмки обязана сосчитать заявления
+ * описания: счёт доказывает, что каждое пройдено, а не принято на веру.
+ */
+describe('review-report набора: приёмка считает заявления описания', () => {
+  const withAccept = (acceptance: string): string =>
+    report
+      .shapeProblems(doc().replace(ACCEPT, acceptance))
+      .filter((p) => p.includes('description'))
+      .join(' · ');
+
+  it('приёмка без счёта заявлений описания отклоняется с формой строки', () => {
+    expect(withAccept('**Acceptance:** criteria 4 · met 3 · partly 1')).toContain(
+      'counts no MR-description claims',
+    );
+  });
+
+  it('счёт заявлений или «description: none — что искали» проходит', () => {
+    expect(withAccept(ACCEPT)).toBe('');
+    expect(
+      withAccept(
+        '**Acceptance:** criteria 4 · met 4 · description: none — the MR has no description',
+      ),
+    ).toBe('');
+  });
+
+  it('приёмки нет вовсе — прежний отказ, без второго про описание', () => {
+    const all = report.shapeProblems(doc().replace(`${ACCEPT}\n`, '')).join(' · ');
+    expect(all).toContain('owes an "**Acceptance:**" line');
+    expect(all).not.toContain('counts no MR-description claims');
+  });
+});
+
 describe('review-report набора: раунды и оценка покрытия (g8 P6)', () => {
   const sp = (ledger: string, coverage: string): string =>
     report.shapeProblems(doc(ledger, coverage)).join(' · ');
@@ -160,5 +196,32 @@ describe('review-report набора: раунды и оценка покрыт�
     expect(
       report.parseReport(doc('**Ledger:** 86/86 files · lanes 2 · rounds 3 of 2')).coverageGap,
     ).toBe(false);
+  });
+});
+
+describe('review-report набора: заявление «чисто» при пробеле покрытия (cleanClaims)', () => {
+  const GAP = '**Ledger:** 86/86 files · lanes 2 · rounds 1 of 2';
+  const withLine = (...lines: string[]): string => `${doc(GAP)}\n${lines.join('\n')}\n`;
+
+  it('строка прозой «LGTM» при пробеле покрытия — отказ с формой строки', () => {
+    const got = report.cleanClaims(withLine('LGTM, nothing blocking here.'));
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain('clean verdict is not earned');
+  });
+
+  it('то же в огороженном блоке — вывод запуска, а не вердикт: отказа нет', () => {
+    const fenced = withLine('```', 'probe: approve-split LGTM no blocking findings', '```');
+    expect(report.cleanClaims(fenced)).toEqual([]);
+    // Ограда закрывается: строка после блока снова читается как проза.
+    const after = withLine('```', 'LGTM', '```', 'LGTM, ready to merge');
+    expect(report.cleanClaims(after)).toHaveLength(1);
+  });
+
+  it('имя в обратных кавычках — цитата, а не заявление', () => {
+    expect(report.cleanClaims(withLine('the `approve` split is covered'))).toEqual([]);
+  });
+
+  it('без пробела покрытия заявлять «чисто» можно', () => {
+    expect(report.cleanClaims(`${doc()}\nLGTM\n`)).toEqual([]);
   });
 });

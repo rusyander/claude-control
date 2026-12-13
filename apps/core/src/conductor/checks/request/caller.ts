@@ -5,7 +5,7 @@ import type {
   CheckRequest,
 } from '@agentdeck/contracts/core/records';
 import { argvFor } from '../../../verifier/run/argv.ts';
-import { parseFailing, passingOf } from '../../../verifier/run/failing.ts';
+import { outputKind, parseFailing, passingOf } from '../../../verifier/run/failing.ts';
 import type { RunResult } from '../../../verifier/run/run.types.ts';
 import type { CallerResult } from '../checks.types.ts';
 import { beatMsOf, cwdOutside, judge, notRun, quietBeat } from './helpers.ts';
@@ -134,8 +134,8 @@ export async function finish(
       logBytes: Buffer.byteLength(result.log),
       truncated: result.truncated === true,
       failing:
-        end === 'exit' && result.exit !== 0 ? parseFailing(p.entry.filter?.kind, result.log) : [],
-      ...passingOf(end, p.entry.filter?.kind, result.log),
+        end === 'exit' && result.exit !== 0 ? parseFailing(outputKind(p.entry), result.log) : [],
+      ...passingOf(end, outputKind(p.entry), result.log),
       standEpoch: epochAfter,
       standMoved: p.epochBefore !== null && epochAfter !== null && p.epochBefore !== epochAfter,
       temp: { removed: true },

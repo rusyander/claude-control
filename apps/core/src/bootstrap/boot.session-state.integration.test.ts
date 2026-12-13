@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { SessionStateDoc } from '@agentdeck/contracts/core/user-layer';
 import { claudeRunFacts } from '@agentdeck/providers/claude';
+import { deadPortUrl } from '../__fixtures__/dead-port.ts';
 import { liveRoot } from '../adapters/conformance/__fixtures__/live.ts';
 import {
   fixturePath,
@@ -129,12 +130,14 @@ describe('boot: road launch snapshot (state.json) on a booted core', () => {
     await core.stop();
     booted.splice(booted.indexOf(core), 1);
 
-    // Ядра больше нет: та же команда из окружения сессии берёт снимок запуска.
-    const whole = await sessionShell(`${AGENTDECK_COMMAND} state`, env);
+    // Ядра больше нет: та же команда из окружения сессии берёт снимок запуска. Адрес ядра —
+    // мёртвый порт, а не бывший: освобождённый порт ОС отдаёт серверу соседнего файла.
+    const gone = { ...env, [CORE_VARS.coreUrl]: await deadPortUrl() };
+    const whole = await sessionShell(`${AGENTDECK_COMMAND} state`, gone);
     expect(whole.code, whole.err).toBe(0);
     expect(JSON.parse(whole.out)).toEqual(snap);
     expect(whole.err).toContain('core unreachable');
-    const field = await sessionShell(`${AGENTDECK_COMMAND} state --field step.id`, env);
+    const field = await sessionShell(`${AGENTDECK_COMMAND} state --field step.id`, gone);
     expect([field.code, field.out.trim()]).toEqual([0, start.stepId]);
     for (const out of [whole.out, whole.err, field.out, field.err])
       expect(out).not.toContain(token);

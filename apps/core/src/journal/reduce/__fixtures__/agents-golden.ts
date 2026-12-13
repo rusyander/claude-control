@@ -101,7 +101,12 @@ const event = (
   },
 });
 
-const spawned = (ids: GoldenIds, toolUseId: string, model: string | null): GoldenRow => ({
+const spawned = (
+  ids: GoldenIds,
+  toolUseId: string,
+  model: string | null,
+  label?: string,
+): GoldenRow => ({
   kind: 'agent.spawned',
   sessionId: ids.sessionId,
   data: {
@@ -116,6 +121,7 @@ const spawned = (ids: GoldenIds, toolUseId: string, model: string | null): Golde
     background: false,
     depth: 1,
     briefExcerpt: `Brief of ${toolUseId}`,
+    ...(label ? { label } : {}),
   },
 });
 
@@ -149,7 +155,7 @@ export function agentsGoldenRows(ids: GoldenIds): GoldenRow[] {
       200_000,
     ),
     started(ids, SUB, 'Agent', 'Find the config'),
-    spawned(ids, SUB, 'sonnet'),
+    spawned(ids, SUB, 'sonnet', 'deep-review r1 lane Z1'),
     started(ids, 'toolu_grep', 'Grep', 'config/', SUB),
     event(ids, 'toolu_grep', 'Grep', 'read', 'config/', SUB),
     usageRow(ids, 'm-2', { input: 400, cacheRead: 9000, cacheWrite: 0, output: 100 }, SUB),
@@ -245,6 +251,7 @@ export function agentsGoldenTree(ids: GoldenIds, sessionModel = 'model-a'): Time
       spend: { tokens: 500, windowShare: null },
       counts: counts({ toolCalls: 1, files: 1 }),
       briefExcerpt: `Brief of ${SUB}`,
+      label: 'deep-review r1 lane Z1',
       returnExcerpt: 'Found the config',
     },
     {

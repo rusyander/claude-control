@@ -21,6 +21,11 @@ const registry = readFileSync(
   'utf8',
 );
 const TOPICS = [...new Set([...registry.matchAll(/\bid:\s*'([^']+)'/g)].map((match) => match[1]))];
+/** `help.common.back` английского словаря справки — читается из исходника, не переписывается. */
+const HELP_BACK_EN = /\bback:\s*'([^']+)'/.exec(
+  readFileSync(join(REPO, 'apps/web/src/shared/config/i18n/help/en.ts'), 'utf8'),
+)?.[1];
+if (!HELP_BACK_EN) throw new Error('help/en.ts: не найден help.common.back');
 const CYRILLIC = /[А-Яа-яЁё]+(?:[\s,.:;«»-]+[А-Яа-яЁё]+)*/g;
 /**
  * Слова синтаксиса, который панель разбирает буквально: заголовок правила в
@@ -53,10 +58,18 @@ await runOnStand({ label: 'help-english', settings: { language: 'en' } }, async 
       // документ читался наполовину русским. Признак, что словарь применён, —
       // боковая панель без кириллицы; не дождались — это отдельный провал, а не
       // повод читать документ.
+      // Словарь справки — третий чанк: лоадер /help грузит его по языку на момент
+      // входа, а это русский, пока настройки стенда не переключили панель на
+      // английский; английская справка дотягивается уже после (`useHelpDictionary`).
+      // Боковая панель английская, а документ ещё русский — так «commands» и
+      // «platform» краснели под нагрузкой (20.11). Признак второго словаря —
+      // ссылка «All sections» (`help.common.back`) в самом документе.
       const applied = await page
         .waitForFunction(
-          () => !/[А-Яа-яЁё]/.test(document.querySelector('nav')?.innerText ?? 'н'),
-          null,
+          (back) =>
+            !/[А-Яа-яЁё]/.test(document.querySelector('nav')?.innerText ?? 'н') &&
+            (document.querySelector('main')?.innerText ?? '').includes(back),
+          HELP_BACK_EN,
           { timeout: 30_000 },
         )
         .then(
@@ -66,7 +79,7 @@ await runOnStand({ label: 'help-english', settings: { language: 'en' } }, async 
       check(
         `${topic}: английский словарь применился`,
         applied,
-        'боковая панель осталась русской 30 с',
+        'за 30 с боковая панель или документ не перешли на английский словарь',
       );
       // Язык не применился — дальше каждая тема ждала бы те же 30 с впустую.
       if (!applied) break;

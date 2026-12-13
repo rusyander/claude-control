@@ -427,7 +427,7 @@ export function checkRequestPage({
   const questions = tableRows(section(doc, 'Что непонятно'));
   const known = new Set(registry.map((entry) => entry.id));
 
-  // Абзацы письма переносит prettier, и фраза живёт через перенос строки —
+  // Абзацы письма переносит форматтер, и фраза живёт через перенос строки —
   // сверяем по тексту без них: перенос меняет вёрстку, а не сказанное.
   const flat = doc.replace(/\s+/g, ' ');
   for (const line of stance) {

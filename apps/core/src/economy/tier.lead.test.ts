@@ -1,4 +1,4 @@
-import type { LearnedRaise } from '@agentdeck/contracts/core/economy';
+import type { LearnedRaise, LearnedRaiseQuery } from '@agentdeck/contracts/core/economy';
 import { describe, expect, it } from 'vitest';
 import { decideTier } from './tier.ts';
 import type { AllowedRoute, TierEscalation, TierInput, TierLadder } from './tier.types.ts';
@@ -109,6 +109,34 @@ describe('stage 11 tier: role rows, effort clamp, Fable never auto, escalation',
       }),
     );
     expect(got.ok && got.model).not.toBe('fable');
+  });
+
+  it('the learned raise query carries the delegation difficulty, and none without a delegation decision', () => {
+    const queries: LearnedRaiseQuery[] = [];
+    const base = input({
+      project: 'r1',
+      stepModel: { tier: 'ceiling', effort: 'medium' },
+      roleRow: { row: { tier: 'lower-if-mechanical', effort: 'medium' }, source: 'profile' },
+      role: 'mechanical',
+      learnedRaise: (q) => {
+        queries.push(q);
+        return null;
+      },
+    });
+    decideTier({
+      ...base,
+      delegation: {
+        verdict: 'keep',
+        difficulty: 'hard',
+        floor: 'frontier',
+        reasons: [],
+        signals: {},
+      },
+    });
+    decideTier(base);
+    expect(queries).toHaveLength(2);
+    expect(queries[0]).toMatchObject({ difficulty: 'hard' });
+    expect(queries[1]).not.toHaveProperty('difficulty');
   });
 
   it('escalation: exactly one rung up — effort first, then the next model at the role effort', () => {

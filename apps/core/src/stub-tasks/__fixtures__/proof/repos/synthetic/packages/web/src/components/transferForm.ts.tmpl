@@ -1,0 +1,34 @@
+import type { Account } from '@ledgerly/core-lib';
+import { escapeHtml } from '../escape.ts';
+import { translate, type Locale } from '../i18n/index.ts';
+
+function options(accounts: readonly Account[]): string {
+  return accounts
+    .filter((a) => !a.archived)
+    .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`)
+    .join('');
+}
+
+export function transferForm(accounts: readonly Account[], locale: Locale, error: string | null): string {
+  const tr = (key: Parameters<typeof translate>[1]) => translate(locale, key);
+  const errorLine = error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : '';
+  return [
+    `<form class="transfer" data-testid="transfer-form">`,
+    `<h2>${tr('transfer.heading')}</h2>`,
+    `<label>${tr('transfer.from')} <select name="from">${options(accounts)}</select></label>`,
+    `<label>${tr('transfer.to')} <select name="to">${options(accounts)}</select></label>`,
+    `<label>${tr('transfer.amount')} <input name="amount" inputmode="decimal" required /></label>`,
+    `<label>${tr('transfer.memo')} <input name="memo" maxlength="140" /></label>`,
+    errorLine,
+    `<button type="submit">${tr('transfer.submit')}</button>`,
+    `</form>`,
+  ].join('');
+}
+
+/** Form fields → amount in minor units; `null` when the amount is not a decimal with ≤ 2 places. */
+export function readAmount(text: string): number | null {
+  // TODO(proof:web-form-validation): accept a comma as the decimal separator for the ru locale.
+  const match = /^\s*(\d+)(?:\.(\d{1,2}))?\s*$/.exec(text);
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}

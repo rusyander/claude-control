@@ -14,6 +14,7 @@
  * ключ доступа от названия проверки не отличается.
  */
 
+import { clip } from '../../../lib/clip.ts';
 import type { DriverStatusRow, DriverViolationName } from '../drivers/driver.types.ts';
 import { hopText as serverText } from '../texts.ts';
 
@@ -138,7 +139,7 @@ function labelOf(value: string): string {
     .replace(/\p{C}+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return flat.length > LABEL_MAX ? `${flat.slice(0, LABEL_MAX)}…` : flat;
+  return clip(flat, LABEL_MAX);
 }
 
 /** Названия сработавших проверок из тела контура. Текста запроса здесь нет. */
@@ -243,7 +244,7 @@ function modelName(model: string | undefined): string {
     .replace(/\s+/g, ' ')
     .trim();
   if (!value) return '';
-  return value.length > 64 ? `${value.slice(0, 64)}…` : value;
+  return clip(value, 64);
 }
 
 /** «через 12 с» — если контур сказал, когда повторять; иначе текст как есть. */

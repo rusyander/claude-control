@@ -149,16 +149,35 @@ function parseAmount(cell: string): number | undefined {
  * Ячейка с названием модели → идентификатор, подпись и срок действия цены.
  *
  * В прайсе это, например: `Claude Opus 4.1 ([deprecated](/docs/…))` или
- * `Claude Sonnet 5 [through August 31, 2026](…)` — у Sonnet 5 две строки,
- * вводная и последующая, и различить их можно только по этой приписке.
+ * `Claude Sonnet 5 [through August 31, 2026](…)` — так страница писала
+ * объявленную смену цены Sonnet 5 (потом отменённую): две строки, различимые
+ * только по этой приписке. Механизм остался для следующих таких смен.
+ *
+ * Ступень по размеру запроса пишется в скобках: `Claude Haiku 5.5 (for prompts
+ * up to 100,000 tokens)` и `(… over 100,000 tokens)`. Её читаем ДО того, как
+ * скобки срезаются: без неё обе строки получали один id, и дорогая не
+ * выбиралась никогда.
  */
 export function parseModelCell(
   cell: string,
-): Pick<PricingEntry, 'id' | 'label' | 'from' | 'until'> | undefined {
+):
+  | Pick<PricingEntry, 'id' | 'label' | 'from' | 'until' | 'promptUpTo' | 'promptAbove'>
+  | undefined {
   // Ссылки схлопываем в их текст: срок действия написан именно текстом ссылки.
   let text = cell.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+
+  const upTo = /\bup\s+to\s+([\d,]+)\s+tokens\b/i.exec(text);
+  const above = /\bover\s+([\d,]+)\s+tokens\b/i.exec(text);
+  const promptUpTo = upTo ? tokenCount(upTo[1]!) : undefined;
+  const promptAbove = above ? tokenCount(above[1]!) : undefined;
+
   // Скобочные пометки («deprecated», «limited availability») к цене не относятся.
-  text = text.replace(/\([^)]*\)/g, '').trim();
+  // Срезаем от внутренних к внешним: пометка бывает со скобками внутри
+  // («retired, except on … Google Cloud (Google managed) and Bedrock»), и
+  // однопроходная замена оставляла хвост «and Bedrock)» в имени — id строки
+  // переставал совпадать с именем модели в транскрипте.
+  while (/\([^()]*\)/.test(text)) text = text.replace(/\([^()]*\)/g, '');
+  text = text.trim();
 
   let from: string | undefined;
   let until: string | undefined;
@@ -183,7 +202,20 @@ export function parseModelCell(
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
-  return { id, label, from, until };
+  return {
+    id,
+    label,
+    from,
+    until,
+    ...(promptUpTo !== undefined && { promptUpTo }),
+    ...(promptAbove !== undefined && { promptAbove }),
+  };
+}
+
+/** `100,000` → 100000. Не число — ступень не ставим. */
+function tokenCount(raw: string): number | undefined {
+  const value = Number(raw.replace(/,/g, ''));
+  return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 /**

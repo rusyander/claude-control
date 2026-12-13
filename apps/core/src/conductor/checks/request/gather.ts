@@ -10,6 +10,7 @@ import { absentRecordDraft, type RecordStore } from '../../../verifier/store/ind
 import { matchRequest } from '../match.ts';
 import { checkWindow, EMPTY_REGISTRY, why } from './helpers.ts';
 import type { Gathered, ServiceState } from './request.types.ts';
+import { deadlineFor } from './run-once.ts';
 
 /** Чтения до решения (реестр → запись → ключ → записи ключа и «в полёте») и ответы по записям. */
 
@@ -36,21 +37,34 @@ export async function gather(
       selection,
     });
   }
+  // «В полёте» читается ДО записей ключа: прогон пишет запись раньше, чем снимает ключ, поэтому
+  // «держателя нет» здесь значит «его запись уже видна» скану ниже. Обратный порядок с ожиданием
+  // между чтениями (`scanAsync` ждёт git) терял прогон, кончившийся в паузе: старые записи без
+  // держателя давали второй запуск того же ключа (P68).
+  const flight =
+    'value' in key && !lockTimeout ? deps.queue.inflight(req.project, key.value.key) : null;
   const records: Fact<CheckRecord[]> = !('value' in store)
     ? { unknown: `store: ${why(store)}` }
     : 'value' in key
-      ? (() => {
-          const scan = store.value.scan(key.value.key);
+      ? await (async () => {
+          // Без ожидания git на цикле ядра, где вид хранилища это умеет (свежесть копии, F-68).
+          const scan = store.value.scanAsync
+            ? await store.value.scanAsync(key.value.key)
+            : store.value.scan(key.value.key);
           return 'value' in scan ? { value: scan.value.records } : scan;
         })()
       : { unknown: 'key not read' };
-  const flight =
-    'value' in key && !lockTimeout ? deps.queue.inflight(req.project, key.value.key) : null;
   const quarantine = deps.quarantine?.(req);
   const blockers: Unmet[] = [...((await deps.blockers?.(req)) ?? [])];
   // Вся копия (`.`) изменённой считается всегда: какие пути вне единиц тронуты, вход не знает.
   const changedUnits =
     match.kind !== 'absent' && match.unit === '.' ? ['.'] : [...req.changedUnits];
+  const inflight = flight && 'value' in flight && flight.value ? flight.value : null;
+  // (f) Срок держателя — тот же, что `runOnce` дал его прогону: история проверки и единицы.
+  const holderDeadlineMs =
+    inflight && match.kind !== 'absent'
+      ? deadlineFor({ records, store }, match.entry, match.unit)
+      : undefined;
   return {
     store,
     registry,
@@ -66,11 +80,13 @@ export async function gather(
       blockers,
       key: 'value' in key ? { value: key.value.key } : key,
       records,
-      inflight: flight && 'value' in flight && flight.value ? flight.value : null,
+      inflight,
+      ...(holderDeadlineMs !== undefined ? { holderDeadlineMs } : {}),
       phase: req.phase,
       changedUnits,
       window: checkWindow(deps.window?.(req) ?? [], req.phase),
       fresh: deps.fresh?.(req) ?? null,
+      ...(req.retry ? { retry: req.retry } : {}),
       quarantined: quarantine && 'value' in quarantine ? quarantine.value.map((q) => q.test) : [],
     },
   };

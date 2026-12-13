@@ -65,6 +65,12 @@ export function siblingValue(
   at: number,
   key: string,
 ): string | undefined {
+  const j = siblingLine(lines, at, key);
+  return j === undefined ? undefined : scalar(keyLine(lines[j] as string)?.rest ?? '');
+}
+
+/** Строка соседнего ключа того же отображения (того же шага) — или `undefined`. */
+export function siblingLine(lines: readonly string[], at: number, key: string): number | undefined {
   const self = keyLine(lines[at] as string);
   if (!self) return undefined;
   const K = self.keyIndent;
@@ -80,7 +86,7 @@ export function siblingValue(
   if (!self.dash)
     for (let j = at - 1; j >= 0; j -= 1) {
       const s = same(j);
-      if (s === 'hit') return scalar(keyLine(lines[j] as string)?.rest ?? '');
+      if (s === 'hit') return j;
       if (s === 'stop') break;
       // Начало элемента списка — начало шага: выше уже другой шаг.
       if (keyLine(lines[j] as string)?.dash && keyLine(lines[j] as string)?.keyIndent === K) break;
@@ -89,10 +95,52 @@ export function siblingValue(
     const k = keyLine(lines[j] as string);
     if (k?.dash && k.keyIndent === K) break;
     const s = same(j);
-    if (s === 'hit') return scalar(k?.rest ?? '');
+    if (s === 'hit') return j;
     if (s === 'stop') break;
   }
   return undefined;
+}
+
+/**
+ * Отображение `ключ: скаляр` под ключом строки `at` (`env:` блоком ниже или `{ A: 1, B: x }` в
+ * строке). Значение-блок (`|`, `>`), вложенное отображение, непонятная пара — в `unread` по имени
+ * (или `(mapping)`, если не разобрано целиком): угадывать значение хуже, чем его не задать.
+ */
+export function mappingBelow(
+  lines: readonly string[],
+  at: number,
+): { values: Record<string, string>; unread: string[] } {
+  const self = keyLine(lines[at] as string);
+  const values: Record<string, string> = {};
+  const unread: string[] = [];
+  if (!self) return { values, unread: ['(mapping)'] };
+  const inline = self.rest.replace(/\s+#.*$/, '').trim();
+  if (inline !== '') {
+    if (!inline.startsWith('{') || !inline.endsWith('}') || /["'][^"']*,/.test(inline))
+      return { values, unread: ['(mapping)'] };
+    for (const pair of inline.slice(1, -1).split(',')) {
+      if (pair.trim() === '') continue;
+      const k = keyLine(pair.trim());
+      if (!k || k.rest.trim() === '') return { values: {}, unread: ['(mapping)'] };
+      values[k.key] = scalar(k.rest);
+    }
+    return { values, unread };
+  }
+  let childIndent = -1;
+  for (let j = at + 1; j < lines.length; j += 1) {
+    const line = lines[j] as string;
+    if (line.trim() === '' || line.trim().startsWith('#')) continue;
+    const ind = indentOf(line);
+    if (ind <= self.keyIndent) break;
+    if (childIndent < 0) childIndent = ind;
+    if (ind > childIndent) continue;
+    const k = keyLine(line);
+    if (!k || k.dash) return { values: {}, unread: ['(mapping)'] };
+    const raw = k.rest.replace(/\s+#.*$/, '').trim();
+    if (raw === '' || /^[|>][-+]?$/.test(raw)) unread.push(k.key);
+    else values[k.key] = scalar(k.rest);
+  }
+  return { values, unread };
 }
 
 /** Значение ключа: в строке или блоком `|` / `>` ниже; список `- …` (элементы и блоки `- |`). */

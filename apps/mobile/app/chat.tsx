@@ -16,6 +16,7 @@ import { useT } from '../src/shared/config/i18n';
 import { useConnection, isConfigured } from '../src/shared/api/connection';
 import { serverMessage } from '../src/shared/api/server-message';
 import { runErrorText } from '../src/shared/lib/runs/error-text';
+import { queuedLabel } from '../src/shared/lib/runs/queuedLabel';
 import { useWorkspace, newChatId, openChat } from '../src/shared/lib/workspace';
 import {
   cancelQueued,
@@ -429,7 +430,7 @@ export default function ChatScreen() {
             ))}
             {run.queued.map((item) => (
               <Pressable key={item.id} onPress={() => cancelQueued(runKey, item.id)}>
-                <Mono numberOfLines={1}>{t.chat.queued(item.prompt)}</Mono>
+                <Mono numberOfLines={1}>{queuedLabel(t, item)}</Mono>
               </Pressable>
             ))}
           </View>

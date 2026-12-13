@@ -9,6 +9,9 @@
 //   node review-merge.mjs merge --dir <review dir> [--plan <plan.json>] [--max-per-prover 6] [--max-nits 40]
 //       lane-*.md → merged.md + merged.json + prove-<k>.prompt.md (non-🟢, by directory) + prove-nits.prompt.md
 //       (every 🟢, cite-only); prints one spawn stub per brief (description `deep-review verify prove-<k>`).
+//   node review-merge.mjs merge-prompt --dir <review dir> [--plan <plan.json>]
+//       breadth preset: the same merged.md/merged.json, but ONE merge brief (prove-merge.prompt.md) over every
+//       cluster instead of the prover round, plus header.md — the skeleton's fill-only lines as blanks.
 //   node review-merge.mjs assemble --dir <review dir> --plan <plan.json> --out <report.agent.md>
 //       [--fill <header.md>] [--tier T2] [--title "<what>"] [prover outputs… | default <dir>/prove-*.out.md]
 //       skeleton (review-plan.mjs, as a process) + the provers' blocks renumbered F-01… by severity + kills as
@@ -32,6 +35,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseReport, scoreLines, writeProblems } from '../hooks/lib/review-report.mjs';
+import { SEV_SCALE } from './lib/severity.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PLAN_TOOL = process.env.REVIEW_PLAN_TOOL || path.join(HERE, 'review-plan.mjs');
@@ -603,7 +607,8 @@ const LADDER = [
   '- A decided cluster goes into the deliverable at once (Write first, Edit after) — the file is your memory, not the context.',
   '',
   '## Kill rule',
-  'A candidate dies ONLY when its defence is shown at `file:line` on every path the thesis spans. A name, a comment, an empty grep or "probably handled" kills nothing — it stays, as ❓. Severity follows your evidence alone: the lanes\' guesses and their agreement are not evidence (the merge kept the highest guess, never raised it).',
+  'A candidate dies ONLY when its defence is shown at `file:line` on every path the thesis spans. A name, a comment, an empty grep or "probably handled" kills nothing — it stays, as ❓. Severity follows your evidence alone: the lanes\' guesses and their agreement are not evidence (the merge kept the highest guess, never raised it). Re-rate every surviving cluster on the scale below from what your proof shows the code does — a lane\'s label is a first guess that runs low as often as high (one reader rated a whole run a step low), so raise it as readily as you lower it.',
+  SEV_SCALE,
 ];
 
 const FBLOCK = [
@@ -626,6 +631,7 @@ const FBLOCK = [
   'Per killed cluster, one line: `✗ Mxx — refuted: <file:line on every path> — <why the thesis fails>`.',
   'An `also (Mxx.N …)` line is a second thesis at the same site: prove it on its own and answer it as `Mxx.N` (block or ✗), or fold it into Mxx when it is the same defect.',
   'Every cluster of this brief appears exactly once: a block or a ✗ line. Nothing else in the file.',
+  "The author reads this: no local paths, no scratch, clone, worktree or lane words, no rung labels outside the Evidence field, no other finding's number. A probe is described by what it does; its result stays verbatim.",
 ];
 
 const NITBLOCK = [
@@ -633,6 +639,20 @@ const NITBLOCK = [
   '`- Mxx 🟢 <thesis> — **Where:** `file:line` · **Axis:** <correctness|frame|style> · **Status:** open`',
   'or `✗ Mxx — refuted: <file:line> — <why>` when the cited line at head does not say what the thesis claims.',
   'Every cluster of this brief appears exactly once. Nothing else in the file.',
+];
+
+/** A kit tool beside this one, forward slashes: provers paste it into a shell. */
+const toolPath = (name) => path.join(HERE, name).replace(/\\/g, '/');
+
+/** What a prover that runs things needs: probes broke each other in one clone, and stray runs outlived their prover. */
+const probeRules = (p, name) => [
+  ...(p.scratch?.dir
+    ? [
+        `A probe inside a package goes to your own copy: \`node "${toolPath('review-plan.mjs')}" worktree --scratch "${String(p.scratch.dir).replace(/\\/g, '/')}" --name ${name}\` prints its path. Delete nothing outside it; never stash, commit, checkout or reset in the shared clone.`,
+      ]
+    : []),
+  'A run stays in the foreground under `timeout 280 <command>`: no `&`, no `nohup`, no background process left behind. A process you must stop you stop by the PID you started, no wildcard kill and no kill by name: other provers run beside you. A run that does not fit is a ❓ with its command, never a guess.',
+  ...(p.toolchain ?? []),
 ];
 
 function briefHead(p, dir, name, out, extra) {
@@ -705,6 +725,7 @@ export function brief(p, dir, name, list, { nit = false } = {}) {
     : [
         '',
         `Clusters below: ${list.map((c) => c.id).join(', ')}. Prove each one — they are independent; a lane hint is a lead, not evidence.`,
+        ...probeRules(p, name),
       ];
   const head = briefHead(p, dir, name, out, extra).join('\n');
   const tail = ['', ...(nit ? NITBLOCK : [...LADDER, '', ...FBLOCK]), ''].join('\n');
@@ -715,6 +736,80 @@ export function brief(p, dir, name, list, { nit = false } = {}) {
   let text = compose();
   // Bytes, not chars: Cyrillic is 2 bytes. Shrink until it fits or the floor is reached.
   for (let i = 0; i < 8 && Buffer.byteLength(text, 'utf8') > BRIEF_TARGET; i++) {
+    room = Math.floor(room * 0.75);
+    text = compose();
+  }
+  return { file: path.join(dir, `${name}.prompt.md`), out, text };
+}
+
+// The header lines and sections no tool computes (SKILL §7): `merge-prompt` writes them as blanks for the merge
+// agent; the computed ones (Ledger, Passes, Classes, Dropped, Summary, Score) stay out, or a blank would override them.
+const FILL_KEYS = [
+  'Base',
+  'Tier',
+  'Radius',
+  'Coverage',
+  'Acceptance',
+  'Verified',
+  'Live',
+  'Taken on trust',
+];
+const FILL_SECTIONS = ['What was checked', 'Verdict on the stated', 'Out of scope', 'Done well'];
+export const MERGE_TARGET = 18000;
+
+/** `header.md` for the breadth merge agent: the skeleton's fill-only lines and sections, blanks kept. */
+export function fillSkeleton(skeletonText) {
+  const out = [];
+  let keep = false;
+  for (const l of String(skeletonText).replace(/\r/g, '').split('\n')) {
+    const k = l.match(/^\*\*([^*:]+):\*\*/)?.[1]?.trim();
+    const s = l.match(/^##\s+(.+?)\s*$/)?.[1];
+    if (s) keep = FILL_SECTIONS.includes(s);
+    if ((k && !s && FILL_KEYS.includes(k)) || (s && keep))
+      out.push(l, ...(s ? ['', '⟨fill in⟩', ''] : []));
+  }
+  return out.join('\n') + '\n';
+}
+
+/**
+ * `--preset breadth`: ONE merge agent instead of the prover round. Lanes proved their own 🔴/🟡; it re-proves
+ * every 🔴, confirms the cited lines of 🟡/❓, folds duplicates, cites the 🟢, and fills header.md. Why: a
+ * hand-briefed merger wrote cards the publish guard refused and fought the report hook (≈200k tokens); this
+ * brief carries the F-block shape assemble needs and the header blanks.
+ */
+export function mergeBrief(p, dir, clusters, headerFile) {
+  const name = 'prove-merge';
+  const out = path.join(dir, `${name}.out.md`);
+  const main = clusters.filter((c) => c.sev !== '🟢');
+  const nits = clusters.filter((c) => c.sev === '🟢');
+  const extra = [
+    '',
+    `Breadth review — you are the only agent after the lanes; no prover round ran. Every cluster below (${clusters.length}) gets exactly one answer.`,
+    "- 🔴: re-prove by the ladder — the lane's proof (hint) is a lead, not evidence.",
+    "- 🟡 / ❓: open the cited line(s) at head; the lane's proof holds when it cites `file:line` on every path or quotes a run → block; otherwise ❓ with the open question.",
+    '- Two clusters that are one defect: one block, the other `✗ Mxx — refuted: duplicate of Myy — <file:line>`.',
+    '- 🟢: cite-only, one line each (format at the end).',
+    `Then fill every ⟨fill…⟩ in ${headerFile} with Edit, in English: Coverage from the lanes' ledgers (deep and breadth zones named, ending "breadth mode: every file outside the deep circle read by one agent"); Acceptance with the SPEC lane's claims count (description N claims — true · partly · false · uncheckable); Tier and Radius from the plan; "Verdict on the stated" from the SPEC lane's claims table. Leave every other line alone — the tool computes them.`,
+    ...probeRules(p, name),
+  ];
+  const head = briefHead(p, dir, name, out, extra).join('\n');
+  const tail = [
+    '',
+    ...LADDER,
+    '',
+    ...FBLOCK.filter((l) => !l.startsWith('Every cluster of this brief')),
+    '',
+    '🟢 lines: `- Mxx 🟢 <thesis> — **Where:** `file:line` · **Axis:** <correctness|frame|style> · **Status:** open`, or a ✗ line.',
+    'Every cluster of this brief appears exactly once: a block, a 🟢 line or a ✗ line. Nothing else in the file.',
+    '',
+  ].join('\n');
+  let room = MERGE_TARGET - Buffer.byteLength(head + tail, 'utf8') - 128;
+  const compose = () => {
+    const nitRoom = Math.floor(room * (nits.length / Math.max(1, clusters.length)) * 0.6);
+    return `${head}\n## Clusters\n\n${clusterEntries(main, room - nitRoom, false).join('\n\n')}${nits.length ? `\n\n## 🟢\n\n${clusterEntries(nits, nitRoom, true).join('\n')}` : ''}\n${tail}`;
+  };
+  let text = compose();
+  for (let i = 0; i < 8 && Buffer.byteLength(text, 'utf8') > MERGE_TARGET; i++) {
     room = Math.floor(room * 0.75);
     text = compose();
   }
@@ -818,6 +913,34 @@ export function merge(dir, o = {}) {
   // 6: cost per cluster is U-shaped. Measured: an 8-cluster prover ran 67 turns, 4.98M tokens, 44 min
   // (every turn carries every earlier cluster's probes). Bench, same 10 clusters: 5+5 → 2.91M / 7.1 min,
   // 4+3+3 → 3.58M / 6.7 min — a spawn's own base context outweighs the shorter tail.
+  if (o.single) {
+    // Breadth: one merge brief over every cluster, and the header blanks it fills (an existing header.md stays).
+    const headerFile = path.join(dir, 'header.md');
+    if (!existsSync(headerFile)) {
+      const sk = spawnSync(
+        process.execPath,
+        [PLAN_TOOL, 'skeleton', '--plan', planFile, ...files],
+        {
+          encoding: 'utf8',
+        },
+      );
+      if (sk.status !== 0)
+        throw new Error(`review-plan skeleton failed: ${sk.stderr || sk.stdout}`);
+      writeFileSync(headerFile, fillSkeleton(sk.stdout));
+    }
+    const b = { ...mergeBrief(p, dir, clusters, headerFile), ids: clusters.map((c) => c.id) };
+    writeFileSync(path.join(dir, 'merged.md'), mergedMd(p, dir, clusters, perLane, unparsed));
+    writeFileSync(
+      path.join(dir, 'merged.json'),
+      JSON.stringify(
+        { planFile, clusters, briefs: [{ file: b.file, out: b.out, ids: b.ids }] },
+        null,
+        1,
+      ),
+    );
+    writeFileSync(b.file, b.text);
+    return { raw: all.length, clusters, briefs: [b], unparsed, perLane, headerFile };
+  }
   const max = Math.max(1, +(o['max-per-prover'] ?? 6));
   const groups = proverGroups(clusters, max);
   const nits = clusters.filter((c) => c.sev === '🟢');
@@ -982,6 +1105,9 @@ export const CLASS_KEYS = [
   ['environment', 'environment'],
   ['contract', 'contract'],
 ];
+// `# Lane A r2 passes — c003` (review-plan catch-up): that file answers for lane-round A r2.
+const CATCH_UP_HEAD =
+  /^#{1,3}[ \t]*Lane[ \t]+[A-Z]\d?\b[ \t]*(?:r\d+[ \t]+|rerun[ \t]+)?passes\b/im;
 const PASS_ROW = /^\s*[-*]\s+[*_`]*(\p{L}[\p{L} -]*?)[*_`]*\s*(?::|—|–)\s*(.+)$/u;
 
 /** `## Passes` of one lane file → Map(key lowercased → answer); lane or report keys, first answer wins. */
@@ -1024,6 +1150,13 @@ export function laneLabel(text, fileName = 'lane.md') {
  */
 export function passLines(lanes, rename = (_, s) => s) {
   const per = lanes.map((l) => ({ label: l.label, ans: parsePasses(l.text) }));
+  // A catch-up's answer replaces the line its lane-round gave up on: the report would otherwise print both.
+  lanes.forEach((l, i) => {
+    if (!CATCH_UP_HEAD.test(l.text)) return;
+    for (const other of per)
+      if (other !== per[i] && other.label === l.label)
+        for (const key of per[i].ans.keys()) other.ans.delete(key);
+  });
   const build = (title, keys) => {
     let any = false;
     const parts = keys.map(([key, name]) => {
@@ -1198,10 +1331,12 @@ export function assemble(o) {
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const o = args(rest);
-  if (cmd === 'merge') {
-    if (!o.dir || o.dir === true) throw new Error('merge needs --dir <review dir>');
+  if (cmd === 'merge' || cmd === 'merge-prompt') {
+    if (!o.dir || o.dir === true) throw new Error(`${cmd} needs --dir <review dir>`);
     const dir = path.resolve(String(o.dir));
-    const r = merge(dir, o);
+    const r = merge(dir, { ...o, single: cmd === 'merge-prompt' });
+    if (r.headerFile)
+      console.log(`→ ${r.headerFile} (the merge agent fills its blanks; assemble --fill reads it)`);
     const by = SEV_ORDER.map((s) => `${s} ${r.clusters.filter((c) => c.sev === s).length}`).join(
       ' · ',
     );
@@ -1215,17 +1350,22 @@ function main() {
     console.log(`→ ${path.join(dir, 'merged.md')}`);
     for (const b of r.briefs) {
       const kb = Buffer.byteLength(b.text, 'utf8');
+      const cap = r.headerFile ? MERGE_TARGET : BRIEF_TARGET;
       console.log(
-        `→ ${b.file} (${(kb / 1024).toFixed(1)} KB, ${b.ids.length} clusters: ${b.ids.join(' ')})${kb > BRIEF_TARGET ? ' — OVER the 8 KB target: lower --max-per-prover' : ''}`,
+        `→ ${b.file} (${(kb / 1024).toFixed(1)} KB, ${b.ids.length} clusters: ${b.ids.join(' ')})${kb > cap ? ` — OVER the ${Math.round(cap / 1024)} KB target${r.headerFile ? ': entries cut to the floor, full text in merged.md' : ': lower --max-per-prover'}` : ''}`,
       );
     }
-    console.log('spawn (lane-high, one per brief, in parallel):');
+    console.log(
+      r.headerFile
+        ? 'spawn (lane-high, one merge agent):'
+        : 'spawn (lane-high, one per brief, in parallel):',
+    );
     for (const b of r.briefs) {
-      const name = path.basename(b.file).replace(/\.prompt\.md$/, '');
+      const name = r.headerFile ? 'merge' : path.basename(b.file).replace(/\.prompt\.md$/, '');
       console.log(`--- description: deep-review verify ${name}\n${stub(b.file)}`);
     }
     console.log(
-      `then: node ${path.join(HERE, 'review-merge.mjs')} assemble --dir ${dir} --plan ${planPath(dir, o.plan)} --out <repo>/.agent/reviews/<slug>.agent.md --fill <header.md>`,
+      `then: node ${path.join(HERE, 'review-merge.mjs')} assemble --dir ${dir} --plan ${planPath(dir, o.plan)} --out <repo>/.agent/reviews/<slug>.agent.md --fill ${r.headerFile ?? '<header.md>'}`,
     );
     return 0;
   }
@@ -1246,7 +1386,7 @@ function main() {
     return 0;
   }
   console.error(
-    'usage: review-merge.mjs merge --dir <review dir> [--plan plan.json] [--max-per-prover 6] [--max-nits 40] | assemble --dir <review dir> --plan plan.json --out <report.agent.md> [--fill header.md] [--tier T2] [--title "…"] [prover outputs…]',
+    'usage: review-merge.mjs merge --dir <review dir> [--plan plan.json] [--max-per-prover 6] [--max-nits 40] | merge-prompt --dir <review dir> [--plan plan.json]  (breadth preset: one merge agent + header.md) | assemble --dir <review dir> --plan plan.json --out <report.agent.md> [--fill header.md] [--tier T2] [--title "…"] [prover outputs…]',
   );
   return 2;
 }

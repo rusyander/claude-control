@@ -18,7 +18,7 @@ export const ASK_SESSION = '3f1c9a52-7d44-4e0b-9a61-5b2e8c0d7a13';
 const DONE_SESSION = '8b7e2d10-1c3a-4f5e-8d9c-2a4b6c8e0f21';
 const DOCS_SESSION = 'c4d5e6f7-0a1b-4c2d-8e3f-9a0b1c2d3e4f';
 
-const MODELS = ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-haiku-4-5'];
+const MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
 
 /** Предсказуемый генератор: кадры от прогона к прогону не пляшут. */
 function rng(seed) {
@@ -315,8 +315,8 @@ let started = false;
 process.stdin.on('data', () => {
   if (started) return;
   started = true;
-  out({ type: 'system', subtype: 'init', session_id: sid, model: 'claude-sonnet-4-5', cwd: process.cwd(), tools: [] });
-  out({ type: 'assistant', session_id: sid, message: { role: 'assistant', model: 'claude-sonnet-4-5',
+  out({ type: 'system', subtype: 'init', session_id: sid, model: 'claude-sonnet-5-5', cwd: process.cwd(), tools: [] });
+  out({ type: 'assistant', session_id: sid, message: { role: 'assistant', model: 'claude-sonnet-5-5',
     content: [{ type: 'text', text: 'Running the checkout tests, this takes a few minutes.' },
       { type: 'tool_use', id: 'toolu_run', name: 'Bash', input: { command: 'npm run test:e2e' } }] } });
 });

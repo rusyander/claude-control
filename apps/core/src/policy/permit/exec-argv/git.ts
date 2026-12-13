@@ -241,7 +241,9 @@ const CONFIG_READ_VERBS = new Set(['get', 'list', 'edit']);
 const CONFIG_REMOVE_VERBS = new Set(['unset', 'rename-section', 'remove-section']);
 
 type ConfigOp =
-  { mode: 'set'; key: string; value: string } | { mode: 'remove'; key: string } | null;
+  | { mode: 'set'; key: string; value: string }
+  | { mode: 'remove'; key: string }
+  | null;
 
 /** Что делает `git config`: запись ключа, удаление ключа/раздела или чтение. */
 function configOp(args: readonly string[]): ConfigOp {
@@ -316,6 +318,7 @@ export function visitGit(
       v.acc.hazards.push(`git remote ${verb}${pushFlag ? ' --push' : ''}`);
     }
   }
+  // Читается только сравнением строки-флага с ним: член прототипа (функция, объект) строке не равен.
   const shortCommand = SHORT_COMMAND_OPTION[sub];
   for (let i = 0; i < rest.length; i++) {
     const word = rest[i] as string;

@@ -2,10 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createServer } from 'node:net';
+import { portTaken, withStablePort } from '../../lib/__fixtures__/stable-port.ts';
 import { ProjectRunnerRegistry } from './registry.ts';
 import { resolveRunCommand } from './stack.ts';
-import type { LaunchSpec } from './project-runner.types.ts';
+import { RunnerError, type LaunchSpec } from './project-runner.types.ts';
 
 /**
  * Что реестр передаёт НАСТОЯЩЕМУ процессу: каталог запуска (`cwd` спеки — Go
@@ -36,14 +36,6 @@ interface Dump {
   serverPort?: string;
   port?: string;
   unbuffered?: string;
-}
-
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
-  const address = probe.address();
-  await new Promise((done) => probe.close(done));
-  return typeof address === 'object' && address ? address.port : 0;
 }
 
 async function until(predicate: () => boolean, totalMs = 15_000): Promise<boolean> {
@@ -84,7 +76,6 @@ describe('ProjectRunnerRegistry: что доходит до процесса', {
   it('cwd спеки и закреплённый порт по правилам стека доходят до процесса', async () => {
     const target = join(root, 'cmd', 'api');
     mkdirSync(target, { recursive: true });
-    const port = await freePort();
     const launch = (): LaunchSpec => ({
       file: process.execPath,
       args: [join(root, 'server.cjs')],
@@ -97,7 +88,18 @@ describe('ProjectRunnerRegistry: что доходит до процесса', {
     });
     registry = new ProjectRunnerRegistry({ openBrowser: () => {}, resolveLaunch: launch });
 
-    await registry.start({ projectPath: root, dir: 'cmd/api' }, { port });
+    // Закреплённый порт реестр получает номером: вне эфемерного диапазона, чтобы ОС не отдала
+    // его соседнему воркеру до привязки процесса; занят всё же (port-busy) — другой номер.
+    const port = await withStablePort(async (stable) => {
+      try {
+        await registry.start({ projectPath: root, dir: 'cmd/api' }, { port: stable });
+        return stable;
+      } catch (error) {
+        if (error instanceof RunnerError && error.code === 'port-busy')
+          throw portTaken(stable, error.message);
+        throw error;
+      }
+    });
     expect(
       await until(() => registry.get({ projectPath: root, dir: 'cmd/api' })?.status === 'running'),
     ).toBe(true);

@@ -33,13 +33,41 @@ export interface StubIssueSeed {
   type?: string;
   /** Имя учётки; `null` — без исполнителя. */
   assignee?: string | null;
+  /** Имя учётки автора; `null` — автор неизвестен (поле приходит пустым). */
+  reporter?: string | null;
   labels?: string[];
+  /** Компоненты задачи по имени. */
+  components?: string[];
   priority?: string;
   /** Ключ родителя (эпика); `null` — без родителя. */
   parent?: string | null;
   links?: StubIssueLinkSeed[];
   /** Строки поля «Acceptance Criteria». */
   acceptance?: string[];
+  /** HTML описания для `renderedFields`; `{{img:<id>}}` — ссылка на вложение в форме диалекта. */
+  descriptionHtml?: string | null;
+  /** Вложения с байтами (`base64`/`body`) или размером (поток-наполнитель). */
+  attachments?: readonly StubAttachmentSeed[];
+  /** Спринт: облако отдаёт объект, своя установка — прежнюю строку greenhopper. */
+  sprint?: { id: number; name: string; state?: string } | null;
+  /** Ключи подзадач (`fields.subtasks`). */
+  subtasks?: string[];
+  /** Комментарии засева (только у новой задачи); `html` — для `renderedBody`. */
+  comments?: readonly { author: string; text: string; html?: string }[];
+}
+
+export interface StubAttachmentSeed {
+  /** Цифры, как у Jira. */
+  id: string;
+  filename?: string;
+  mimeType?: string;
+  base64?: string;
+  body?: string;
+  /** Размер потока-наполнителя, когда байтов нет. */
+  size?: number;
+  /** Адрес, на который `content` отвечает 303 всегда (проверка чужого перехода). */
+  redirect?: string;
+  author?: string;
 }
 
 export interface StubComment {
@@ -62,7 +90,9 @@ export interface StubIssue {
   statusCategory: 'new' | 'indeterminate' | 'done';
   type: string;
   assignee: string | null;
+  reporter: string | null;
   labels: string[];
+  components: string[];
   priority: string;
   parent: string | null;
   links: StubIssueLinkSeed[];
@@ -125,6 +155,25 @@ export interface StubTrackerOptions {
   /** Засев задач; нет — `DEFAULT_ISSUES`. */
   issues?: StubIssueSeed[];
   faults?: StubTrackerFault[];
+  /** Доски Jira Software (`/rest/agile/1.0/board`); нет — пустой список. */
+  boards?: StubTrackerBoard[];
+  /** Сохранённые фильтры: `filter = <id>` в JQL и фильтр доски. */
+  filters?: StubTrackerFilter[];
+  /** `false` — Jira без Software: agile API отвечает 404. По умолчанию есть. */
+  agile?: boolean;
+}
+
+export interface StubTrackerBoard {
+  id: string | number;
+  name?: string;
+  /** Фильтр доски; нет — конфигурация без `filter`. */
+  filterId?: string | number;
+  projectKey?: string;
+}
+
+export interface StubTrackerFilter {
+  id: string | number;
+  jql: string;
 }
 
 export interface StubTracker {
@@ -163,5 +212,12 @@ export const WORKFLOW: readonly Readonly<{
   status: string;
   category: 'new' | 'indeterminate' | 'done';
 }>[];
+export const SPRINT_FIELD_ID: string;
+export const SPRINT_SCHEMA: string;
+export const BIG_FILE_SIZE: number;
+export const PNG_1X1: Buffer;
+export const RICH_ATTACHMENTS: readonly Readonly<StubAttachmentSeed>[];
+export const RICH_DESCRIPTION_HTML: string;
+export const RICH_ISSUE: Readonly<StubIssueSeed>;
 export function startStubTracker(options?: StubTrackerOptions): Promise<StubTracker>;
 export function stubTrackerToken(name: string): string;

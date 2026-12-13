@@ -31,6 +31,11 @@ Case = `case.json` (repo, base, head, zones), `gt.md` rows `- A1 [block] <where>
 `candidates.md` (harvested, not yet truth). `node <kit>/tools/review-eval.mjs list` shows each case
 and its last score.
 
+Teaching — after every review: recurring patterns → «Review lessons» in the project's
+`code-style-profile.md` (the next plan embeds them via `--lessons`), plus what the project **consciously
+accepted** — re-raising it costs what a wrong finding costs. A miss others found (`review-sync` "Found
+by others") gets a class in SKILL §3 or axis-1, or a new one: a miss nobody classifies repeats.
+
 Feeding — after every human review lands:
 
 1. `review-sync --write` on our report fills "Found by others"; each row gets its class or "not a

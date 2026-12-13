@@ -6,6 +6,8 @@
 //
 // Аргументы: --script <сборщик> --cwd <корень репозитория> --log <файл> --state <файл>
 /* global process */
+// Первым: починка fs.rmSync до загрузки остального кода (см. lib/fs-repair.ts; .mjs — пакет напрямую).
+import '@agentdeck/fs-repair/install';
 import { spawn } from 'node:child_process';
 import { createWriteStream, writeFileSync } from 'node:fs';
 

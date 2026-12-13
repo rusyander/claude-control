@@ -22,7 +22,7 @@ const REPO = join(dir, 'repo');
 const MONO = join(dir, 'mono');
 const PLAIN = join(dir, 'plain');
 mkdirSync(join(REPO, 'node_modules', 'dep'), { recursive: true });
-mkdirSync(join(REPO, 'inst-api'), { recursive: true });
+mkdirSync(join(REPO, 'svc-api'), { recursive: true });
 mkdirSync(join(MONO, 'web-ui', 'node_modules'), { recursive: true });
 mkdirSync(PLAIN, { recursive: true });
 
@@ -117,7 +117,7 @@ describe('search-discipline: grep -r по дереву с node_modules', () => {
   });
 
   it('B9 cd в чистое поддерево до grep — пропуск', () => {
-    expect(bash('cd inst-api && grep -rn x .', REPO)).toBe('');
+    expect(bash('cd svc-api && grep -rn x .', REPO)).toBe('');
   });
 
   it('B10 cd в дерево с node_modules — отказ', () => {
@@ -125,22 +125,22 @@ describe('search-discipline: grep -r по дереву с node_modules', () => {
   });
 
   it('B11 подпапка без node_modules — пропуск', () => {
-    expect(bash('grep -rn x inst-api --include=*.go', REPO)).toBe('');
+    expect(bash('grep -rn x svc-api --include=*.go', REPO)).toBe('');
   });
 
   it('B12 с -e первое слово — путь, а не шаблон', () => {
-    expect(bash('grep -r -e x -e y inst-api', REPO)).toBe('');
+    expect(bash('grep -r -e x -e y svc-api', REPO)).toBe('');
   });
 
   // g5 27.10: шаблон `"<Button"` в кавычках читался перенаправлением и пропадал — путь становился
   // шаблоном, и grep по подпапке отказывался как обход `.`.
   it('B16 «<» в кавычках — шаблон; перенаправление без кавычек по-прежнему снимается', () => {
-    expect(bash('grep -rn "<Button" -A4 inst-api | grep -n "icon=" | head -5', REPO)).toBe('');
-    expect(bash("grep -rn '>x' inst-api", REPO)).toBe('');
+    expect(bash('grep -rn "<Button" -A4 svc-api | grep -n "icon=" | head -5', REPO)).toBe('');
+    expect(bash("grep -rn '>x' svc-api", REPO)).toBe('');
     expect(bash('grep -rn x 2>/dev/null', REPO)).not.toBe('');
   });
 
-  // g9 26.10: `grep -rn … inst-admin-ui/*.json` отказан как обход всего inst-admin-ui.
+  // g9 26.10: `grep -rn … admin-ui/*.json` отказан как обход всего admin-ui.
   it('B15 маска в последнем сегменте называет файлы, а не дерево', () => {
     writeFileSync(join(MONO, 'web-ui', 'package.json'), '{}');
     expect(bash('grep -rn x web-ui/*.json web-ui/.tests* 2>/dev/null | head', MONO)).toBe('');

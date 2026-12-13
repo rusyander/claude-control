@@ -501,7 +501,7 @@ describe('panel-agent actions: help, overview, plugins, history', () => {
           cwd: base,
           message: {
             role: 'assistant',
-            model: 'claude-sonnet-4-5',
+            model: 'claude-sonnet-5-5',
             content: [{ type: 'text', text: 'ok' }],
             usage: { input_tokens: 120, output_tokens: 30 },
           },
@@ -510,7 +510,7 @@ describe('panel-agent actions: help, overview, plugins, history', () => {
     );
     const analytics = (await call('analytics_summary', { days: 0 })).json<PanelActionResult>();
     expect(analytics.outcome).toBe('done');
-    expect(JSON.stringify(analytics.result)).toContain('claude-sonnet-4-5');
+    expect(JSON.stringify(analytics.result)).toContain('claude-sonnet-5-5');
   });
 
   it('compare_providers читает место конфигурации панели и дом процесса, а не настоящий дом', async () => {
@@ -558,11 +558,14 @@ describe('panel-agent actions: help, overview, plugins, history', () => {
         [section.files.left, section.files.right].filter((file): file is string => Boolean(file)),
       );
       expect(files.length).toBeGreaterThan(0);
-      // Каждый прочитанный файл — во временном месте панели или во временном доме.
+      // Каждый прочитанный файл — во временном месте панели или во временном доме; файл настоящего
+      // дома ни в одно из них не входит. Проверки «не под настоящим домом» нет: temp Windows сам
+      // лежит под домом (`C:\Users\<имя>\AppData\Local\Temp`), и такой префикс ловит свои же фикстуры.
       expect(files.filter((file) => !file.startsWith(base) && !file.startsWith(fakeHome))).toEqual(
         [],
       );
-      expect(files.filter((file) => file.startsWith(realHome))).toEqual([]);
+      const realConfig = [join(realHome, '.codex'), join(realHome, '.claude')];
+      expect(files.filter((file) => realConfig.some((dir) => file.startsWith(dir)))).toEqual([]);
 
       const unknown = (
         await call('compare_providers', { left: 'claude', right: 'nope' })

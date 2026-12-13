@@ -208,14 +208,14 @@
       "side": "panel",
       "masked": 0,
       "width": 1116,
-      "height": 144,
+      "height": 143,
       "shotAt": "2026-11-03T16:16:20.954Z",
       "text": "orders stdio Отвечает: 5 инструментов node C:/work/claude-demo/orders-mcp/server.mjs Проверено: 3 нояб. 2026 г., 21:16 Проверить Инструменты",
       "en": {
         "file": "05-connected.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 144,
+        "height": 143,
         "shotAt": "2026-11-03T16:19:58.462Z",
         "text": "orders stdio Responding: 5 tools node C:/work/claude-demo/orders-mcp/server.mjs Checked: Nov 3, 2026, 09:19 PM Check Tools",
         "seal": {
@@ -227,7 +227,7 @@
         "file": "05-connected.dark.png",
         "masked": 0,
         "width": 1116,
-        "height": 144,
+        "height": 143,
         "shotAt": "2026-11-03T16:23:36.504Z",
         "text": "orders stdio Отвечает: 5 инструментов node C:/work/claude-demo/orders-mcp/server.mjs Проверено: 3 нояб. 2026 г., 21:23 Проверить Инструменты",
         "seal": {
@@ -239,7 +239,7 @@
         "file": "05-connected.dark.en.png",
         "masked": 0,
         "width": 1116,
-        "height": 144,
+        "height": 143,
         "shotAt": "2026-11-03T16:27:09.929Z",
         "text": "orders stdio Responding: 5 tools node C:/work/claude-demo/orders-mcp/server.mjs Checked: Nov 3, 2026, 09:26 PM Check Tools",
         "seal": {

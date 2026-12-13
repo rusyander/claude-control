@@ -11,6 +11,7 @@ import { RUN_TEXTS } from '../../project-tests/export-run-texts.ts';
 import { writeLink } from '../links.ts';
 import { commentText, markdownToStorage, publishRun } from './publish.ts';
 import { writeSettings, writeToken } from '../store/store.ts';
+import { removeConnection, saveConnection } from '../connections/connections.ts';
 
 /**
  * Публикация отчёта наружу. Проверяется главное: отчёт не пишется заново, адрес
@@ -126,6 +127,40 @@ describe('domains/integrations/publish', () => {
     expect(sent).toContain('Что упало');
     expect(sent).toContain('кнопка серая');
     expect(sent).not.toContain('Проходы');
+  });
+
+  // P207: закрепление проекта называет подключение Jira — отчёт уходит на ЕГО хост ЕГО ключом;
+  // закреплённое и пропавшее — отказ, а не комментарий в основной экземпляр.
+  it('закреплённое подключение: комментарий на его хосте; пропавшее — отказ', async () => {
+    saveConnection(
+      store,
+      appData,
+      'jira',
+      'ops',
+      {
+        label: '',
+        enabled: true,
+        baseUrl: 'https://ops.example.com',
+        email: '',
+        deployment: 'server',
+      },
+      'OPS-KEY',
+    );
+    writeLink(store, project, undefined, { jiraIssueKey: 'OPS-7', jiraConnection: 'ops' });
+    const { calls } = stubApi([[/comment/, { body: {} }]]);
+    await expect(
+      publishRun(deps(), { path: project, runId: 'run-1', target: 'jira' }),
+    ).resolves.toEqual({ url: 'https://ops.example.com/browse/OPS-7', created: false });
+    expect(calls.map((c) => new URL(c.url).host)).toEqual(['ops.example.com']);
+    expect(JSON.stringify(calls[0]!.init.headers)).toContain('OPS-KEY');
+
+    // Закрепить несуществующее подключение запись ссылки уже не даёт (`link-connection-unknown`),
+    // поэтому «пропавшее» — это подключение, удалённое после закрепления.
+    removeConnection(store, appData, 'jira', 'ops');
+    await expect(
+      publishRun(deps(), { path: project, runId: 'run-1', target: 'jira' }),
+    ).rejects.toThrow(/Jira «ops» не подключена/);
+    expect(calls).toHaveLength(1);
   });
 
   it('Confluence: отчёт ложится ДОЧЕРНЕЙ страницей, требования не переписываются', async () => {

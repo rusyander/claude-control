@@ -5,6 +5,7 @@ import type {
   RouteCaps,
   RouteLease,
 } from '@agentdeck/contracts/core/routes';
+import { cliRunFacts } from '@agentdeck/providers/registry';
 import type { CliRunFacts } from '@agentdeck/providers/types';
 import { absent, readFact } from '../../lib/facts/read-fact.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
@@ -32,6 +33,16 @@ type LoginFacts = Pick<CliRunFacts, 'id' | 'windowEvent'>;
 
 export function cliLoginRouteId(adapter: string): string {
   return `cli-login:${adapter}`;
+}
+
+/**
+ * Вход CLI переходника по его фактам запуска из реестра поставщика. Загрузка (слой `bootstrap`)
+ * пакета фактов не читает, а событие окна живёт именно там: прежде вход строился по одному `id`, и
+ * у Claude, чей переходник разбирает `rate_limit_event`, вид маршрутов говорил окно `unknown`
+ * (этап 18, сверка §1). CLI без записи в реестре — один `id`, окно `unknown`.
+ */
+export function cliLoginRouteOf(adapter: string, options: CliLoginRouteOptions = {}): Route {
+  return createCliLoginRoute(cliRunFacts(adapter) ?? { id: adapter }, options);
 }
 
 export function createCliLoginRoute(facts: LoginFacts, options: CliLoginRouteOptions = {}): Route {

@@ -170,6 +170,6 @@ describe('policy/resolve allowed set (P118)', () => {
     expect(patternCovers('claude-*', 'claude-sonnet*')).toBe(true);
     expect(patternCovers('claude-sonnet*', 'claude-*')).toBe(false);
     expect(patternCovers('a*', '*')).toBe(false);
-    expect(patternCovers('gpt-4o', 'gpt-4o')).toBe(true);
+    expect(patternCovers('gpt-6.1-sol', 'gpt-6.1-sol')).toBe(true);
   });
 });

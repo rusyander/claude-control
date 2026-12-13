@@ -178,6 +178,7 @@ export async function shootNotify(browser, web, scenario, { panel, upstream }) {
     ),
   );
 
+  let relayWas = false;
   try {
     await resetIntegrations(panel);
     await openSettingsTab(page, web, 'integrations', 3000);
@@ -229,6 +230,13 @@ export async function shootNotify(browser, web, scenario, { panel, upstream }) {
     await page.waitForTimeout(2500);
     await shotCard(scenario, page, '03-events', WEBHOOK);
 
+    // ── 06. Telegram с нуля: зачем это и шаги по порядку ─────────────────────
+    // Карточка до подключения: «Зачем это» на виду, «Как настроить по шагам»
+    // открыто. Кадр раньше 04 по ходу сценария, номер — по месту в справке.
+    await page.locator(TELEGRAM).locator('[data-telegram-howto]').first().waitFor();
+    await page.waitForTimeout(600);
+    await shotUnderTabs(scenario, page, '06-telegram-howto', TELEGRAM);
+
     // ── 04. Telegram: два шага до подключения ───────────────────────────────
     // Токен и «Проверить» (верх на петле отвечает за Bot API: имя бота), затем
     // «Подключить» — верх присылает один /start с кодом окна из личного чата. Кадр — на «это
@@ -273,9 +281,41 @@ export async function shootNotify(browser, web, scenario, { panel, upstream }) {
     await page.waitForTimeout(2500);
     await toastsGone(page);
     await shotUnderTabs(scenario, page, '05-telegram-answers', TELEGRAM);
+
+    // ── 07. Как это выглядит в Telegram; сессии вне панели сюда не пишут ─────
+    // Примеры — настоящие сообщения (кадры telegram-examples); пересылка «Агент
+    // на компьютере» выключается здесь же — строка говорит это и ведёт в «Телефон».
+    // Прежнее состояние пересылки возвращается в `finally`: сценарии делят стенд.
+    relayWas = await setOutsideRelay(panel, false);
+    await page.reload();
+    await page.locator(TELEGRAM).locator('[data-telegram-relay="off"]').first().waitFor();
+    await page.locator(TELEGRAM).locator('[data-telegram-examples] > summary').first().click();
+    await page
+      .locator(TELEGRAM)
+      .locator('[data-telegram-examples] img')
+      .nth(2)
+      .waitFor({ timeout: 10_000 });
+    // Поле репозиториев приходит отдельным запросом: без ожидания кадр то с ним, то без.
+    await page.locator(TELEGRAM).locator('textarea').first().waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(800);
+    await shotUnderTabs(scenario, page, '07-telegram-examples', TELEGRAM);
   } finally {
+    if (relayWas) await setOutsideRelay(panel, true);
     await page.close();
   }
+}
+
+/** Включить или выключить «Агент на компьютере»; ответ — было ли включено до вызова. */
+async function setOutsideRelay(panel, enabled) {
+  const before = await (await fetch(`${panel}/api/outside/relay`)).json();
+  const response = await fetch(`${panel}/api/outside/relay`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!response.ok) throw new Error(`пересылка вне панели: ${response.status}`);
+  // `enabled` — обещание доставки, переключатель человека — `switchedOn` (панель старее его не шлёт).
+  return (before?.switchedOn ?? before?.enabled) === true;
 }
 
 /**
@@ -308,7 +348,7 @@ async function shotUnderTabs(scenario, page, id, selector, padding = 20) {
 async function toastsGone(page) {
   await page.mouse.move(2, 2);
   await page
-    .locator('li[role="status"]')
+    .locator('[data-toast-host] [role="status"]')
     .first()
     .waitFor({ state: 'detached', timeout: 15_000 })
     .catch(() => undefined);

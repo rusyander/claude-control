@@ -1,0 +1,169 @@
+{
+  "title": {
+    "ru": "Входящие ядра читают несколько сайтов одной системы: источник выбирает своё подключение, проекты, доски и метки — из списка системы",
+    "en": "The core inbox reads several sites of one system: a source picks its own connection, projects, boards and labels come from the system list"
+  },
+  "summary": {
+    "ru": "Окно «Источники входящих» начинается с полосы подключённых систем: источник добавляется с подключения в одно нажатие, у двух сайтов Jira — два источника, и ключ каждого уходит только на свой сайт. Проекты, доски и метки больше не набираются руками — они выбираются из списка самой системы, а ядро читает только выбранное.",
+    "en": "The «Inbox sources» window starts with a strip of connected systems: a source is added from a connection in one click, two Jira sites give two sources, and each key goes only to its own site. Projects, boards and labels are no longer typed by hand — they are picked from the system list, and the core reads only what is picked."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Полоса «Подключённые системы» в окне «Источники входящих»: каждое подключение Jira и GitLab, число источников на нём, «Добавить источник» в одно нажатие и «Добавить все», пока источников нет. GitHub и выключенное подключение видны серым, без кнопки.",
+        "en": "A «Connected systems» strip in the «Inbox sources» window: every Jira and GitLab connection, the number of sources on it, «Add a source» in one click and «Add all» while there are no sources. GitHub and an off connection are greyed, without a button."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "images": ["inbox-sources-before.png", "inbox-sources-after.png"]
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "У источника своё «Подключение»: две Jira на разных сайтах — два источника, тикеты каждого приходят со ссылкой на свой сайт, а одинаковый ключ тикета на двух сайтах даёт две записи, а не одну.",
+        "en": "A source has its own «Connection»: two Jiras on different sites are two sources, each one's tickets arrive with a link to its own site, and the same ticket key on two sites gives two entries, not one."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Блок «Другие подключения» в карточках Jira, Confluence, GitLab и GitHub в Настройках: второй сайт заводится с названием, адресом и ключом, проверяется своей кнопкой, а удаление предупреждает, сколько источников входящих на нём перестанут читаться.",
+        "en": "An «Other connections» block in the Jira, Confluence, GitLab and GitHub cards in Settings: a second site is added with a name, address and key, checked by its own button, and removing it warns how many inbox sources on it stop reading."
+      },
+      "area": { "ru": "Настройки", "en": "Settings" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Проекты и доски Jira, проекты GitLab и метки выбираются из списка подключения; ядро читает только выбранные проекты и доски, а свой запрос JQL их заменяет. У выбранного проекта GitLab — выбор локальной папки.",
+        "en": "Jira projects and boards, GitLab projects and labels are picked from the connection list; the core reads only the picked projects and boards, and an own JQL query replaces them. A picked GitLab project gets a local folder choice."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Новый источник сразу читает «назначенные на меня» (у GitLab ещё MR, где я ревьюер); «Сам в очередь» по-прежнему выключено.",
+        "en": "A new source reads «assigned to me» right away (on GitLab also MRs where I review); «Queue by itself» stays off."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Подключение, удалённое в Настройках, не подменяется соседним: источник назван красной строкой и не читается, пока не выбрано другое; список подключений перечитывается при каждом открытии окна и после правки подключения в соседней вкладке.",
+        "en": "A connection removed in Settings is not replaced by a neighbour: the source is named in a red line and is not read until another is picked; the connection list is re-read on every window open and after a connection edit in another tab."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Внешнюю привязку проекта или группы можно закрепить на подключении: при двух сайтах Jira, Confluence или форжа в окне привязки появляется выбор «Подключение», и задача, страница и дефекты берутся с выбранного сайта. Смена сайта снимает выбранное на прежнем; закрепление на удалённом подключении видно и не подменяется соседним.",
+        "en": "A project or group link can be pinned to a connection: with two Jira, Confluence or forge sites the link window shows a «Connection» choice, and the issue, page and defects come from the chosen site. Changing the site clears what was picked on the old one; a pin to a removed connection stays visible and is not replaced by a neighbour."
+      },
+      "area": { "ru": "Тестирование", "en": "Testing" },
+      "images": ["link-pin-before.png", "link-pin-after.png"]
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Запуск задачи с источником «Задача трекера» при двух сайтах Jira показывает выбор «Сайт Jira»; вставленная ссылка на задачу сама выбирает сайт по адресу, а ключ берётся из ссылки.",
+        "en": "Launching a task from a «Tracker issue» source with two Jira sites shows a «Jira site» choice; a pasted issue link picks the site by its address, and the key is taken from the link."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" },
+      "images": ["launch-jira-site-one.png", "launch-jira-site-two.png"]
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Агент в чате читает и пишет в Jira и Confluence на нужном сайте: у инструментов есть параметр подключения, новый инструмент перечисляет подключения без ключей, а привязки показывают закрепление.",
+        "en": "The chat agent reads and writes Jira and Confluence on the right site: the tools take a connection parameter, a new tool lists connections without keys, and links show their pin."
+      },
+      "area": { "ru": "Интеграции", "en": "Integrations" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Агент панели видит подключения интеграций, читает каталоги и задачи выбранного сайта, проверяет связь и удаляет дополнительное подключение — с подтверждением; основное подключение он не удаляет, а ключей не видит.",
+        "en": "The panel agent sees integration connections, reads catalogs and issues of the chosen site, checks a connection and removes an extra one — with confirmation; it does not remove the primary connection and never sees keys."
+      },
+      "area": { "ru": "Агент панели", "en": "Panel agent" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "«Найти уже подключённые» больше не затирает основное подключение: найденный сайт на другом адресе становится дополнительным подключением, на том же адресе — заменяет его, а два разных сайта одной системы не считаются повтором.",
+        "en": "«Find already connected» no longer overwrites the primary connection: a site found at another address becomes an extra connection, at the same address it replaces it, and two different sites of one system are not counted as a repeat."
+      },
+      "area": { "ru": "Настройки", "en": "Settings" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Телефон открывает задачу и страницу привязки на закреплённом сайте, а не на основном; закрепление на удалённом подключении оставляет строку без ссылки.",
+        "en": "The phone opens the link's issue and page on the pinned site, not the primary one; a pin to a removed connection leaves the line without a link."
+      },
+      "area": { "ru": "Телефон", "en": "Phone" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Выпадающий выбор внутри окна больше не прячется под окном и нажимается: окно и выпадающие списки делят один слой.",
+        "en": "A dropdown picker inside a window no longer hides under the window and is clickable: the window and dropdowns share one layer."
+      },
+      "area": { "ru": "Интерфейс", "en": "Interface" }
+    }
+  ],
+  "images": [
+    {
+      "file": "inbox-sources-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: система выбирается списком, метки и проекты набираются руками",
+        "en": "Before: the system is chosen from a list, labels and projects are typed by hand"
+      }
+    },
+    {
+      "file": "inbox-sources-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: полоса подключений, у источника своё подключение и выбор из списка системы",
+        "en": "After: the connections strip, a source has its own connection and picks from the system list"
+      }
+    },
+    {
+      "file": "link-pin-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: привязка берёт задачу только с основного сайта Jira",
+        "en": "Before: a link takes the issue from the primary Jira site only"
+      }
+    },
+    {
+      "file": "link-pin-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «Подключение Jira» в окне привязки",
+        "en": "After: «Jira connection» in the link window"
+      }
+    },
+    {
+      "file": "launch-jira-site-one.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Одно подключение Jira — выбора сайта нет, ссылка на задачу выберет сайт сама",
+        "en": "One Jira connection — no site choice, an issue link picks the site by itself"
+      }
+    },
+    {
+      "file": "launch-jira-site-two.png",
+      "role": "shot",
+      "caption": {
+        "ru": "Два подключения: «Сайт Jira», задача прочитана со второго сайта",
+        "en": "Two connections: «Jira site», the issue is read from the second site"
+      }
+    }
+  ]
+}

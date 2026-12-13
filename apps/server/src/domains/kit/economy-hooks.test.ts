@@ -122,6 +122,25 @@ describe('check-cost: проверка всего проекта посреди 
     expect(pre('pnpm lint', refused, { cwd: repo })).toBeUndefined();
   });
 
+  it('прогон только упавших или изменившихся с прошлого раза — узкий', async () => {
+    // Vitest 5.1 добавил --last-failed и --since-last-run: они гоняют часть набора, а охранник считал
+    // их прогоном всего проекта и мог отклонить ровно ту проверку, что советуют посреди работы.
+    const lib = join(builtinKitDir(), 'hooks', 'lib', 'check-cost.mjs');
+    const { wholeProjectCheck } = (await import(pathToFileURL(lib).href)) as {
+      wholeProjectCheck: (command: string, cwd?: string) => string | null;
+    };
+    expect(wholeProjectCheck('npx vitest run', repo)).toBe('test');
+    for (const command of [
+      'npx vitest run --last-failed --passWithNoTests',
+      'npx vitest run --since-last-run',
+      'npx vitest --lastFailed',
+      'npx jest --onlyFailures',
+      'pytest --lf',
+    ]) {
+      expect(wholeProjectCheck(command, repo), command).toBeNull();
+    }
+  });
+
   it('тайпчек и тесты отклоняются, только когда выучено, что они медленные', () => {
     // Отказ стоит хода модели — дороже быстрой проверки; 45 % отклонённых шли меньше 20 с.
     const command = 'npx tsc --noEmit';
@@ -313,6 +332,40 @@ describe('диспетчер: модули pre импортируются тол
       expect(items.PRE_TOOLS[name]?.flags, name).toBe(mod.hooks.pre.tools?.flags);
     }
   });
+
+  it('matcher диспетчера pre в hooks.json называет каждый инструмент Claude, который судят модули', async () => {
+    // Тесты зовут run.mjs напрямую: без этой сверки инструмент, выпавший из matcher, молча терял бы стражей.
+    const lib = join(builtinKitDir(), 'hooks');
+    const items = (await import(pathToFileURL(join(lib, 'lib', 'items.mjs')).href)) as {
+      PRE_TOOLS: Record<string, RegExp>;
+    };
+    const hooks = JSON.parse(readFileSync(join(lib, 'hooks.json'), 'utf8')) as {
+      hooks: { PreToolUse: { matcher?: string; hooks: { command: string }[] }[] };
+    };
+    const group = hooks.hooks.PreToolUse.find((g) =>
+      g.hooks.some((h) => h.command.includes('/hooks/lib/run.mjs" pre')),
+    );
+    const matcher = new RegExp(`^(?:${group?.matcher ?? ''})$`);
+    const claudeTools = [
+      'Bash',
+      'PowerShell',
+      'Write',
+      'Edit',
+      'MultiEdit',
+      'NotebookEdit',
+      'Read',
+      'Grep',
+      'Glob',
+      'TodoWrite',
+      'Agent',
+      'Task',
+      'SendMessage',
+      'Workflow',
+    ];
+    const judged = claudeTools.filter((t) => Object.values(items.PRE_TOOLS).some((r) => r.test(t)));
+    expect(judged).toContain('MultiEdit');
+    for (const tool of judged) expect(matcher.test(tool), tool).toBe(true);
+  });
 });
 
 describe('runIfMain: файл кита — точка входа процесса', () => {
@@ -450,7 +503,7 @@ describe('inline-edit-guard: правка файла встроенным код
     // Ревьюер правил копию в черновике python-heredoc'ом после `cd $S/…` — отказ, повтор, лишний ход.
     const W = 'C:/work/proj';
     const py = `python - <<'EOF'\nopen('handlers.go','w').write('x')\nEOF`;
-    expect(edit(`W=${W}; S=$W/.agent/tmp/r/scratch; cd $S/inst-auth; ${py}`)).toBeUndefined();
+    expect(edit(`W=${W}; S=$W/.agent/tmp/r/scratch; cd $S/auth-svc; ${py}`)).toBeUndefined();
     expect(edit(`P=.agent/tmp/r; cd $P; echo x > notes.md`)).toBeUndefined();
     expect(edit(`S=$W/src; cd $S; ${py}`)).toMatch(/inline code writing a file/);
     expect(edit(`P=docs; cd $P; echo x > notes.md`)).toMatch(/Markdown file/);

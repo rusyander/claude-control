@@ -486,6 +486,8 @@ const pricingEntrySchema = z.strictObject({
   price: modelPricingSchema,
   from: z.string().optional(),
   until: z.string().optional(),
+  promptUpTo: z.number().int().nonnegative().optional(),
+  promptAbove: z.number().int().nonnegative().optional(),
 });
 
 export const hopPriceSpecSchema = z.strictObject({

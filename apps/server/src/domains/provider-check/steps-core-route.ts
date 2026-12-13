@@ -17,7 +17,10 @@ import { reason, step } from './step.ts';
 
 /** Что вернуло чтение маршрутов ядра: список или причина, по которой его нет. */
 export type CoreRoutesRead =
-  { routes: RouteView[] } | { absent: string } | { unverified: string } | { unreachable: string };
+  | { routes: RouteView[] }
+  | { absent: string }
+  | { unverified: string }
+  | { unreachable: string };
 
 export type CoreRoutesReader = () => Promise<CoreRoutesRead>;
 

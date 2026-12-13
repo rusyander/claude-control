@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { deadPortUrl } from '../__fixtures__/dead-port.ts';
 import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
 import { bootCore } from './boot.ts';
@@ -33,15 +33,6 @@ afterEach(() => {
   }
 });
 
-/** Порт loopback, на котором никто не слушает: запрос к нему — быстрый отказ соединения. */
-async function closedPort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const port = (server.address() as { port: number }).port;
-  await new Promise<void>((r) => server.close(() => r()));
-  return port;
-}
-
 /** Каталог панели; `site` — сайт GitLab в `settings.integrations`, без него — пустой каталог. */
 function panelDir(path: string, site?: string): string {
   mkdirSync(path, { recursive: true });
@@ -65,7 +56,7 @@ async function reviewCodeOnBoot(opts: {
   siteInDecoy: boolean;
 }) {
   const root = tempDir('boot-panel-forge-');
-  const site = `http://127.0.0.1:${await closedPort()}`;
+  const site = await deadPortUrl();
   const decoy = panelDir(join(root, 'decoy-panel'), opts.siteInDecoy ? site : undefined);
   const given =
     opts.siteInGiven === null

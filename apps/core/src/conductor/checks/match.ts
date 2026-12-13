@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { CheckEntry, CheckRegistry, CheckRequest } from '@agentdeck/contracts/core/records';
+import { own } from '../../lib/own.ts';
 import { CAPTURE_ENV_NAMES } from '../../platform/capture-shim.ts';
 import { expandTemplate } from '../../verifier/run/argv.ts';
 
@@ -64,6 +65,50 @@ function derivedEntry(argv: readonly string[], callerEnv: CheckRequest['callerEn
 const same = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** Свои команды pnpm: `pnpm <своя>` — не скрипт. Остальное слово pnpm гонит как скрипт. */
+const PNPM_OWN = new Set(
+  (
+    'add approve-builds audit bin c cache cat-file cat-index config create dedupe deploy dlx doctor env exec ' +
+    'fetch find-hash help i ignored-builds import init install install-test it la licenses link list ll ln ls ' +
+    'm multi outdated pack patch patch-commit patch-remove prune publish rb rebuild recursive remove restart ' +
+    'rm root run run-script self-update server setup store un uninstall unlink up update upgrade why'
+  ).split(' '),
+);
+/** Свои команды yarn (classic и berry). */
+const YARN_OWN = new Set(
+  (
+    'add audit autoclean bin cache check config constraints create dedupe dlx exec explain generate-lock-entry ' +
+    'global help import info init install licenses link list login logout node npm outdated owner pack patch ' +
+    'plugin policies publish rebuild remove run set stage tag team unlink unplug up upgrade ' +
+    'upgrade-interactive version versions why workspace workspaces'
+  ).split(' '),
+);
+/** npm гонит скрипт без `run` только под своими псевдонимами. */
+const NPM_SCRIPT: Record<string, string> = { test: 'test', t: 'test', tst: 'test', start: 'start' };
+const PNPM_SCRIPT: Record<string, string> = { t: 'test', tst: 'test' };
+
+/**
+ * Короткая форма запуска скрипта — к длинной: `pnpm test` и `pnpm run test` — один запуск, реестр
+ * пишет второе (настоящий прогон этапа 13: модель просила первое и получала «not-registered»).
+ * Своя команда менеджера (`pnpm install`), флаг на месте команды и чужой раннер (`bun test` —
+ * встроенный раннер bun, не скрипт) остаются как есть.
+ */
+export function scriptForm(argv: readonly string[]): string[] {
+  const [pm, word, ...rest] = argv;
+  if (pm === undefined || word === undefined || word.startsWith('-')) return [...argv];
+  if (pm === 'npm') {
+    const script = own(NPM_SCRIPT, word);
+    return script ? [pm, 'run', script, ...rest] : [...argv];
+  }
+  if (pm === 'pnpm') {
+    if (word === 'run-script') return [pm, 'run', ...rest];
+    const script = own(PNPM_SCRIPT, word) ?? (PNPM_OWN.has(word) ? null : word);
+    return script ? [pm, 'run', script, ...rest] : [...argv];
+  }
+  if (pm === 'yarn' && !YARN_OWN.has(word)) return [pm, 'run', word, ...rest];
+  return [...argv];
+}
+
 /**
  * Единица прогона записи: проверка уровня проекта (`unit: 'project'`, и `file-set`, пока выборки
  * файлов нет) гонится на всей копии — `.`, её ключ — всё дерево. Посчитать её по замыканию одной
@@ -81,14 +126,14 @@ export function matchRequest(req: CheckRequest, registry: CheckRegistry | null):
       : { kind: 'absent', checkId: req.checkId };
   }
   const argv = req.argv ?? [];
-  const want = normaliseArgv(argv);
+  const want = scriptForm(normaliseArgv(argv));
   for (const entry of registry?.checks ?? []) {
     let units = [req.unit];
     if (entry.unit !== 'package') units = ['.'];
     else if (req.unit === '') units = Object.keys(registry?.units ?? {});
     for (const unit of units) {
       const expanded = expandTemplate(entry.argv, { unit, selection: [], base: null, files: [] });
-      if (same(normaliseArgv(expanded), want)) return { kind: 'entry', entry, unit };
+      if (same(scriptForm(normaliseArgv(expanded)), want)) return { kind: 'entry', entry, unit };
     }
   }
   return { kind: 'derived', entry: derivedEntry(argv, req.callerEnv), unit: '.' };

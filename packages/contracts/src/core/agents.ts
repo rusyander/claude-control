@@ -108,6 +108,8 @@ export const agentNodeSchema = z.strictObject({
   /** Ид сигналов наблюдателя на этом узле (`bg-orphan`, `bg-hang`, …). */
   signals: z.array(line(100)).max(50),
   briefExcerpt: z.string().max(2000).nullable(),
+  /** Метка запуска субагента (`description` вызова Agent, «deep-review r1 lane Z1»); нет — не названа. */
+  label: z.string().min(1).max(200).optional(),
   returnExcerpt: z.string().max(2000).nullable(),
   /** Код выхода фоновой работы (`bg.ended.exitCode`): строка «завершён (код 0)» без запроса узла. */
   exitCode: z.number().int().optional(),

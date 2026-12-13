@@ -392,6 +392,9 @@ export function startRun(input: StartInput): Promise<SendOutcome> {
     id,
     // Идентификатор сессии — ниточка разговора, сохраняем между ходами.
     sessionId: input.sessionId ?? prev?.sessionId,
+    // Разговор уже был — черновик вправе стать им посреди этого хода (`runViewChat`). Ветка — нет:
+    // до события session в прогоне id исходного разговора, и черновик стал бы им, а не веткой.
+    continuesSession: Boolean(input.sessionId ?? prev?.sessionId) && !input.fork,
     projectPath: input.projectPath ?? prev?.projectPath,
     status: 'running',
     text: '',
@@ -424,10 +427,13 @@ export function startRun(input: StartInput): Promise<SendOutcome> {
     noticeParams: undefined,
     // Запоминаем запрос, права, модель и глубину — для кнопки «Повторить».
     lastPrompt: input.prompt,
-    // Старт по часам сервера придёт с событием session.
+    // Старт по часам сервера придёт с событием session; отправка по часам окна — сейчас.
     startedAt: undefined,
-    // Граница хода внутри прошлого прогона (`nextTurn`) к этому не относится.
+    sentAt: input.sentAt ?? Date.now(),
+    // Граница хода внутри прошлого прогона (`nextTurn`) к этому не относится, как и ответ,
+    // перенесённый через неё.
     turnAt: undefined,
+    carried: undefined,
     allowEdits: input.allowEdits,
     autoApprove: input.autoApprove,
     model: input.model,
@@ -491,6 +497,10 @@ export async function retryRun(
     model: run.model,
     effort: run.effort,
     fullAccess: options?.fullAccess,
+    // Та же реплика — то же сообщение и тот же пузырь: метка отправки прежняя, пузырь остаётся
+    // строгим (его снимает только запись этого прогона). «Продолжай» вместо задачи — новое
+    // сообщение, а прежняя реплика уже в транскрипте: метка новая, её пузырь — прошлого прогона.
+    ...(prompt === run.lastPrompt && run.sentAt !== undefined ? { sentAt: run.sentAt } : {}),
     // Автоповтор — не решение человека: группу на паузе он не будит.
     ...(options?.auto ? { automatic: true } : {}),
   });

@@ -158,6 +158,12 @@ export const settingsEn: typeof settingsRu = {
       'there while Chrome or Edge is ready to install the panel; otherwise the card says ' +
       'where to do it in the browser menu. The window at Windows start is pnpm ' +
       'keepalive:app: once per boot, when the stand already answers, and never as a plain tab.',
+    cardWorkVolume: 'Work volume',
+    cardWorkVolumeText:
+      'A fast separate Windows volume (Dev Drive) for temporary files and task and branch copies; ' +
+      'off by default, not needed on Linux and macOS. ' +
+      'Turned on through a consent dialog, the core checks the volume state. Details — the «Work ' +
+      'volume» document.',
 
     firstRunTitle: 'First run',
     firstRunCaption:
@@ -283,7 +289,10 @@ export const settingsEn: typeof settingsRu = {
     modelsWhereText:
       'The open models.dev catalog — the same one OpenCode runs on. The request goes ' +
       'out no more than once a day, everything else comes from the cache; with no ' +
-      'network the previous list is shown with its age.',
+      'network the previous list is shown with its age. The model pickers — here, in ' +
+      'the chat header and on the phone — offer only the newest model of each family; ' +
+      'an older model you already chose stays listed, and the card expands the whole ' +
+      'catalog. The first item, «Whatever Claude picks», is the CLI’s own default, with no version.',
     modelsPlatform: 'The contour as the source',
     modelsPlatformText:
       'Once a contour is set up, switched on and checked at least once, it can be ' +

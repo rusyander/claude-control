@@ -25,6 +25,21 @@ export const coreLaunchEn: typeof coreLaunchRu = {
     ciWait: 'Wait for CI after publishing',
     ciWaitHint:
       'Off by default: the core does not wait for the pipeline unless you ask for this task. A repository file cannot turn it on.',
+    reviewMode: 'Review model mode',
+    reviewModeHint:
+      'Which model the review step uses for its lanes and provers. “As set” follows the Task leading block unless the request names a mode.',
+    reviewModeOptions: {
+      setting: 'As set',
+      mixed: 'Mixed',
+      strict: 'Strict',
+      fast: 'Fast',
+    },
+    reviewModeChip: 'Review: {{mode}} — from the word “{{word}}”',
+    reviewModeNames: {
+      mixed: 'mixed',
+      strict: 'strict',
+      fast: 'fast',
+    },
     estimate: 'Estimate',
     estimating: 'Estimating…',
     retry: 'Retry with the same key',
@@ -45,6 +60,8 @@ export const coreLaunchEn: typeof coreLaunchRu = {
     repoHint:
       'The main checkout of the MR project: the core picks the forge and the project by its remote.',
     open: 'Open the review',
+    modeHint:
+      'Which model the review uses for its lanes and provers. “As set” follows the Task leading block.',
     retry: 'Retry with the same key',
     problems: {
       url: 'Not a GitLab MR or GitHub PR link.',
@@ -62,6 +79,21 @@ export const coreLaunchEn: typeof coreLaunchRu = {
   },
   estimate: {
     heading: 'Estimate',
+    reviewMode: 'Review mode',
+    reviewModeSource: {
+      form: 'picked in the form',
+      words: 'from the word “{{word}}”',
+      project: 'project setting',
+      defaults: 'machine setting',
+      profile: 'from the profile',
+    },
+    planFloor: 'Plan model',
+    planFloorSource: {
+      profile: '“{{choice}}” from the profile',
+      defaults: '“{{choice}}” from the machine setting',
+      project: '“{{choice}}” from the project setting',
+    },
+    planFloorDefault: 'the CLI default model',
     task: 'Task {{id}}',
     replayed: 'Replay: the core returned the task it already created',
     state: {
@@ -318,5 +350,32 @@ export const coreLaunchEn: typeof coreLaunchRu = {
     models: 'Models: {{list}}',
     modelsUnknown: 'model list not read',
     exhausted: 'exhausted — only a human clears it',
+    classColumn: 'Class',
+    cls: {
+      light: 'light',
+      standard: 'standard',
+      strong: 'strong',
+      frontier: 'frontier',
+      unknown: 'not determined',
+    },
+    source: {
+      provider: 'provider',
+      you: 'you',
+      project: 'project',
+      learned: 'demoted by learning',
+      learnedIn: 'demoted by learning: {{scope}}',
+      none: 'not set',
+    },
+    projectClass: 'in project {{repo}}: {{cls}}',
+    demotedPair: '{{project}} · {{role}}',
+    demotedScope:
+      'Only for the pair {{pair}}: in other projects and roles the model still gets pieces. {{text}}',
+    demoted:
+      'The judge hands this model no pieces: its own first pass stays below the threshold ({{why}}). The class stays. To put the model back in the set, reset its key under “Learning reset” in the “Leading settings” card.',
+    demotedByClass:
+      'The judge hands this model no pieces: it has few samples of its own, and by the samples of models of the same class the first pass stays below the threshold ({{why}}). The class stays. To put the model back in the set, reset the keys of the models of the same class under “Learning reset” in the “Leading settings” card: resetting the key of the model itself does not help here.',
+    classPick: 'Class of model {{model}}',
+    classNotSet: 'not set',
+    classSaveFailed: 'The class was not saved: {{reason}}',
   },
 };

@@ -150,6 +150,53 @@ describe('AgentNodeList — дерево строк', () => {
     expect(statusOf(html, 'b1')).toBe('lost');
   });
 
+  it('субагент режима ревью: заголовок — метка запуска; без ответа — «ещё неизвестна», сеанс без модели — без плашки', () => {
+    const html = list([
+      session({ status: 'running', endedAt: null }),
+      node('toolu_lane', {
+        model: 'sonnet',
+        label: 'deep-review r1 lane Z1',
+        briefExcerpt: 'Review lane Z1: claims',
+      }),
+      node('toolu_twin', {
+        label: 'deep-review r1 Z1 twin',
+        startedAt: 2_000,
+        status: 'running',
+        endedAt: null,
+      }),
+    ]);
+    const row = (id: string) => {
+      const at = html.indexOf(`data-agent-row="${id}"`);
+      return text(html.slice(at, html.indexOf('</button>', at)));
+    };
+    expect(row('toolu_lane')).toContain('deep-review r1 lane Z1');
+    expect(row('toolu_lane')).not.toContain('Review lane Z1: claims');
+    expect(row('toolu_twin')).toContain('ещё неизвестна');
+    expect(row('toolu_twin')).not.toContain('как у сессии');
+    expect(html).toContain('data-agent-model="pending"');
+    expect(row(SESSION)).not.toContain('ещё неизвестна');
+  });
+
+  it('субагент кончился, ни разу не ответив — «неизвестна», а не «ещё неизвестна»', () => {
+    const html = list([
+      session({ status: 'running', endedAt: null }),
+      node('toolu_failed', { status: 'failed', label: 'deep-review r1 lane A1' }),
+      node('toolu_done', { status: 'completed', startedAt: 2_000 }),
+      node('toolu_param', { status: 'failed', model: 'opus', startedAt: 3_000 }),
+    ]);
+    const row = (id: string) => {
+      const at = html.indexOf(`data-agent-row="${id}"`);
+      return text(html.slice(at, html.indexOf('</button>', at)));
+    };
+    for (const id of ['toolu_failed', 'toolu_done']) {
+      expect(row(id)).not.toContain('ещё неизвестна');
+      expect(row(id)).toContain('неизвестна');
+    }
+    expect(html).toContain('data-agent-model="unknown"');
+    // Модель вызова остаётся видна и у упавшего без ответа.
+    expect(row('toolu_param')).toContain('opus');
+  });
+
   it('владельца нет в ответе — строка всё равно есть, корнем', () => {
     const html = list([bg('b1', { parentId: 'gone', status: 'running', endedAt: null })]);
     expect(statusOf(html, 'b1')).toBe('running');
@@ -216,5 +263,36 @@ describe('AgentNodeDetailView — расход ребёнка свой', () => {
     const spend = /data-agent-fact="spend"(.*?)<\/dd>/s.exec(html)?.[1] ?? '';
     expect(text(spend)).toContain('неизвестно');
     expect(text(spend)).not.toMatch(/12/);
+  });
+
+  it('метка запуска и модель: субагент без ответа — «станет известна после первого ответа», сеанс без модели — «модель по умолчанию»', () => {
+    const view = (n: AgentNode) =>
+      renderToStaticMarkup(
+        <AgentNodeDetailView
+          detail={detailOf(n)}
+          nodes={[session(), n]}
+          now={NOW}
+          hasMore={false}
+          isFetchingMore={false}
+          onMore={() => undefined}
+        />,
+      );
+    const fact = (html: string, id: string) =>
+      text(new RegExp(`data-agent-fact="${id}"(.*?)</dd>`, 's').exec(html)?.[1] ?? '');
+    const twin = view(
+      node('toolu_twin', { label: 'deep-review r1 Z1 twin', status: 'running', endedAt: null }),
+    );
+    expect(fact(twin, 'label')).toContain('deep-review r1 Z1 twin');
+    expect(fact(twin, 'model')).toContain('станет известна после первого ответа');
+    expect(fact(twin, 'model')).not.toContain('как у сессии');
+    // Кончился без единого ответа — ответа уже не будет, обещания «станет известна» нет.
+    for (const status of ['failed', 'completed', 'killed'] as const) {
+      const ended = view(node('toolu_ended', { label: 'deep-review r1 lane A1', status }));
+      expect(fact(ended, 'model')).toContain('неизвестна: ответа не было');
+      expect(fact(ended, 'model')).not.toContain('станет известна');
+    }
+    const plain = view(session());
+    expect(plain).not.toContain('data-agent-fact="label"');
+    expect(fact(plain, 'model')).toContain('модель по умолчанию');
   });
 });

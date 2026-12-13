@@ -3,7 +3,8 @@ import { readFileSync, readdirSync, readlinkSync } from 'node:fs';
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { CoreEntryCheckDeps, CoreLiveness, ListenRow } from '@agentdeck/contracts/core/procs';
 import { readProcessTableAsync } from '../kill-tree.mjs';
-import { execText, type Exec } from '../peer-process/peer-process.ts';
+import { freshShared } from '@agentdeck/contracts/core/fresh-read';
+import { sharedExec, type Exec } from '../peer-process/peer-process.ts';
 
 /**
  * Факты ОС для проверки личности ядра перед отправкой ему bearer (core-s9 F10, F-19): кто
@@ -151,7 +152,7 @@ function linuxListen(port: number, proc: string): ListenRow[] {
 export async function readListenTable(
   port: number,
   platform: string = process.platform,
-  exec: Exec = execText,
+  exec: Exec = sharedExec,
   proc = '/proc',
 ): Promise<Fact<ListenRow[]>> {
   if (platform === 'win32') {
@@ -208,15 +209,18 @@ export function sameStart(platform: string, recorded: string, observed: string):
   return (diff < 0n ? -diff : diff) < 10n;
 }
 
+/** Снимок процессов Windows (PowerShell + помощник) — одно чтение после вопроса на всех спросивших. */
+const sharedWinTable = freshShared(() => readProcessTableAsync('win32'));
+
 /** Токен старта процесса `pid`; `null` — процесса нет; `undefined` — ОС не ответила. */
 export async function processStartOf(
   pid: number,
   platform: string = process.platform,
-  exec: Exec = execText,
+  exec: Exec = sharedExec,
   proc = '/proc',
 ): Promise<string | null | undefined> {
   if (platform === 'win32') {
-    const table = await readProcessTableAsync('win32');
+    const table = await sharedWinTable();
     if (!table) return undefined;
     const row = table.find((r) => r.pid === pid);
     return row ? (row.created > 0n ? String(row.created) : undefined) : null;
@@ -269,7 +273,7 @@ export function createCoreIdentityDeps(
   options: IdentityOptions = {},
 ): (port: number) => CoreIdentityDeps {
   const platform = options.platform ?? process.platform;
-  const exec = options.exec ?? execText;
+  const exec = options.exec ?? sharedExec;
   const ttl = options.aliveTtlMs ?? 60_000;
   const now = options.now ?? Date.now;
   const alive = new Map<string, number>();

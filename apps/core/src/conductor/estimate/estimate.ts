@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import type { EstimateBody, EstimateReply } from '@agentdeck/contracts/core/estimate';
 import type { JournalDataV1, JournalLine } from '@agentdeck/contracts/core/journal';
 import { REVIEW_LINK_PRESET } from '@agentdeck/contracts/core/review-link';
-import type { ScenarioRef } from '@agentdeck/contracts/core/scenario';
+import type { ScenarioRef, StepDef } from '@agentdeck/contracts/core/scenario';
 import { estimateFromHistory } from '../../economy/budget/index.ts';
 import { learnedPathsFor, readLearned, type LearnedTable } from '../../economy/learned/index.ts';
 import { linesAfter } from '../../journal/read-view.ts';
@@ -24,6 +24,13 @@ import { latestPresets, resolveScenario, scenarioPrecedence } from '../scenario/
 import { sessionProblems } from '../task-env/index.ts';
 import type { TaskRegistry } from '../tasks.ts';
 import { BASE_PIN_SIGNAL, basePinDetail } from './base-pin.ts';
+import {
+  PLAN_FLOOR_SIGNAL,
+  pinPlanFloor,
+  planFloorOfDetail,
+  planFloorReply,
+} from './plan-floor.ts';
+import { pinReviewMode, reviewModeClaimProblem } from './review-mode.ts';
 import type {
   CreateSeed,
   EstimateOutcome,
@@ -189,7 +196,11 @@ function estimateOfDetail(detail: string): EstimateReply['estimate'] {
   }
 }
 
-/** Выученное по законченным журналам дома ядра; нечитаемо — «истории нет», а не отказ оценки. */
+/**
+ * Выученное по законченным журналам дома ядра; нечитаемо — «истории нет», а не отказ оценки. Путь без
+ * `env.history` (тесты, стенды) класс проб без записанного не выводит: факты поставщика и строки
+ * человека держит сборка ядра, а она всегда передаёт `env.history` (`boot-economy`).
+ */
 async function historyTable(registry: TaskRegistry, env: SplitEnv): Promise<LearnedTable | null> {
   return env.history
     ? await env.history()
@@ -218,6 +229,39 @@ function journalLeadWait(
   journalSessionWait(task, wait, cmdId);
 }
 
+/**
+ * Пол плана задачи для ответа оценки (P213): выбор — закреплённый в `task.created`, модель — по
+ * лестнице каждого CLI её троек. Нет шага плана — строки нет, и ответ блока не несёт.
+ */
+function journalPlanFloor(
+  task: LiveTask,
+  env: SplitEnv,
+  steps: readonly StepDef[],
+  routes: JournalDataV1['task.created']['allowedRoutes'],
+  cmdId: string,
+): void {
+  const pin = task.state.created?.planFloor;
+  if (!pin) return;
+  const block = planFloorReply(
+    pin,
+    steps.map((s) => s.kind),
+    routes.map((r) => r.adapter),
+    env.ladders?.() ?? {},
+  );
+  if (!block) return;
+  task.append({
+    kind: 'signal',
+    actor: 'core',
+    cmdId,
+    data: {
+      signal: PLAN_FLOOR_SIGNAL,
+      severity: 'info',
+      subject: 'estimate',
+      detail: JSON.stringify(block),
+    },
+  });
+}
+
 /** Ответ по журналу задачи — один и для первого ответа, и для повтора. */
 export function replyOfJournal(
   taskId: string,
@@ -230,8 +274,13 @@ export function replyOfJournal(
   let scenario: ScenarioRef | null = null;
   let estimate = NO_HISTORY;
   let layer: LaunchLayerRead | null = null;
+  let reviewMode: EstimateReply['reviewMode'];
+  let planFloor: EstimateReply['planFloor'];
   for (const l of lines) {
-    if (l.kind === 'task.created') scenario = (l as JournalLine<'task.created'>).data.scenario;
+    if (l.kind === 'task.created') {
+      scenario = (l as JournalLine<'task.created'>).data.scenario;
+      reviewMode = (l as JournalLine<'task.created'>).data.reviewMode;
+    }
     if (l.kind === 'scenario.overlay')
       rejected = (l as JournalLine<'scenario.overlay'>).data.rejected;
     if (l.kind !== 'signal') continue;
@@ -242,6 +291,7 @@ export function replyOfJournal(
       problems = jsonArray(s.detail).filter((p): p is string => typeof p === 'string');
     if (s.signal === ESTIMATE_HISTORY_SIGNAL) estimate = estimateOfDetail(s.detail);
     if (s.signal === USER_LAYER_REPORT_SIGNAL) layer = launchLayerOfDetail(s.detail);
+    if (s.signal === PLAN_FLOOR_SIGNAL) planFloor = planFloorOfDetail(s.detail);
   }
   const refused = problems.length > 0 || preflight.some((r) => r.status === 'failed');
   return {
@@ -256,6 +306,8 @@ export function replyOfJournal(
     estimate,
     userLayer: layer?.report ?? layerNotRead(),
     grants: layer?.grants ?? [],
+    ...(reviewMode ? { reviewMode } : {}),
+    ...(planFloor ? { planFloor } : {}),
   };
 }
 
@@ -354,14 +406,19 @@ const FOLDER_REPO_KEY = 'folder';
  * Единица 0 (G6): одна, в первом репозитории, своё всё — план читает и предлагает деление. Ветка —
  * своя `agentdeck/<id8>`, если создающий не назвал чужую (ответы ревьюерам — ветка MR, F11).
  */
-export function unitZeroOf(repoKey: string, branch?: string): JournalDataV1['unit.created'] {
+export function unitZeroOf(
+  repoKey: string,
+  branch?: string,
+  ownedPaths?: readonly string[],
+): JournalDataV1['unit.created'] {
   const unitId = newId();
   return {
     unitId,
     name: 'estimate',
     repoKey,
     branch: branch ?? `agentdeck/${unitId.slice(-8)}`,
-    ownedPaths: [...UNIT_ZERO_OWNED],
+    // Часть XL (ребёнок) держит пути своей части; пустой список — не «ничего», а прежнее своё всё.
+    ownedPaths: ownedPaths && ownedPaths.length > 0 ? [...ownedPaths] : [...UNIT_ZERO_OWNED],
     after: [],
     contract: false,
     splitId: null,
@@ -380,6 +437,9 @@ export async function createTask(
   seed: CreateSeed = {},
 ): Promise<EstimateOutcome> {
   const { fields, cmdId } = body;
+  // Слово режима ревью ядро сверяет само: подделка — отказ до задачи (D2).
+  const claimed = reviewModeClaimProblem(fields);
+  if (claimed) return { status: 422, problems: [claimed] };
   // Чат в папке без git: закреплять нечего, но сценарий проекта, слой человека и предпроверка
   // (доступ к папке) читают её, как читали бы репозиторий.
   const asFolder = await folderChatRoot(fields, env.workTreeOf);
@@ -396,7 +456,7 @@ export async function createTask(
     ? [{ repoKey: FOLDER_REPO_KEY, path: folder }]
     : pinned.map((p) => ({ repoKey: p.repoKey, path: p.path }));
   const scenario = await resolveScenario(ref, repos, { libraryDir: env.libraryDir });
-  const routes = env.allowedRoutes();
+  const routes = env.allowedRoutes(folder ? null : (pinned[0]?.repoKey ?? null));
   const layer = await readLaunchLayer(env, repos, (t) => registry.mask(t).text);
   // Предпроверка — до создания: её сбой (исключение) не оставляет задачу без единицы.
   const preflight = scenario.ok
@@ -429,6 +489,7 @@ export async function createTask(
     requirementsSource: REQUEST_ARTIFACT,
     allowedRoutes: routes.routes,
     routesSourceLevel: routes.level,
+    ...(routes.defaultAdapter ? { defaultAdapter: routes.defaultAdapter } : {}),
     origin: { cmdId },
     launchPolicy: fields.launchPolicy,
     ciWait: fields.ciWait,
@@ -438,7 +499,19 @@ export async function createTask(
     ...(fields.lang ? { lang: fields.lang } : {}),
     // Только имена и настройки: значения `body.env` — в книгу в памяти строкой ниже.
     ...(fields.session ? { session: fields.session } : {}),
-    ...seed.created?.(pinned),
+    reviewMode: pinReviewMode(
+      fields,
+      env.leadConfig?.().section,
+      folder ? null : (pinned[0]?.repoKey ?? null),
+    ),
+    planFloor: pinPlanFloor(
+      env.leadConfig?.().section,
+      folder ? null : (pinned[0]?.repoKey ?? null),
+    ),
+    ...seed.created?.(pinned, {
+      routes: routes.routes,
+      ...(routes.defaultAdapter ? { defaultAdapter: routes.defaultAdapter } : {}),
+    }),
   });
   if (body.env && fields.session?.env) env.taskEnv?.put(task.taskId, body.env);
   journalPlacementGrant(task, fields, cmdId);
@@ -462,7 +535,9 @@ export async function createTask(
       cmdId,
       data: {
         signal: BASE_PIN_SIGNAL,
-        severity: p.pin.source === 'fresh' ? 'info' : 'warn',
+        // Предупреждает только локальная ссылка (fetch не прошёл, удалённого нет); полный sha
+        // неподвижен — его свежесть у того, кто приколол (родитель XL).
+        severity: p.pin.source === 'local' ? 'warn' : 'info',
         subject: p.repoKey,
         detail: basePinDetail(seed.pinRef?.(p.repoKey) ?? p.pin.ref, p.sha, p.pin.note),
       },
@@ -523,13 +598,14 @@ export async function createTask(
     startChatTask(task, fields, cmdId);
     return { status: 202, reply: replyOf(registry, task.taskId, false) };
   }
+  journalPlanFloor(task, env, scenario.scenario.steps, routes.routes, cmdId);
   task.append({
     kind: 'task.transition',
     actor: 'core',
     cmdId,
     data: { taskId: task.taskId, event: 'estimate', from: 'draft', to: 'estimating' },
   });
-  const zero = unitZeroOf((pinned[0] as PinnedRepo).repoKey, seed.branch);
+  const zero = unitZeroOf((pinned[0] as PinnedRepo).repoKey, seed.branch, seed.ownedPaths);
   task.append({ kind: 'unit.created', actor: 'core', unitId: zero.unitId, cmdId, data: zero });
   seed.afterUnitZero?.(task, zero, cmdId);
   // Без точки деления (проход по стенду) оценке негде кончиться: соло сразу, решает политика запуска.

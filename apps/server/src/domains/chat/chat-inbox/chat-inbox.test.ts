@@ -239,6 +239,45 @@ describe('buildInbox', () => {
     expect(inbox.chats[0]?.status).toBe('idle');
   });
 
+  it('вопрос субагента вне панели — из ввода хука: строки вопроса с relay и agentId, право несёт agentId', () => {
+    const inbox = buildInbox(
+      sources({
+        chats: [summary()],
+        outsidePermissions: [
+          {
+            sessionId: 's1',
+            toolUseId: 'q9',
+            toolName: 'AskUserQuestion',
+            input: { questions: [{ question: 'Какой стенд?', options: [{ label: 'A' }] }] },
+            askedAt: iso(1),
+            agentId: 'a1b2',
+          },
+          {
+            sessionId: 's1',
+            toolUseId: 't9',
+            toolName: 'Bash',
+            input: { command: 'ls' },
+            askedAt: iso(1),
+            agentId: 'a1b2',
+          },
+        ],
+      }),
+    );
+    expect(chatInboxSchema.safeParse(inbox).success).toBe(true);
+    expect(
+      inbox.chats[0]?.asks.map((item) => [
+        item.key,
+        item.kind,
+        item.relay,
+        item.agentId,
+        item.kind === 'question' ? item.question.question : item.toolName,
+      ]),
+    ).toEqual([
+      ['q:q9:0', 'question', true, 'a1b2', 'Какой стенд?'],
+      ['r:t9', 'permission', true, 'a1b2', 'Bash'],
+    ]);
+  });
+
   it('вопрос из транскрипта — по строке на вопрос, со счётчиком', () => {
     const inbox = buildInbox(
       sources({

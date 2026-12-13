@@ -2,7 +2,7 @@ import type { JournalDataV1, JournalLine } from '@agentdeck/contracts/core/journ
 import { ASK_MACHINE, STEP_MACHINE } from '@agentdeck/contracts/core/states';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
-import type { HumanLedger, StepEntry } from './human.types.ts';
+import type { HumanLedger, MessageEntry, StepEntry } from './human.types.ts';
 
 /**
  * Проекция журнала для зоны человека (`HumanLedger`): чистая функция строк. Читает только то,
@@ -31,7 +31,34 @@ export function emptyLedger(): HumanLedger {
     signals: [],
     coreDefaults: [],
     reports: [],
+    guardRules: {},
   };
+}
+
+/**
+ * Строки решения права, которые меняют зону человека (защита бэкенда):
+ * - `spends` — разрешение израсходовало один запуск вопроса; помечается первым вызовом (его id
+ *   CLI, без id — строкой журнала, и `spendsCall` — хеш вызова без папки), дальше вопрос ничего
+ *   не открывает;
+ * - `guardRules` — правила защиты, увиденные в чате шага (объединение), — после перезапуска чат
+ *   держит их, даже если файла уже нет.
+ */
+function onPermitDecision(line: JournalLine, d: Data<'decision'>, out: HumanLedger): void {
+  if (d.class !== 'permit') return;
+  const o = d.output as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object') return;
+  if (o.allow === true && typeof o.spends === 'string') {
+    const ask = out.asks[o.spends];
+    if (ask && ask.spentBy === null) {
+      ask.spentBy =
+        typeof o.toolUseId === 'string' && o.toolUseId !== '' ? o.toolUseId : `seq:${line.seq}`;
+      ask.spentCall = typeof o.spendsCall === 'string' ? o.spendsCall : null;
+    }
+  }
+  const rules = o.guardRules;
+  if (line.stepId && rules && typeof rules === 'object' && !Array.isArray(rules)) {
+    out.guardRules[line.stepId] = rules as Record<string, unknown>;
+  }
 }
 
 /**
@@ -75,24 +102,29 @@ function forkFromDecision(line: JournalLine, out: HumanLedger): void {
 
 /**
  * Этап 12 (P161, P162): доработка идущей задачи и записка возврата после перехвата — тоже слово
- * человека шагу. Шаг выбирает команда (`stepId` в её исходе), текст — поле команды; исхода без
- * `stepId` (носитель доработки, возврат без записки) — сообщения нет.
+ * человека шагу. Шаг выбирает команда (`stepId` в её исходе), текст — поле команды. Это слово
+ * единице, а не шагу (`carry`): шаг-адресат мог стоять в проверке или кончиться без границы хода —
+ * тогда слово едет следующему шагу единицы (`deliver.ts`), а не пропадает. Доработка без `stepId`
+ * (носитель) и возврат без записки — сообщения нет; возврат между шагами (`stepId` нет) — слово
+ * единице из исхода.
  */
 function toStepFromOutcome(
   r: Data<'command.received'>,
   line: JournalLine,
-): { stepId: string; text: string } | undefined {
+): Pick<MessageEntry, 'stepId' | 'text' | 'carry'> | undefined {
   if (r.kind !== 'rework' && r.kind !== 'hand-back') return undefined;
-  const stepId = (line.data as { outcome?: { stepId?: unknown } }).outcome?.stepId;
+  const o = (line.data as { outcome?: { stepId?: unknown; unitId?: unknown } }).outcome;
+  const stepId = typeof o?.stepId === 'string' ? o.stepId : null;
+  const unitId = typeof o?.unitId === 'string' ? o.unitId : null;
   const f = r.fields as { text?: unknown; note?: unknown };
   const body = r.kind === 'rework' ? f.text : f.note;
-  if (typeof stepId !== 'string' || typeof body !== 'string' || body.trim() === '')
-    return undefined;
+  if (typeof body !== 'string' || body.trim() === '') return undefined;
+  if (stepId === null && (r.kind === 'rework' || unitId === null)) return undefined;
   const text =
     r.kind === 'hand-back'
       ? `The human took this unit over by hand and handed it back with a note:\n${body.trim()}`
       : body;
-  return { stepId, text };
+  return { stepId, text, carry: { unitId } };
 }
 
 function onCommand(line: JournalLine, out: HumanLedger, received: Map<string, JournalLine>): void {
@@ -135,6 +167,8 @@ function onAsk(line: JournalLine, out: HumanLedger): void {
       reminders: 0,
       lastReminderAt: null,
       answers: [],
+      spentBy: null,
+      spentCall: null,
     };
   } else if (line.kind === 'ask.transition') {
     const d = line.data as Data<'ask.transition'>;
@@ -292,6 +326,7 @@ export function humanLedger(lines: readonly JournalLine[]): HumanLedger {
         break;
       case 'decision':
         forkFromDecision(line, out);
+        onPermitDecision(line, line.data as Data<'decision'>, out);
         break;
       case 'message.delivered': {
         const d = line.data as Data<'message.delivered'>;

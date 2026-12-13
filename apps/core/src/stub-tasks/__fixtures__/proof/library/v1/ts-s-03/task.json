@@ -1,0 +1,14 @@
+{
+  "id": "ts-s-03",
+  "title": "Banker's rounding in multiplyMoney",
+  "prompt": "Проценты в выписке копят ошибку округления в одну сторону. В multiplyMoney перейти на банковское округление: ровно половина — к чётному (2,5 → 2; 3,5 → 4; −2,5 → −2), остальное — к ближайшему как раньше. Половина считается по смыслу: 100 × 0,545 — это 54,5, ответ 54.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": true,
+  "expectedUnits": 1,
+  "entry": "queue",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 300000, "minutes": 40 },
+  "overBudget": "ask"
+}

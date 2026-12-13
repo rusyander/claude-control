@@ -21,7 +21,7 @@ import styles from './OutsideRelayCard.module.scss';
 function hookBadge(
   relay: OutsideRelayState,
 ): 'hookInstalled' | 'hookShort' | 'hookMissing' | undefined {
-  if (!relay.enabled) return undefined;
+  if (!relay.switchedOn) return undefined;
   if (!relay.installed) return 'hookMissing';
   return relay.shortTimeout ? 'hookShort' : 'hookInstalled';
 }
@@ -66,7 +66,7 @@ export function OutsideRelayCard() {
         <SettingToggleRow
           label={t('settings.phone.relayToggle')}
           hint={t('settings.phone.relayToggleHint')}
-          checked={relay.enabled}
+          checked={relay.switchedOn}
           onChange={(enabled) => toggle.mutate(enabled)}
         />
         {relay.shortTimeout ? (
@@ -74,7 +74,7 @@ export function OutsideRelayCard() {
             {t('settings.phone.hookShortTimeout')}
           </Typography>
         ) : null}
-        {!relay.enabled || relay.installed ? null : (
+        {!relay.switchedOn || relay.installed ? null : (
           <Stack gap="var(--spacing-xs)">
             <Typography variant="body-sm" className="prose">
               {t('settings.phone.hookHowTo')}

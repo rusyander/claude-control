@@ -1,7 +1,9 @@
 import {
+  DELEGATION_OFF,
   LEAD_PROFILE_DEFAULT,
   LEAD_PROFILE_DEFAULTS,
   LEAD_ROLES,
+  type Delegation,
   type LeadProfile,
   type LeadRole,
   type LeadSection,
@@ -11,6 +13,7 @@ import {
   type LeadWarning,
   type RoleRow,
 } from './lead.ts';
+import { FUSION_OFF, type Fusion } from './fusion.ts';
 import { SESSION_SLOTS_DEFAULT } from './records.ts';
 
 /**
@@ -26,13 +29,19 @@ import { SESSION_SLOTS_DEFAULT } from './records.ts';
  */
 export type { LeadSource, LeadWarning };
 
-type Field = Exclude<keyof LeadSettings, 'roles'>;
+/**
+ * `delegation` читает `delegationOf`: «Максимум качества» держит его выключенным, правка его не
+ * включает. `fusion` читает `fusionOf`.
+ */
+type Field = Exclude<keyof LeadSettings, 'roles' | 'delegation' | 'fusion'>;
 const FIELDS: readonly Field[] = [
   'profile',
   'parallelism',
   'promotion',
   'alwaysAsk',
   'classThresholds',
+  'reviewMode',
+  'planFloor',
 ];
 
 /** Поля, у которых профили расходятся: их задаёт выбранный профиль (считается по таблице). */
@@ -117,4 +126,59 @@ export function resolveLeadSettings(input: LeadSettingsInput): EffectiveLeadSett
   }
 
   return { settings: { ...settings, roles }, sources, roleSources, warnings };
+}
+
+/** Действующее делегирование и откуда оно (этап 18, §3.3). */
+export interface EffectiveDelegation {
+  delegation: Delegation;
+  source: LeadSource;
+  /** Почему делегирование выключено вопреки записанному; `null` — действует записанное. */
+  forcedOff: string | null;
+}
+
+/**
+ * Делегирование задачи (этап 18): правка проекта целиком поверх правки машины (обе — уровень 2,
+ * P203: файлы репозитория его не включают — их здесь нет вовсе); нигде не записано — выключено.
+ * Профиль «Максимум качества» держит его выключенным жёстко: каждый кусок — на сильнейшей модели
+ * провайдера по умолчанию, это и есть смысл профиля.
+ */
+export function delegationOf(
+  input: Pick<LeadSettingsInput, 'section' | 'repoKey'>,
+): EffectiveDelegation {
+  const defaults = input.section?.defaults;
+  const project = input.repoKey === null ? undefined : input.section?.projects?.[input.repoKey];
+  const profile: LeadProfile = project?.profile ?? defaults?.profile ?? LEAD_PROFILE_DEFAULT;
+  const written: [Delegation, LeadSource] | null = project?.delegation
+    ? [project.delegation, 'project']
+    : defaults?.delegation
+      ? [defaults.delegation, 'defaults']
+      : null;
+  if (written === null) return { delegation: DELEGATION_OFF, source: 'profile', forcedOff: null };
+  if (profile === 'max-quality' && written[0].enabled)
+    return {
+      delegation: { ...written[0], enabled: false },
+      source: written[1],
+      forcedOff:
+        'profile max-quality keeps delegation off: every piece runs on the default provider',
+    };
+  return { delegation: written[0], source: written[1], forcedOff: null };
+}
+
+/** Действующее слияние планов и откуда оно (этап 18, P229). */
+export interface EffectiveFusion {
+  fusion: Fusion;
+  source: LeadSource;
+}
+
+/**
+ * Слияние планов (P229): правка проекта целиком поверх правки машины (уровень 2, как делегирование);
+ * нигде не записано — выключено (`source: 'profile'`). Профиль его не выключает: «Максимум качества»
+ * запрещает только включать слияние самому (A5), а включённое человеком — вклад в качество плана.
+ */
+export function fusionOf(input: Pick<LeadSettingsInput, 'section' | 'repoKey'>): EffectiveFusion {
+  const project = input.repoKey === null ? undefined : input.section?.projects?.[input.repoKey];
+  if (project?.fusion) return { fusion: project.fusion, source: 'project' };
+  const defaults = input.section?.defaults?.fusion;
+  if (defaults) return { fusion: defaults, source: 'defaults' };
+  return { fusion: FUSION_OFF, source: 'profile' };
 }

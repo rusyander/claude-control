@@ -60,6 +60,40 @@ describe('P12 process identity — fake process table', () => {
     await probe.isAlive({ pid: 1, start: 'a' });
     expect(table.reads()).toBe(2);
   });
+
+  it('P12 a read slower than the ttl is shared: questions past the ttl wait on it, no new read piles on', async () => {
+    let clock = 0;
+    const pending: Array<(rows: { value: ProcessRow[] }) => void> = [];
+    const source = {
+      read: () => new Promise<{ value: ProcessRow[] }>((done) => pending.push(done)),
+    };
+    const probe = createLivenessProbe(source, 1_000, () => clock);
+    const asks: Promise<string>[] = [];
+    // Перегруженная машина: снимок идёт 3,3 с, вопросы — каждые 1,1 с (дольше такта).
+    for (const at of [0, 1_100, 2_200, 3_300]) {
+      clock = at;
+      asks.push(probe.isAlive({ pid: 1, start: 'a' }));
+    }
+    expect(pending.length).toBe(1);
+    pending[0]?.({ value: [row(1, 'a')] });
+    expect(await Promise.all(asks)).toEqual(['alive', 'alive', 'alive', 'alive']);
+    // Чтение кончилось, такт от его начала истёк — следующий вопрос читает заново.
+    clock = 3_400;
+    const next = probe.isAlive({ pid: 1, start: 'a' });
+    expect(pending.length).toBe(2);
+    pending[1]?.({ value: [row(1, 'a')] });
+    expect(await next).toBe('alive');
+    // Без такта (ttl 0) снимок не делится: каждый вопрос — своё чтение, начатое после него.
+    const untimed = createLivenessProbe(source, 0, () => clock);
+    const both = Promise.all([
+      untimed.isAlive({ pid: 1, start: 'a' }),
+      untimed.isAlive({ pid: 1, start: 'a' }),
+    ]);
+    expect(pending.length).toBe(4);
+    pending[2]?.({ value: [row(1, 'a')] });
+    pending[3]?.({ value: [row(1, 'a')] });
+    expect(await both).toEqual(['alive', 'alive']);
+  });
 });
 
 describe('P12 process identity — parsers of recorded OS output', () => {

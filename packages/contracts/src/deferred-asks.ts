@@ -16,7 +16,12 @@
 
 /** Состояние записи. `allowed` — разрешение выдано и ещё не использовано. */
 export type DeferredAskState =
-  'waiting' | 'allowed' | 'denied' | 'expired' | 'consumed' | 'withdrawn';
+  | 'waiting'
+  | 'allowed'
+  | 'denied'
+  | 'expired'
+  | 'consumed'
+  | 'withdrawn';
 
 export const DEFERRED_ASK_STATES: readonly DeferredAskState[] = [
   'waiting',

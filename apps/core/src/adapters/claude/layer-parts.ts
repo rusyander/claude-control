@@ -16,7 +16,7 @@ import {
 } from '../layer-inventory.ts';
 import type { InventorySession } from '../adapter.types.ts';
 import { claudeSessionHooks } from './session-hooks.ts';
-import { claudeConfigDir, readUserLayer, userLayerFiles } from './user-layer.ts';
+import { claudeConfigDir, parseSettingsText, readUserLayer, userLayerFiles } from './user-layer.ts';
 
 /**
  * Слой человека Claude Code по частям (01:18, 06:114-129): файлы настроек, инструкции, правила,
@@ -98,9 +98,9 @@ export function claudeLayerParts(
     const text = take(file.path, 'settings', scope);
     if (text === null) continue;
     try {
-      parts.settings[file.path] = JSON.parse(text) as unknown;
+      parts.settings[file.path] = parseSettingsText(text);
     } catch {
-      // Порча не молчит: такой файл и так отказывает запуск вне `on` (`refuseClaude`).
+      // Порча (не BOM — его CLI и `readUserLayer` снимают) отказывает запуск вне `on` (`refuseClaude`).
       parts.settings[file.path] = { unparsed: true };
     }
   }
@@ -185,6 +185,17 @@ export function claudeLayerParts(
 }
 
 /**
+ * Модель агента Claude в описи: `inherit` остаётся словом (D1). CLI их различает: строки `model:`
+ * нет — модель из `CLAUDE_CODE_SUBAGENT_MODEL`, если задана; `inherit` — модель сеанса и при ней.
+ */
+function claudeAgentModel(fm: Frontmatter | null): string | null {
+  const model = agentModelOf(fm);
+  if (model !== null) return model;
+  const raw = fm?.data.model;
+  return typeof raw === 'string' && raw.trim() === 'inherit' ? 'inherit' : null;
+}
+
+/**
  * Опись слоя Claude (`LayerPolicy.inventory`): части + хуки с ключами записи `observe`. С фактами
  * сеанса — и хуки, которые CLI исполняет помимо файлов настроек (плагины набора, локальный слой,
  * включённые плагины; `session-hooks.ts`), их файлы — источники описи и её хеша.
@@ -223,7 +234,7 @@ export function claudeInventory(
     })),
     agents: parts.agents.map((entry) => ({
       name: entry.name,
-      model: agentModelOf(entry.fm),
+      model: claudeAgentModel(entry.fm),
       path: entry.path,
     })),
     unread,

@@ -163,3 +163,15 @@ export async function verifyCoreEntry(
   if (live !== 'alive') return { unknown: `core pid ${entry.pid} is ${live}` };
   return { value: true };
 }
+
+/**
+ * Заголовки, которыми прокладка панели называет ядру, откуда пришёл запрос. Имена на проводе —
+ * одни для панели (ставит) и ядра (читает): у каждой стороны своя копия однажды разошлась бы молча.
+ * Ставит их только прокладка; клиентские значения никуда не пересылаются, ядро верит им лишь от
+ * записанного звена.
+ */
+/** pid источника, названный звеном (локальный человек или потомок сессии). */
+export const FORWARDED_PEER_HEADER = 'x-agentdeck-peer-pid';
+/** Отметка дороги: запрос пришёл через прокси удалённого доступа. Значение — `ROAD_REMOTE`. */
+export const PEER_ROAD_HEADER = 'x-agentdeck-peer-road';
+export const ROAD_REMOTE = 'remote';

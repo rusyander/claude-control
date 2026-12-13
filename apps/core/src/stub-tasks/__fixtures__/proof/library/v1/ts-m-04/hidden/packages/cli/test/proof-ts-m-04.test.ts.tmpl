@@ -1,0 +1,41 @@
+import { createIdSource, emptyLedger, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { parseAmount, parseArgs } from '../src/args.ts';
+import { transferCommand } from '../src/commands/transfer.ts';
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+describe('parseAmount with a language', () => {
+  it('ru takes a comma or a dot', () => {
+    expect(parseAmount('12,5', 'ru')).toBe(1250);
+    expect(parseAmount('0,07', 'ru')).toBe(7);
+    expect(parseAmount('12.5', 'ru')).toBe(1250);
+  });
+
+  it('ru refuses three decimals and stray commas', () => {
+    for (const bad of ['1,234', '1,2,3', ',5', '12,']) expect(() => parseAmount(bad, 'ru'), bad).toThrow(/not an amount/);
+  });
+
+  it('en stays dot-only', () => {
+    expect(() => parseAmount('12,5', 'en')).toThrow(/not an amount/);
+    expect(() => parseAmount('12,5')).toThrow(/not an amount/);
+  });
+});
+
+describe('transfer --lang ru', () => {
+  it('posts an amount written with a comma', () => {
+    const ids = createIdSource('tx');
+    const result = transferCommand(
+      emptyLedger(accounts),
+      parseArgs(['transfer', '--from', 'cash', '--to', 'card', '--amount', '7,25', '--lang', 'ru']),
+      '2026-02-01',
+      () => ids.next(),
+    );
+    expect(result.ok).toBe(true);
+    expect(result.output).toBe('Переведено €7.25 со счёта cash на card.');
+    expect(result.ledger.entries.map((e) => Math.abs(e.amount.amountMinor))).toEqual([725, 725]);
+  });
+});

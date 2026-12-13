@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро: защита каталогов CLI видит навык, подложенный в skills/synced, и реестр расширений Qwen",
+    "en": "Core: the CLI directory guard sees a skill planted in skills/synced and the Qwen extension registry"
+  },
+  "summary": {
+    "ru": "Проверка защищённых каталогов в конце шага пропускала два случая: навык, положенный шагом в корзину skills/synced без записи в её перечне, и реестр расширений Qwen, созданный рядом с установленным расширением или изменённый по содержимому. Теперь шаг в обоих случаях останавливается сигналом protected-root.",
+    "en": "The protected-directory check at the end of a step missed two cases: a skill a step put into the skills/synced bucket without a manifest entry, and a Qwen extension registry created beside an installed extension or changed by content. In both cases the step is now stopped with the protected-root signal."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Защищённые каталоги", "en": "Protected directories" },
+      "text": {
+        "ru": "Навык, которого не было в skills/synced/<корзина>/ на начало шага, считается находкой, даже если шаг сам дописал его в перечень корзины. Навык, который CLI подтянул из аккаунта посреди шага, тоже останавливает шаг на проверку: ложное срабатывание принято. Переписанный перечень без нового каталога шаг по-прежнему не останавливает.",
+        "en": "A skill that was not in skills/synced/<bucket>/ at the start of the step counts as a finding even when the step itself added it to the bucket manifest. A skill the CLI pulled from the account mid-step also stops the step for review: a false positive is accepted. A rewritten manifest with no new directory still does not stop the step."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Защищённые каталоги", "en": "Protected directories" },
+      "text": {
+        "ru": "Реестр расширений Qwen, созданный за шаг рядом с уже установленным расширением, называется находкой; создание при первом запуске, когда рядом не было ни одного каталога, ей не считается. Изменение реестра определяется по содержимому, а не по времени записи: CLI, переписавший те же байты, шаг не останавливает.",
+        "en": "A Qwen extension registry created during the step beside an already installed extension is named as a finding; creation on a first run, when no directory stood beside it, is not. A registry change is detected by content rather than by write time: a CLI rewriting the same bytes does not stop the step."
+      }
+    }
+  ]
+}

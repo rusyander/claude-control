@@ -17,6 +17,11 @@ export interface ProjectChats {
   name: string;
   exists: boolean;
   lastActivity: string;
+  /**
+   * Копия ветки — по ответу сервера (рядом с репозиторием или на рабочем томе); нет поля —
+   * сервер старый, телефон узнаёт копию по строке пути (`copyOwner`).
+   */
+  copyOf?: { main: string; copy: string };
   chats: {
     id: string;
     title: string;

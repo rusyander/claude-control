@@ -1,7 +1,8 @@
 import { commandStem } from '../../../platform/build-wrappers.ts';
 import type { CiSignature, DetectedCheck } from '../profile.types.ts';
-import { baseName } from '../view.ts';
-import type { CiCommand, CiScan } from './ci.types.ts';
+import { baseName, resolveRel } from '../view.ts';
+import type { CheckEntry, CheckRegistry } from '@agentdeck/contracts/core/records';
+import type { CiCommand, CiDropped, CiScan } from './ci.types.ts';
 
 /**
  * Сопоставление команды CI с найденной проверкой — по сигнатуре, не по тексту целиком:
@@ -163,17 +164,106 @@ function signatureMatches(sig: CiSignature, cmd: CiCommand, strictRoot: boolean)
   return wordsMatch(sig.words, matchWords(cmd.argv));
 }
 
+/** Селекторы пакетов `--filter` / `-F` (pnpm, turbo) — значения по порядку. */
+export function filterSelectors(argv: readonly string[]): string[] {
+  const out: string[] = [];
+  argv.forEach((a, i) => {
+    const eq = /^--filter=(.*)$/.exec(a);
+    if (eq) out.push(eq[1] as string);
+    else if ((a === '--filter' || a === '-F') && argv[i + 1] !== undefined)
+      out.push(argv[i + 1] as string);
+  });
+  return out;
+}
+
+type Units = CheckRegistry['units'];
+
+/** Снятая проверка пакетов за частичным селектором: узкий прогон члена, её скрипт, выбранные единицы. */
+export interface CiPartial {
+  filter: NonNullable<CheckEntry['filter']>;
+  script: string;
+  units: string[];
+}
+
+/** Селектор, который понимаем: имя (с `*`) или `./каталог`, с `!` или без; иначе — null. */
+function selectorUnits(
+  sel: string,
+  units: readonly string[],
+  all: Units,
+  cwd: string,
+): string[] | null {
+  const body = sel.startsWith('!') ? sel.slice(1) : sel;
+  if (body === '' || /[{}[\]^]|\.\.\./.test(body)) return null;
+  if (body.startsWith('./')) {
+    if (body.includes('*')) return null;
+    const dir = resolveRel(cwd, body);
+    return dir === null ? null : units.filter((u) => all[u]?.paths[0] === dir);
+  }
+  const re = new RegExp(`^${body.replace(/[.+?()|\\$]/g, '\\$&').replace(/\*/g, '.*')}$`);
+  return units.filter((u) => re.test(u));
+}
+
+/**
+ * Какие единицы корня `root` выбирает команда пакетов (семантика pnpm: есть включения —
+ * их объединение, иначе все; минус исключения `!`). `null` — селектор не понят.
+ */
+function selectedUnits(
+  selectors: readonly string[],
+  root: string,
+  all: Units,
+  cwd: string,
+): { units: string[]; every: boolean } | { unknown: string } {
+  const own = Object.keys(all)
+    .filter((u) => {
+      const dir = all[u]?.paths[0];
+      return dir !== undefined && (root === '' || dir === root || dir.startsWith(`${root}/`));
+    })
+    .sort();
+  const include = new Set<string>();
+  const exclude = new Set<string>();
+  let includes = false;
+  for (const sel of selectors) {
+    const hit = selectorUnits(sel, own, all, cwd);
+    if (hit === null) return { unknown: sel };
+    if (sel.startsWith('!')) for (const u of hit) exclude.add(u);
+    else {
+      includes = true;
+      for (const u of hit) include.add(u);
+    }
+  }
+  const units = own.filter((u) => (!includes || include.has(u)) && !exclude.has(u));
+  return { units, every: units.length === own.length };
+}
+
 /**
  * Какие проверки гоняет CI. Сначала — совпадение и по сигнатуре, и по каталогу; нет — та же
  * сигнатура в любом корне, если такая проверка одна (CI зовёт `go test ./svc/...` из корня).
- * Скрипт пакетов без своей проверки пакетов — корневой и наоборот.
+ * Скрипт пакетов без своей проверки пакетов — корневой и наоборот. Команда пакетов с
+ * селектором `--filter`, что выбирает не все единицы (`!@x/core`, одно имя), — не проверка по
+ * пакетам (та требовалась бы на каждой единице): она идёт своей проверкой `ci:` как есть.
+ * Непонятый селектор — прежнее совпадение и заметка. Раннер снятой проверки пакетов (один на
+ * все снятые) уходит в `reports`: вывод такой `ci:` разбирается его формой; её узкий прогон члена и
+ * выбранные единицы — в `partial` (F10: повтор упавшего теста в его пакете).
  */
 export function ciSet(
   checks: readonly DetectedCheck[],
   scan: CiScan,
-): { ids: string[]; unmatched: CiCommand[] } {
+  units: Units = {},
+): {
+  ids: string[];
+  unmatched: CiCommand[];
+  timeouts: Map<string, number>;
+  notes: CiDropped[];
+  reports: Map<CiCommand, NonNullable<CheckEntry['filter']>['kind']>;
+  partial: Map<CiCommand, CiPartial>;
+} {
+  const partial = new Map<CiCommand, CiPartial>();
   const ids = new Set<string>();
   const unmatched: CiCommand[] = [];
+  const notes: CiDropped[] = [];
+  const reports = new Map<CiCommand, NonNullable<CheckEntry['filter']>['kind']>();
+  // Бюджет CI (`timeout-minutes`) найденной проверки — наибольший из шагов, что её гоняют.
+  const timeouts = new Map<string, number>();
   for (const cmd of scan.commands) {
     let hits = checks.filter((c) => signatureMatches(c.match, cmd, true));
     if (hits.length === 0) {
@@ -185,8 +275,44 @@ export function ciSet(
       const scoped = hits.filter((c) => c.match.kind === 'script' && c.match.scope === hit.scope);
       if (scoped.length > 0) hits = scoped;
     }
-    if (hits.length === 0) unmatched.push(cmd);
-    for (const h of hits) ids.add(h.entry.id);
+    const selectors = hit?.scope === 'packages' ? filterSelectors(cmd.argv) : [];
+    const kinds = new Set<NonNullable<CheckEntry['filter']>['kind'] | undefined>();
+    const left: CiPartial[] = [];
+    if (selectors.length > 0)
+      hits = hits.filter((c) => {
+        if (c.match.kind !== 'script' || c.match.scope !== 'packages') return true;
+        const sel = selectedUnits(selectors, c.match.root, units, cmd.cwd);
+        if ('unknown' in sel) {
+          notes.push({
+            file: cmd.file,
+            command: cmd.text,
+            why: `package selector ${sel.unknown} not understood: ${c.entry.id} required on every unit`,
+          });
+          return true;
+        }
+        if (sel.every) return true;
+        notes.push({
+          file: cmd.file,
+          command: cmd.text,
+          why: `package selector runs ${sel.units.length} unit(s) of ${c.entry.id}, not all: runs as its own ci: check`,
+        });
+        kinds.add(c.entry.filter?.kind);
+        if (c.entry.filter && c.match.kind === 'script')
+          left.push({ filter: c.entry.filter, script: c.match.script, units: sel.units });
+        return false;
+      });
+    if (hits.length === 0) {
+      unmatched.push(cmd);
+      // Разные раннеры у снятых (или один без разбора) — форма вывода не одна: разбора нет.
+      const [kind] = [...kinds];
+      if (kinds.size === 1 && kind !== undefined) reports.set(cmd, kind);
+      if (kinds.size === 1 && left.length === 1 && left[0]) partial.set(cmd, left[0]);
+    }
+    for (const h of hits) {
+      ids.add(h.entry.id);
+      const t = cmd.timeoutMs;
+      if (t && t > (timeouts.get(h.entry.id) ?? 0)) timeouts.set(h.entry.id, t);
+    }
   }
-  return { ids: [...ids].sort(), unmatched };
+  return { ids: [...ids].sort(), unmatched, timeouts, notes, reports, partial };
 }

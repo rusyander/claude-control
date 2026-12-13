@@ -24,6 +24,7 @@ import { bootCore, type BootedCore } from './boot.ts';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER = resolve(HERE, '../../../server');
 const LIB = join(SERVER, 'src/lib');
+const FS_REPAIR = resolve(HERE, '../../../../packages/fs-repair');
 const PROXY_HOST = join(SERVER, 'src/routes/core-proxy/__fixtures__/proxy-host.ts');
 const RECORDER = join(LIB, 'hop-recorder.mjs');
 /** `DW_SRC` — сторож под проверкой (мутант для «красного до»); иначе настоящий. */
@@ -83,6 +84,12 @@ function startDevWatch(home: string) {
   copyFileSync(DEV_WATCH, join(lib, 'dev-watch.mjs'));
   for (const name of ['dev-boot-probe.mjs', 'brand.mjs', 'dev-restart.mjs', 'hop-recorder.mjs'])
     copyFileSync(join(LIB, name), join(lib, name));
+  // dev-watch.mjs первым импортирует `@agentdeck/fs-repair/install` — пакет в node_modules корня,
+  // копией (не junction: уборка корня не должна дойти до исходников).
+  const repair = join(root, 'node_modules', '@agentdeck', 'fs-repair');
+  mkdirSync(join(repair, 'src'), { recursive: true });
+  for (const name of ['package.json', 'src/install.mjs', 'src/rm-sync.mjs'])
+    copyFileSync(join(FS_REPAIR, name), join(repair, name));
   writeFileSync(
     join(serverDir, 'src', 'index.ts'),
     `await import(${JSON.stringify(pathToFileURL(PROXY_HOST).href)});\n`,

@@ -185,6 +185,52 @@ describe('schedule', () => {
     });
   });
 
+  it('F-58 a defaultAdapter override names the default provider and pins nothing: its task still teaches the durations', async () => {
+    const root = tempDir('learn-default-');
+    const clock = fakeClock();
+    const unitRun = async (owned: string[], ms: number, field: string) => {
+      const { task } = await openFresh(root, deps({ clock }));
+      task.append({ kind: 'task.created', actor: 'core', data: CREATED });
+      const unitId = newId();
+      task.append({
+        kind: 'unit.created',
+        actor: 'core',
+        unitId,
+        data: { ...SOLO_UNIT, unitId, repoKey: 'r1', branch: 'b', ownedPaths: owned },
+      });
+      const move = (event: 'start' | 'ready', from: string, to: string) =>
+        task.append({
+          kind: 'unit.transition',
+          actor: 'core',
+          unitId,
+          data: { unitId, event, from, to } as never,
+        });
+      move('start', 'planned', 'running');
+      clock.advance(ms);
+      move('ready', 'running', 'ready-to-publish');
+      task.append({
+        kind: 'override.set',
+        actor: 'core',
+        data: {
+          scope: 'task',
+          scopeId: task.taskId,
+          field,
+          value: 'claude',
+          timing: 'now',
+          cmdId: newId(),
+        } as never,
+      });
+      task.close();
+    };
+    await unitRun(['src/a'], 1000, 'defaultAdapter');
+    await unitRun(['src/b'], 5000, 'adapter');
+    const fact = await readLearnedDurations(root);
+    expect('value' in fact).toBe(true);
+    if (!('value' in fact)) return;
+    expect(fact.value.samples).toBe(1);
+    expect(learnedFor(fact.value, 'r1', ['src/a'])).toBe(1000);
+  });
+
   it('learned durations come from past journals by area, skip tasks with overrides and unreadable journals', async () => {
     const root = tempDir('learn-');
     const clock = fakeClock();

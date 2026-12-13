@@ -43,7 +43,7 @@ describe('«Что получил агент»', () => {
         runs={[
           {
             startedAt: Date.parse('2026-10-12T10:00:00.000Z'),
-            model: 'claude-opus-5',
+            model: 'claude-opus-5-5',
             permissionMode: 'auto',
             prompt: long,
             appendSystemPrompt: 'Дописка панели',
@@ -56,7 +56,7 @@ describe('«Что получил агент»', () => {
     expect(html).toContain('Реплика');
     expect(html).toContain('Дописка к системному промпту');
     expect(html).toContain('Дописка панели');
-    expect(html).toContain('Модель: claude-opus-5');
+    expect(html).toContain('Модель: claude-opus-5-5');
     // Глубины не было — решал CLI, и так и написано, а не пусто.
     expect(html).toContain('Глубина: настройка CLI');
     // Раздела без текста нет: промпта контура у прогона не было.

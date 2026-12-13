@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { MODEL_WORDS_PHRASE_MAX, MODEL_WORDS_TEXT_MAX } from '../model-words.ts';
 import { BOARD_STOPS } from './board.ts';
 import { registryId, uuidv7 } from './ids.ts';
-import { allowedRouteSchema, COMMAND_TIMINGS, GRANT_OPS, OVERRIDE_SCOPES } from './journal-data.ts';
+import { COMMAND_TIMINGS, GRANT_OPS, OVERRIDE_SCOPES } from './journal-data.ts';
+import { commandGrantedRouteSchema } from './route-schema.ts';
 import { LEAD_ROLES } from './lead.ts';
 import { scenarioSchema } from './scenario.ts';
 
@@ -41,8 +43,32 @@ export const COMMAND_FIELDS = {
     model: registryId,
     effort: registryId.nullable(),
     timing,
+    /**
+     * Модель названа словами человека (N5): фраза и текст его хода. Ядро само находит ту же фразу
+     * в том же тексте (`modelWordsProblem`) и без совпадения отказывает; нет поля — прямой выбор
+     * (шапка, карточка), его не сверяют. `turn` — cmdId сообщения шагу, которое несло слова: ядро
+     * сверяет фразу с ним, а не с последним принятым (между ними могло лечь другое слово).
+     */
+    words: z
+      .strictObject({
+        phrase: line(MODEL_WORDS_PHRASE_MAX),
+        text: line(MODEL_WORDS_TEXT_MAX),
+        turn: uuidv7.optional(),
+      })
+      .optional(),
   }),
-  'set-cli': z.strictObject({ scope, scopeId: uuidv7, adapter: registryId, timing }),
+  /**
+   * `mode` (этап 18, G8): `pin` — закрепить CLI (другие переходники выбор отбрасывает), как было;
+   * `default` — только назвать провайдера по умолчанию D: роли ведущего на нём, чужие тройки с
+   * ролями остаются кандидатами своих ролей. Нет — `pin`.
+   */
+  'set-cli': z.strictObject({
+    scope,
+    scopeId: uuidv7,
+    adapter: registryId,
+    timing,
+    mode: z.enum(['pin', 'default']).optional(),
+  }),
   /**
    * Новая версия сценария целиком в команде (G11); `baseVersion` не последняя — 409, как
    * устаревший `expectSeq`.
@@ -87,11 +113,14 @@ export const COMMAND_FIELDS = {
     remote: z.string().min(1).optional(),
   }),
   /** Единственный путь расширить разрешённые маршруты — живой ход человека (11 §Policy, R:PR-15). */
-  /** Новый разрешённый набор целиком: шире или уже прежнего — решает сравнение, а не флаг. */
+  /**
+   * Новый разрешённый набор целиком: шире или уже прежнего — решает сравнение, а не флаг. Тройка
+   * несёт роли (этап 18): так человек даёт CLI, допущенному только ко второму ревью, механику.
+   */
   'set-route': z.strictObject({
     scope,
     scopeId: uuidv7,
-    allowedRoutes: z.array(allowedRouteSchema).min(1),
+    allowedRoutes: z.array(commandGrantedRouteSchema).min(1),
   }),
   /** Снять исчерпание маршрута (ответ 402): только человек, ядро и звено само не снимают (P122). */
   'clear-exhausted': z.strictObject({ routeId: registryId }),

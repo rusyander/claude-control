@@ -132,6 +132,8 @@ export function taskCard(state: TaskFoldState, entry?: BoardEntry): BoardCard {
     id: state.taskId,
     taskId: state.taskId,
     ...(entry ? { entryId: entry.entryId, source: entry.source, rank: entry.rank } : {}),
+    // Свойства тикета остаются на карточке и после старта: исполнитель, автор и тип видны на задаче.
+    ...(entry?.ticket ? { ticket: entry.ticket } : {}),
     column: columnOfTask(state),
     title: created?.title ?? state.taskId,
     state: state.task,
@@ -190,6 +192,8 @@ export function entryCard(entry: BoardEntry): BoardCard | null {
     questions: 0,
     takeover: null,
     ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(entry.ticket ? { ticket: entry.ticket } : {}),
+    ...(entry.group ? { groupId: entry.group } : {}),
     moves: allowedMoves(entry),
     createdAt: entry.createdAt,
     ...(entry.startedAt === undefined ? {} : { startedAt: entry.startedAt }),

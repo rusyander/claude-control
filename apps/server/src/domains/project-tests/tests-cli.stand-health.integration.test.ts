@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { deadPortUrl } from '../../lib/__fixtures__/dead-port.ts';
 import { createGroup, upsertCase } from './store/store.ts';
 import { readRuns } from './runs-store/runs-store.ts';
 
@@ -55,15 +56,6 @@ describe('tests-cli run --health: стенд спрошен до прогона'
       health,
     );
 
-  /** Порт, который только что был открыт и закрыт, — стенд «лежит». */
-  const closedPort = () =>
-    new Promise<number>((done) => {
-      const probe = createServer().listen(0, '127.0.0.1', () => {
-        const { port } = probe.address() as AddressInfo;
-        probe.close(() => done(port));
-      });
-    });
-
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'cc-tests-cli-stand-'));
     git(dir, 'init', '-q', '-b', 'main');
@@ -104,7 +96,7 @@ describe('tests-cli run --health: стенд спрошен до прогона'
   });
 
   it('стенд не ответил — команда не запущена, кейс «заблокирован» с причиной, gaps не держит', async () => {
-    const url = `http://127.0.0.1:${await closedPort()}/healthz`;
+    const url = await deadPortUrl('/healthz');
     const ran = await run(url);
     expect(ran.code, ran.out).toBe(75);
     expect(existsSync(join(dir, 'ran.txt'))).toBe(false);

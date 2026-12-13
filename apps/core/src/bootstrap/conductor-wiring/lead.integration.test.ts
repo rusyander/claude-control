@@ -300,8 +300,8 @@ describe('lead: intake, recon map and class from the estimate route', () => {
       scenario: { preset: 'tracker-ticket' },
       source: tracker(),
     });
-    // Последняя версия трекера (этап 12: @3 — шаги ведущего @2 со вторым ревью).
-    expect(reply.scenario).toEqual({ id: 'tracker-ticket', version: 3 });
+    // Последняя версия трекера (этап 13: @4 — шаги ведущего @2 без шага модели «Статус в трекере»).
+    expect(reply.scenario).toEqual({ id: 'tracker-ticket', version: 4 });
     // Шов G: `task.created.lead` пишет оценка (`intake/estimate-seed.ts` → `createTask`); суд
     // маршрута G читает по нему строку роли профиля запуска.
     const zero = Object.keys(task.state.units)[0]!;
@@ -478,6 +478,137 @@ describe('lead: intake, recon map and class from the estimate route', () => {
     ended(task, plan);
     const work = await hooks.preStep?.(started(task, 'work'));
     expect(work?.sections.map((p) => p.id)).not.toContain('recon-map');
+  });
+
+  it('D7 a plan of the same unit: its handoff reaches the work step brief, the newer plan wins', async () => {
+    const { task } = await estimated('brief-handoff', {
+      scenario: { preset: 'tracker-ticket' },
+      source: tracker(),
+    });
+    const first = claimed(task, 'plan', {
+      outcome: 'done',
+      requirements: [],
+      summary: 'plan',
+      handoff: 'Goal: old plan.',
+    });
+    ended(task, first);
+    const second = claimed(task, 'plan', {
+      outcome: 'done',
+      requirements: [],
+      summary: 'plan again',
+      handoff: 'Goal: greet by name. Done when: unit test green. Risks: none.',
+    });
+    ended(task, second);
+    const work = await hooks.preStep?.(started(task, 'work'));
+    const part = work?.sections.find((p) => p.id === 'plan-handoff');
+    // Первой строкой — правило «запрос выше плана» (G2c), дальше передача новейшего плана.
+    expect(part?.text.split('\n')[0]).toMatch(/^Requirements come from the request and outrank/);
+    expect(part?.text.split('\n').slice(1).join('\n')).toBe(
+      `Plan handoff (plan step ${second.stepId}):\nGoal: greet by name. Done when: unit test green. Risks: none.`,
+    );
+    // Шаг плана сам свою передачу не получает.
+    const plan = await hooks.preStep?.(started(task, 'plan'));
+    expect(plan?.sections.map((p) => p.id)).not.toContain('plan-handoff');
+  });
+
+  it('a fix step of an ordinary task gets the review findings of its unit and, after a publish refusal, the unmet conditions, masked', async () => {
+    const { task } = await estimated('brief-fix', {
+      scenario: { preset: 'tracker-ticket' },
+      source: tracker(),
+    });
+    // Ревью ещё не было — правке нечего брифовать.
+    const early = await hooks.preStep?.(started(task, 'fix'));
+    expect(early?.sections.map((p) => p.id)).not.toContain('findings');
+    const review = claimed(task, 'review', {
+      outcome: 'done',
+      requirements: [],
+      summary: 'reviewed',
+      findings: [
+        { file: 'src/greet.ts', line: 1, severity: 'blocking', text: 'no test for KRW' },
+        { file: 'src/a.ts', line: 2, severity: 'minor', text: `token ${SECRET} in a log` },
+      ],
+    });
+    ended(task, review);
+    const fix = await hooks.preStep?.(started(task, 'fix'));
+    const findings = fix?.sections.filter((p) => p.id === 'findings') ?? [];
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.text).toContain('Review findings to fix (2):');
+    expect(findings[0]!.text).toContain('1. `src/greet.ts:1` [blocking] — no test for KRW');
+    expect(findings[0]!.text).not.toContain(SECRET);
+    // Правка сдана, публикация отказала — следующая правка знает, что чинить, а сданные
+    // замечания второй раз не получает.
+    ended(task, claimed(task, 'fix', { outcome: 'done', requirements: [], summary: 'fixed' }));
+    const publish = started(task, 'publish');
+    task.append({
+      kind: 'step.transition',
+      actor: 'core',
+      stepId: publish.stepId,
+      data: { stepId: publish.stepId, event: 'start', from: 'queued', to: 'running' },
+    });
+    task.append({
+      kind: 'step.transition',
+      actor: 'core',
+      stepId: publish.stepId,
+      data: { stepId: publish.stepId, event: 'fail', from: 'running', to: 'failed' },
+    });
+    task.append({
+      kind: 'step.ended',
+      actor: 'core',
+      stepId: publish.stepId,
+      data: {
+        stepId: publish.stepId,
+        outcome: 'failed',
+        basis: 'core',
+        reason:
+          'publish-refused: fix-step: requirements R2 — the requirement has no proven change; sieve untested-code:src/greet.ts — код изменён, ни один тест не изменён',
+      },
+    });
+    const again = await hooks.preStep?.(started(task, 'fix'));
+    const part = again?.sections.find((p) => p.id === 'findings');
+    expect(part?.text).toBe(
+      [
+        `Publishing was refused (publish step ${publish.stepId}): fix every unmet condition, then it runs again:`,
+        '- requirements R2 — the requirement has no proven change',
+        '- sieve untested-code:src/greet.ts — код изменён, ни один тест не изменён',
+      ].join('\n'),
+    );
+  });
+
+  it('ts-s-01d: a fix after a gate-red final gate gets the unmet conditions with the command from the real profile registry of its repo', async () => {
+    const { task } = await estimated('brief-gate', {
+      scenario: { preset: 'tracker-ticket' },
+      source: tracker(),
+    });
+    const gate = started(task, 'final-gate');
+    for (const [event, from, to] of [
+      ['start', 'queued', 'running'],
+      ['fail', 'running', 'failed'],
+    ] as const)
+      task.append({
+        kind: 'step.transition',
+        actor: 'core',
+        stepId: gate.stepId,
+        data: { stepId: gate.stepId, event, from, to },
+      });
+    task.append({
+      kind: 'step.ended',
+      actor: 'core',
+      stepId: gate.stepId,
+      data: {
+        stepId: gate.stepId,
+        outcome: 'failed',
+        basis: 'core',
+        reason: 'gate-red: compose-refused: red-unchanged js:test:. (defect: красный тест)',
+      },
+    });
+    const fix = await hooks.preStep?.(started(task, 'fix'));
+    const part = fix?.sections.find((p) => p.id === 'findings');
+    expect(part?.text).toBe(
+      [
+        `The final check refused (step ${gate.stepId}): fix every unmet condition, then it runs again:`,
+        '- red-unchanged js:test:. (defect: красный тест) — reproduce: check {"checkId":"js:test"}; command: npm run test',
+      ].join('\n'),
+    );
   });
 
   it('P135 a model proposing S on L signals stays L, the refusal recorded', async () => {

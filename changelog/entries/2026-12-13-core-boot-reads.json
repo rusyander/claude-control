@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Ядро: версии CLI читаются на старте, остановка ждёт чтений не дольше пяти секунд, серверы пользователя не опрашиваются на старте",
+    "en": "Core: CLI versions are read at start, a stop waits for reads at most five seconds, user servers are not polled at start"
+  },
+  "summary": {
+    "ru": "Пока версия CLI не прочитана, выученное понижение класса модели могло сработать сразу, остановка ядра могла зависнуть на чтении, которое не отвечает, а на старте ядро опрашивало и серверы моделей пользователя. Теперь версии читаются в фоне, пока версия не прочитана, ключ понижения идёт в пробу, а остановка ограничена пятью секундами.",
+    "en": "While a CLI version was unread, a learned class demotion could fire at once, a core stop could hang on a read that never answers, and at start the core also polled the user's model servers. Versions are now read in the background, an unread version sends the demotion key to a probe, and a stop is bounded to five seconds."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Старт ядра", "en": "Core start" },
+      "text": {
+        "ru": "Версии CLI читаются на старте в фоне. Пока версия не прочитана, ключ выученного понижения судится как заработанный на другой версии: идёт проба, а не немедленное понижение; объяснение сброса называет версию словами «(version not read yet)», а не служебной меткой.",
+        "en": "CLI versions are read in the background at start. While a version is unread, the learned demotion key is judged as earned on another version: a probe runs instead of an immediate demotion; the reset explanation names the version in words, \"(version not read yet)\", not an internal label."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Остановка ядра", "en": "Core stop" },
+      "text": {
+        "ru": "Остановка ждёт чтений окон, списков моделей и версий CLI не дольше пяти секунд. Брошенные чтения называются в журнале ядра строкой stop.reads-abandoned.",
+        "en": "A stop waits for the window, model list and CLI version reads at most five seconds. Abandoned reads are named in the core log by the stop.reads-abandoned line."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Старт ядра", "en": "Core start" },
+      "text": {
+        "ru": "На старте опрашивается список моделей только собственного локального сервера; серверы пользователя читаются при первом обращении. Часы таблицы чтений теперь монотонные: скачок системного времени не протухает кэш и не держит его.",
+        "en": "At start only the own local server's model list is polled; user servers are read on first use. The read table's clock is now monotonic: a jump of the system time neither expires the cache nor holds it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Просмотр задачи", "en": "Task view" },
+      "text": {
+        "ru": "Просмотр задачи отвечает, когда реестр сессий не отвечает: признак «вне сети» тогда не заполняется, а ответ остаётся годным.",
+        "en": "The task view answers when the session registry does not: the offline mark is then left empty and the reply stays valid."
+      }
+    }
+  ]
+}

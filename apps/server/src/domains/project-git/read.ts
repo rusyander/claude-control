@@ -344,7 +344,7 @@ export async function readMergeTarget(projectDir: string): Promise<string | unde
   const read = async (args: string[]): Promise<string> =>
     (await git(projectDir, args).catch(() => '')).trim();
   const local = await readCurrentBranch(projectDir);
-  // Основная копия выгружена на ветку задачи (живой прогон 27.10: `feat-VAB-403/…` в папке
+  // Основная копия выгружена на ветку задачи (живой прогон 27.10: `feat-PROJ-403/…` в папке
   // проекта) — сливать группы в неё никто не будет: копии отведены от основной ветки
   // проекта (`defaultBaseOf`), и охват перепроверки с пробой конфликтов шли против чужой
   // ветки. База тогда — основная ветка проекта, как её знают ссылки.

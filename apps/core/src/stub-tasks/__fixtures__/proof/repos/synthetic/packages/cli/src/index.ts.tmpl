@@ -1,0 +1,40 @@
+import { createIdSource } from '@ledgerly/core-lib';
+import { parseArgs } from './args.ts';
+import { balanceCommand } from './commands/balance.ts';
+import { reportCommand } from './commands/report.ts';
+import { transferCommand } from './commands/transfer.ts';
+import { loadLedger, saveLedger } from './data.ts';
+import { t } from './messages.ts';
+
+function main(argv: readonly string[]): number {
+  const args = parseArgs(argv);
+  const file = args.flags.data ?? 'ledger.json';
+  const ledger = loadLedger(file);
+  switch (args.command) {
+    case 'balance':
+      console.log(balanceCommand(ledger, args));
+      return 0;
+    case 'report':
+      console.log(reportCommand(ledger, args));
+      return 0;
+    case 'transfer': {
+      const ids = createIdSource('tx', ledger.entries.length + 1);
+      const today = new Date().toISOString().slice(0, 10);
+      const result = transferCommand(ledger, args, today, () => ids.next());
+      if (result.ok) saveLedger(file, result.ledger);
+      console.log(result.output);
+      return result.ok ? 0 : 1;
+    }
+    case 'help':
+      // TODO(proof:cli-help-text): list every command with its flags and one example each.
+      console.log(t(args.lang, 'help.usage'));
+      return 0;
+  }
+}
+
+try {
+  process.exitCode = main(process.argv.slice(2));
+} catch (error) {
+  console.error((error as Error).message);
+  process.exitCode = 2;
+}

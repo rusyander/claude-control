@@ -55,6 +55,8 @@ export interface SessionStandOptions {
   port?: number;
   /** Порт `GET /v1/session/state` (этап 7); нет — ручка отвечает 501, как у загрузки без зоны. */
   state?: SessionStatePort;
+  /** Защита бэкенда проекта в контексте права; нет — защиты нет. */
+  backendGuard?: PermitContext['backendGuard'];
 }
 
 export async function startSessionStand(opts: SessionStandOptions = {}): Promise<SessionStand> {
@@ -82,6 +84,7 @@ export async function startSessionStand(opts: SessionStandOptions = {}): Promise
     endpointSources: [],
     grantRequired: [],
     grants: [],
+    ...(opts.backendGuard ? { backendGuard: opts.backendGuard } : {}),
   };
   const peer: PeerDeps = opts.peer ?? {
     peerPid: async () => ({ value: process.pid }),

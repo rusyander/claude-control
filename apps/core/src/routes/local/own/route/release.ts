@@ -8,6 +8,7 @@ import type { TreeStopReport } from '../../../../platform/tree-stop.ts';
 import { stopRouter, stopStarted } from '../server.ts';
 import type { OwnContext } from './context.ts';
 import { gib, type Held } from './types.ts';
+import { driftVerdict } from './vram-drift.ts';
 import type { OwnWaiters } from './waiters.ts';
 
 /**
@@ -59,18 +60,44 @@ export function createRelease(
       return { ok: false, text: 'vram read-back impossible: no baseline before load' };
     const deadline = Date.now() + (options.settleMs ?? 10_000);
     let last: string;
+    let lastMemory: GpuMemory | undefined;
     for (;;) {
       const fact = await ctx.readGpu();
       if ('value' in fact) {
         const used = usedOf(fact.value);
         const over = overDevices(fact.value, vram.baselineDevices, tolerance);
         last = `used ${gib(used)} vs baseline ${gib(baseline)} ± ${gib(tolerance)} (${fact.value.source})${over.length > 0 ? `; ${over.join('; ')}` : ''}`;
+        lastMemory = fact.value;
         if (used <= baseline + tolerance && over.length === 0)
           return { ok: true, text: `vram back: ${last}` };
-      } else last = `gpu memory unread: ${'unknown' in fact ? fact.unknown : 'absent'}`;
-      if (Date.now() >= deadline) return { ok: false, text: `vram not back: ${last}` };
+      } else {
+        last = `gpu memory unread: ${'unknown' in fact ? fact.unknown : 'absent'}`;
+        lastMemory = undefined;
+      }
+      if (Date.now() >= deadline) break;
       await sleep(250);
     }
+    // Сюда доходит только при доказанно снятом дереве (`slotFact` после остановки): излишек меньше
+    // половины следа загрузки — дрейф чужих программ, назван, но не утечка. Нет следа — как было.
+    if (lastMemory && vram.loadedUsedBytes !== undefined) {
+      const verdict = driftVerdict(
+        lastMemory,
+        {
+          baselineUsedBytes: baseline,
+          ...(vram.baselineDevices ? { baselineDevices: vram.baselineDevices } : {}),
+          loadedUsedBytes: vram.loadedUsedBytes,
+          ...(vram.loadedDevices ? { loadedDevices: vram.loadedDevices } : {}),
+          ...(vram.footprintCapBytes === undefined
+            ? {}
+            : { footprintCapBytes: vram.footprintCapBytes }),
+        },
+        tolerance,
+      );
+      return verdict.leak
+        ? { ok: false, text: `vram not back: ${last}; ${verdict.text}` }
+        : { ok: true, text: `vram back (drift not attributable): ${last}; ${verdict.text}` };
+    }
+    return { ok: false, text: `vram not back: ${last}` };
   }
 
   /** Аренда, которую маршрут держит И чья ссылка сервера совпадает с записью (не чужая). */
@@ -152,11 +179,16 @@ export function createRelease(
           try {
             // Аренда своей модели без имени модели не выдаётся (`requireModel`); такая строка — порча.
             if (lease.model === null) throw new Error(`lease ${lease.leaseId} names no model`);
-            const list = await entry.router!.client.unload(
+            const unloaded = await entry.router!.client.unload(
               lease.model,
               options.unloadTimeoutMs ?? 60_000,
             );
-            await ok(resource.rid, `server lists no loaded model (${list.length} listed)`);
+            // Упавшая модель (P11 13.11): выгружать было нечего — так и названо, а не утечка.
+            const why = unloaded.notRunning ? '; unload answered 400 «model is not running»' : '';
+            await ok(
+              resource.rid,
+              `server lists no loaded model (${unloaded.models.length} listed${why})`,
+            );
           } catch (error) {
             await leak(resource.rid, `unload unproven: ${(error as Error).message}`);
           }

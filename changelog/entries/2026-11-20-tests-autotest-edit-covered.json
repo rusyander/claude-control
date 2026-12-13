@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Тесты: правка автотеста кейса покрыта этим кейсом",
+    "en": "Tests: an edit of a case autotest is covered by that case"
+  },
+  "summary": {
+    "ru": "Проверка конца хода считала скрипт живой проверки, привязанный к кейсу как автотест, ничьим файлом и требовала завести на него новый кейс. Теперь такая правка задевает свой кейс, и агенту остаётся прогнать его.",
+    "en": "The end-of-turn check treated a live-check script linked to a case as its autotest as nobody's file and demanded a new case for it. Such an edit now touches its own case, and the agent only has to run it."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Изменённый файл, который у кейса записан автотестом, считается покрытым этим кейсом: конец хода просит прогнать кейс командой `run --case`, а не завести новый. «Только изменённое» и доставка группы тоже отбирают такой кейс по правке его автотеста.",
+        "en": "A changed file recorded as a case autotest counts as covered by that case: the end of the turn asks to run the case with `run --case` instead of adding a new one. «Only changed» and group delivery also pick such a case by an edit of its autotest."
+      },
+      "how": {
+        "ru": "Совпадать должен сам файл. Если автотестом записана папка, кейс не привязывается к каждому файлу в ней: для этого есть поле codePaths.",
+        "en": "The file itself must match. When a folder is recorded as the autotest, the case is not tied to every file inside it: that is what codePaths is for."
+      }
+    }
+  ]
+}

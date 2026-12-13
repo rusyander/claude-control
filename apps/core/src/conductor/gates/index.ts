@@ -11,6 +11,23 @@ export {
   integrationOf,
   integrationRoundOf,
   integrationSkipOf,
+  isIntegrationGreen,
   isIntegrationUnit,
   type IntegratedGate,
 } from './integrated.ts';
+export {
+  OWNERSHIP_FOLD_CASE,
+  blockingFindingsOf,
+  consequenceViewOf,
+  gatePartOf,
+  namesOwnWork,
+  namesSiblingWorkOnly,
+  ownFindingsOf,
+  ownedNowIn,
+  reachableByAfter,
+  siblingBriefOf,
+  siblingScopeOf,
+  touchedOwnedOf,
+  type SiblingScope,
+  type UnitsView,
+} from './siblings.ts';

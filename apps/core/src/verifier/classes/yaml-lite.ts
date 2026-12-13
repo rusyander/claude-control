@@ -25,13 +25,13 @@ function stripComment(text: string): string {
   return text;
 }
 
-function scalar(raw: string, no: number): Yaml {
+function scalar(raw: string, no: number, depth = 0): Yaml {
   const v = raw.trim();
   if (v === '' || v === '~' || v === 'null' || v === 'Null' || v === 'NULL') return null;
   if (/^[&*!]/.test(v)) throw new Error(`yaml line ${no}: anchors, aliases and tags not supported`);
   if (v.startsWith('"')) return JSON.parse(v) as string;
   if (v.startsWith("'")) return v.slice(1, -1).replace(/''/g, "'");
-  if (v.startsWith('[') || v.startsWith('{')) return flow(v, no);
+  if (v.startsWith('[') || v.startsWith('{')) return flow(v, no, depth);
   if (/^(true|True|TRUE)$/.test(v)) return true;
   if (/^(false|False|FALSE)$/.test(v)) return false;
   if (/^[-+]?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(v)) return Number(v);
@@ -77,15 +77,37 @@ function keyText(raw: string, no: number): string {
   return k === null ? 'null' : String(k);
 }
 
-function flow(v: string, no: number): Yaml {
+/** Глубже скобки потока не бывают; один проход, пока разбор не пошёл рекурсией по телу на каждом уровне. */
+const MAX_FLOW_DEPTH = 64;
+
+function assertShallow(v: string, no: number): void {
+  let depth = 0;
+  let quote: string | null = null;
+  for (const c of v) {
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '[' || c === '{') {
+      depth += 1;
+      if (depth > MAX_FLOW_DEPTH)
+        throw new Error(
+          `yaml line ${no}: flow collections nested too deep (more than ${MAX_FLOW_DEPTH})`,
+        );
+    } else if (c === ']' || c === '}') depth -= 1;
+  }
+}
+
+function flow(v: string, no: number, depth: number): Yaml {
+  if (depth === 0) assertShallow(v, no);
   const body = v.slice(1, -1).trim();
-  if (v.startsWith('[')) return body === '' ? [] : splitTop(body).map((p) => scalar(p, no));
+  if (v.startsWith('['))
+    return body === '' ? [] : splitTop(body).map((p) => scalar(p, no, depth + 1));
   const out: Record<string, Yaml> = {};
   if (body === '') return out;
   for (const part of splitTop(body)) {
     const at = keyAt(part);
     if (at < 0) throw new Error(`yaml line ${no}: flow map entry without key`);
-    out[keyText(part.slice(0, at), no)] = scalar(part.slice(at + 1), no);
+    out[keyText(part.slice(0, at), no)] = scalar(part.slice(at + 1), no, depth + 1);
   }
   return out;
 }

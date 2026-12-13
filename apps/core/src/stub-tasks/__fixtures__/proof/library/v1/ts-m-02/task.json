@@ -1,0 +1,14 @@
+{
+  "id": "ts-m-02",
+  "title": "Paginate GET /accounts with limit and cursor",
+  "prompt": "Список счетов `GET /accounts` отдавать страницами. Параметры: `limit` — целое от 1 до 200, по умолчанию 50; `cursor` — непрозрачная строка из прошлого ответа. Ответ: `{ accounts, nextCursor }`, на последней странице `nextCursor: null`. Неверный `limit` или курсор, который сервер не выдавал, — 400. Фильтр `archived` работает как раньше, страницы считаются уже после него.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 1,
+  "entry": "queue",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 500000, "minutes": 70 },
+  "overBudget": "ask"
+}

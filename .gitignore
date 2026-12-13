@@ -12,6 +12,8 @@ storybook-static/
 
 # Отчёт о покрытии — генерируется `vitest run --coverage`, в историю не нужен
 coverage/
+# Артефакты прогона vitest 5 (отчёты, вложения, blob) — общий каталог `.vitest` у каждого пакета
+.vitest/
 # Отчёт JUnit прогона через блок тестов (`tools/qa/junit-run.mjs`) — пересоздаётся каждым прогоном
 test-results/
 

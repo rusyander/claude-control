@@ -10,6 +10,7 @@ import {
   createLoopbackStreamFetch,
   readCaCert,
 } from './ca-fetch.ts';
+import { deadPortUrl } from '../../../lib/__fixtures__/dead-port.ts';
 import { failureKind } from '../upstream/upstream.ts';
 
 /**
@@ -91,7 +92,7 @@ beforeAll(async () => {
         return;
       }
       response.writeHead(200, { 'content-type': 'application/json', 'X-Echo': 'yes' });
-      response.end(JSON.stringify({ data: [{ id: 'gpt-4o' }] }));
+      response.end(JSON.stringify({ data: [{ id: 'gpt-6.1-sol' }] }));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -172,7 +173,7 @@ describe('createCaFetch: своя реализация нужна только �
       createCaFetch(pem, {}),
     ]) {
       const response = await fetchImpl(`http://stand-check.localhost:${port}/v1/models`);
-      expect(await response.json()).toEqual({ data: [{ id: 'gpt-4o' }] });
+      expect(await response.json()).toEqual({ data: [{ id: 'gpt-6.1-sol' }] });
     }
   });
 
@@ -431,11 +432,7 @@ describe('поток для локального сервера моделей',
   });
 
   it('закрытый порт — ошибка с кодом ECONNREFUSED: по нему шлюз узнаёт «сервер умер»', async () => {
-    const closed = createServer();
-    await new Promise<void>((done) => closed.listen(0, '127.0.0.1', done));
-    const port = (closed.address() as AddressInfo).port;
-    await new Promise<void>((done) => closed.close(() => done()));
-    const failure = await createLoopbackStreamFetch()(`http://127.0.0.1:${port}/x`).catch(
+    const failure = await createLoopbackStreamFetch()(await deadPortUrl('/x')).catch(
       (error: unknown) => error,
     );
     expect(failureKind(failure)).toBe('connection');

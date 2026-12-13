@@ -238,15 +238,16 @@ export function gateKinds(command) {
   return kinds;
 }
 
-// Already narrowed: file arguments, a subfolder (`src/domains/chat/`), a related/changed run, a name
+// Already narrowed: file arguments, a subfolder (`src/domains/chat/`), a related/changed run, a run of
+// only the last failures or of what changed since the last run (vitest 5.1, jest, pytest), a name
 // filter, one workspace package, a file list from a variable or a substitution (`eslint $F`).
 const NARROW =
-  /\s(?:related|--changed|--findRelatedTests|--onlyChanged|-t|--testNamePattern|--grep|-k|--filter|-F|--dir|--project|--incremental|--tsBuildInfoFile)\b|\s(?:\.{0,2}[\\/])?[\w@.-]+(?:[\\/][\w@.[\]-]+)*\.(?:[cm]?[jt]sx?|vue|svelte|py|go|css|scss)\b|\s(?:\.{0,2}[\\/])?[\w@.-]+[\\/][\w@.[\]-]+|\s\$[\w{(]|\b(?:vitest(?:\s+run)?|jest)\s+(?!-|run\b|\d*>)[\w@.-]+/i;
+  /\s(?:related|--changed|--findRelatedTests|--onlyChanged|--last-failed|--lastFailed|--since-last-run|--sinceLastRun|--onlyFailures|--lf|-t|--testNamePattern|--grep|-k|--filter|-F|--dir|--project|--incremental|--tsBuildInfoFile)\b|\s(?:\.{0,2}[\\/])?[\w@.-]+(?:[\\/][\w@.[\]-]+)*\.(?:[cm]?[jt]sx?|vue|svelte|py|go|css|scss)\b|\s(?:\.{0,2}[\\/])?[\w@.-]+[\\/][\w@.[\]-]+|\s\$[\w{(]|\b(?:vitest(?:\s+run)?|jest)\s+(?!-|run\b|\d*>)[\w@.-]+/i;
 const WHOLE_DIR = /\s(?:\.|\.\/|src|app|apps|packages|lib)\s*(?:$|\s)/;
 // Type-check of one package: `tsc -p packages/food`, `cd apps/server && npx tsc` — the narrow form the
 // deny texts themselves recommend; a root `-p tsconfig.app.json` stays whole.
 const TYPES_NARROW = /--incremental|--tsBuildInfoFile|--filter|-F\b|\s-p\s+\S*[\\/]|\s\$[\w{(]/;
-// A top-level package of a monorepo has no slash (`cd inst-admin-ui && npm run type-check`, g5 25.10:
+// A top-level package of a monorepo has no slash (`cd admin-ui && npm run type-check`, g5 25.10:
 // denied as whole while the deny text recommends exactly that); `cd ..` / `cd ~` / `cd -` stay whole.
 const PACKAGE_CD =
   /(?:^|&&|;)\s*cd\s+["']?(?:[\w.@~-]+[\\/][^\s;&]*|(?![.~-])[\w@-][\w.@-]*(?=["']?\s*(?:&&|;|$)))/;
@@ -262,7 +263,7 @@ const pathForm = (p) =>
 
 /**
  * An absolute `cd` into a strict subfolder of the session cwd is a package cd too (g9 25.10:
- * `cd C:/…/feat-PROJ-55/inst-admin-ui && npx tsc -p tsconfig.app.json` from the copy root was denied as
+ * `cd C:/…/feat-PROJ-55/admin-ui && npx tsc -p tsconfig.app.json` from the copy root was denied as
  * a whole gate). The copy root itself, or a folder outside it, stays whole.
  */
 function absolutePackageCd(command, cwd) {
@@ -277,8 +278,8 @@ function absolutePackageCd(command, cwd) {
 }
 
 /**
- * A package-manager flag naming one package (g9 25.10: `npm --prefix inst-admin-ui run type-check` beside a
- * narrow test run was denied as a whole gate — the same check `cd inst-admin-ui && npm run type-check` passes):
+ * A package-manager flag naming one package (g9 25.10: `npm --prefix admin-ui run type-check` beside a
+ * narrow test run was denied as a whole gate — the same check `cd admin-ui && npm run type-check` passes):
  * `--prefix`, `--dir`, `--cwd`, `--workspace`, `-C`, `-w`. `.`/`..` stay whole; an absolute path counts only
  * strictly inside the session cwd, as an absolute `cd` does.
  */
@@ -299,7 +300,7 @@ const REDIRECT = /\s*(?:\d?>{1,2}|&>)\s*(?:&\d|[^\s;&|]+)/g;
 const MANIFESTS = ['package.json', 'pyproject.toml', 'go.mod', 'Cargo.toml'];
 
 /**
- * The shell already stands in one package (g8 26.10 #g8:115: shell in `<copy>/inst-docs-ui`, `npm run type-check`
+ * The shell already stands in one package (g8 26.10 #g8:115: shell in `<copy>/docs-ui`, `npm run type-check`
  * with no `cd` was denied as whole — the narrow form the deny text names). A folder with its own manifest strictly
  * below the repository root (the nearest `.git` above it); a command with any `cd` is judged by its `cd`.
  */

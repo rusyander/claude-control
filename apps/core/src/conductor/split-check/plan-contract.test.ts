@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { kindCheckFor } from '../../verifier/classes/kinds.ts';
 import { decideSplit } from './split-check.ts';
 import type { SplitCheckInput, SplitPlanContract, SplitUnit } from './split-check.types.ts';
 
@@ -102,7 +103,39 @@ describe('split check: lead plan contract', () => {
       {
         name: 'solo piece is judged too',
         in: input([piece('a', { check: undefined, acRefs: [] })]),
-        codes: ['no-check', 'uncovered-requirement'],
+        codes: ['no-check', 'uncovered-requirement', 'untraced-piece'],
+      },
+      {
+        name: 'D7 implement piece tracing to no requirement',
+        in: input([piece('a'), piece('b', { acRefs: [] })]),
+        codes: ['untraced-piece'],
+      },
+      {
+        name: 'D7 mechanical piece tracing to no requirement',
+        in: input([piece('a'), piece('b', { role: 'mechanical', spec: FULL_SPEC, acRefs: [] })]),
+        codes: ['untraced-piece'],
+      },
+      {
+        name: 'D7 skeleton without acRefs: another piece takes its interface',
+        in: input([
+          piece('a', { acRefs: [] }),
+          piece('b', { deps: ['a'], inputs: [{ from: 'a', iface: 'A' }] }),
+        ]),
+        codes: [],
+      },
+      {
+        name: 'D7 review and integrate pieces carry no requirement',
+        in: input([
+          piece('a'),
+          piece('r', { role: 'review', deps: ['a'], acRefs: [] }),
+          piece('i', { role: 'integrate', deps: ['r'], acRefs: [] }),
+        ]),
+        codes: [],
+      },
+      {
+        name: 'D7 no open requirements: nothing to trace',
+        in: input([piece('a', { acRefs: [] })], { plan: plan([]) }),
+        codes: [],
       },
     ];
     for (const row of rows)
@@ -155,6 +188,135 @@ describe('split check: lead plan contract', () => {
     );
   });
 
+  it('stage 18 P227: a mechanical piece of one kind class needs no interface; a code piece without one is still demoted', () => {
+    const i18n = ['packages/web/src/i18n/en.ts', 'packages/web/src/i18n/ru.ts'];
+    const d = decideSplit(
+      input([
+        piece('t', {
+          role: 'mechanical',
+          ownedPaths: ['packages/web/src/i18n/**'],
+          spec: { files: i18n, check: 'test' },
+        }),
+        piece('d', {
+          role: 'mechanical',
+          ownedPaths: ['docs/**', 'README.md'],
+          spec: { files: ['docs/architecture.md', 'README.md'], check: 'lint' },
+        }),
+        // Один файл кода среди документов — кусок не целиком одного класса.
+        piece('m', {
+          role: 'mechanical',
+          ownedPaths: ['guides/a.md', 'packages/web/src/app.ts'],
+          spec: { files: ['guides/a.md', 'packages/web/src/app.ts'], check: 'test' },
+        }),
+        // Класс вида не заменяет проверку: без неё кусок по-прежнему понижается.
+        piece('n', {
+          role: 'mechanical',
+          ownedPaths: ['locales/**'],
+          spec: { files: ['locales/ru/app.json'] },
+        }),
+      ]),
+    );
+    expect(d).toMatchObject({
+      verdict: 'accepted',
+      roles: { t: 'mechanical', d: 'mechanical', m: 'implement', n: 'implement' },
+      demoted: [
+        { unit: 'm', missing: ['interface'] },
+        { unit: 'n', missing: ['check'] },
+      ],
+    });
+    expect(d.reasons).toEqual(
+      expect.arrayContaining([
+        't: mechanical without an interface: the translation class check accepts it',
+        'd: mechanical without an interface: the docs class check accepts it',
+      ]),
+    );
+  });
+
+  it('F-154 a spec file that climbs out with .. or is absolute is not a document: the piece is demoted to implement', () => {
+    for (const file of [
+      'docs/../src/evil.ts',
+      '/etc/evil.md',
+      'C:/x/evil.md',
+      'docs\\..\\src\\evil.ts',
+      '\\etc\\evil.md',
+      '\\\\server\\share\\evil.md',
+      '//server/share/evil.md',
+      'c:\\x\\evil.md',
+    ]) {
+      const d = decideSplit(
+        input([
+          piece('x', {
+            role: 'mechanical',
+            ownedPaths: ['docs/**'],
+            spec: { files: [file], check: 'lint' },
+          }),
+        ]),
+      );
+      expect(d).toMatchObject({
+        verdict: 'accepted',
+        roles: { x: 'implement' },
+        demoted: [{ unit: 'x', missing: ['interface'] }],
+      });
+    }
+  });
+
+  it('F-154 an owned path that climbs out or is absolute is not a document piece either, whatever the slashes', () => {
+    for (const owned of [
+      '../src/**',
+      '..\\src\\**',
+      'docs\\..\\src\\**',
+      '/etc/**',
+      '\\\\server\\share\\**',
+    ]) {
+      const d = decideSplit(
+        input([
+          piece('x', {
+            role: 'mechanical',
+            ownedPaths: [owned],
+            spec: { files: ['docs/ok.md'], check: 'lint' },
+          }),
+        ]),
+      );
+      expect(d, owned).toMatchObject({ roles: { x: 'implement' } });
+    }
+    // Тот же кусок со своими путями внутри корня остаётся документом.
+    const ok = decideSplit(
+      input([
+        piece('x', {
+          role: 'mechanical',
+          ownedPaths: ['docs/**'],
+          spec: { files: ['docs/ok.md'], check: 'lint' },
+        }),
+      ]),
+    );
+    expect(ok).toMatchObject({ roles: { x: 'mechanical' } });
+  });
+
+  it('an integrate piece runs as implement: the integrate unit role belongs to the core merge unit alone', () => {
+    // ts-s-01f: дочерняя задача интеграции разложила работу на цепочку кусков `integrate`; роль
+    // дошла до единиц, и копия первой не создалась («no open unit»), задача упала, не начав.
+    const d = decideSplit(
+      input([
+        piece('typecheck', { role: 'integrate', acRefs: [] }),
+        piece('lint', { role: 'integrate', deps: ['typecheck'], acRefs: [] }),
+        piece('review', { role: 'review', deps: ['lint'], acRefs: [] }),
+        piece('a'),
+      ]),
+    );
+    expect(d).toMatchObject({
+      verdict: 'accepted',
+      roles: { typecheck: 'implement', lint: 'implement', review: 'review', a: 'implement' },
+      demoted: [],
+    });
+    expect(d.reasons).toEqual(
+      expect.arrayContaining([
+        "typecheck: integrate is the core's own merge unit (no MR of its own) → the piece runs as implement",
+        "lint: integrate is the core's own merge unit (no MR of its own) → the piece runs as implement",
+      ]),
+    );
+    expect(d.reasons.filter((r) => r.includes('integrate is'))).toHaveLength(2);
+  });
+
   it('D6 without the plan contract the lead rules are not judged (P39 only)', () => {
     const d = decideSplit(
       input([piece('a', { check: undefined, role: 'recon' }), piece('b')], {
@@ -163,5 +325,25 @@ describe('split check: lead plan contract', () => {
     );
     expect(d.verdict).toBe('accepted');
     expect(d).not.toHaveProperty('roles');
+  });
+});
+
+describe('F-163: a path outside the copy root gives no kind class, in the plan contract and at the step', () => {
+  const paths = [
+    'docs/../src/x.ts',
+    '/docs/a.md',
+    '\\docs\\a.md',
+    'C:/docs/a.md',
+    'docs\\..\\src\\x.ts',
+  ];
+  for (const p of paths)
+    it(`kindCheckFor([${JSON.stringify(p)}]) is null, the same set that keeps a docs file`, () => {
+      expect(kindCheckFor([p])).toBeNull();
+      expect(kindCheckFor(['docs/a.md', p])).toBeNull();
+    });
+
+  it('a plain docs path keeps its class; the guard does not eat dots in a name', () => {
+    expect(kindCheckFor(['docs/a.md'])?.id).toBe('docs');
+    expect(kindCheckFor(['docs/a..b.md'])?.id).toBe('docs');
   });
 });

@@ -77,7 +77,8 @@ const paramsOf = (request: FastifyRequest): Record<string, string> =>
     : {};
 
 export type AcceptOutcome =
-  { ok: true; deviceId: string } | { ok: false; refusal: SignatureRefusal };
+  | { ok: true; deviceId: string }
+  | { ok: false; refusal: SignatureRefusal };
 
 /**
  * Принять подпись запроса: есть живой ключ, подпись сошлась, не отозван, часы

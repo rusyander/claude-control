@@ -35,8 +35,8 @@ export const JIRA_SYSTEM = 'Jira';
 /** Поля карточки задачи панели. */
 export const CARD_FIELDS = 'summary,status,issuetype,assignee,updated,description';
 
-/** Поля входящих ядра: карточка + метки, приоритет, родитель (эпик), связи. */
-export const RELATED_FIELDS = `${CARD_FIELDS},labels,priority,parent,issuelinks`;
+/** Поля входящих ядра: карточка + метки, приоритет, родитель (эпик), связи, автор, компоненты. */
+export const RELATED_FIELDS = `${CARD_FIELDS},labels,priority,parent,issuelinks,reporter,components`;
 
 /** Корень Jira REST для этого диалекта. */
 export function jiraApi(site: TrackerSite): string {
@@ -94,10 +94,19 @@ export function issueOf(site: TrackerSite, raw: RawJiraIssue, related = false): 
   const parentKey = nonEmpty(fields.parent?.key);
   const parentSummary = nonEmpty(fields.parent?.fields?.summary);
   const priority = nonEmpty(fields.priority?.name);
+  const author = nonEmpty(fields.reporter?.displayName) ?? nonEmpty(fields.reporter?.name);
+  const components = Array.isArray(fields.components)
+    ? (fields.components as { name?: unknown }[]).flatMap((c) => {
+        const name = nonEmpty(c?.name);
+        return name ? [name] : [];
+      })
+    : [];
   return {
     ...issue,
     labels,
     ...(priority ? { priority } : {}),
+    ...(author ? { author } : {}),
+    components,
     ...(parentKey
       ? { parent: { key: parentKey, ...(parentSummary ? { summary: parentSummary } : {}) } }
       : {}),
@@ -120,28 +129,73 @@ function pickProject(project: TrackerProject): TrackerProject {
 }
 
 /**
- * Проекты. У облака список идёт постранично через `/project/search`, у своей установки — одним
- * массивом на `/project`. Разные ответы, один смысл.
+ * Проекты. У облака список идёт постранично через `/project/search` — читаются ВСЕ страницы до
+ * потолка (`jira-catalog.ts listProjectsCapped`), у своей установки — одним массивом на `/project`.
+ * Разные ответы, один смысл.
  */
 export async function listProjects(
   site: TrackerSite,
   send: TrackerSend,
 ): Promise<TrackerProject[]> {
+  return (await listProjectsCapped(site, send)).items;
+}
+
+/** Потолок каталога проектов (P212): больше — ответ `truncated`, экран просит уточнить поиск. */
+export const PROJECTS_CAP = 1000;
+
+/** Список с потолком: пункты и признак «показано не всё». */
+export interface Capped<T> {
+  items: T[];
+  truncated: boolean;
+}
+
+/**
+ * Проекты постранично до `cap`. Облако — `/project/search?startAt=…` до `isLast` (дефект
+ * 10.11.2026: прежде читалась одна страница из 100, и на большом сайте проекты дальше сотни не
+ * находились вовсе); своя установка — один массив `/project`.
+ */
+export async function listProjectsCapped(
+  site: TrackerSite,
+  send: TrackerSend,
+  cap = PROJECTS_CAP,
+): Promise<Capped<TrackerProject>> {
   const api = jiraApi(site);
-  if (site.deployment === 'cloud') {
-    const page = await callJson<{ values?: TrackerProject[] } | null>(send, {
-      url: `${api}/project/search?maxResults=100`,
+  if (site.deployment !== 'cloud') {
+    const list = await callJson<TrackerProject[] | null>(send, {
+      url: `${api}/project`,
       method: 'GET',
       system: JIRA_SYSTEM,
     });
-    return (page?.values ?? []).map(pickProject);
+    const all = (list ?? []).map(pickProject);
+    return { items: all.slice(0, cap), truncated: all.length > cap };
   }
-  const list = await callJson<TrackerProject[] | null>(send, {
-    url: `${api}/project`,
-    method: 'GET',
-    system: JIRA_SYSTEM,
-  });
-  return (list ?? []).map(pickProject);
+  const items: TrackerProject[] = [];
+  let startAt = 0;
+  for (;;) {
+    const page = await callJson<{
+      values?: TrackerProject[];
+      isLast?: boolean;
+      total?: number;
+    } | null>(send, {
+      url: `${api}/project/search?startAt=${startAt}&maxResults=100`,
+      method: 'GET',
+      system: JIRA_SYSTEM,
+    });
+    const values = page?.values ?? [];
+    items.push(...values.map(pickProject));
+    startAt += values.length;
+    // Признак страницы — `isLast`; нет его — `total`; нет и его — полная страница значит «ещё».
+    const more =
+      values.length > 0 &&
+      (typeof page?.isLast === 'boolean'
+        ? !page.isLast
+        : typeof page?.total === 'number'
+          ? startAt < page.total
+          : values.length >= 100);
+    if (items.length >= cap)
+      return { items: items.slice(0, cap), truncated: more || items.length > cap };
+    if (!more) return { items, truncated: false };
+  }
 }
 
 /** Строка в JQL: кавычки и обратные слэши внутри экранируются. */

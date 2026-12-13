@@ -525,8 +525,8 @@ describe('импорт результатов в группу пакета', () 
 
 /**
  * #g0:105 (25.10): pytest ≥ 8.1 берёт корнем ближайший pyproject.toml даже без
- * раздела pytest — у mod-llmbox classname `tests.test_x`, а ключ набора от корня
- * проекта `mod-llmbox.tests`; `tests` же у пяти модулей общий. Кейс-каталог не
+ * раздела pytest — у gateway-module classname `tests.test_x`, а ключ набора от корня
+ * проекта `gateway-module.tests`; `tests` же у пяти модулей общий. Кейс-каталог не
  * получал ни одного из 2085 результатов, и доставка ждала его строку без конца.
  */
 describe('набор pytest по файлу теста, когда classname — от корня модуля', () => {
@@ -548,13 +548,13 @@ describe('набор pytest по файлу теста, когда classname —
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'import-pytest-'));
     const files = [
-      'mod-llmbox/pyproject.toml',
-      'mod-llmbox/tests/test_tool_loop.py',
-      'mod-imagebox/pyproject.toml',
-      'mod-imagebox/tests/test_resize.py',
-      'mod-kbbox/tests/e2e/test_search.py',
-      'mod-parsebox/tests/e2e/test_search.py',
-      'mod-nerbox/checks/test_ner.py',
+      'gateway-module/pyproject.toml',
+      'gateway-module/tests/test_tool_loop.py',
+      'image-module/pyproject.toml',
+      'image-module/tests/test_resize.py',
+      'kb-module/tests/e2e/test_search.py',
+      'parse-module/tests/e2e/test_search.py',
+      'ner-module/checks/test_ner.py',
     ];
     for (const file of files) {
       mkdirSync(join(root, file, '..'), { recursive: true });
@@ -568,11 +568,11 @@ describe('набор pytest по файлу теста, когда classname —
         version: 1,
         title: 'suites',
         cases: [
-          suite('llm-001', 'mod-llmbox/tests', 'mod-llmbox.tests'),
-          suite('img-001', 'mod-imagebox/tests', 'mod-imagebox.tests'),
-          suite('kb-002', 'mod-kbbox/tests/e2e', 'tests.e2e'),
-          suite('parse-002', 'mod-parsebox/tests/e2e', 'tests.e2e'),
-          suite('ner-001', 'mod-nerbox/checks', 'mod-nerbox.checks'),
+          suite('llm-001', 'gateway-module/tests', 'gateway-module.tests'),
+          suite('img-001', 'image-module/tests', 'image-module.tests'),
+          suite('kb-002', 'kb-module/tests/e2e', 'tests.e2e'),
+          suite('parse-002', 'parse-module/tests/e2e', 'tests.e2e'),
+          suite('ner-001', 'ner-module/checks', 'ner-module.checks'),
         ],
       }),
     );

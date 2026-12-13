@@ -150,7 +150,7 @@ describe('buildEndpointPlan: токен без галочки не попада�
 
     expect(model('qwen2.5-coder')).toBe('openai/qwen2.5-coder');
     // Уже с приставкой — второй раз не ставится; имя со своим слэшем её получает.
-    expect(model('openai/gpt-4o')).toBe('openai/gpt-4o');
+    expect(model('openai/gpt-6.1-sol')).toBe('openai/gpt-6.1-sol');
     expect(model('qwen/qwen3-coder')).toBe('openai/qwen/qwen3-coder');
   });
 

@@ -1,10 +1,11 @@
 import type { AdapterEvent } from '../../adapters/index.ts';
 import type { SessionBinding } from '../../conductor/model-tools/model-tools.types.ts';
+import type { TierLadder } from '../../economy/tier.types.ts';
 import { WindowBook } from '../../economy/window/index.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { ContextWiring } from './context.ts';
 import { journalServed } from './served.ts';
-import { journalUsage } from './usage.ts';
+import { journalUsage, withAskedName } from './usage.ts';
 import { journalWindow } from './window.ts';
 
 /**
@@ -26,16 +27,22 @@ export interface EconomyWiringOptions {
   windows?: WindowBook;
   /** Проводка контекста (C): первый `usage` сессии сверяется с ожиданием базы + брифа (дрейф). */
   context?: Pick<ContextWiring, 'onEvent'>;
+  /**
+   * Лестницы переходников (`laddersOf`): имя ступени, которое просил сеанс (`opus`), и модель её
+   * семейства, которую назвал вендор, — не подмена маршрута. Нет — сравнение по имени.
+   */
+  ladders?: Readonly<Record<string, TierLadder>>;
 }
 
 export function createEconomyWiring(options: EconomyWiringOptions = {}): EconomyTap {
   const now = options.now ?? Date.now;
   const book = options.windows ?? new WindowBook();
   return {
-    onEvent(task, binding, event) {
+    onEvent(task, binding, raw) {
+      const event = raw.type === 'usage' ? withAskedName(task, binding, raw) : raw;
       if (event.type === 'usage') {
         journalUsage(task, binding, event);
-        journalServed(task, binding, event);
+        journalServed(task, binding, event, options.ladders);
       } else if (event.type === 'window') journalWindow(task, binding, event, book, now());
       options.context?.onEvent(task, binding, event);
     },

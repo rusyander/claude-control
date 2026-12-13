@@ -1,5 +1,7 @@
 import {
+  isReservedStepId,
   PRESET_IDS,
+  reservedStepIdProblem,
   ROUND_CAP_DEFAULT,
   scenarioProblems,
   scenarioSchema,
@@ -189,14 +191,31 @@ export interface DraftProblem {
 }
 
 /**
+ * Идентификаторы шагов, которые ядро выдаёт само: `hand-off-<n>` (n — 1…99999, без ведущего нуля) и
+ * `plan-fusion-<k>` (k — одна цифра 1…9). Правило и текст отказа — в контрактах
+ * (`isReservedStepId`, `reservedStepIdProblem`), их читает и ядро: шаг с таким id не проходит
+ * проверку редактора и не отказывается позже только ответом 422 (F-384).
+ */
+function reservedIdProblems(scenario: Pick<Scenario, 'steps'>): DraftProblem[] {
+  return scenario.steps.flatMap((step, i) =>
+    isReservedStepId(step.id)
+      ? [{ path: `steps.${i}.id`, message: reservedStepIdProblem(step.id) }]
+      : [],
+  );
+}
+
+/**
  * Почему черновик не сохранить — ДО запроса: та же строгая схема и тот же `scenarioProblems`,
- * что у ядра (один модуль контрактов на обоих), плюс пресетный id. Пусто — ядро примет форму;
- * суд полномочий и однократность записи решает только ядро.
+ * что у ядра (один модуль контрактов на обоих), плюс зарезервированные id шагов и пресетный id.
+ * Пусто — ядро примет форму; суд полномочий и однократность записи решает только ядро.
  */
 export function draftProblems(scenario: Scenario): DraftProblem[] {
   const parsed = scenarioSchema.safeParse(scenario);
   const out: DraftProblem[] = parsed.success
-    ? scenarioProblems(parsed.data).map((message) => ({ path: '', message }))
+    ? [
+        ...scenarioProblems(parsed.data).map((message) => ({ path: '', message })),
+        ...reservedIdProblems(parsed.data),
+      ]
     : parsed.error.issues.map((issue) => ({
         path: issue.path.map(String).join('.'),
         message: issue.message,

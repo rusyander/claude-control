@@ -108,7 +108,7 @@ const MESSAGES = [
   },
 ];
 
-const SETTINGS = { onboardingDone: true, chatModel: 'claude-opus-5', language: 'ru' };
+const SETTINGS = { onboardingDone: true, chatModel: 'claude-opus-5-5', language: 'ru' };
 const CHATS = [
   {
     id: CHAT,

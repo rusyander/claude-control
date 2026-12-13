@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро: чтение записей проверки больше не останавливает ядро",
+    "en": "Core: reading check records no longer stalls the core"
+  },
+  "summary": {
+    "ru": "Пока последний красный прогон проверки называл файлы, каждое чтение записей её ключа ждало процесс git и разбирало вывод красного заново, а всё ядро в это время стояло: от десятков миллисекунд до 10 с на чтение, а вывод с длинным base64 без путей разбирался больше минуты. Теперь git ждётся без остановки ядра, а вывод разбирается один раз.",
+    "en": "While the latest red run of a check named files, every read of its key's records waited for a git process and parsed the red output again, and the whole core stood still meanwhile: tens of milliseconds up to 10 s per read, and an output with a long base64 run and no paths took more than a minute to parse. Git is now awaited without stalling the core, and the output is parsed once."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Решение по проверке и сборка итога больше не держат ядро, пока git отвечает, какие файлы, названные красным, спрятаны от него. Правило свежести то же: запись старше последней правки такого файла не повторяется, ни красная, ни зелёная.",
+        "en": "The check decision and the final gate no longer hold the core while git answers which files named by a red are hidden from it. The freshness rule is unchanged: a record older than the latest edit of such a file is not replayed, red or green."
+      },
+      "how": {
+        "ru": "Решение по проверке и сборка итога ждут ответ git асинхронно. Если ответа нет, все названные файлы считаются спрятанными, как при сбое git, и запись старше их правки идёт на повторный прогон. Вывод красного разбирается один раз на его содержимое и копию, частями, между которыми ядро продолжает работу: 2 МБ base64 больше не останавливают его ни на одно чтение. Путь в выводе больше не ищется с середины слова.",
+        "en": "The check decision and the final gate await the git answer asynchronously. Without an answer every named file counts as hidden, as on a git failure, and a record older than their edit is rerun. The red output is parsed once per its content and copy, in slices between which the core keeps working: 2 MB of base64 no longer stall it on any read. A path in the output is no longer searched for from the middle of a word."
+      }
+    }
+  ]
+}

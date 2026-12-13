@@ -1,0 +1,201 @@
+{
+  "title": {
+    "ru": "Telegram для сессий из терминала и VS Code: вопросы сразу, свой ответ на разрешение, «Отвечено на компьютере»",
+    "en": "Telegram for terminal and VS Code sessions: questions at once, an own answer to a permission, «Answered on the computer»"
+  },
+  "summary": {
+    "ru": "Сессия вне панели держит окно разрешения открытым, пока владелец не ответит, поэтому её вопрос в Telegram больше не ждёт порога «если не ответил в панели за N мин» и уходит отдельным сообщением. Ответ в окне на компьютере закрывает сообщение за секунды. Карточка Telegram объясняет, зачем она, как настроить по шагам и как выглядят сообщения; второй мост в Telegram на той же машине уступает панели вопрос, только когда она правда его доставит, а о конце хода, о котором он уже написал, панель молчит — ни дубля, ни потери, и перезапуск панели посреди вопроса его не теряет.",
+    "en": "A session outside the panel keeps its permission dialog open until the owner answers, so its Telegram question no longer waits for the «if not answered in the panel within N min» threshold and goes as its own message. An answer in the window on the computer closes the message within seconds. The Telegram card explains why it exists, how to set it up step by step and what the messages look like; a second Telegram bridge on the same machine yields a question to the panel only when the panel will really deliver it and the panel stays silent about a turn end the bridge has already written about — neither a duplicate nor a loss, and a panel restart mid-question does not lose it."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Вопросы и запросы разрешения сессий из терминала и VS Code уходят в Telegram в ближайший обход, каждый своим сообщением. Порог «если не ответил в панели за N мин» остаётся для чатов панели — там человек у панели.",
+        "en": "Questions and permission requests of terminal and VS Code sessions go to Telegram in the next pass, each as its own message. The «if not answered in the panel within N min» threshold stays for panel chats, where the person is at the panel."
+      },
+      "area": {
+        "ru": "Telegram",
+        "en": "Telegram"
+      }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "У запроса разрешения появилась кнопка «✍️ Свой ответ»: текст владельца доходит до агента как отказ с этим текстом, а сообщение сворачивается в строку «⛔ Ответ: …».",
+        "en": "A permission request gained the «✍️ Own answer» button: the owner's text reaches the agent as a refusal carrying that text, and the message collapses into a «⛔ Answer: …» line."
+      },
+      "area": {
+        "ru": "Telegram",
+        "en": "Telegram"
+      }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Ответ в окне на компьютере сворачивает сообщение в «✅ Отвечено на компьютере» не позже чем через 6 секунд: отпущенный запрос сразу запускает сверку ответов, не дожидаясь очередной. Раньше сообщение висело ещё полминуты и закрывалось строкой «⌛ Уже не актуально».",
+        "en": "An answer in the window on the computer collapses the message into «✅ Answered on the computer» within 6 seconds: a released request starts the answers check at once instead of waiting for the next scheduled one. Before, the message hung for another half a minute and closed with «⌛ No longer relevant»."
+      },
+      "area": {
+        "ru": "Telegram",
+        "en": "Telegram"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вопросы субагентов доходят до телефона и Telegram: вызов субагента ищется в его собственном файле журнала, а в заголовке сообщения стоит «· субагент».",
+        "en": "Subagent questions reach the phone and Telegram: a subagent's call is looked up in its own transcript file, and the message header carries «· subagent»."
+      },
+      "area": {
+        "ru": "Телефон и Telegram",
+        "en": "Phone and Telegram"
+      }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Конец хода сессии вне панели, где агент ждёт ответа, приходит в Telegram при любой длине хода; у хода короче полуминуты строка «шёл 0 мин» больше не пишется.",
+        "en": "The end of an outside-panel turn where the agent waits for an answer reaches Telegram at any turn length; a turn shorter than half a minute no longer gets the «ran 0 min» line."
+      },
+      "area": {
+        "ru": "Telegram",
+        "en": "Telegram"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Сессии задач ядра больше не попадают в пересылку «Агент на компьютере»: их вопросы и разрешения доставляет само ядро, и второго сообщения о том же вызове нет.",
+        "en": "Core task sessions no longer enter the «Agent on the computer» relay: the core delivers their questions and permissions itself, and there is no second message about the same call."
+      },
+      "area": {
+        "ru": "Телефон и Telegram",
+        "en": "Phone and Telegram"
+      }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Состояние пересылки сессий вне панели говорит «включено», только когда панель правда доставляет их вопросы в Telegram: при отказе бота ответов (он совпадает с ботом канала агента, стоит вебхук, нет владельца) — «выключено», и другой мост в Telegram на той же машине шлёт вопрос сам, а не теряет его. Переключатель на карточке и в телефоне показывает выбор человека, как прежде.",
+        "en": "The outside-panel relay state says «on» only while the panel really delivers those sessions’ questions to Telegram: when the answers bot refuses (it is the agent channel’s bot, a webhook is set, no owner) it says «off», and another Telegram bridge on the same machine sends the question itself instead of losing it. The switch on the card and on the phone shows the person’s choice as before."
+      },
+      "area": {
+        "ru": "Телефон и Telegram",
+        "en": "Phone and Telegram"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Конец хода сессии из терминала или VS Code, где агент ждёт, приходит в Telegram одним сообщением: если свой мост агента в Telegram уже написал о нём, панель молчит — она видит это по записи самого моста. Ходы, которые мост ожиданием не считает («Жду отмашки…», «Шаг за вами»), панель сообщает сама, и такой ход не остаётся без сообщения. «Задача закрыта» и сообщения о чатах панели шлёт панель, как прежде.",
+        "en": "The turn end of a terminal or VS Code session where the agent waits comes to Telegram as one message: when the agent’s own Telegram bridge has already written about it, the panel stays silent — it sees that from the bridge’s own record. Turns the bridge does not count as waiting («Жду отмашки…», «Шаг за вами») the panel reports itself, so no such turn is left without a message. «Задача закрыта» and messages about panel chats still come from the panel."
+      },
+      "area": {
+        "ru": "Телефон и Telegram",
+        "en": "Phone and Telegram"
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вопрос сессии из терминала или VS Code уходит в Telegram сразу и в первые две минуты после запуска панели или сна компьютера: эта пауза теперь держит только сводки. Раньше такой вопрос ждал её конца, хотя другой мост в Telegram уже уступил его панели.",
+        "en": "A terminal or VS Code session question goes to Telegram at once even in the first two minutes after the panel starts or the computer wakes: that pause now holds only digests. Before, such a question waited for it to end although the other Telegram bridge had already yielded it to the panel."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Панель перезапустилась посреди вопроса сессии из терминала или VS Code — хук регистрирует вопрос заново, и кнопки уже пришедшего сообщения в Telegram решают его; пока панели нет, ответить можно в окне.",
+        "en": "When the panel restarts mid-question of a terminal or VS Code session, the hook registers the question again and the buttons of the message already in Telegram decide it; while the panel is down the window still answers."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вопрос сессии из терминала или VS Code, на который свой мост агента ответил из Telegram за доли секунды, раньше чем панель о нём узнала, больше не висит во «Входящих» и на телефоне как неотвеченный.",
+        "en": "A terminal or VS Code session question that the agent’s own bridge answered from Telegram within a fraction of a second, before the panel learned of it, no longer hangs in the Inbox and on the phone as unanswered."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ответ «доставляет ли панель вопросы» другому мосту в Telegram приходит из памяти за доли миллисекунды и при огромном файле настроек: мост ждёт его 800 мс, и опоздание давало два сообщения о том же вопросе.",
+        "en": "The answer «does the panel deliver questions» to the other Telegram bridge comes from memory in a fraction of a millisecond even with a huge settings file: the bridge waits 800 ms for it, and a late answer meant two messages about the same question."
+      }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Нажатие в Telegram и ответ в окне на компьютере одновременно: сообщение называет ответ, который применил агент. Если победило окно, строка итога меняется на «✅ Отвечено на компьютере», а не остаётся «⛔ Запрещено» при разрешённом действии. Так же для вопроса с вариантами, когда окно выбрало другой ответ, и когда сообщение шлёт не панель, а второй мост в Telegram на той же машине.",
+        "en": "A press in Telegram and an answer in the window on the computer at the same moment: the message names the answer the agent applied. When the window won, the outcome line changes to «✅ Answered on the computer» instead of staying «⛔ Denied» while the action was allowed. The same holds for a question with options when the window picked another answer, and when the message comes not from the panel but from a second Telegram bridge on the same machine."
+      },
+      "area": {
+        "ru": "Telegram",
+        "en": "Telegram"
+      }
+    },
+    {
+      "kind": "docs",
+      "text": {
+        "ru": "Карточка Telegram получила блоки «Зачем это», «Как настроить по шагам» и «Как это выглядит в Telegram» с настоящими сообщениями; строка под «Когда звать» говорит, пишут ли сюда сессии из терминала и VS Code, и ведёт к переключателю. Справка «Интеграции» — отдельный раздел о Telegram и схема «Кто пишет в Telegram».",
+        "en": "The Telegram card gained «Why this», «Step-by-step setup» and «What it looks like in Telegram» blocks with real messages; a line under «When to call» says whether terminal and VS Code sessions write here and leads to the switch. The Integrations help has its own Telegram section and a «Who writes to Telegram» diagram."
+      },
+      "area": {
+        "ru": "Интеграции",
+        "en": "Integrations"
+      },
+      "images": [
+        "telegram-setup-before.png",
+        "telegram-setup-after.png",
+        "telegram-connected-before.png",
+        "telegram-connected-after.png"
+      ]
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Вопрос сессии из терминала или VS Code рядом со своим мостом агента в Telegram приходит, как правило, одним сообщением и при сбоях — на медленной связи возможен повтор, потери нет: опрос бота ответов упал (сеть, сон компьютера) — вопрос шлёт мост, а вернувшаяся панель его не повторяет, увидев, что мост за ним следит; мост вопрос пропустил (например, выключен в окружении самой сессии) или умер, не дождавшись ответа, — его шлёт панель; Telegram отказал в отправке — панель повторяет через 5 секунд, а новые вопросы, пока писать снова не выйдет, шлёт мост; бота перехватил другой опрос (409) — уже уступленный панели вопрос уходит сразу. Вопрос, на который за время отказа ответили в окне на компьютере, повтор не присылает с опозданием, даже если хук погас, не отпустив его. Конец хода, о котором мост записал заметку, но написать не смог (нет бота или чата), панель сообщает сама.",
+        "en": "A terminal or VS Code session question next to the agent’s own Telegram bridge usually arrives as one message even through failures — a slow link may bring a repeat, never a loss: answers polling fails (network, computer asleep) — the bridge sends the question and the panel, once back, does not repeat it after seeing the bridge watch it; a question the bridge skipped (for example, switched off in that session’s own environment) or a bridge that died before the answer leaves it to the panel, which sends it; Telegram refuses a send — the panel retries after 5 seconds and the bridge sends new questions until the panel can write again; another poller takes the bot (409) — a question already yielded to the panel goes out at once. A question answered in the window on the computer during the refusal is not delivered late by a retry, even when the hook died without letting it go. A turn end the bridge recorded a note about but could not send (no bot or chat) is reported by the panel itself."
+      },
+      "area": {
+        "ru": "Telegram",
+        "en": "Telegram"
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "telegram-setup-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: карточка до подключения — только поля бота и владельца",
+        "en": "Before: the card before connecting — only the bot and owner fields"
+      }
+    },
+    {
+      "file": "telegram-setup-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «Зачем это» и шесть шагов настройки над полями",
+        "en": "After: «Why this» and six setup steps above the fields"
+      }
+    },
+    {
+      "file": "telegram-connected-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: подключённая карточка — «Когда звать» без пояснений",
+        "en": "Before: the connected card — «When to call» without explanations"
+      }
+    },
+    {
+      "file": "telegram-connected-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка о сессиях вне панели со ссылкой «Включить» и примеры сообщений",
+        "en": "After: a line about outside-panel sessions with a «Turn on» link and message examples"
+      }
+    }
+  ]
+}

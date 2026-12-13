@@ -41,6 +41,13 @@ export function qwenReadLayer(pin: Record<string, string>): ReadLayer {
     dirs: LAYER_DIRS.map((name) => join(home, name)),
     credentials: CREDENTIALS.map((name) => join(home, name)),
     // OAuth-токены CLI обновляет сам по ходу сессии — это не эффект шага.
-    volatile: ['oauth_creds.json', 'mcp-oauth-tokens.json'].map((name) => join(home, name)),
+    volatile: [join(home, 'oauth_creds.json'), join(home, 'mcp-oauth-tokens.json')],
+    // Реестр включённых расширений (`extensions/extension-enablement.json`) CLI заводит сам при
+    // первом запуске в свежем доме (рядом с ним в `extensions/` нет ни одного каталога): появление
+    // там с любым содержимым — не эффект шага (F-246: принято, файл создаёт сам CLI). Дальше он
+    // сверяется по содержимому: правка существующего (включить выключенное расширение) и появление
+    // там, где уже стоит расширение или хранилище (F-142), — находки, а тот же текст, переписанный
+    // CLI при миграции (F-143), — нет. Сами расширения (`extensions/<имя>/…`) под защитой.
+    firstRun: [join(home, 'extensions', 'extension-enablement.json')],
   };
 }

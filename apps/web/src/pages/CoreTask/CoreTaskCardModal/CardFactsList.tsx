@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -22,35 +21,21 @@ import {
   spendOfView,
   unitsOfView,
 } from '../model/cardFacts';
+import { noRepoOf, reasonView } from '../model/entryReason';
+import { NO_TICKET_CONTEXT } from '../model/inboxTicket';
+import type { InboxTicketContext } from '../model/inboxTicket.types';
+import { reasonPartText } from '../CoreBoard/InboxTicket/reasonText';
+import { Fact } from './CardFact';
+import { CardTicketFacts } from './CardTicketFacts';
 import styles from './CoreTaskCardModal.module.scss';
 
 interface CardFactsListProps {
   card: BoardCard;
   view: TaskView | undefined;
-}
-
-interface FactProps {
-  name: string;
-  term: string;
-  /** `null` — факта нет: «нет данных», никогда не 0 (P160). */
-  children: ReactNode | null;
-}
-
-function Fact({ name, term, children }: FactProps) {
-  const { t } = useTranslation();
-  const absent = children === null || children === undefined;
-  return (
-    <>
-      <dt className={styles.term}>{term}</dt>
-      <dd
-        className={styles.value}
-        data-card-fact={name}
-        data-card-fact-absent={absent || undefined}
-      >
-        {absent ? <span className={styles.noData}>{t('coreBoard.modal.noData')}</span> : children}
-      </dd>
-    </>
-  );
+  /** Классы меток «Входящих» — строки тикета; нет — все метки видны. */
+  ticketCtx?: InboxTicketContext | undefined;
+  /** Причина «нет репозитория» ведёт сюда: окно источников доски. */
+  onOpenSources?: (() => void) | undefined;
 }
 
 /**
@@ -58,7 +43,7 @@ function Fact({ name, term, children }: FactProps) {
  * единицам, агенты, расход против оценки, MR, сценарий и времена. Всё — из карточки доски и вида
  * задачи; чего нет в журнале, того нет и здесь.
  */
-export function CardFactsList({ card, view }: CardFactsListProps) {
+export function CardFactsList({ card, view, ticketCtx, onOpenSources }: CardFactsListProps) {
   const { t, i18n } = useTranslation();
   const [history, setHistory] = useState(false);
   const M = 'coreBoard.modal';
@@ -70,6 +55,8 @@ export function CardFactsList({ card, view }: CardFactsListProps) {
   const scenario = scenarioOf(card, view);
   const lead = leadOf(card, view);
   const origin = card.launchOrigin;
+  const reason = reasonView(card.reason);
+  const noRepo = noRepoOf(reason);
   const at = (ms: number) => formatDateTime(new Date(ms).toISOString(), i18n.language);
   const state = view?.state ?? card.state;
   const stateLabel =
@@ -96,7 +83,13 @@ export function CardFactsList({ card, view }: CardFactsListProps) {
           <Stack direction="row" gap="var(--spacing-2xs)" align="center" wrap>
             <Badge tone="neutral">{t(`coreBoard.source.${card.source.kind}`)}</Badge>
             {card.source.url ? (
-              <a href={card.source.url} target="_blank" rel="noreferrer">
+              <a
+                href={card.source.url}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.link}
+                data-card-source-link
+              >
                 {card.source.key ?? card.source.title}
               </a>
             ) : (
@@ -105,6 +98,7 @@ export function CardFactsList({ card, view }: CardFactsListProps) {
           </Stack>
         ) : null}
       </Fact>
+      <CardTicketFacts card={card} ctx={ticketCtx ?? NO_TICKET_CONTEXT} />
       <Fact name="origin" term={t(`${M}.origin`)}>
         {origin ? (
           <Stack direction="row" gap="var(--spacing-xs)" align="center" wrap>
@@ -167,7 +161,13 @@ export function CardFactsList({ card, view }: CardFactsListProps) {
       <Fact name="mr" term={t(`${M}.mr`)}>
         {mr ? (
           <Stack gap="var(--spacing-3xs)">
-            <a href={mr.url} target="_blank" rel="noreferrer" data-card-mr={mr.iid}>
+            <a
+              href={mr.url}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.link}
+              data-card-mr={mr.iid}
+            >
               {t(`${M}.mrValue`, { iid: mr.iid, state: t(`${M}.mrState.${mr.state}`) })}
             </a>
             {mr.title && <span data-card-mr-title>{mr.title}</span>}
@@ -186,11 +186,32 @@ export function CardFactsList({ card, view }: CardFactsListProps) {
       <Fact name="started" term={t(`${M}.started`)}>
         {card.startedAt === undefined ? null : at(card.startedAt)}
       </Fact>
-      {card.reason && (
+      {reason && (
         <Fact name="reason" term={t(`${M}.reason`)}>
-          <Typography variant="body-sm" as="span" color="warning">
-            {card.reason}
-          </Typography>
+          <Stack gap="var(--spacing-3xs)" align="start">
+            {reason.parts.map((part, i) => (
+              <Typography
+                key={i}
+                variant="body-sm"
+                as="span"
+                color="warning"
+                title={reason.raw}
+                data-card-reason={part.kind}
+              >
+                {reasonPartText(part, t)}
+              </Typography>
+            ))}
+            {noRepo && onOpenSources && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={onOpenSources}
+                data-card-open-sources={noRepo.source ?? ''}
+              >
+                {t('coreBoard.inbox.reason.openSources')}
+              </Button>
+            )}
+          </Stack>
         </Fact>
       )}
       {origin && (

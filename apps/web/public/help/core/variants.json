@@ -5,22 +5,22 @@
       "light-ru": {
         "file": "01-card.png",
         "width": 1004,
-        "height": 278
+        "height": 277
       },
       "light-en": {
         "file": "01-card.en.png",
         "width": 1004,
-        "height": 278
+        "height": 277
       },
       "dark-ru": {
         "file": "01-card.dark.png",
         "width": 1004,
-        "height": 278
+        "height": 277
       },
       "dark-en": {
         "file": "01-card.dark.en.png",
         "width": 1004,
-        "height": 278
+        "height": 277
       }
     },
     "ask/01-launch": {
@@ -49,22 +49,22 @@
       "light-ru": {
         "file": "01-board.png",
         "width": 1628,
-        "height": 397
+        "height": 556
       },
       "light-en": {
         "file": "01-board.en.png",
         "width": 1628,
-        "height": 404
+        "height": 562
       },
       "dark-ru": {
         "file": "01-board.dark.png",
         "width": 1628,
-        "height": 397
+        "height": 556
       },
       "dark-en": {
         "file": "01-board.dark.en.png",
         "width": 1628,
-        "height": 404
+        "height": 562
       }
     },
     "board/02-entry-window": {
@@ -199,6 +199,28 @@
         "height": 190
       }
     },
+    "delegation/01-feed-saving": {
+      "light-ru": {
+        "file": "01-feed-saving.png",
+        "width": 345,
+        "height": 310
+      },
+      "light-en": {
+        "file": "01-feed-saving.en.png",
+        "width": 345,
+        "height": 292
+      },
+      "dark-ru": {
+        "file": "01-feed-saving.dark.png",
+        "width": 345,
+        "height": 310
+      },
+      "dark-en": {
+        "file": "01-feed-saving.dark.en.png",
+        "width": 345,
+        "height": 292
+      }
+    },
     "fault/01-fault": {
       "light-ru": {
         "file": "01-fault.png",
@@ -225,22 +247,22 @@
       "light-ru": {
         "file": "01-row.png",
         "width": 1628,
-        "height": 100
+        "height": 99
       },
       "light-en": {
         "file": "01-row.en.png",
         "width": 1628,
-        "height": 100
+        "height": 99
       },
       "dark-ru": {
         "file": "01-row.dark.png",
         "width": 1628,
-        "height": 100
+        "height": 99
       },
       "dark-en": {
         "file": "01-row.dark.en.png",
         "width": 1628,
-        "height": 100
+        "height": 99
       }
     },
     "inbox/02-sources": {
@@ -309,48 +331,136 @@
         "height": 752
       }
     },
+    "inbox-filter/01-filter": {
+      "light-ru": {
+        "file": "01-filter.png",
+        "width": 1628,
+        "height": 1131
+      },
+      "light-en": {
+        "file": "01-filter.en.png",
+        "width": 1628,
+        "height": 1131
+      },
+      "dark-ru": {
+        "file": "01-filter.dark.png",
+        "width": 1628,
+        "height": 1131
+      },
+      "dark-en": {
+        "file": "01-filter.dark.en.png",
+        "width": 1628,
+        "height": 1131
+      }
+    },
+    "inbox-filter/02-card": {
+      "light-ru": {
+        "file": "02-card.png",
+        "width": 912,
+        "height": 752
+      },
+      "light-en": {
+        "file": "02-card.en.png",
+        "width": 912,
+        "height": 752
+      },
+      "dark-ru": {
+        "file": "02-card.dark.png",
+        "width": 912,
+        "height": 752
+      },
+      "dark-en": {
+        "file": "02-card.dark.en.png",
+        "width": 912,
+        "height": 752
+      }
+    },
+    "inbox-filter/03-selection": {
+      "light-ru": {
+        "file": "03-selection.png",
+        "width": 1644,
+        "height": 100
+      },
+      "light-en": {
+        "file": "03-selection.en.png",
+        "width": 1644,
+        "height": 100
+      },
+      "dark-ru": {
+        "file": "03-selection.dark.png",
+        "width": 1644,
+        "height": 100
+      },
+      "dark-en": {
+        "file": "03-selection.dark.en.png",
+        "width": 1644,
+        "height": 100
+      }
+    },
+    "inbox-filter/04-prepared": {
+      "light-ru": {
+        "file": "04-prepared.png",
+        "width": 1644,
+        "height": 142
+      },
+      "light-en": {
+        "file": "04-prepared.en.png",
+        "width": 1644,
+        "height": 100
+      },
+      "dark-ru": {
+        "file": "04-prepared.dark.png",
+        "width": 1644,
+        "height": 142
+      },
+      "dark-en": {
+        "file": "04-prepared.dark.en.png",
+        "width": 1644,
+        "height": 100
+      }
+    },
     "launch/01-form": {
       "light-ru": {
         "file": "01-form.png",
         "width": 988,
-        "height": 745
+        "height": 1079
       },
       "light-en": {
         "file": "01-form.en.png",
         "width": 988,
-        "height": 745
+        "height": 1079
       },
       "dark-ru": {
         "file": "01-form.dark.png",
         "width": 988,
-        "height": 745
+        "height": 1079
       },
       "dark-en": {
         "file": "01-form.dark.en.png",
         "width": 988,
-        "height": 745
+        "height": 1079
       }
     },
     "launch/02-estimate": {
       "light-ru": {
         "file": "02-estimate.png",
         "width": 988,
-        "height": 208
+        "height": 227
       },
       "light-en": {
         "file": "02-estimate.en.png",
         "width": 988,
-        "height": 208
+        "height": 227
       },
       "dark-ru": {
         "file": "02-estimate.dark.png",
         "width": 988,
-        "height": 208
+        "height": 227
       },
       "dark-en": {
         "file": "02-estimate.dark.en.png",
         "width": 988,
-        "height": 208
+        "height": 227
       }
     },
     "launch/03-roads": {
@@ -379,88 +489,88 @@
       "light-ru": {
         "file": "04-rejected.png",
         "width": 988,
-        "height": 219
+        "height": 218
       },
       "light-en": {
         "file": "04-rejected.en.png",
         "width": 988,
-        "height": 201
+        "height": 200
       },
       "dark-ru": {
         "file": "04-rejected.dark.png",
         "width": 988,
-        "height": 219
+        "height": 218
       },
       "dark-en": {
         "file": "04-rejected.dark.en.png",
         "width": 988,
-        "height": 201
+        "height": 200
       }
     },
     "launch/05-split": {
       "light-ru": {
         "file": "05-split.png",
         "width": 988,
-        "height": 477
+        "height": 476
       },
       "light-en": {
         "file": "05-split.en.png",
         "width": 988,
-        "height": 477
+        "height": 476
       },
       "dark-ru": {
         "file": "05-split.dark.png",
         "width": 988,
-        "height": 477
+        "height": 476
       },
       "dark-en": {
         "file": "05-split.dark.en.png",
         "width": 988,
-        "height": 477
+        "height": 476
       }
     },
     "launch/06-launch": {
       "light-ru": {
         "file": "06-launch.png",
         "width": 988,
-        "height": 137
+        "height": 136
       },
       "light-en": {
         "file": "06-launch.en.png",
         "width": 988,
-        "height": 137
+        "height": 136
       },
       "dark-ru": {
         "file": "06-launch.dark.png",
         "width": 988,
-        "height": 137
+        "height": 136
       },
       "dark-en": {
         "file": "06-launch.dark.en.png",
         "width": 988,
-        "height": 137
+        "height": 136
       }
     },
     "launch/07-review-link": {
       "light-ru": {
         "file": "07-review-link.png",
         "width": 988,
-        "height": 452
+        "height": 563
       },
       "light-en": {
         "file": "07-review-link.en.png",
         "width": 988,
-        "height": 452
+        "height": 545
       },
       "dark-ru": {
         "file": "07-review-link.dark.png",
         "width": 988,
-        "height": 452
+        "height": 563
       },
       "dark-en": {
         "file": "07-review-link.dark.en.png",
         "width": 988,
-        "height": 452
+        "height": 545
       }
     },
     "launch/08-mcp-picks": {
@@ -489,22 +599,22 @@
       "light-ru": {
         "file": "09-lead.png",
         "width": 988,
-        "height": 755
+        "height": 754
       },
       "light-en": {
         "file": "09-lead.en.png",
         "width": 988,
-        "height": 755
+        "height": 754
       },
       "dark-ru": {
         "file": "09-lead.dark.png",
         "width": 988,
-        "height": 755
+        "height": 754
       },
       "dark-en": {
         "file": "09-lead.dark.en.png",
         "width": 988,
-        "height": 755
+        "height": 754
       }
     },
     "launch/10-items": {
@@ -533,66 +643,286 @@
       "light-ru": {
         "file": "11-group-estimate.png",
         "width": 988,
-        "height": 633
+        "height": 652
       },
       "light-en": {
         "file": "11-group-estimate.en.png",
         "width": 988,
-        "height": 633
+        "height": 652
       },
       "dark-ru": {
         "file": "11-group-estimate.dark.png",
         "width": 988,
-        "height": 633
+        "height": 652
       },
       "dark-en": {
         "file": "11-group-estimate.dark.en.png",
         "width": 988,
-        "height": 633
+        "height": 652
       }
     },
     "launch/12-group-launch": {
       "light-ru": {
         "file": "12-group-launch.png",
         "width": 988,
-        "height": 326
+        "height": 325
       },
       "light-en": {
         "file": "12-group-launch.en.png",
         "width": 988,
-        "height": 326
+        "height": 325
       },
       "dark-ru": {
         "file": "12-group-launch.dark.png",
         "width": 988,
-        "height": 326
+        "height": 325
       },
       "dark-en": {
         "file": "12-group-launch.dark.en.png",
         "width": 988,
-        "height": 326
+        "height": 325
+      }
+    },
+    "launch/13-review-mode": {
+      "light-ru": {
+        "file": "13-review-mode.png",
+        "width": 954,
+        "height": 193
+      },
+      "light-en": {
+        "file": "13-review-mode.en.png",
+        "width": 954,
+        "height": 193
+      },
+      "dark-ru": {
+        "file": "13-review-mode.dark.png",
+        "width": 954,
+        "height": 193
+      },
+      "dark-en": {
+        "file": "13-review-mode.dark.en.png",
+        "width": 954,
+        "height": 193
+      }
+    },
+    "launch/14-review-words": {
+      "light-ru": {
+        "file": "14-review-words.png",
+        "width": 988,
+        "height": 1109
+      },
+      "light-en": {
+        "file": "14-review-words.en.png",
+        "width": 988,
+        "height": 1109
+      },
+      "dark-ru": {
+        "file": "14-review-words.dark.png",
+        "width": 988,
+        "height": 1109
+      },
+      "dark-en": {
+        "file": "14-review-words.dark.en.png",
+        "width": 988,
+        "height": 1109
+      }
+    },
+    "launch/15-plan-floor": {
+      "light-ru": {
+        "file": "15-plan-floor.png",
+        "width": 954,
+        "height": 171
+      },
+      "light-en": {
+        "file": "15-plan-floor.en.png",
+        "width": 954,
+        "height": 153
+      },
+      "dark-ru": {
+        "file": "15-plan-floor.dark.png",
+        "width": 954,
+        "height": 171
+      },
+      "dark-en": {
+        "file": "15-plan-floor.dark.en.png",
+        "width": 954,
+        "height": 153
+      }
+    },
+    "launch/16-routes": {
+      "light-ru": {
+        "file": "16-routes.png",
+        "width": 988,
+        "height": 949
+      },
+      "light-en": {
+        "file": "16-routes.en.png",
+        "width": 988,
+        "height": 931
+      },
+      "dark-ru": {
+        "file": "16-routes.dark.png",
+        "width": 988,
+        "height": 949
+      },
+      "dark-en": {
+        "file": "16-routes.dark.en.png",
+        "width": 988,
+        "height": 931
+      }
+    },
+    "launch/17-delegation-pieces": {
+      "light-ru": {
+        "file": "17-delegation-pieces.png",
+        "width": 922,
+        "height": 583
+      },
+      "light-en": {
+        "file": "17-delegation-pieces.en.png",
+        "width": 922,
+        "height": 583
+      },
+      "dark-ru": {
+        "file": "17-delegation-pieces.dark.png",
+        "width": 922,
+        "height": 583
+      },
+      "dark-en": {
+        "file": "17-delegation-pieces.dark.en.png",
+        "width": 922,
+        "height": 583
+      }
+    },
+    "launch/18-learned-rings": {
+      "light-ru": {
+        "file": "18-learned-rings.png",
+        "width": 954,
+        "height": 501
+      },
+      "light-en": {
+        "file": "18-learned-rings.en.png",
+        "width": 954,
+        "height": 501
+      },
+      "dark-ru": {
+        "file": "18-learned-rings.dark.png",
+        "width": 954,
+        "height": 501
+      },
+      "dark-en": {
+        "file": "18-learned-rings.dark.en.png",
+        "width": 954,
+        "height": 501
+      }
+    },
+    "launch/19-fusion-switch": {
+      "light-ru": {
+        "file": "19-fusion-switch.png",
+        "width": 930,
+        "height": 253
+      },
+      "light-en": {
+        "file": "19-fusion-switch.en.png",
+        "width": 930,
+        "height": 253
+      },
+      "dark-ru": {
+        "file": "19-fusion-switch.dark.png",
+        "width": 930,
+        "height": 253
+      },
+      "dark-en": {
+        "file": "19-fusion-switch.dark.en.png",
+        "width": 930,
+        "height": 253
+      }
+    },
+    "launch/20-fusion-estimate": {
+      "light-ru": {
+        "file": "20-fusion-estimate.png",
+        "width": 922,
+        "height": 383
+      },
+      "light-en": {
+        "file": "20-fusion-estimate.en.png",
+        "width": 922,
+        "height": 383
+      },
+      "dark-ru": {
+        "file": "20-fusion-estimate.dark.png",
+        "width": 922,
+        "height": 383
+      },
+      "dark-en": {
+        "file": "20-fusion-estimate.dark.en.png",
+        "width": 922,
+        "height": 383
+      }
+    },
+    "launch/21-fusion-verdict": {
+      "light-ru": {
+        "file": "21-fusion-verdict.png",
+        "width": 922,
+        "height": 439
+      },
+      "light-en": {
+        "file": "21-fusion-verdict.en.png",
+        "width": 922,
+        "height": 439
+      },
+      "dark-ru": {
+        "file": "21-fusion-verdict.dark.png",
+        "width": 922,
+        "height": 439
+      },
+      "dark-en": {
+        "file": "21-fusion-verdict.dark.en.png",
+        "width": 922,
+        "height": 439
+      }
+    },
+    "launch/22-delegation-grants": {
+      "light-ru": {
+        "file": "22-delegation-grants.png",
+        "width": 954,
+        "height": 695
+      },
+      "light-en": {
+        "file": "22-delegation-grants.en.png",
+        "width": 954,
+        "height": 677
+      },
+      "dark-ru": {
+        "file": "22-delegation-grants.dark.png",
+        "width": 954,
+        "height": 695
+      },
+      "dark-en": {
+        "file": "22-delegation-grants.dark.en.png",
+        "width": 954,
+        "height": 677
       }
     },
     "queue/01-queue": {
       "light-ru": {
         "file": "01-queue.png",
         "width": 1594,
-        "height": 931
+        "height": 1042
       },
       "light-en": {
         "file": "01-queue.en.png",
         "width": 1594,
-        "height": 931
+        "height": 1042
       },
       "dark-ru": {
         "file": "01-queue.dark.png",
         "width": 1594,
-        "height": 931
+        "height": 1042
       },
       "dark-en": {
         "file": "01-queue.dark.en.png",
         "width": 1594,
-        "height": 931
+        "height": 1042
       }
     },
     "related/01-chip": {
@@ -648,7 +978,7 @@
       "light-en": {
         "file": "03-refused.en.png",
         "width": 852,
-        "height": 224
+        "height": 223
       },
       "dark-ru": {
         "file": "03-refused.dark.png",
@@ -658,7 +988,7 @@
       "dark-en": {
         "file": "03-refused.dark.en.png",
         "width": 852,
-        "height": 224
+        "height": 223
       }
     },
     "scenarios/01-library": {
@@ -731,22 +1061,22 @@
       "light-ru": {
         "file": "02-hops.png",
         "width": 988,
-        "height": 126
+        "height": 125
       },
       "light-en": {
         "file": "02-hops.en.png",
         "width": 988,
-        "height": 126
+        "height": 125
       },
       "dark-ru": {
         "file": "02-hops.dark.png",
         "width": 988,
-        "height": 126
+        "height": 125
       },
       "dark-en": {
         "file": "02-hops.dark.en.png",
         "width": 988,
-        "height": 126
+        "height": 125
       }
     },
     "timeline/01-overview": {
@@ -774,52 +1104,52 @@
     "timeline/02-decision": {
       "light-ru": {
         "file": "02-decision.png",
-        "width": 641,
+        "width": 640,
         "height": 135
       },
       "light-en": {
         "file": "02-decision.en.png",
-        "width": 641,
+        "width": 640,
         "height": 135
       },
       "dark-ru": {
         "file": "02-decision.dark.png",
-        "width": 641,
+        "width": 640,
         "height": 135
       },
       "dark-en": {
         "file": "02-decision.dark.en.png",
-        "width": 641,
+        "width": 640,
         "height": 135
       }
     },
     "timeline/03-check": {
       "light-ru": {
         "file": "03-check.png",
-        "width": 625,
-        "height": 278
+        "width": 624,
+        "height": 277
       },
       "light-en": {
         "file": "03-check.en.png",
-        "width": 625,
-        "height": 314
+        "width": 624,
+        "height": 313
       },
       "dark-ru": {
         "file": "03-check.dark.png",
-        "width": 625,
-        "height": 278
+        "width": 624,
+        "height": 277
       },
       "dark-en": {
         "file": "03-check.dark.en.png",
-        "width": 625,
-        "height": 314
+        "width": 624,
+        "height": 313
       }
     },
     "timeline/04-report": {
       "light-ru": {
         "file": "04-report.png",
         "width": 988,
-        "height": 897
+        "height": 896
       },
       "light-en": {
         "file": "04-report.en.png",
@@ -829,7 +1159,7 @@
       "dark-ru": {
         "file": "04-report.dark.png",
         "width": 988,
-        "height": 897
+        "height": 896
       },
       "dark-en": {
         "file": "04-report.dark.en.png",

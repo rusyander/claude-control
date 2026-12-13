@@ -22,12 +22,10 @@ const MODEL_PATH =
  * Долг P120 до этапа 10 (не зона заглушки Google) — только вычёркивается.
  * `check-foreign-group-watch.mjs` вычеркнут: проверка снята вместе с прежним сторожем групп
  * чужих CLI (этап 10, F5), её путь в продукте ушёл — в архиве, своего сервера больше нет.
+ * `check-platform-wire.mjs` вычеркнут: свой `createServer` в нём был только у поиска свободного
+ * порта, его заменил общий `freePort` стенда; модель ему отвечает `stub-platform.mjs`.
  */
-const DEBT = new Set([
-  'tools/qa/check-codex-gateway.mjs',
-  'tools/qa/check-platform-foreign.mjs',
-  'tools/qa/check-platform-wire.mjs',
-]);
+const DEBT = new Set(['tools/qa/check-codex-gateway.mjs', 'tools/qa/check-platform-foreign.mjs']);
 
 /**
  * Проверки Gemini, переведённые на пакет на этапе 10: своего сервера у них нет навсегда.

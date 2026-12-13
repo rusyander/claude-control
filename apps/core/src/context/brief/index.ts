@@ -1,5 +1,13 @@
 /** Бриф шага (03 §Context): части, бюджеты (сверх — отказ сборки), маска выхода, секции брифа. */
 export {
+  FUSION_CANDIDATE_BYTES,
+  FUSION_LINE_BYTES,
+  FUSION_LISTED,
+  fusionPart,
+  type FusionBriefRef,
+  type FusionBriefUnit,
+} from './fusion.ts';
+export {
   BIN_BUDGET,
   binOf,
   BriefOverBudget,
@@ -19,6 +27,14 @@ export {
   RECON_FILES_LISTED,
   reconMapPart,
 } from './sections.ts';
+export { requirementHead, requirementsText } from './rows.ts';
+export {
+  PLAN_HANDOFF_BYTES,
+  PLAN_LINE_BYTES,
+  PLAN_LISTED,
+  PLAN_PART_BYTES,
+  planHandoffPart,
+} from './plan-handoff.ts';
 export {
   BRIEF_SECTION_IDS,
   type Brief,
@@ -35,5 +51,6 @@ export type {
   FindingRef,
   HandoffInput,
   NotebookRef,
+  PlanHandoffRef,
   PreviousAttemptRef,
 } from './sections.types.ts';

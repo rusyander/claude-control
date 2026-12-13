@@ -123,8 +123,11 @@ export interface ScanContext {
   /**
    * Копии живых задач (созданы ядром): новая рабочая копия репозитория из этого списка — не
    * ресурс сессии, даже появившись за её шаг (ревью B2r4-F01: копия параллельной задачи).
+   * Функция, а не список: читается в момент сравнения. Снимок в начале конца сеанса устаревал за
+   * время остановки CLI (секунды) — ядро успевало создать копии дочерних задач разбиения, и они
+   * записывались находками сеанса родителя, а в конце задачи — ложными утечками.
    */
-  liveCopies?: readonly string[];
+  liveCopies?: () => readonly string[];
 }
 
 /** До остановки: порты дерева хоста и процессов с меткой сессии (их владелец ещё жив). */
@@ -181,9 +184,10 @@ export async function scanAfterStop(
       const now = await ctx.readers.worktrees(baseline.cwd);
       if (!hasValue(now)) unread.push(`worktrees: ${factReason(now)}`);
       else {
-        const old = new Set(
-          [...baseline.worktrees, ...(ctx.liveCopies ?? [])].map((p) => pathKey(p)),
-        );
+        // Копии живых задач — ПОСЛЕ списка рабочих копий: копия, созданная ядром до этого чтения,
+        // уже записана в журнал своей задачи и попадёт в исключения.
+        const live = ctx.liveCopies?.() ?? [];
+        const old = new Set([...baseline.worktrees, ...live].map((p) => pathKey(p)));
         for (const tree of now.value) {
           if (old.has(pathKey(tree.path))) continue;
           found.push(

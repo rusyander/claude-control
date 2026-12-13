@@ -1,6 +1,6 @@
-import { currentOs } from '../../platform/os-kind.ts';
+import { currentOs, type OsKind } from '../../platform/os-kind.ts';
 import { argvExact, type ShellDialect } from '../argv-exact.ts';
-import type { PermissionAsk, PermitCodec, RawToolCall } from '../adapter.types.ts';
+import type { PermissionAsk, PermitCodec, RawToolCall, ShellName } from '../adapter.types.ts';
 import { SDK_PERMIT_CODEC } from '../sdk-stream/permit-codec.ts';
 import { commandArgv } from '../shell-argv.ts';
 
@@ -14,7 +14,7 @@ import { commandArgv } from '../shell-argv.ts';
 
 const SHELL_TOOLS = new Set(['Bash', 'shell', 'exec_command', 'local_shell', 'unified_exec']);
 const PATCH_TOOL = 'apply_patch';
-const SHELL_IMAGE = /(?:^|[\\/])(?:pwsh|powershell|bash|sh|zsh|dash)(?:\.exe)?$/i;
+const SHELL_IMAGE = /(?:^|[\\/])(pwsh|powershell|bash|sh|zsh|dash)(?:\.exe)?$/i;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -24,36 +24,63 @@ export const CODEX_SHELL: ShellDialect = currentOs() === 'win32' ? 'powershell' 
 /**
  * Снять обёртку оболочки (`<shell> -Command '<cmd>'`, `<shell> -lc '<cmd>'`). Строка без обёртки
  * возвращается как есть (точна); обёртка, чью кавычку разбор не повторяет дословно, —
- * `exact: false`, и судья argv не верит.
+ * `exact: false`, и судья argv не верит. `image` — какая оболочка названа в обёртке (нет обёртки —
+ * нет поля): по ней видно, чью строку получил Codex.
  */
-export function unwrapCodexShell(command: string): { inner: string; exact: boolean } {
+export function unwrapCodexShell(command: string): {
+  inner: string;
+  exact: boolean;
+  image?: 'powershell' | 'posix';
+} {
   const m = /^("[^"]*"|\S+)\s+(-Command|-c|-lc)\s+([\s\S]+)$/.exec(command.trim());
   if (!m) return { inner: command, exact: true };
   const image = (m[1] as string).replace(/^"|"$/g, '');
-  if (!SHELL_IMAGE.test(image)) return { inner: command, exact: true };
+  const name = SHELL_IMAGE.exec(image)?.[1];
+  if (!name) return { inner: command, exact: true };
+  const kind =
+    name.toLowerCase() === 'pwsh' || name.toLowerCase() === 'powershell' ? 'powershell' : 'posix';
   const body = m[3] as string;
   // PowerShell: в одинарных кавычках единственный экран — удвоенная кавычка.
   const pwsh = /^'((?:[^']|'')*)'$/.exec(body);
   if (pwsh && /pwsh|powershell/i.test(image)) {
-    return { inner: (pwsh[1] as string).replace(/''/g, "'"), exact: true };
+    return { inner: (pwsh[1] as string).replace(/''/g, "'"), exact: true, image: kind };
   }
   // POSIX-оболочка: одинарные кавычки без экранов внутри — текст дословно.
   const posix = /^'([^']*)'$/.exec(body);
-  if (posix) return { inner: posix[1] as string, exact: true };
-  return { inner: body.replace(/^['"]|['"]$/g, ''), exact: false };
+  if (posix) return { inner: posix[1] as string, exact: true, image: kind };
+  return { inner: body.replace(/^['"]|['"]$/g, ''), exact: false, image: kind };
 }
 
-export function mapCodexPermission(raw: RawToolCall): PermissionAsk {
+/**
+ * Оболочки, что могут получить внутреннюю команду Codex. Обёртка называет оболочку точно:
+ * `pwsh`/`powershell` — доказанный PowerShell, как у инструмента PowerShell Claude: читается один в
+ * полную силу, остальные оболочки — догадки; `bash`/`sh`/`zsh`/`dash` — POSIX, поле не нужно. Без
+ * обёртки решает платформа: на Windows Codex исполняет PowerShell, но это не доказано строкой —
+ * bash остаётся сильным чтением рядом. `undefined` — не названа, судья по инструменту.
+ */
+export function codexShells(
+  command: string,
+  os: OsKind = currentOs(),
+): readonly ShellName[] | undefined {
+  const { image } = unwrapCodexShell(command);
+  if (image === 'powershell') return ['powershell'];
+  if (image === 'posix') return undefined;
+  return os === 'win32' ? ['powershell', 'bash'] : undefined;
+}
+
+export function mapCodexPermission(raw: RawToolCall, os: OsKind = currentOs()): PermissionAsk {
   const { tool, input } = raw;
   if (SHELL_TOOLS.has(tool)) {
     const command = text(input.command) || text(input.cmd);
     const { inner, exact } = unwrapCodexShell(command);
     const argv = commandArgv(inner);
+    const shells = codexShells(command, os);
     return {
       action: 'exec',
       target: argv[0] ?? '',
       argv,
       argvExact: exact && argvExact(inner, CODEX_SHELL),
+      ...(shells ? { shells } : {}),
       tool,
       display: inner,
     };

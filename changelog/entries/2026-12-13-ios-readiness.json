@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Телефон: приложение готово к сборке под iOS, есть руководство по сборке",
+    "en": "Phone: the app is ready to be built for iOS, with a build guide"
+  },
+  "summary": {
+    "ru": "Конфигурация iOS собрана и проверена без Mac: разрешения, доступ к локальной сети, профили облачной сборки. Рядом лежит руководство, как получить приложение для Android и для iOS командой.",
+    "en": "The iOS configuration is assembled and checked without a Mac: permissions, local network access, cloud build profiles. A guide next to it explains how to get the app for Android and for iOS by command."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "area": { "ru": "Телефон", "en": "Phone" },
+      "text": {
+        "ru": "Для iOS заданы тексты запросов камеры, микрофона, распознавания речи, фото и локальной сети (по умолчанию английские, на телефоне с русским языком — русские), разрешён http только в локальной сети, лишний запрос Face ID убран. Профили облачной сборки EAS (`preview`, `device`, `production`) лежат в `apps/mobile/eas.json` без учётных данных.",
+        "en": "The iOS prompts for camera, microphone, speech recognition, photos and local network are set (English by default, Russian on a phone with the Russian system language), plain http is allowed on the local network only, and the unused Face ID prompt is gone. The EAS cloud build profiles (`preview`, `device`, `production`) are in `apps/mobile/eas.json` with no credentials."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Телефон", "en": "Phone" },
+      "text": {
+        "ru": "Голосовой ввод на iOS проверяет, что системный распознаватель доступен, и говорит об этом, а не молчит. Ключ подписи читается и при заблокированном экране после первой разблокировки. Календарь выбора дат на iOS закрывается повторным нажатием на кнопку даты.",
+        "en": "Voice input on iOS checks that the system recogniser is available and says so instead of staying silent. The signing key is readable with the screen locked after the first unlock. The date calendar on iOS closes with a second tap on the date button."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Документация", "en": "Docs" },
+      "text": {
+        "ru": "Руководство `docs/MOBILE-BUILD.ru.md`: что нужно на машине, команды сборки Android (`pnpm mobile:apk`) и iOS (EAS), куда ложится результат, чем iOS отличается (уведомление о конце работы при свёрнутом приложении возможно только через удалённый push) и что без Mac и аккаунта Apple остаётся непроверенным.",
+        "en": "The guide `docs/MOBILE-BUILD.md`: what the machine needs, the build commands for Android (`pnpm mobile:apk`) and iOS (EAS), where the result lands, how iOS differs (an end-of-run notification with the app in the background is possible only through remote push) and what stays unverified without a Mac and an Apple account."
+      }
+    }
+  ]
+}

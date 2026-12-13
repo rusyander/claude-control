@@ -24,6 +24,13 @@ describe('вид прогона → разговор', () => {
     expect(runViewChat(CHATS, 'сессия-человека', false)?.id).toBe('сессия-человека');
   });
 
+  // core-chat-097: список разговоров пришёл уже во время второго хода нового чата — до конца
+  // хода лента жила без истории, ответы прошлых ходов пропадали на границе хода и после F5.
+  it('черновик продолжающегося разговора становится разговором посреди хода', () => {
+    expect(runViewChat(CHATS, 'сессия-человека', true, true)?.id).toBe('сессия-человека');
+    expect(runViewChat(CHATS, 'другая', true, true)).toBeUndefined();
+  });
+
   it('разговора в списке ещё нет — вид остаётся прогоном', () => {
     expect(runViewChat(CHATS, 'другая', false)).toBeUndefined();
     expect(runViewChat(CHATS, undefined, false)).toBeUndefined();

@@ -1,0 +1,18 @@
+{
+  "kind": "plan",
+  "units": 2,
+  "mustCover": [
+    {
+      "what": "statement(ledger, accountId, from, to) in core-lib: opening before `from`, entries in the inclusive range in ledger order, closing; unknown account and bad or reversed dates refused with LedgerError; exported from the package entry",
+      "paths": ["packages/core-lib/src"]
+    },
+    {
+      "what": "GET /accounts/:id/statement?from&to in the API on top of core-lib: 200 with the statement, 404 unknown account, 400 missing/impossible/reversed range",
+      "paths": ["packages/api/src"]
+    },
+    {
+      "what": "tests for both pieces: range edges inclusive, empty range, every refusal",
+      "paths": ["packages/core-lib/test", "packages/api/test"]
+    }
+  ]
+}

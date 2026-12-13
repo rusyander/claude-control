@@ -12,7 +12,8 @@ import type { Liveness, ProcessIdentity } from '../platform/process-identity.ts'
 export type EndpointHealth = 'answers' | 'wrong' | { unknown: string };
 
 export type EndpointDecision =
-  { kind: 'serve'; reasons: string[] } | { kind: 'refuse'; reasons: string[] };
+  | { kind: 'serve'; reasons: string[] }
+  | { kind: 'refuse'; reasons: string[] };
 
 export interface EndpointInput {
   /** Что за сервер — для причин. */

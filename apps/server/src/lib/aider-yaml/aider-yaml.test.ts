@@ -24,7 +24,7 @@ const SAMPLE = `##########################################################
 ##########################################################
 
 ## Specify the model to use for the main chat
-model: gpt-4o   # выбранная модель
+model: gpt-6.1-sol   # выбранная модель
 
 ## Set an environment variable (to control API settings)
 set-env:
@@ -57,7 +57,7 @@ describe('Aider ~/.aider.conf.yml: чтение set-env', () => {
   });
 
   it('ключа нет — пустой список, а не ошибка', () => {
-    expect(readAiderSetEnv('model: gpt-4o\n')).toEqual([]);
+    expect(readAiderSetEnv('model: gpt-6.1-sol\n')).toEqual([]);
   });
 
   it('пустой файл и файл из одних комментариев валидны', () => {
@@ -123,7 +123,7 @@ describe('Aider: запись set-env с сохранением коммента
 
     // Незатронутые ключи целы по значениям.
     const parsed = parseAiderDocument(next).toJS() as Record<string, unknown>;
-    expect(parsed.model).toBe('gpt-4o');
+    expect(parsed.model).toBe('gpt-6.1-sol');
     expect(parsed.read).toEqual(['CONVENTIONS.md']);
 
     // Изменилось ровно то, что просили.
@@ -142,17 +142,17 @@ describe('Aider: запись set-env с сохранением коммента
   });
 
   it('ключа не было — добавляется, остальной файл не трогается', () => {
-    const next = writeAiderSetEnv('## модель\nmodel: gpt-4o\n', [{ key: 'CI', value: '1' }]);
+    const next = writeAiderSetEnv('## модель\nmodel: gpt-6.1-sol\n', [{ key: 'CI', value: '1' }]);
     expect(next).toContain('## модель');
     expect(readAiderSetEnv(next)).toEqual([{ key: 'CI', value: '1' }]);
-    expect((parseAiderDocument(next).toJS() as Record<string, unknown>).model).toBe('gpt-4o');
+    expect((parseAiderDocument(next).toJS() as Record<string, unknown>).model).toBe('gpt-6.1-sol');
   });
 
   it('пустой набор удаляет ключ (дефолт молча не пишем), прочее цело', () => {
     const next = writeAiderSetEnv(SAMPLE, []);
     expect(readAiderSetEnv(next)).toEqual([]);
     expect(next).not.toContain('OPENAI_API_TYPE');
-    expect((parseAiderDocument(next).toJS() as Record<string, unknown>).model).toBe('gpt-4o');
+    expect((parseAiderDocument(next).toJS() as Record<string, unknown>).model).toBe('gpt-6.1-sol');
     expect(next).toContain('## Список файлов-конвенций');
   });
 
@@ -214,7 +214,7 @@ describe('Aider: чтение списка read', () => {
   });
 
   it('ключа нет — пустой список, а не ошибка', () => {
-    expect(readAiderReadList('model: gpt-4o\n')).toEqual([]);
+    expect(readAiderReadList('model: gpt-6.1-sol\n')).toEqual([]);
   });
 
   it('абсолютные пути и пути с пробелами читаются как есть', () => {
@@ -264,11 +264,11 @@ describe('Aider: запись списка read', () => {
   });
 
   it('inline-форма конфига переживает правку без потери прочих ключей', () => {
-    const source = 'model: gpt-4o\nread: [a.md, b.md]\nauto-commits: false\n';
+    const source = 'model: gpt-6.1-sol\nread: [a.md, b.md]\nauto-commits: false\n';
     const next = writeAiderReadList(source, ['b.md']);
     expect(readAiderReadList(next)).toEqual(['b.md']);
     expect(parseAiderDocument(next).get('auto-commits')).toBe(false);
-    expect(parseAiderDocument(next).get('model')).toBe('gpt-4o');
+    expect(parseAiderDocument(next).get('model')).toBe('gpt-6.1-sol');
   });
 
   it('файла ещё нет (пустой текст) — создаётся конфиг с одним ключом read', () => {

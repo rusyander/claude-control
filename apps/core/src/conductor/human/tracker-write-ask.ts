@@ -17,7 +17,8 @@ import { raiseHumanPoint } from './raise.ts';
 const RELEASING_CHANNELS: ReadonlySet<string> = new Set(['panel', 'device']);
 
 export type TrackerWriteApproval =
-  { state: 'none' | 'open' | 'approved' | 'declined' } | { state: 'untrusted'; channel: string };
+  | { state: 'none' | 'open' | 'approved' | 'declined' }
+  | { state: 'untrusted'; channel: string };
 
 /** Ответ на последний вопрос ключа: не поздний, последний по порядку. */
 export function trackerWriteApproval(

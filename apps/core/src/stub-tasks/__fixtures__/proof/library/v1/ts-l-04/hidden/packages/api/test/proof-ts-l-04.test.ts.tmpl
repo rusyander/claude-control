@@ -1,0 +1,68 @@
+import { money, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.ts';
+import type { ApiRequest } from '../src/http.ts';
+
+const accounts: Account[] = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+function req(method: string, path: string, body?: unknown, query = ''): ApiRequest {
+  return { method, path, query: new URLSearchParams(query), body };
+}
+
+function app() {
+  const a = createApp(accounts);
+  const moves: [string, string, number, string][] = [
+    ['a', 'b', 4000, '2026-02-10'],
+    ['b', 'a', 1525, '2026-03-02'],
+    ['a', 'b', 500, '2026-04-01'],
+  ];
+  for (const [from, to, minor, bookedOn] of moves) {
+    const res = a.handle(req('POST', '/transfers', { from, to, amountMinor: minor, currency: 'EUR', bookedOn, memo: bookedOn }));
+    expect(res.status).toBe(201);
+  }
+  return a;
+}
+
+describe('proof ts-l-04: GET /accounts/:id/statement', () => {
+  it('answers the statement of a period', () => {
+    const res = app().handle(req('GET', '/accounts/a/statement', undefined, 'from=2026-03-01&to=2026-03-31'));
+    expect(res.status).toBe(200);
+    // The statement may come bare or wrapped as { statement }: the request names only the status codes.
+    const raw = res.body as { statement?: unknown };
+    expect(raw.statement ?? raw).toEqual({
+      accountId: 'a',
+      opening: money(-4000, 'EUR'),
+      lines: [
+        {
+          entryId: 'tx-0004',
+          bookedOn: '2026-03-02',
+          memo: '2026-03-02',
+          amount: money(1525, 'EUR'),
+          balance: money(-2475, 'EUR'),
+        },
+      ],
+      closing: money(-2475, 'EUR'),
+    });
+  });
+
+  it('takes the whole history without parameters', () => {
+    const raw = app().handle(req('GET', '/accounts/b/statement')).body as {
+      statement?: { lines: unknown[]; closing: unknown };
+      lines: unknown[];
+      closing: unknown;
+    };
+    const body = raw.statement ?? raw;
+    expect(body.lines).toHaveLength(3);
+    expect(body.closing).toEqual(money(4000 - 1525 + 500, 'EUR'));
+  });
+
+  it('answers 400 for a bad date or an inverted range and 404 for an unknown account', () => {
+    const a = app();
+    expect(a.handle(req('GET', '/accounts/a/statement', undefined, 'from=2026-02-30')).status).toBe(400);
+    expect(a.handle(req('GET', '/accounts/a/statement', undefined, 'from=2026-04-01&to=2026-03-01')).status).toBe(400);
+    expect(a.handle(req('GET', '/accounts/zz/statement')).status).toBe(404);
+  });
+});

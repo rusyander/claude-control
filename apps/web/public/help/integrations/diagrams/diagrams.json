@@ -9,7 +9,7 @@
       "source": "27b21d6c686223b4",
       "width": 1491,
       "height": 952,
-      "exportedAt": "2026-11-09T11:22:54.495Z"
+      "exportedAt": "2026-11-15T19:01:25.218Z"
     },
     {
       "name": "telegram-core",
@@ -18,7 +18,16 @@
       "source": "0b7b5c6fdb296052",
       "width": 1631,
       "height": 792,
-      "exportedAt": "2026-11-09T11:22:57.677Z"
+      "exportedAt": "2026-11-15T19:01:29.013Z"
+    },
+    {
+      "name": "telegram-writers",
+      "file": "telegram-writers.png",
+      "page": 3,
+      "source": "e4a43ad4e6933824",
+      "width": 1631,
+      "height": 872,
+      "exportedAt": "2026-11-15T19:01:32.439Z"
     }
   ]
 }

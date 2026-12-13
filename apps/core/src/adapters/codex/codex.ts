@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { codexRunFacts } from '@agentdeck/providers/codex';
-import { tierLadderOf } from '@agentdeck/providers/ladder';
+import { capabilityFactsOf, tierLadderOf } from '@agentdeck/providers/ladder';
 import { currentOs, homeDir } from '../../platform/os-kind.ts';
 import type {
   AdapterCaps,
@@ -320,6 +320,8 @@ export function createCodexAdapter(options: RpcAdapterOptions = {}): RpcAdapter 
     {
       id: codexRunFacts.id,
       caps: CODEX_CAPS,
+      // Класс модели CLI по умолчанию (этап 18): ту же запись читает `capabilitiesOf`.
+      capability: capabilityFactsOf(codexRunFacts),
       command: codexRunFacts.binary.command,
       ...(ladder ? { ladder } : {}),
       // Вход Codex — в CODEX_HOME человека, сеанс его не читает: маршрута входа CLI нет.

@@ -10,7 +10,8 @@ import { applySettingsUpdate, applyPatchEffects } from './applySettingsUpdate';
  * ещё не дошедшую до кеша.
  */
 export type SettingsPatchInput =
-  AppSettingsPatch | ((current: AppSettings | undefined) => AppSettingsPatch);
+  | AppSettingsPatch
+  | ((current: AppSettings | undefined) => AppSettingsPatch);
 
 interface PatchQueue {
   /** Хвост очереди отправки: следующий PATCH уходит после ответа предыдущего. */

@@ -32,7 +32,7 @@ function assistant(id: string, blocks: unknown[]): string {
     type: 'assistant',
     uuid: `${id}-${Math.random().toString(36).slice(2)}`,
     timestamp: new Date().toISOString(),
-    message: { id, role: 'assistant', model: 'claude-opus-5', content: blocks },
+    message: { id, role: 'assistant', model: 'claude-opus-5-5', content: blocks },
   });
 }
 

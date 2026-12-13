@@ -28,6 +28,7 @@ const MODELS = [
   'claude-sonnet-4-5',
   'claude-opus-4-8',
   'claude-sonnet-5',
+  'claude-haiku-5-5',
   'claude-sonnet-9-preview',
   'GW-Model',
   'qwen3-coder',
@@ -38,8 +39,10 @@ const USAGES = [
   { input: 1_000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0, output: 50 },
   { input: 500, cacheRead: 2_000, cacheWrite: 300, cacheWrite1h: 100, output: 75 },
   { input: 0, cacheRead: 0, cacheWrite: 900, cacheWrite1h: 900, output: 0 },
+  // Запрос больше 100 тыс. токенов — дорогая ступень Haiku 5.5 у обоих.
+  { input: 1_000, cacheRead: 120_000, cacheWrite: 0, cacheWrite1h: 0, output: 10 },
 ];
-// Вводная цена Sonnet 5 кончается 31.08.2026: дата ответа выбирает строку прайса.
+// Две даты по разные стороны 01.09.2026: у строк со сроком дата ответа выбирает строку прайса.
 const DATES = [Date.parse('2026-08-15T12:00:00Z'), Date.parse('2026-10-01T12:00:00Z')];
 
 describe('деньги звена = деньги ядра (P127)', () => {
@@ -63,6 +66,19 @@ describe('деньги звена = деньги ядра (P127)', () => {
           }
     // Матрица обязана содержать деньги, иначе сверка была бы сверкой одних пустот.
     expect(money).toBeGreaterThan(20);
+  });
+
+  it('ответ верха больше 100 тыс. токенов — дорогая ступень Haiku 5.5 и её имя в версии', () => {
+    const at = Date.parse('2026-11-15T12:00:00Z');
+    const spec: HopPriceSpec = { route: MONEY };
+    const large = { input: 1_000, cacheRead: 120_000, cacheWrite: 0, cacheWrite1h: 0, output: 10 };
+    const small = { ...large, cacheRead: 99_000 };
+    expect(hopPriceOf(spec, 'claude-haiku-5-5', large, at)).toMatchObject({
+      version: 'claude-haiku-5-5>100000',
+    });
+    expect(hopPriceOf(spec, 'claude-haiku-5-5', small, at)).toMatchObject({
+      version: 'claude-haiku-5-5',
+    });
   });
 
   it('P127 свои строки прайса регистрации: та же цена, что у ядра с той же таблицей', () => {

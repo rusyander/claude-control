@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync до загрузки остального кода — хост удаляет spec.json с ключами (P112).
+import '../platform/fs-repair.ts';
 import { appendFileSync } from 'node:fs';
 import { runHost } from './host.ts';
 import { sessionFile } from './protocol.ts';

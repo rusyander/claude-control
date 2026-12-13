@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Ядро: файлы развёртывания считаются рискованными, а класс модели Codex и Gemini определяется по целому звену имени",
+    "en": "Core: deployment files count as risky, and the Codex and Gemini model class is read from a whole name segment"
+  },
+  "summary": {
+    "ru": "Правка файлов развёртывания не повышала риск куска, а имена вроде gpt-isolation или gemini-prod-x по ошибке получали класс семейства. Теперь такие файлы относятся к самому высокому риску, а класс берётся только при совпадении целого звена имени.",
+    "en": "Editing deployment files did not raise a piece's risk, and names such as gpt-isolation or gemini-prod-x wrongly took a family class. Such files now sit in the highest risk tier, and a class is taken only when a whole name segment matches."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Риск куска", "en": "Piece risk" },
+      "text": {
+        "ru": "К самому высокому риску добавлены каталоги deploy, k8s и kubernetes и файлы docker-compose*.yml и docker-compose*.yaml в любом месте репозитория. Раньше правка таких файлов не поднимала риск и кусок мог уйти на слабую модель.",
+        "en": "The deploy, k8s and kubernetes directories and docker-compose*.yml and docker-compose*.yaml files anywhere in a repository are added to the highest risk tier. Before, editing such files did not raise the risk and a piece could go to a weak model."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Классы моделей", "en": "Model classes" },
+      "text": {
+        "ru": "Класс модели Codex и Gemini определяется по целому звену имени между «-»: gemini-flash-lite и gpt-sol-2 узнаются, а gpt-isolation, gpt-solar и gemini-prod-x остаются без класса. Из двух подходящих шаблонов выигрывает более длинный, а при равной длине — более низкий класс, независимо от порядка в таблице.",
+        "en": "The class of a Codex and Gemini model is read from a whole name segment between \"-\": gemini-flash-lite and gpt-sol-2 are recognised, while gpt-isolation, gpt-solar and gemini-prod-x stay without a class. Of two matching patterns the longer wins, and at equal length the lower class wins, whatever the table order."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Делегат на локальную модель", "en": "Local-model delegate" },
+      "text": {
+        "ru": "Сеанс делегата без ожидания слота больше не получает отказ при свободном слоте, а текст отказа не говорит «другая задача», когда слот держит собственная живая аренда той же задачи.",
+        "en": "A delegate session that must not wait for a slot is no longer refused when the slot is free, and the refusal text no longer says \"another task\" when the slot is held by the same task's own live lease."
+      }
+    }
+  ]
+}

@@ -124,7 +124,7 @@ describe('Codex TOML env: хирургическая запись shell_environm
   // Файл с моделью, аппрувом, mcp_servers, комментариями и уже существующей
   // политикой окружения (inherit + exclude + set) — всё это должно уцелеть.
   const CONFIG = `# Codex config
-model = "gpt-5"
+model = "gpt-6.1-sol"
 approval_policy = "on-request"
 
 [shell_environment_policy]
@@ -162,7 +162,7 @@ args = ["server.js"]
 
     // Вне региона политики — байт-в-байт: модель, аппрув, комментарии, mcp_servers.
     expect(text).toContain('# Codex config');
-    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     expect(text).toContain('approval_policy = "on-request"');
     expect(text).toContain('# существующий MCP-сервер');
 
@@ -223,10 +223,10 @@ args = ["server.js"]
 
   it('нет секции политики в существующем файле → добавляется, model цел', () => {
     const filePath = join(root, 'config.toml');
-    writeFileSync(filePath, 'model = "gpt-5"\n[mcp_servers.x]\ncommand = "node"\n', 'utf8');
+    writeFileSync(filePath, 'model = "gpt-6.1-sol"\n[mcp_servers.x]\ncommand = "node"\n', 'utf8');
     saveProviderEnvVars(targetFor(filePath), [{ key: 'A', value: '1' }], backupDir);
     const text = readFileSync(filePath, 'utf8');
-    expect(text).toContain('model = "gpt-5"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     const parsed = asToml(text);
     expect(parsed.shell_environment_policy?.set).toEqual({ A: '1' });
     expect(parsed.mcp_servers?.x).toEqual({ command: 'node' });
@@ -327,7 +327,7 @@ DEBUG = true
 
   it('непарсящийся TOML → отказ записи (fail-closed), файл не тронут', () => {
     const filePath = join(root, 'config.toml');
-    const broken = 'model = "gpt-5\n[shell_environment_policy\nset =';
+    const broken = 'model = "gpt-6.1-sol\n[shell_environment_policy\nset =';
     writeFileSync(filePath, broken, 'utf8');
     expect(() =>
       saveProviderEnvVars(targetFor(filePath), [{ key: 'A', value: '1' }], backupDir),
@@ -362,7 +362,7 @@ CI = "1"
 
   it('inline/dotted shell_environment_policy на верхнем уровне (нет заголовка) → отказ', () => {
     const filePath = join(root, 'config.toml');
-    const inline = 'model = "gpt-5"\nshell_environment_policy = { set = { CI = "1" } }\n';
+    const inline = 'model = "gpt-6.1-sol"\nshell_environment_policy = { set = { CI = "1" } }\n';
     writeFileSync(filePath, inline, 'utf8');
     expect(() =>
       saveProviderEnvVars(targetFor(filePath), [{ key: 'A', value: '1' }], backupDir),

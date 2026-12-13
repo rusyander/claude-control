@@ -3,6 +3,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createConnection, createServer, type Server } from 'node:net';
+import { randomUUID } from 'node:crypto';
+import { portTaken, stablePort, withStablePort } from '../../lib/__fixtures__/stable-port.ts';
 import {
   detectPackageManager,
   extractBusyPort,
@@ -246,15 +248,9 @@ describe('порт проверяется по обеим семьям адре�
   });
 
   it('свободный порт свободен', async () => {
-    // Занимаем и тут же отпускаем — так номер точно ничей.
-    const probe = createServer();
-    const port = await new Promise<number>((ready) => {
-      probe.listen(0, '127.0.0.1', () => {
-        const address = probe.address();
-        ready(typeof address === 'object' && address ? address.port : 0);
-      });
-    });
-    await new Promise((done) => probe.close(() => done(undefined)));
+    // Номер вне эфемерного диапазона: освобождённый порт 0 ОС тут же отдала бы соседнему
+    // воркеру, и «свободен» краснело бы не по вине пробы.
+    const port = await stablePort();
 
     expect(await isPortBusy(port)).toBe(false);
     // Освобождать нечего: список держателей пуст, никого не убили.
@@ -417,20 +413,37 @@ function isListening(port: number): Promise<boolean> {
 }
 
 /**
- * Номер порта, который только что никто не слушал: занять порт 0 и отпустить.
- * Зашитые номера краснели, стоило на машине жить чему-то на них.
+ * Отвечает ли на порту НАШ dev-сервер (тело ответа — метка, известная только этому тесту).
+ * Голое «кто-то слушает» после остановки краснело бы от соседа: освобождённый эфемерный номер
+ * ОС тут же отдаёт следующему `listen(0)` параллельного воркера.
  */
-async function freeTcpPort(): Promise<number> {
-  const probe = createServer();
-  const port = await new Promise<number>((ready, fail) => {
-    probe.once('error', fail);
-    probe.listen(0, '127.0.0.1', () => {
-      const address = probe.address();
-      ready(typeof address === 'object' && address ? address.port : 0);
-    });
+async function answersAs(port: number, token: string): Promise<boolean> {
+  try {
+    const reply = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(800) });
+    return (await reply.text()) === token;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Старт с закреплённым портом: номер вне эфемерного диапазона (зашитые краснели от чужих
+ * процессов на них, порт 0 «занять и отпустить» ОС отдавала соседу до привязки); занят всё же
+ * (`port-busy` реестра) — всё запущенное снимается и берётся другой номер.
+ */
+function startPinned<T>(
+  registry: ProjectRunnerRegistry,
+  start: (port: number) => Promise<T>,
+): Promise<{ port: number; started: T }> {
+  return withStablePort(async (port) => {
+    try {
+      return { port, started: await start(port) };
+    } catch (error) {
+      if (!(error instanceof RunnerError && error.code === 'port-busy')) throw error;
+      registry.stopAll();
+      throw portTaken(port, error.message);
+    }
   });
-  await new Promise((done) => probe.close(() => done(undefined)));
-  return port;
 }
 
 /**
@@ -475,12 +488,13 @@ async function until(
  * печатает адрес — ровно так панель его теперь и узнаёт. `PORT` уважает, если
  * передан: это случай закреплённого порта.
  */
-const DEV_SERVER =
+const devServer = (reply = 'ok'): string =>
   "import http from 'node:http';\n" +
-  "const server = http.createServer((_, res) => res.end('ok'));\n" +
+  `const server = http.createServer((_, res) => res.end(${JSON.stringify(reply)}));\n` +
   "server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', () => {\n" +
   '  console.log(`  ➜  Local:   http://localhost:${server.address().port}/`);\n' +
   '});\n';
+const DEV_SERVER = devServer();
 
 /** Тот же сервер, но молчаливый: адрес не печатает (бэкенд, воркер). */
 const QUIET_SERVER =
@@ -601,22 +615,26 @@ describe(
       }
     });
 
-    it('стоп → процесс мёртв (порт больше не слушается)', async () => {
+    it('стоп → процесс мёртв (порт больше не отвечает нашим сервером)', async () => {
+      const token = `runner-${randomUUID()}`;
+      writeFileSync(join(dir, 'server.mjs'), devServer(token));
       const registry = tracked({ openBrowser: () => {}, resolveLaunch: launch });
       await registry.start({ projectPath: dir });
       await until(() => registry.get({ projectPath: dir })?.status === 'running');
       const port = registry.get({ projectPath: dir })!.port!;
+      expect(await answersAs(port, token)).toBe(true);
 
       expect(registry.stop({ projectPath: dir })).toBe(true);
       expect(registry.get({ projectPath: dir })).toBeUndefined();
 
-      expect(await until(async () => !(await isListening(port)), 8_000)).toBe(true);
+      expect(await until(async () => !(await answersAs(port, token)), 8_000)).toBe(true);
     });
 
     it('закреплённый порт уходит в PORT и там же ждём', async () => {
       const registry = tracked({ openBrowser: () => {}, resolveLaunch: launch });
-      const wanted = await freeTcpPort();
-      const started = await registry.start({ projectPath: dir }, { port: wanted });
+      const { port: wanted, started } = await startPinned(registry, (port) =>
+        registry.start({ projectPath: dir }, { port }),
+      );
       expect(started.port).toBe(wanted);
 
       expect(await until(() => registry.get({ projectPath: dir })?.status === 'running')).toBe(
@@ -628,8 +646,9 @@ describe(
 
     it('закреплённый порт уже занят → RunnerError(port-busy), а не ложное «работает»', async () => {
       const registry = tracked({ openBrowser: () => {}, resolveLaunch: launch });
-      const wanted = await freeTcpPort();
-      await registry.start({ projectPath: dir }, { port: wanted });
+      const { port: wanted } = await startPinned(registry, (port) =>
+        registry.start({ projectPath: dir }, { port }),
+      );
       expect(await until(() => registry.get({ projectPath: dir })?.status === 'running')).toBe(
         true,
       );
@@ -736,12 +755,17 @@ describe(
         resolveLaunch: counting,
       });
       // Свободный номер, а не зашитый: чужой процесс на 4739 давал port-busy.
-      const port = await freeTcpPort();
       try {
-        const [a, b] = await Promise.all([
-          registry.start({ projectPath: dir }, { port }),
-          registry.start({ projectPath: dir }, { port }),
-        ]);
+        const {
+          started: [a, b],
+        } = await startPinned(registry, (port) => {
+          // Счёт — за попытку: повтор на другом номере не должен сложиться с первой.
+          launched = 0;
+          return Promise.all([
+            registry.start({ projectPath: dir }, { port }),
+            registry.start({ projectPath: dir }, { port }),
+          ]);
+        });
         expect(launched).toBe(1);
         expect(registry.list()).toHaveLength(1);
         expect(b.startedAt).toBe(a.startedAt);

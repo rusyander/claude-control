@@ -11,7 +11,7 @@
 // nothing installed → the line names the install command. A version manager dir holding its OWN
 // `claude` (nvm-windows global install) gets the PATH-resolved CLI dir in front of it, so `claude`
 // keeps resolving where it did — unless that dir holds its own node, then nothing is changed.
-import { existsSync, readdirSync, readFileSync, appendFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, appendFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -216,12 +216,15 @@ function pathOf(env) {
 }
 
 /** Dirs to put first, in order; undefined = nothing can be changed safely. */
-export function prefixDirs(best, env, exists, delimiter) {
+export function prefixDirs(best, env, exists, delimiter, real = (d) => d) {
   const holdsCli = (d) => CLI_SUFFIXES.some((ext) => exists(path.join(d, `claude${ext}`)));
   if (!holdsCli(best.dir)) return [best.dir];
   const cliDir = pathOf(env)
     .split(delimiter)
     .find((d) => d && holdsCli(d));
+  // `claude` already resolves from this very build (nvm-windows NVM_SYMLINK is a junction to it):
+  // putting it first changes nothing for the CLI; a literal path compare refused it.
+  if (cliDir && real(cliDir) === real(best.dir)) return [best.dir];
   if (!cliDir || ['node', 'node.exe'].some((n) => exists(path.join(cliDir, n)))) return undefined;
   return [cliDir, best.dir];
 }
@@ -234,7 +237,31 @@ const real = () => ({
   exists: existsSync,
   envFile: process.env.CLAUDE_ENV_FILE,
   delimiter: path.delimiter,
+  realpath: (d) => {
+    try {
+      const r = realpathSync.native(d);
+      return process.platform === 'win32' ? r.toLowerCase() : r;
+    } catch {
+      return d;
+    }
+  },
 });
+
+/** A bare `x.y.z` pin (`.nvmrc` 22.22.2) → its parts; ranges, partials and operators → undefined. */
+function exactPin(text) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(text.trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
+}
+
+/**
+ * Why: a project's `.nvmrc` pinned 22.22.2 while the version manager held 22.23.2 and 22.21.1, so the
+ * exact match failed, the session stayed on another major and the hint sent agents to `nvm install`.
+ * A project's own guard commonly reads such a pin as a floor inside its major — so does this fallback,
+ * used only when the exact build is not installed.
+ */
+function inPinnedMajor(version, pin) {
+  return version[0] === pin[0] && cmp(version, pin) >= 0;
+}
 
 /** One line, or null when the session's node already fits or the project asks for nothing. */
 export function brief(cwd, deps = real()) {
@@ -243,12 +270,19 @@ export function brief(cwd, deps = real()) {
   const current = parseVersion(deps.current);
   if (!current || satisfies(current, need.wanted) !== false) return null;
   const head = `Node: project wants ${need.wanted} (${need.source}), PATH has ${deps.current}`;
-  const best = (deps.installed ?? installedNodes)(deps)
+  const installed = (deps.installed ?? installedNodes)(deps);
+  const newestFirst = (a, b) => cmp(b.version, a.version);
+  const pin = exactPin(need.wanted);
+  let best = installed
     .filter((n) => satisfies(n.version, need.wanted) === true)
-    .sort((a, b) => cmp(b.version, a.version))[0];
+    .sort(newestFirst)[0];
+  if (!best && pin) {
+    if (inPinnedMajor(current, pin)) return null;
+    best = installed.filter((n) => inPinnedMajor(n.version, pin)).sort(newestFirst)[0];
+  }
   if (!best)
     return `${head}; no matching install found — install it (nvm install ${parseVersion(need.wanted)[0]}) or run with the default.`;
-  const prefix = prefixDirs(best, deps.env, deps.exists, deps.delimiter);
+  const prefix = prefixDirs(best, deps.env, deps.exists, deps.delimiter, deps.realpath);
   const text = best.version.join('.');
   if (!prefix)
     return `${head}; v${text} is installed but its dir would shadow the claude CLI — prefix node commands by hand.`;

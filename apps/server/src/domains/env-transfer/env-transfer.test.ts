@@ -43,7 +43,7 @@ describe('Перенос окружения: экспорт', () => {
       join(home, 'config.toml'),
       [
         '# конфигурация',
-        'model = "kimi-k2"',
+        'model = "kimi-k3.1-pro"',
         'default_permission_mode = "auto"',
         '',
         '[providers.moonshot]',
@@ -75,7 +75,7 @@ describe('Перенос окружения: экспорт', () => {
     expect(toml).not.toContain('sk-РЕАЛЬНЫЙ-КЛЮЧ');
     expect(toml).toContain('__REDACTED__');
     expect(toml).toContain('# конфигурация');
-    expect(toml).toContain('model = "kimi-k2"');
+    expect(toml).toContain('model = "kimi-k3.1-pro"');
     expect(files.get('files/loc-0/mcp.json')).not.toContain('ghp_x');
 
     // Заменённые ключи названы в чек-листе — пользователь знает, что вводить.

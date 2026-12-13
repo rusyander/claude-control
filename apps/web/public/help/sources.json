@@ -4,7 +4,7 @@
     {
       "topic": "platform",
       "document": "apps/web/src/pages/Help/topics/PlatformTopic/PlatformTopic.tsx",
-      "confirmedAt": "2026-11-07T13:15:04.289Z",
+      "confirmedAt": "2026-11-10T13:34:02.758Z",
       "sources": [
         {
           "path": "packages/contracts/src/compromises.ts",
@@ -119,7 +119,7 @@
         {
           "path": "packages/contracts/src/platform-consumers.ts",
           "why": "«Где работает контур»: список потребителей, их умолчание и допустимая форма",
-          "sha": "b79d8b88e27f6581"
+          "sha": "4f0ad32fa2284869"
         },
         {
           "path": "apps/server/src/domains/platform/rules-matrix/rules-matrix.ts",
@@ -520,12 +520,17 @@
         {
           "path": "apps/server/src/domains/chat/tests-gate/tests-gate.ts",
           "why": "Доставка группы: какие кейсы держат «доставлено», красное не из-за ветки — заметка в MR, а не остановка",
-          "sha": "50965e8a83a7f6c4"
+          "sha": "db4add641c8f3f20"
         },
         {
           "path": "apps/server/src/domains/chat/core-run/core-run.ts",
           "why": "«Путь одного сообщения»: ход чата задачей ядра — сообщение шагу или оценка chat, set-cli, запуск; отказы по имени; вопрос права карточкой, ответ ядру шлёт окно",
-          "sha": "236fd55e58789761"
+          "sha": "edede07151c328d9"
+        },
+        {
+          "path": "apps/core/src/policy/permit/guard-hold.ts",
+          "why": "Защита бэкенда в чате: ядро сверяет exec и вызов MCP с `.claude/backend-guard.json` до запуска, держит узнанное пунктом 3, «Разрешить» — ровно этот вызов",
+          "sha": "b7b56e9e592e761e"
         },
         {
           "path": "apps/web/src/pages/Chat/lib/corePermit.ts",
@@ -540,7 +545,7 @@
         {
           "path": "apps/core/src/conductor/human/permit-point.ts",
           "why": "«Путь одного сообщения»: повтор того же вызова моделью нового вопроса не поднимает, на отвеченный ядро применяет ответ",
-          "sha": "099e392eb0151038"
+          "sha": "e192d5d1b761517d"
         },
         {
           "path": "apps/server/src/domains/chat/ChatPermissions/ChatPermissions.ts",
@@ -600,7 +605,7 @@
         {
           "path": "packages/contracts/src/sieves/catalog.ts",
           "why": "«Сита перед MR»: встроенные сита, виды путей, уровень риска и план отката",
-          "sha": "4cd75f0375fe88c3"
+          "sha": "f3c5ea16d2c157b0"
         },
         {
           "path": "packages/contracts/src/sieves/judge.ts",
@@ -675,7 +680,7 @@
         {
           "path": "apps/server/src/domains/project-git/seed-node-modules.ts",
           "why": "node_modules копии ссылкой: когда подключается и когда нет (недостающий пакет, версия по lock-файлу npm)",
-          "sha": "119314ad3e18623f"
+          "sha": "cd059b65a7fc801c"
         },
         {
           "path": "apps/web/src/features/ChatMessages/lib/groupProgress.ts",
@@ -715,7 +720,7 @@
         {
           "path": "apps/web/src/features/ChatProgress/ui/AgentTree/treeKeys.ts",
           "why": "«Смотреть план агента»: какие клавиши ходят по дереву субагентов и что делают",
-          "sha": "b0de67a573de28be"
+          "sha": "efe382aa857d19ae"
         },
         {
           "path": "apps/web/src/features/ChatMessages/ui/GroupAgents/GroupAgents.tsx",
@@ -770,17 +775,17 @@
         {
           "path": "packages/contracts/src/core/config.ts",
           "why": "«Экономия шагов»: умолчания рычагов (CORE_ECONOMY_DEFAULTS) и границы раздела economy",
-          "sha": "af1d95e6fcf3fd8f"
+          "sha": "b5bb34a2ff180760"
         },
         {
           "path": "apps/core/src/observer/catalog.ts",
           "why": "«Наблюдатель»: каталог сигналов — серьёзность, действие «стоп», человека сигнал не зовёт",
-          "sha": "a60afcbbb7bb74b4"
+          "sha": "c2a4545d4d6fe619"
         },
         {
           "path": "apps/web/src/entities/AgentTree/model/coreAgents.ts",
           "why": "«Смотреть план агента» и «Агенты»: дерево узлов всех задач чата по журналу ядра, расход «неизвестно» вместо нуля, число «фоном: N»",
-          "sha": "eb76433c94817dd5"
+          "sha": "5962838e2c7d5037"
         },
         {
           "path": "apps/web/src/entities/AgentTree/ui/AgentNodePane/AgentNodePane.tsx",
@@ -795,12 +800,12 @@
         {
           "path": "apps/web/src/entities/AgentTree/ui/AgentHistory/AgentNodeList.tsx",
           "why": "«Откройте всех агентов чата»: сеансы, субагенты и фоновые работы деревом, состояние словом, модель и время",
-          "sha": "a801ddb4091be3f0"
+          "sha": "277cc96a833bad3a"
         },
         {
           "path": "apps/web/src/entities/AgentTree/ui/AgentHistory/AgentNodeDetailView.tsx",
           "why": "«Откройте всех агентов чата»: модель и усилие, задание, расход, вызовы, файлы, «Отказы права», «Подъёмы модели» с причиной",
-          "sha": "a496ca1eb70886a7"
+          "sha": "e60b2a39bdf2ab6b"
         },
         {
           "path": "apps/web/src/entities/AgentTree/ui/AgentHistory/BgItemDetail.tsx",
@@ -825,12 +830,12 @@
         {
           "path": "apps/server/src/domains/chat/core-run/core-chat-book.ts",
           "why": "«Один чат для всех CLI»: разговор → задача ядра; после перезапуска панели ход идёт живому шагу, а не новой задаче",
-          "sha": "ed5cb28cef3d4248"
+          "sha": "bff62df710693016"
         },
         {
           "path": "apps/server/src/domains/chat/core-run/core-chat-history.ts",
           "why": "«Один чат для всех CLI»: лента и список разговоров другого CLI — из видов сеансов ядра, не из транскрипта CLI",
-          "sha": "f7fa95eaeef8c945"
+          "sha": "438564514205a57f"
         },
         {
           "path": "apps/server/src/domains/chat/core-foreign/foreign-carry.ts",
@@ -883,7 +888,7 @@
           "sha": "e73a53d293371da0"
         }
       ],
-      "confirmedAt": "2026-11-09T18:51:18.290Z"
+      "confirmedAt": "2026-12-13T15:02:58.175Z"
     },
     {
       "topic": "tests",
@@ -897,7 +902,7 @@
         {
           "path": "apps/server/src/domains/project-tests/agent/core-run.ts",
           "why": "«Это не чат», «Прогоны агента»: прогон — задача ядра chat@1 в корне проекта, один ход, вопрос права получает отказ в лог, перезапуск панели снимает задачу",
-          "sha": "86f65acf1559cb19"
+          "sha": "1e29715728118812"
         },
         {
           "path": "apps/server/src/domains/project-tests/run-permissions/scope-audit.ts",
@@ -912,7 +917,7 @@
         {
           "path": "apps/server/src/domains/project-tests/impact/impact.ts",
           "why": "«Только изменённое»: git status → codePaths → area, пусто ≠ всё",
-          "sha": "9c70892d1c7d0b58"
+          "sha": "b0a15af5752f055f"
         },
         {
           "path": "apps/server/src/domains/project-tests/manual/manual.ts",
@@ -942,12 +947,12 @@
         {
           "path": "apps/server/src/domains/project-tests/red-filter/red-filter.ts",
           "why": "run --base: кейс-набор на развилке гонит только красные тесты ветки (pytest, go, vitest) или называет, почему целиком",
-          "sha": "fcb84e36c244794a"
+          "sha": "b71bf397aa926b74"
         },
         {
           "path": "apps/server/src/domains/project-tests/coverage-matrix/coverage-matrix.ts",
           "why": "«Покрытие требований»: ссылки кейсов и JQL, архив не считается",
-          "sha": "a4bbbd6ea5317c75"
+          "sha": "97913b610c94e355"
         },
         {
           "path": "apps/server/src/domains/project-tests/release/release.ts",
@@ -987,7 +992,7 @@
         {
           "path": "apps/server/src/domains/project-tests/e2e-run/e2e-run.ts",
           "why": "«Прогнать автотесты», «Прогон лёг в историю»: команда фреймворка, junit в каталоге панели, одна запись истории, отказ при прогоне агента",
-          "sha": "09ac4176e9e3ef92"
+          "sha": "1f8a4f2072ead89a"
         },
         {
           "path": "apps/server/src/domains/project-tests/e2e-parse-pytest.ts",
@@ -1062,7 +1067,7 @@
         {
           "path": "tools/tests-cli.mjs",
           "why": "«Без панели»: sync и run, --case/--group, --memo/--fresh, предел времени прогона, код 124, снятие при синхронной блокировке",
-          "sha": "b86c5d37d60c22f8"
+          "sha": "f5a87e8d553f7aad"
         },
         {
           "path": "tools/tests-cli-parts.mjs",
@@ -1072,7 +1077,7 @@
         {
           "path": "tools/tests-cli-base.mjs",
           "why": "«Без панели»: run --base — дерево развилки, go.sum из копии, node_modules копии ссылкой при том же package.json и lock-файле",
-          "sha": "5890646a1ac2a8d1"
+          "sha": "430110a056bff555"
         },
         {
           "path": "apps/core/src/bootstrap/publish-wiring/delivery-probe.ts",
@@ -1097,7 +1102,7 @@
         {
           "path": "apps/server/src/domains/project-tests/mutation/mutation.ts",
           "why": "«Проверка набора поломкой»: копия, виды поломки, поймал / не заметил / нет результата, уборка копии",
-          "sha": "09e3aac690f4335a"
+          "sha": "c1039485172c161a"
         },
         {
           "path": "apps/server/src/domains/project-tests/mutation-stand/mutation-stand.ts",
@@ -1112,7 +1117,7 @@
         {
           "path": "apps/server/src/lib/dev-watch.mjs",
           "why": "«Проверка набора поломкой»: перезапуск dev-сервера панели ждёт конца идущих проверок",
-          "sha": "75347b31cfa0039b"
+          "sha": "ea112f3609d2d8b3"
         },
         {
           "path": "apps/server/src/domains/project-tests/suites/suites.ts",
@@ -1127,7 +1132,7 @@
         {
           "path": "apps/server/src/domains/project-tests/turn-gate/turn-gate.ts",
           "why": "какие пробелы проверка конца хода называет агенту",
-          "sha": "9746524b98e90f81"
+          "sha": "34d98b34e0c63461"
         },
         {
           "path": "apps/server/src/domains/project-tests/automation/native-reports.ts",
@@ -1200,7 +1205,7 @@
           "sha": "f877b5991f04c2ec"
         }
       ],
-      "confirmedAt": "2026-11-09T18:51:18.417Z"
+      "confirmedAt": "2026-12-12T20:11:59.570Z"
     },
     {
       "topic": "rules",
@@ -1388,7 +1393,7 @@
         {
           "path": "apps/core/src/policy/permit/permit.ts",
           "why": "«В чате панели вопрос задаёт ядро»: правка без гранта ждёт человека, публикация и запись форжа отклоняются при любом тумблере",
-          "sha": "6b6f65e757b09147"
+          "sha": "d045723ed3cd1fbc"
         },
         {
           "path": "apps/web/src/pages/Chat/lib/corePermit.ts",
@@ -1396,7 +1401,7 @@
           "sha": "e9f3fb111b31ee12"
         }
       ],
-      "confirmedAt": "2026-11-08T16:16:33.293Z"
+      "confirmedAt": "2026-11-23T19:03:47.569Z"
     },
     {
       "topic": "mcp",
@@ -1589,7 +1594,7 @@
         {
           "path": "apps/server/src/domains/commands/claude.ts",
           "why": "реестр версии 2 и enabledPlugins[id] === true",
-          "sha": "030761de3f981097"
+          "sha": "267631921413c50f"
         },
         {
           "path": "apps/web/src/entities/Command/model/builtinCommands.ts",
@@ -1796,7 +1801,7 @@
     {
       "topic": "analytics",
       "document": "apps/web/src/pages/Help/topics/AnalyticsTopic/AnalyticsTopic.tsx",
-      "confirmedAt": "2026-11-02T15:59:47.849Z",
+      "confirmedAt": "2026-12-13T16:27:07.605Z",
       "sources": [
         {
           "path": "apps/server/src/domains/usage-limits/usage-limits.ts",
@@ -1811,12 +1816,17 @@
         {
           "path": "apps/server/src/domains/analytics/scanner/scan.ts",
           "why": "«Откуда берутся числа»: обход projects/**.jsonl, границы периода, счётчик просканированных файлов",
-          "sha": "7712d2f5e34a2309"
+          "sha": "22c7c50c34539607"
+        },
+        {
+          "path": "apps/server/src/domains/analytics/scanner/memo.ts",
+          "why": "«Что пишет», «Кэш»: память разбора на диске, ключ «путь + размер + время изменения», в ней токены, а не цены",
+          "sha": "c3d2ecd20a5369cc"
         },
         {
           "path": "apps/server/src/domains/analytics/scanner/scan-file.ts",
           "why": "«Файл читается целиком»: потоковый разбор записи, ничего не усекается",
-          "sha": "b8add1c59bc10c32"
+          "sha": "b59f27fc95559e80"
         },
         {
           "path": "apps/server/src/domains/analytics/scanner/report.ts",
@@ -1831,7 +1841,7 @@
         {
           "path": "packages/pricing/src/pricing.ts",
           "why": "«В эквиваленте API»: откуда тарифы и что перебивает прайс",
-          "sha": "28b1a808c618465c"
+          "sha": "03f3ed0e56e1e924"
         },
         {
           "path": "apps/server/src/domains/analytics/runtime.ts",
@@ -1841,7 +1851,7 @@
         {
           "path": "apps/server/src/routes/analytics-routes/analytics-routes.ts",
           "why": "«Пределы»: 25 последних сессий (те же уезжают в выгрузку), кэш на минуту, ключ кэша",
-          "sha": "67dc671377c99a8b"
+          "sha": "ec99edca8c665c94"
         },
         {
           "path": "apps/server/src/domains/analytics/session-process.ts",
@@ -1886,7 +1896,7 @@
         {
           "path": "apps/server/src/domains/analytics/scanner/foreign.ts",
           "why": "«Codex и Qwen Code»: какие файлы сессий читаются, вычет кэша, один след на ответ",
-          "sha": "2f88b5d98b147ea5"
+          "sha": "30e126aa25c23c80"
         },
         {
           "path": "apps/mobile/src/entities/analytics/api.ts",
@@ -2002,12 +2012,12 @@
     {
       "topic": "settings",
       "document": "apps/web/src/pages/Help/topics/SettingsTopic/SettingsTopic.tsx",
-      "confirmedAt": "2026-11-03T14:39:41.331Z",
+      "confirmedAt": "2026-12-13T16:27:07.743Z",
       "sources": [
         {
           "path": "apps/server/src/lib/safe-io/safe-io.ts",
           "why": "«Копии перед записью»: копия снимается перед каждой записью, и сколько их хранится",
-          "sha": "48a82902614077b8"
+          "sha": "6c2ad3f51fda0e44"
         },
         {
           "path": "apps/server/src/domains/backups/backups.ts",
@@ -2072,15 +2082,20 @@
         {
           "path": "apps/web/src/pages/Settings/ModelsTab/ModelsTab.tsx",
           "why": "Вкладка «Модели»: какие строки на ней есть, включая сроки D-n",
-          "sha": "64fd275a6f6d39cf"
+          "sha": "b7ccea9e5a1fe2d7"
         }
       ]
     },
     {
       "topic": "providers",
       "document": "apps/web/src/pages/Help/topics/ProvidersTopic/ProvidersTopic.tsx",
-      "confirmedAt": "2026-11-08T16:14:40.316Z",
+      "confirmedAt": "2026-12-13T16:29:34.941Z",
       "sources": [
+        {
+          "path": "apps/web/src/shared/config/i18n/core-launch/lead.ru.ts",
+          "why": "«Связь с ядром задач»: подпись называет делегирование, его состояние по умолчанию и второе ревью в «Максимуме качества»",
+          "sha": "132fd8e9c4fd607e"
+        },
         {
           "path": "apps/server/src/providers/registry.ts",
           "why": "«Какие CLI есть»: состав списка и какие разделы есть у каждого",
@@ -2099,7 +2114,7 @@
         {
           "path": "packages/keys/src/provider-keys.ts",
           "why": "«Ключи»: где лежит ключ и почему сам CLI его не видит",
-          "sha": "849c63e92f15c88c"
+          "sha": "2b361ac2f1108ae0"
         },
         {
           "path": "apps/server/src/domains/core-ask/one-shot.ts",
@@ -2109,12 +2124,12 @@
         {
           "path": "apps/core/src/adapters/gemini/gemini.ts",
           "why": "«Чат и помощник»: Gemini CLI продолжает разговор (caps.resume, session/load ACP)",
-          "sha": "2e80ca2f1947847a"
+          "sha": "757e7828c28d33d0"
         },
         {
           "path": "apps/core/src/adapters/opencode/opencode.ts",
           "why": "«Чат и помощник»: у OpenCode продолжения нет (caps.resume false)",
-          "sha": "017c684f238f7b52"
+          "sha": "bf7fb53e62c4ea59"
         },
         {
           "path": "apps/core/src/adapters/gateless.ts",
@@ -2163,17 +2178,32 @@
     {
       "topic": "integrations",
       "document": "apps/web/src/pages/Help/topics/IntegrationsTopic/IntegrationsTopic.tsx",
-      "confirmedAt": "2026-11-09T18:51:18.633Z",
+      "confirmedAt": "2026-12-13T16:29:34.593Z",
       "sources": [
         {
           "path": "apps/server/src/domains/integrations/store/store.ts",
           "why": "«Подключено и настроено»: два разных состояния, токен вне любого ответа",
-          "sha": "0fcfe870d663e0a8"
+          "sha": "5ba187f7f826185d"
+        },
+        {
+          "path": "apps/core/src/conductor/inbox/ticket.ts",
+          "why": "«Что читается»: исполнители, автор и компоненты тикета; «тикет изменён» от них не ставится",
+          "sha": "bec704a43161d7dd"
+        },
+        {
+          "path": "apps/core/src/conductor/inbox/ticket-refresh.ts",
+          "why": "«Что читается»: дочитывание старых записей в фоне по ключу, пачками, не чаще раза в шесть часов",
+          "sha": "1008c6dc26bc4dc7"
+        },
+        {
+          "path": "packages/trackers/src/jira.ts",
+          "why": "«Что читается»: автор и компоненты задачи Jira",
+          "sha": "25108bc0c901af5d"
         },
         {
           "path": "apps/core/src/bootstrap/panel-forge.ts",
           "why": "«Где это лежит» → «Кто ещё читает токены»: ядро задач берёт ключ int:<вид> GitLab или GitHub для MR своих задач, хранилище только читает, наружу — лишь вид доступа",
-          "sha": "e41c5253153a2ea0"
+          "sha": "305a9720ba96ab7c"
         },
         {
           "path": "apps/server/src/domains/integrations/check.ts",
@@ -2188,12 +2218,17 @@
         {
           "path": "apps/server/src/domains/integrations/discover/discover.ts",
           "why": "«Найти уже подключённые»: что узнаётся в MCP-серверах, маска вместо ключа, отказ до записи",
-          "sha": "bd99015cc57c6ccc"
+          "sha": "a662f6bee77f8dee"
         },
         {
           "path": "apps/web/src/features/IntegrationsEditor/ui/IntegrationsList/IntegrationsList.tsx",
           "why": "«Пустой список и два входа»: в списке только заведённые, добавление выбором",
           "sha": "54d2ad55b9ad7619"
+        },
+        {
+          "path": "apps/web/src/features/IntegrationsEditor/ui/ExtraConnections/ExtraConnections.tsx",
+          "why": "«Второй сайт той же системы»: блок «Другие подключения», неизменяемое имя, предупреждение при удалении",
+          "sha": "4dcfa4bc14cf7030"
         },
         {
           "path": "apps/server/src/domains/notify/webhook.ts",
@@ -2203,12 +2238,17 @@
         {
           "path": "apps/server/src/domains/notify/telegram-answers/service.ts",
           "why": "«Ответы из Telegram»: кто может ответить, однократные кнопки, устаревшее нажатие, ответы reply в чат, две минуты тишины после старта и сна",
-          "sha": "8abb263e61bea3ba"
+          "sha": "d82c98d0e0c6a8e5"
+        },
+        {
+          "path": "apps/server/src/domains/notify/telegram-answers/relay-owner.ts",
+          "why": "«Мост агента в Telegram»: кто шлёт вопрос хука — панель судит по своему ответу в секунды вокруг старта хука",
+          "sha": "75215b93535221f8"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-text.ts",
           "why": "«Telegram»: первая строка «вид · проект · сессия», карточки «Задача закрыта» (одна-две фразы) и «Агент ждёт вас» («Нужно решить:», варианты), «шёл N мин», ссылка «Открыть чат →», маска и свёртка путей",
-          "sha": "0488efc91ea1c65d"
+          "sha": "f42a0ec009f2c967"
         },
         {
           "path": "apps/server/src/domains/notify/turn-end/turn-end.ts",
@@ -2218,12 +2258,12 @@
         {
           "path": "apps/server/src/domains/notify/turn-end/turn-text.ts",
           "why": "«Задача закрыта или агент ждёт решения»: что считается «закрыта» (вся задача, не зона и не «почти») и что — ожиданием, откуда «Нужно решить»",
-          "sha": "9715f60838b0b710"
+          "sha": "a286d0e5c5988037"
         },
         {
           "path": "apps/server/src/domains/notify/telegram.ts",
           "why": "«Задача закрыта или агент ждёт решения»: 20 секунд до суда о прогоне панели, повтор вопроса не идёт, одна карточка на ход",
-          "sha": "b5a786b208979896"
+          "sha": "824971814fed7b33"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-delivery.ts",
@@ -2253,12 +2293,12 @@
         {
           "path": "apps/web/src/features/IntegrationsEditor/ui/TelegramCard/TelegramCardView.tsx",
           "why": "«Telegram»: два шага до подключения, состояние одним словом, «Вы: имя», одно «Сохранить»",
-          "sha": "1db4e6431ea876f8"
+          "sha": "a9d59d55e241000b"
         },
         {
           "path": "apps/web/src/features/IntegrationsEditor/model/telegramCard.ts",
           "why": "«Когда звать»: группы над событиями, кнопки ответа всегда под «ждёт тебя», что значит ошибка",
-          "sha": "d1396f5e16313348"
+          "sha": "a4419de5297dc754"
         },
         {
           "path": "apps/web/src/features/IntegrationsEditor/ui/TelegramAdvanced/TelegramAdvanced.tsx",
@@ -2268,17 +2308,17 @@
         {
           "path": "apps/server/src/domains/notify/telegram-answers/compose.ts",
           "why": "«Сообщение»: «вид · суть», хэштег и чат, цитата, ссылка, сворачивание отвеченного в строку итога",
-          "sha": "ad36448bf2de093b"
+          "sha": "a51586eda7f0c767"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-answers/collect.ts",
           "why": "«Ответы из Telegram»: какие ожидания уходят сообщением с кнопками; вопрос права задачи ядра — нет, только уведомлением",
-          "sha": "135c29c06d806ca8"
+          "sha": "b11031a0c3a38c10"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-answers/apply.ts",
           "why": "«Ответы из Telegram»: нажатие на старое сообщение о вопросе ядра — названный отказ «🔒 Ответ ядру — в панели или с телефона»",
-          "sha": "941d4fcc5d137e37"
+          "sha": "46ab3bdf2777355a"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-answers/cleanup.ts",
@@ -2288,27 +2328,27 @@
         {
           "path": "apps/server/src/domains/notify/telegram-answers/replies.ts",
           "why": "Ответ reply в чат: картинки и PDF до 20 МБ, альбом одной отправкой, VS Code — только текст, строки ответа бота",
-          "sha": "0724f33bc75e8161"
+          "sha": "9974e067cefa5235"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-answers/bot-api.ts",
           "why": "Перегрузка Telegram (429): ожидание до двух минут и очередь своего чата",
-          "sha": "7686ec35aff97130"
+          "sha": "f5052a7254b2f5a1"
         },
         {
           "path": "apps/server/src/domains/notify/core-notice.ts",
           "why": "«Ответы из Telegram»: вопрос ядра задач без кнопок, reply на него — отказ со ссылкой, ответ только в панели или с телефона",
-          "sha": "aa9bed1491500ef4"
+          "sha": "f1421ffe0f06e9ae"
         },
         {
           "path": "apps/web/src/features/IntegrationsEditor/ui/TelegramCoreBinding/TelegramCoreBinding.tsx",
           "why": "«Telegram и ядро задач»: переключатель «Отвечать ядру из Telegram», поле репозиториев /task",
-          "sha": "a318db479111ab37"
+          "sha": "9f8568e7396cb33e"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-notices/compose.ts",
           "why": "«Уведомления о задачах»: четыре вида, кнопки «На доработку», «Стоп», «Открыть MR», перевод окна",
-          "sha": "043ed83ea5477544"
+          "sha": "6ac5e1425785e795"
         },
         {
           "path": "apps/server/src/domains/notify/telegram-notices/quiet.ts",
@@ -2319,6 +2359,46 @@
           "path": "apps/server/src/domains/notify/telegram-notices/launch.ts",
           "why": "«Задача из Telegram — /task»: запись во «Входящие», «В работу» и отказы старта",
           "sha": "5741b572ac99daf6"
+        },
+        {
+          "path": "apps/server/src/routes/chat/outside-relay-routes/outside-relay-routes.ts",
+          "why": "«Если у агента свой мост в Telegram»: enabled — обещание доставки (switchedOn — переключатель), ответ из памяти быстрее 800 мс моста и «Отвечено на компьютере» по release {by:'pc'}",
+          "sha": "62a04bb1ea035c5e"
+        },
+        {
+          "path": "apps/server/src/domains/notify/foreign-bridge.ts",
+          "why": "«Кто о чём пишет»: хук со словом telegram в настройках Claude Code — мост стоит",
+          "sha": "af467481d8084222"
+        },
+        {
+          "path": "apps/server/src/domains/notify/stop-note-mirror.ts",
+          "why": "«Кто о чём пишет»: панель молчит о ходе вне себя, только если заметка моста о нём ушла (правило моста, его запись)",
+          "sha": "bf8cc596761f519c"
+        },
+        {
+          "path": "apps/server/src/domains/chat/outside-relay/decision-proof.ts",
+          "why": "«Ответы из Telegram»: окно выиграло у нажатия — строка «✅ Отвечено на компьютере» вместо решения телефона",
+          "sha": "db8298bc00ca8cc8"
+        },
+        {
+          "path": "apps/server/src/domains/chat/outside-relay/outside-relay-hook.mjs",
+          "why": "«Сессии из терминала и VS Code»: задачи ядра хук пропускает, вопрос субагента ищется в его записи",
+          "sha": "53f514ff25c7ffe2"
+        },
+        {
+          "path": "apps/server/src/domains/chat/outside-relay/outside-relay-hook-lib.mjs",
+          "why": "«✍️ Свой ответ»: отказ вызову с текстом владельца, который агент получает как ответ",
+          "sha": "76815edc21fe5d35"
+        },
+        {
+          "path": "apps/web/src/features/IntegrationsEditor/ui/TelegramCard/TelegramCard.tsx",
+          "why": "«Зачем это и шаги по порядку», строка «Сессии в терминале и VS Code…» со ссылкой в «Телефон»",
+          "sha": "cc741a3e3bef19ac"
+        },
+        {
+          "path": "apps/web/src/features/IntegrationsEditor/ui/TelegramCard/TelegramGuide.tsx",
+          "why": "«Как это выглядит в Telegram»: шесть шагов и три настоящих сообщения на карточке",
+          "sha": "6659b868b802ff30"
         }
       ]
     },
@@ -2413,7 +2493,7 @@
         {
           "path": "apps/server/src/routes/panel-agent/actions.ts",
           "why": "«Что агент умеет»: навигация, список и добавление проекта",
-          "sha": "b2d0ca399b5ea6c1"
+          "sha": "65f96bcb9c58f8bf"
         },
         {
           "path": "apps/server/src/routes/panel-agent/actions-config/actions-config.ts",
@@ -2503,12 +2583,12 @@
         {
           "path": "apps/server/src/domains/panel-agent/help-topics/help-topics.ts",
           "why": "«Как агент связывает разделы»: строки links* и карта разделов уходят агенту в промпт дословно; «Спросить, как сделать» — поиск по справке",
-          "sha": "e1b4b89b045d69a8"
+          "sha": "22ae9e296fe7ee5d"
         },
         {
           "path": "apps/server/src/domains/panel-agent/data-mask/data-mask.ts",
           "why": "«Ключ из чата уходит меткой»: правила маски, ключи всегда, битые правила — отказ",
-          "sha": "c5f1588fc8cd53ee"
+          "sha": "6076aeb84d8dfaee"
         },
         {
           "path": "apps/server/src/domains/panel-agent/journal/journal.ts",
@@ -2528,7 +2608,7 @@
         {
           "path": "packages/contracts/src/panel-agent.ts",
           "why": "«Ждёт до…»: 10 минут на решение карточки",
-          "sha": "3c2c99d4ad234d05"
+          "sha": "29f955d8cf083151"
         },
         {
           "path": "tools/mcp/panel.mjs",
@@ -2683,7 +2763,12 @@
         {
           "path": "apps/server/src/routes/panel-agent/actions-integrations-read/actions-integrations-read.ts",
           "why": "«Интеграции»: чтение Jira и Confluence, привязки проекта, MCP Atlassian; запись наружу остаётся человеку",
-          "sha": "6909ef78a8df050f"
+          "sha": "70035a2952a69fe9"
+        },
+        {
+          "path": "apps/server/src/routes/panel-agent/actions-integration-connections/actions-integration-connections.ts",
+          "why": "«Интеграции»: подключения двух сайтов — список без маски, каталог, проверка, удаление дополнительного; завести подключение — человек",
+          "sha": "c4bf6fad2b4fe8d4"
         },
         {
           "path": "apps/server/src/routes/panel-agent/actions-portability/actions-portability.ts",
@@ -2703,7 +2788,7 @@
         {
           "path": "apps/server/src/routes/panel-agent/actions-gaps-settings/actions-gaps-settings.ts",
           "why": "«Настройки», «Интеграции», «Аналитика и перенос», «Группы»: цены, редакторы, доступ, обзор папок, провайдеры и их проверка, переходы Jira, верность переноса, краткое описание ресурса",
-          "sha": "692b56cc0c6b451a"
+          "sha": "c43043d8231a42b6"
         },
         {
           "path": "apps/server/src/routes/panel-agent/actions-gaps-projects/actions-gaps-projects.ts",
@@ -2738,10 +2823,15 @@
         {
           "path": "apps/server/src/routes/panel-agent/actions-core/actions-core.ts",
           "why": "«Ядро задач» (только чтение): какие действия о задачах ядра, ленте, отчёте, настройках ведущего и агентах агент может попросить",
-          "sha": "7c771e51441ebc81"
+          "sha": "6daf1904f984d892"
+        },
+        {
+          "path": "apps/server/src/routes/panel-agent/actions-core/core-board.ts",
+          "why": "«Задачи ядра»: чтение доски по фильтру «Входящих» и подготовка выбора (адрес с `sel`/`prep`, не больше 50 записей); ход делает только человек",
+          "sha": "0723a23d6afc0ae9"
         }
       ],
-      "confirmedAt": "2026-11-10T11:09:07.804Z"
+      "confirmedAt": "2026-12-13T09:47:21.562Z"
     },
     {
       "topic": "portability",
@@ -2751,6 +2841,11 @@
           "path": "apps/server/src/domains/portability/fidelity/fidelity.ts",
           "why": "«Пять уровней верности»: какой уровень получает запись и по какой причине",
           "sha": "8ad540f2fd5b1c31"
+        },
+        {
+          "path": "apps/server/src/domains/portability/probe-recipes.ts",
+          "why": "«Проба цели»: что проба берёт из файлов человека (модель Codex) и чем запускает CLI",
+          "sha": "34581b4881d927ca"
         },
         {
           "path": "apps/server/src/domains/portability/plan.ts",
@@ -2780,7 +2875,7 @@
         {
           "path": "apps/server/src/domains/portability/carry-context/carry-context.ts",
           "why": "Перенос незакрытой работы: что именно переезжает, предохранители с причинами, обе ленты",
-          "sha": "4db33d7088b5df21"
+          "sha": "d6c1e8e11ef1c0aa"
         },
         {
           "path": "apps/server/src/routes/portability-carry-routes/portability-carry-routes.ts",
@@ -2788,7 +2883,7 @@
           "sha": "516bcfdcb4c2447e"
         }
       ],
-      "confirmedAt": "2026-11-08T16:14:07.394Z"
+      "confirmedAt": "2026-11-16T11:37:49.538Z"
     },
     {
       "topic": "groups",
@@ -2807,22 +2902,22 @@
         {
           "path": "apps/core/src/conductor/scenario/from-path.ts",
           "why": "«Окно «В ядро»» и «Язык шагов»: финальная проверка и публикация ядра, названия шагов на языке панели, текст и ворота — английская сторона",
-          "sha": "60965156cffcf1f0"
+          "sha": "3565e781c92a7b43"
         },
         {
           "path": "apps/core/src/conductor/intake/group.ts",
           "why": "«Что изменилось»: группа пунктов — по задаче на пункт, общий groupId, каждая тем же путём оценки",
-          "sha": "58f4da420dcda1ac"
+          "sha": "097a940f3c30fc4c"
         },
         {
           "path": "apps/web/src/features/CoreLaunch/model/groupLaunch.ts",
           "why": "«Что изменилось»: кнопка запуска группы запускает все её задачи",
-          "sha": "d784ae11b7291963"
+          "sha": "fa66c3b69071d529"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/CoreBoard.tsx",
           "why": "«Группы на доске»: полосы групп, фильтр «По группам», чипы групп, адрес /groups",
-          "sha": "1adf427a8d0ba341"
+          "sha": "a2b06f68f331f6d5"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/BoardClosed.tsx",
@@ -2847,7 +2942,7 @@
         {
           "path": "apps/web/src/entities/CoreTask/model/board.ts",
           "why": "«Группы на доске»: полоса группы и её счётчик",
-          "sha": "d50072a5b80144d4"
+          "sha": "c1943948a2e0bc40"
         },
         {
           "path": "apps/web/src/pages/CoreTask/model/coreImport.ts",
@@ -2855,12 +2950,12 @@
           "sha": "ea008163701cad04"
         }
       ],
-      "confirmedAt": "2026-11-10T07:03:42.371Z"
+      "confirmedAt": "2026-12-13T15:02:58.401Z"
     },
     {
       "topic": "phone",
       "document": "apps/web/src/pages/Help/topics/PhoneTopic/PhoneTopic.tsx",
-      "confirmedAt": "2026-11-09T18:51:18.854Z",
+      "confirmedAt": "2026-11-15T11:11:03.748Z",
       "sources": [
         {
           "path": "apps/server/src/lib/access-gate/access-gate.ts",
@@ -2890,12 +2985,12 @@
         {
           "path": "apps/server/src/domains/chat/chat-inbox/chat-inbox.ts",
           "why": "«Главная»: работает / ждёт вас / молчит и число ожидающих ответа",
-          "sha": "5261626356c15b5d"
+          "sha": "5b74f36f975b8d77"
         },
         {
           "path": "apps/server/src/routes/chat/inbox-routes/inbox-routes.ts",
           "why": "«Главная» и «Вопросы»: что телефон спрашивает раз в 5 секунд",
-          "sha": "45cdd0c444e86fbd"
+          "sha": "28e7d24cba96dab3"
         },
         {
           "path": "apps/mobile/src/features/inbox/planSubmissions.ts",
@@ -3010,7 +3105,7 @@
         {
           "path": "apps/server/src/routes/phone-signing-routes/phone-signing-gate.ts",
           "why": "«Подпись решений», таблица: какие «Разрешить» ждут подписи (разрешения, D-n, ворота ветки, карточки агента, автоподтверждение, отправка с полным доступом), «Запретить» и «Стоп» без подписи, отказ окну панели и Telegram",
-          "sha": "b8db744e78bdd424"
+          "sha": "be10ce8fd8e6ee6b"
         },
         {
           "path": "apps/server/src/domains/phone-signing/levers.ts",
@@ -3025,7 +3120,7 @@
         {
           "path": "packages/contracts/src/phone-signing.ts",
           "why": "«Подпись решений», «Отказ подписи»: причины отказа и 5 минут расхождения часов, одноразовость подписи",
-          "sha": "922500bb5bc878e6"
+          "sha": "3a2bd754f83cbfe0"
         },
         {
           "path": "apps/server/src/domains/phone-signing/store.ts",
@@ -3052,12 +3147,22 @@
     {
       "topic": "localModels",
       "document": "apps/web/src/pages/Help/topics/LocalModelsTopic/LocalModelsTopic.tsx",
-      "confirmedAt": "2026-11-05T18:17:29.524Z",
+      "confirmedAt": "2026-12-13T18:29:27.392Z",
       "sources": [
+        {
+          "path": "apps/web/src/shared/config/i18n/core-launch/lead.ru.ts",
+          "why": "«Своя модель как исполнитель куска задачи»: подпись цитирует выключатель делегирования и пометку «маршрута нет в ядре»",
+          "sha": "132fd8e9c4fd607e"
+        },
+        {
+          "path": "apps/core/src/bootstrap/core-routes.ts",
+          "why": "«Своя модель как исполнитель куска задачи»: маршрут своей модели есть только при разделе routes.localOwn",
+          "sha": "168741496bd3be9d"
+        },
         {
           "path": "packages/contracts/src/local-models.ts",
           "why": "«Пометки каталога»: уровни «влезает / частично / не влезет», причины «не агент» и «короткий контекст», подбор «Рекомендуем»",
-          "sha": "59cffafe158e9270"
+          "sha": "fa744e9905b6341c"
         },
         {
           "path": "apps/server/src/domains/local-models/server.ts",
@@ -3067,7 +3172,7 @@
         {
           "path": "apps/server/src/domains/kit/service.ts",
           "why": "«Чей набор у агента»: что каждый режим добавляет или снимает у Claude Code и Qwen Code (runExtras)",
-          "sha": "fea6252af271006c"
+          "sha": "b4810769f81cd8b3"
         },
         {
           "path": "apps/server/src/domains/local-models/connect.ts",
@@ -3082,7 +3187,7 @@
         {
           "path": "apps/server/src/domains/local-models/store.ts",
           "why": "«Где что лежит»: модели по репозиториям; ollama-import/ — файлы, перенесённые прежней версией (жёсткая ссылка или копия)",
-          "sha": "b547fb999e447719"
+          "sha": "7f56f3f1cc392d9d"
         },
         {
           "path": "apps/server/src/domains/local-models/claude-switch.ts",
@@ -3092,12 +3197,12 @@
         {
           "path": "apps/server/src/domains/local-models/runtime.ts",
           "why": "«Откуда берётся сервер моделей»: закреплённая сборка llama.cpp, выбор архива по карте, проверка суммы",
-          "sha": "93f5f9b0850e9549"
+          "sha": "8b950e19514f0e36"
         },
         {
           "path": "apps/server/src/domains/local-models/hardware.ts",
           "why": "«Mac с чипом M»: скорость памяти чипа из справочника и прикидка для чипа, которого там нет",
-          "sha": "a9445ae3874eb24d"
+          "sha": "6eddf98a8be84650"
         },
         {
           "path": "apps/server/src/domains/local-models/local-mcp.ts",
@@ -3162,7 +3267,7 @@
         {
           "path": "apps/server/src/domains/local-models/service.ts",
           "why": "«Туда и обратно — одной кнопкой»: включение без ожидания загрузки, выключение с остановкой сервера (toggle)",
-          "sha": "7b3d8cf441dfb9f3"
+          "sha": "372d9298f9c4a511"
         },
         {
           "path": "apps/core/src/routes/local/own/window.ts",
@@ -3174,12 +3279,12 @@
     {
       "topic": "kit",
       "document": "apps/web/src/pages/Help/topics/KitTopic/KitTopic.tsx",
-      "confirmedAt": "2026-11-09T18:51:18.739Z",
+      "confirmedAt": "2026-12-13T18:42:22.620Z",
       "sources": [
         {
           "path": "apps/server/src/domains/kit/service.ts",
           "why": "«Как набор доезжает до прогона», «Режимы», «Какой CLI что умеет»: runExtras, отказы, сброс в архив",
-          "sha": "fea6252af271006c"
+          "sha": "b4810769f81cd8b3"
         },
         {
           "path": "apps/server/src/domains/kit/compose.ts",
@@ -3194,17 +3299,17 @@
         {
           "path": "apps/server/src/bootstrap/runtime/runtime.ts",
           "why": "«Не собралось — прогон не запускается»: отказ при сбое сборки набора",
-          "sha": "42f4891fb7dd3f2b"
+          "sha": "0069bcafe1dddfd2"
         },
         {
           "path": "apps/core/src/adapters/claude/plugin-carry.ts",
           "why": "«Как набор доезжает до хода через ядро»: плагин набора в проекте без отметки доверия, отказы — хуки сужены шагом, MCP в каталоге, каталога нет",
-          "sha": "3eacfcc83a38d1b7"
+          "sha": "ddfd0df2bac1970e"
         },
         {
           "path": "apps/server/src/domains/chat/core-run/session-carry.ts",
           "why": "«Как набор доезжает до хода через ядро»: какие поля сеанса и переменные набора панель передаёт ядру",
-          "sha": "cf20049e086e90cc"
+          "sha": "56f95101a2e07154"
         },
         {
           "path": "apps/server/src/domains/core-ask/helper-carry.ts",
@@ -3243,8 +3348,8 @@
         },
         {
           "path": "apps/server/assets/kit/agentdeck-kit/hooks/lib/kit-paths.mjs",
-          "why": "«Хуки набора в других CLI»: у каких CLI нет ответа «спросить» (ASKLESS) и диалекты имён инструментов",
-          "sha": "24f2e6463c1d00d5"
+          "why": "«Хуки набора в других CLI»: у каких CLI нет ответа «спросить» (ASKLESS) и диалекты имён инструментов; «Ваши и набор панели»: skillRef — подсказки называют навык, который сеанс получил",
+          "sha": "c09c2d0bf7d1450b"
         },
         {
           "path": "apps/server/assets/kit/variants/README.md",
@@ -3264,19 +3369,29 @@
         {
           "path": "apps/server/assets/kit/agentdeck-kit/skills/watchdog/SKILL.md",
           "why": "«Как запустить наблюдение на другой машине»: папка наблюдения в проекте, что можно наблюдать, один блокирующий вызов watch.mjs",
-          "sha": "d8d2a4193f0e318d"
+          "sha": "c86f423888ea5c81"
         },
         {
           "path": "apps/server/assets/kit/agentdeck-kit/skills/watchdog/scripts/lib/where.mjs",
           "why": "«Как запустить наблюдение на другой машине»: папка состояния набора, не ~/.claude",
           "sha": "199c96ac3cdfda2a"
+        },
+        {
+          "path": "apps/server/assets/kit/agentdeck-kit/hooks/lib/spawn-cost-guard.mjs",
+          "why": "«Только набор панели»: страж субагентов — отказ без причины, вопрос человеку с причиной, три двери без вопроса (ревью-линия, пара ревью тикета, разрешение), молчание на локальной модели",
+          "sha": "26d4b729a8939c79"
+        },
+        {
+          "path": "apps/server/assets/kit/agentdeck-kit/hooks/lib/review-spawn.mjs",
+          "why": "«Только набор панели»: ревью-линия с меткой проходит без вопроса, предел за сеанс",
+          "sha": "177d76e274f5e5ce"
         }
       ]
     },
     {
       "topic": "core",
       "document": "apps/web/src/pages/Help/topics/CoreTopic/CoreTopic.tsx",
-      "confirmedAt": "2026-11-10T11:09:08.069Z",
+      "confirmedAt": "2026-12-13T16:46:56.056Z",
       "sources": [
         {
           "path": "apps/web/src/pages/CoreTask/CoreTaskPage/CoreTaskPage.tsx",
@@ -3286,7 +3401,27 @@
         {
           "path": "apps/web/src/features/CoreLaunch/model/launchDraft.ts",
           "why": "«Экран запуска»: поля формы, «Ждать CI» выключено по умолчанию, что уходит в оценку",
-          "sha": "9ec6d249d134aeed"
+          "sha": "5c6fe6cdc8e56b83"
+        },
+        {
+          "path": "packages/contracts/src/review-mode.ts",
+          "why": "«Режим моделей ревью»: три режима и кто на какой модели, слова режима рядом с «ревью», строже сильнее",
+          "sha": "0dfe605a22daa636"
+        },
+        {
+          "path": "apps/core/src/conductor/estimate/review-mode.ts",
+          "why": "«Режим моделей ревью»: слова только из текста человека (трекер и пункты группы не выбирают), закрепление при создании задачи, источник",
+          "sha": "b1dc49664475d234"
+        },
+        {
+          "path": "apps/core/src/bootstrap/session-road/review-mode.ts",
+          "why": "«Режим моделей ревью»: закрепление задачи главнее слов в сообщениях, без него — настройка; строка режима в брифе шага ревью",
+          "sha": "0fb9e84f2419e0bd"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/LeadSettingsCard/LeadAdvanced.tsx",
+          "why": "«Режим моделей ревью»: выбор режима в «Подробно» настроек ведения",
+          "sha": "645d4866e0a03b69"
         },
         {
           "path": "apps/web/src/features/CoreLaunch/model/mcpPicks.ts",
@@ -3301,7 +3436,7 @@
         {
           "path": "apps/core/src/adapters/gemini/gemini.ts",
           "why": "«Серверы MCP для шагов»: Gemini CLI — серверы не доезжают (папка без доверия), потеря поимённо",
-          "sha": "2e80ca2f1947847a"
+          "sha": "757e7828c28d33d0"
         },
         {
           "path": "apps/core/src/adapters/cursor/cursor.ts",
@@ -3311,37 +3446,37 @@
         {
           "path": "apps/web/src/features/CoreLaunch/model/reviewLinkDraft.ts",
           "why": "«Ревью MR по ссылке»: поля формы, отказы плашкой, повтор тем же ключом",
-          "sha": "d33785fa96e31653"
+          "sha": "a36dbe9c1618600c"
         },
         {
           "path": "apps/web/src/features/ScenarioEditor/model/scenarioDraft.ts",
           "why": "«Сценарии»: из чего состоит шаг, сохранение следующей версией, основа из пресета",
-          "sha": "a048303dbcee10af"
+          "sha": "8bf15140783ac004"
         },
         {
           "path": "packages/contracts/src/core/decision-view.ts",
           "why": "«Как читать «почему»»: класс решения, заголовок исхода, причины ядра дословно",
-          "sha": "c9e6555bc4a57538"
+          "sha": "dfb166b412fa92d9"
         },
         {
           "path": "packages/contracts/src/core/estimate.ts",
           "why": "«Оценка» и «Проверка дорог»: время, токены, разброс, «неизвестно», дороги, отвергнутые правки, деление; «Заполните форму»: работа в копии, основная папка — только чат человека",
-          "sha": "d148235730ccbe0a"
+          "sha": "e18162de2a1293f2"
         },
         {
           "path": "apps/server/src/routes/core-proxy/core-proxy-routes.ts",
-          "why": "«Как страницы доходят до ядра»: прокладка /api/core/*, ключ ядра, ожидание подъёма 15 с, 503/502, звено панели для команд",
-          "sha": "97dd7f7c376915e3"
+          "why": "«Как страницы доходят до ядра»: прокладка /api/core/*, ключ ядра, ожидание подъёма 15 с, 503/502, звено панели для команд, условный GET (ETag, 304)",
+          "sha": "c38540eadb584df3"
         },
         {
           "path": "apps/server/src/domains/core-supervisor/core-supervisor.ts",
           "why": "«Запуск ядра»: панель усыновляет живое ядро или поднимает своё, подъём заново 1→60 с, пять падений за 10 минут — сбой",
-          "sha": "b5bbf8260d9a5d53"
+          "sha": "43ffc359104116b8"
         },
         {
           "path": "apps/web/src/features/CoreFault/ui/CoreFaultCard.tsx",
           "why": "«Ядро не запускается» и «Надзор выключен»: какие карточки, что в карточке сбоя, «Перезапустить», тумблер автозапуска",
-          "sha": "c162f52dc2df9f5e"
+          "sha": "a26281ede26cc604"
         },
         {
           "path": "apps/server/src/domains/core-relay/core-relay.ts",
@@ -3356,27 +3491,37 @@
         {
           "path": "apps/core/src/conductor/next/answers.ts",
           "why": "«Шаг исчерпал круги»: вопрос и варианты на языке панели запуска, как и вопросы срока и бюджета",
-          "sha": "e2a97323d9c1d445"
+          "sha": "ac02d68ff993307a"
+        },
+        {
+          "path": "apps/core/src/conductor/run/perform.ts",
+          "why": "«Шаг исчерпал круги»: вопрос с открытыми требованиями задаётся только на точке 6 (круги), источник вопроса точек 6 и 7",
+          "sha": "50499f784d4d8789"
+        },
+        {
+          "path": "apps/core/src/conductor/requirements/after-publish.ts",
+          "why": "«Шаг исчерпал круги»: какие открытые требования зоны попадают в вопрос и в каком порядке (по номеру, openRequirementRows)",
+          "sha": "191a349a33136e13"
         },
         {
           "path": "apps/web/src/features/CoreLaunch/model/launchSource.ts",
           "why": "«Источник задачи»: текст по умолчанию, снимок задачи трекера, голос, несколько пунктов",
-          "sha": "7e1333ccb7873574"
+          "sha": "4623174e2e6d27b1"
         },
         {
           "path": "apps/web/src/features/CoreLaunch/model/leadSettings.ts",
           "why": "«Ведение задачи»: уровень правки — машина или проект, действующие значения тем же резолвером, что у ядра",
-          "sha": "953f55455a99b6c0"
+          "sha": "cfa80b6587d92d03"
         },
         {
           "path": "apps/web/src/features/CoreLaunch/model/groupLaunch.ts",
           "why": "«Группа: оценка и запуск»: одна кнопка запускает все задачи группы",
-          "sha": "d784ae11b7291963"
+          "sha": "fa66c3b69071d529"
         },
         {
           "path": "apps/web/src/features/CoreLaunch/model/groupIntake.ts",
           "why": "«Группа: оценка и запуск»: подтверждение карточек приёма всех задач группы одним нажатием",
-          "sha": "1485fbdf75e38d37"
+          "sha": "b52fda523d036e48"
         },
         {
           "path": "apps/core/src/conductor/classify/classify.ts",
@@ -3396,12 +3541,47 @@
         {
           "path": "apps/core/src/economy/tier-raise.ts",
           "why": "«Эскалация после неудачи»: подъём ступени после провала и по выученному, не выше потолка автоматики",
-          "sha": "389d79fdab51a0af"
+          "sha": "27ff16b53fc395e6"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/BoardColumns.tsx",
           "why": "«Доска задач» → «Колонки и пределы»: колонки слева направо и «Ждёт вас»",
-          "sha": "b18a1a5901b0c337"
+          "sha": "6c75945a1cc4e490"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/CoreBoard/InboxFilter/InboxFilter.tsx",
+          "why": "«Фильтр «Входящих»»: поля поиска, «Метки», «Область», «Исполнитель», «Автор», пометка «служебная», «Показано N из M»",
+          "sha": "f4d6d93b3ddf804e"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/CoreBoard/InboxTicket/TicketFacts.tsx",
+          "why": "«Колонки и пределы»: исполнитель или «не назначена», область и до трёх меток на плитке",
+          "sha": "1913c8337f5909c2"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/model/inboxTicket.ts",
+          "why": "«Колонки и пределы»: какие метки скрыты с плитки (отбор источника, ошибка, на половине «Входящих» и больше)",
+          "sha": "ec31bd5a28df5f0b"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/model/inboxFilter.ts",
+          "why": "«Фильтр «Входящих»»: только колонка «Входящие», ИЛИ внутри выбора, И между выборами, запись без свойств тикета",
+          "sha": "4f6e031d1071d2f3"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/model/boardSearch.ts",
+          "why": "«Фильтр «Входящих»»: отбор живёт в адресе страницы",
+          "sha": "4ad65adf685af045"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/CoreTaskCardModal/CardTicketFacts.tsx",
+          "why": "«Запись во «Входящих»» и «Свойства тикета»: строки тикета в окне, скрытые метки приглушены с причиной",
+          "sha": "b7380128e55dba51"
+        },
+        {
+          "path": "apps/web/src/pages/CoreTask/CoreBoard/InboxTicket/reasonText.ts",
+          "why": "«Свойства тикета и причина записи»: причина словами, исходный текст ядра — в подсказке",
+          "sha": "9e7d4535689be5f3"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/BoardToolbar.tsx",
@@ -3411,22 +3591,22 @@
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/BoardCardTile.tsx",
           "why": "«Колонки и пределы»: что видно на карточке — источник, вопросы, единицы, группа, «ведёт человек»",
-          "sha": "87f2251ac2ac4d5e"
+          "sha": "7a232731e0f44344"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreTaskCardModal/CoreTaskCardModal.tsx",
           "why": "«Окно идущей задачи»: факты, вмешательство, точка остановки",
-          "sha": "50b4ff7aa436bb42"
+          "sha": "911520c9a3fe8733"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreTaskCardModal/CardMoves.tsx",
           "why": "«Запись во «Входящих»»: ходы карточки до запуска",
-          "sha": "d33d90a57e8d75da"
+          "sha": "8e6285cdf02f2d7f"
         },
         {
           "path": "apps/web/src/entities/CoreTask/model/board.ts",
           "why": "«Доска задач»: какие ходы разрешены и в какой колонке карточка",
-          "sha": "d50072a5b80144d4"
+          "sha": "c1943948a2e0bc40"
         },
         {
           "path": "apps/core/src/conductor/board/launch.ts",
@@ -3461,17 +3641,17 @@
         {
           "path": "packages/contracts/src/core/window-offer.ts",
           "why": "«Задача ждёт окна лимита»: вердикт окна и предложения",
-          "sha": "b8d4a72811ac87e3"
+          "sha": "4da332b844875987"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/Inbox/BoardInbox.tsx",
           "why": "«Строка над доской»: строка входящих —источники, «Найти в трекере», сбои опроса",
-          "sha": "6e7e429f0d598a56"
+          "sha": "3d7fae6ef7a9ed73"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/InboxSources/inboxSources.lib.ts",
           "why": "«Источники»: поля источника (метки, назначенные, JQL, репозитории, «Сам в очередь») и проверка перед сохранением",
-          "sha": "8c31002b04bb47a9"
+          "sha": "b9f1f507cd862932"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/InboxSearch/InboxSearch.tsx",
@@ -3496,17 +3676,287 @@
         {
           "path": "apps/web/src/pages/CoreTask/CoreBoard/Related/relatedMerge.lib.ts",
           "why": "«Связанные карточки»: предел отметок 15 и отказ ядра → строка словаря, проза ядра — в подсказке, без общего тоста",
-          "sha": "b975ea61b075ebbb"
+          "sha": "60302030c7aab9d1"
         },
         {
           "path": "apps/web/src/pages/CoreTask/CoreTaskCardModal/cardMoves.lib.ts",
           "why": "«Запись во «Входящих»»: отказ хода карточки → строка по-русски, проза ядра — в подсказке",
-          "sha": "3ede97479530927a"
+          "sha": "f3eac208d23a39f5"
         },
         {
           "path": "apps/core/src/conductor/next/lead-gate.ts",
           "why": "«Второе ревью на другом CLI»: когда второе ревью пропускается (нет другого CLI, контур, закреплённый CLI, ревью без сеанса)",
-          "sha": "32bf0bff9e28a2be"
+          "sha": "3e60bc8678721e5b"
+        },
+        {
+          "path": "packages/providers/src/ladder.ts",
+          "why": "«Модель для шага плана»: пол каждого CLI — Opus или Fable у Claude, сильнейшая модель у прочих, усилие xhigh, max никогда",
+          "sha": "cf4e2ea8d7876938"
+        },
+        {
+          "path": "apps/core/src/economy/capability/capability.ts",
+          "why": "«Маршруты и классы моделей», «Несколько провайдеров»: откуда берётся класс (поставщик, вы, проект, обучение), пол куска и «неизвестен» для имени вне семейств",
+          "sha": "a6b7822d24002b28"
+        },
+        {
+          "path": "packages/providers/src/claude.ts",
+          "why": "«Несколько провайдеров»: класс модели Claude по ступеням (Haiku, Sonnet, Opus, Fable) и класс по умолчанию",
+          "sha": "7d19cc4dfab4e02c"
+        },
+        {
+          "path": "packages/providers/src/qwen.ts",
+          "why": "«Несколько провайдеров»: один класс Qwen Code на весь CLI",
+          "sha": "1a97685df2298125"
+        },
+        {
+          "path": "packages/providers/src/codex.ts",
+          "why": "«Несколько провайдеров»: класс модели Codex по семейству в имени (Luna, Terra, Sol, Astra) и класс по умолчанию",
+          "sha": "d304fd50da321851"
+        },
+        {
+          "path": "packages/providers/src/gemini.ts",
+          "why": "«Несколько провайдеров»: класс модели Gemini CLI по семейству (flash-lite, flash, pro) и класс по умолчанию",
+          "sha": "b634a98d4912e7e6"
+        },
+        {
+          "path": "packages/providers/src/goose.ts",
+          "why": "«Несколько провайдеров»: один класс Goose на весь CLI",
+          "sha": "b3b18d79c56fdd69"
+        },
+        {
+          "path": "packages/providers/src/opencode.ts",
+          "why": "«Несколько провайдеров»: один класс OpenCode на весь CLI",
+          "sha": "dc370caa0bece93e"
+        },
+        {
+          "path": "packages/providers/src/kimi.ts",
+          "why": "«Несколько провайдеров»: один класс Kimi Code на весь CLI",
+          "sha": "b525081f6fe8e58f"
+        },
+        {
+          "path": "apps/core/src/economy/window/window.ts",
+          "why": "«Задача ждёт окна лимита» и «Длинное окно — ступенью ниже»: порог 99 %, короткое окно — сброс не дальше 5 ч, длинное — ступень ниже",
+          "sha": "e413e7f45d330de3"
+        },
+        {
+          "path": "apps/core/src/economy/tier.ts",
+          "why": "«Модель для шага плана» и «Длинное окно — ступенью ниже»: пол модели плана, выбор человека главнее, шаг вниз окна на том же маршруте",
+          "sha": "a31df69aeb830b90"
+        },
+        {
+          "path": "apps/core/src/economy/tier-fusion.ts",
+          "why": "«Кандидат» слияния планов: модель планировщика на маршруте с адресом — названная или первая, что отдаёт маршрут; нет ни одной — отказ без сеанса",
+          "sha": "e81cc4250cb3436c"
+        },
+        {
+          "path": "apps/core/src/conductor/fusion/skip.ts",
+          "why": "«Когда идут кандидаты»: класс L/XL, решённый класс, только первая единица задачи до деления, нет планировщика в наборе, закреплённый человеком адаптер, отказ маршрута",
+          "sha": "3d5a5c86cfac2790"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/LeadSettingsCard/FusionSwitch.tsx",
+          "why": "«Слияние планов»: выключатель и три строки планировщиков в «Подробно», пометки строк, запись со входом провайдера по умолчанию",
+          "sha": "70f079ba4dcdc55f"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/model/fusionPlanners.ts",
+          "why": "«Слияние планов»: галочка планировщика, порядок слотов, предел трёх, записанные руками остаются",
+          "sha": "48848270e3f96794"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/EstimateCard/EstimateFusion.tsx",
+          "why": "«Слияние планов»: строка слияния на оценке и её слова",
+          "sha": "8f315b5da7d73add"
+        },
+        {
+          "path": "apps/core/src/conductor/fusion/pool.ts",
+          "why": "«Кандидат» слияния планов: какие планировщики образуют пул, вход провайдера по умолчанию не даёт кандидата",
+          "sha": "85d44e875f410202"
+        },
+        {
+          "path": "apps/core/src/conductor/fusion/verdict.ts",
+          "why": "«Кто выбрал план»: слова решения судьи — выбран, слит, свой, причины",
+          "sha": "25162348580a9f1b"
+        },
+        {
+          "path": "apps/core/src/bootstrap/conductor-wiring/fusion-read-only.ts",
+          "why": "«Вердикт после плана»: правка копии кандидатом откатывается, слот проваливается с fusion-candidate-edit",
+          "sha": "c60a93c3575517ad"
+        },
+        {
+          "path": "apps/core/src/economy/tier-plan-floor.ts",
+          "why": "«Модель для шага плана»: подъём модели и усилия до пола, потолок задачи поднят, маршрут без пола оставляет свою модель с причиной",
+          "sha": "19211e3b3a8230f8"
+        },
+        {
+          "path": "apps/core/src/economy/tier-step-down.ts",
+          "why": "«Длинное окно — ступенью ниже»: ступень ниже того же CLI, без ступени или с моделью человека — ожидание, пол плана уступает",
+          "sha": "abb46ac9f5818950"
+        },
+        {
+          "path": "apps/core/src/conductor/estimate/plan-floor.ts",
+          "why": "«Модель для шага плана»: закрепление выбора при создании задачи, источник (профиль, машина, проект), строка «Модель плана» оценки",
+          "sha": "7c63e54e603c9e66"
+        },
+        {
+          "path": "apps/core/src/economy/delegate/delegate.ts",
+          "why": "«Несколько провайдеров»: что делегируется (механика, полный контракт, покрытие, без правил риска) и что никогда",
+          "sha": "7a385ecd9f4a910f"
+        },
+        {
+          "path": "apps/core/src/economy/tier-delegate.ts",
+          "why": "«Несколько провайдеров»: класс делегата не ниже пола, занятое место своей модели не ждут",
+          "sha": "a4ee97620bc45ed9"
+        },
+        {
+          "path": "apps/core/src/economy/tier-review-class.ts",
+          "why": "«Несколько провайдеров»: ревьюер работы делегата не ниже класса автора",
+          "sha": "3010f28f1746183d"
+        },
+        {
+          "path": "apps/core/src/economy/tier-started.ts",
+          "why": "«Второе ревью на другом CLI», «Задача ждёт окна лимита»: варианты клика ждущего шага, пол ревьюера их фильтрует",
+          "sha": "169ca5bc75468c68"
+        },
+        {
+          "path": "apps/core/src/conductor/human/login-ask.ts",
+          "why": "Вопрос «потерян вход»: варианты перевода, у шага ревью — только не ниже автора",
+          "sha": "897998c77e42d913"
+        },
+        {
+          "path": "apps/core/src/bootstrap/economy-wiring/routing-facts.ts",
+          "why": "«Несколько провайдеров»: красная ступень или конец без исхода — повтор на верхнем выборе провайдера по умолчанию",
+          "sha": "f1f5be1e592479a6"
+        },
+        {
+          "path": "apps/core/src/bootstrap/conductor-wiring/delegation-draft.ts",
+          "why": "«Несколько провайдеров»: черновик делегата выбрасывается перед повтором",
+          "sha": "a11a79ec56a1d5f9"
+        },
+        {
+          "path": "apps/core/src/conductor/intake/delegation-reply.ts",
+          "why": "«Несколько провайдеров»: строка делегирования оценки — маршруты и ступени проверки",
+          "sha": "2f8ef6c5e48af3bf"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/LeadSettingsCard/DelegationSwitch.tsx",
+          "why": "«Несколько провайдеров»: выключатель в «Подробно», «Максимум качества» держит его выключенным",
+          "sha": "acfa64e69fc96242"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/model/delegationGrants.ts",
+          "why": "«Несколько провайдеров»: строки Claude и Qwen Code, все «не проверено вживую», роли механика/реализация (второго ревью нет), реализация включает флаг implement, повторы строки сливаются, записи с моделью и чужих CLI сохраняются, пометки «CLI не найден» / «маршрута нет в ядре» / «не проверено»",
+          "sha": "6a60549ea543f535"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/LeadSettingsCard/DelegationGrants.tsx",
+          "why": "«Несколько провайдеров»: пометки строки и закрытая новая галочка, причина для чтеца экрана, записи руками с моделью и чужих CLI названы под строками",
+          "sha": "4489b72b38d89ec9"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/api/delegatePresenceApi.ts",
+          "why": "«Несколько провайдеров»: откуда строки знают CLI в PATH и маршруты ядра, сбой запроса — «не проверено»",
+          "sha": "9c09f457aed4761c"
+        },
+        {
+          "path": "apps/core/src/bootstrap/conductor-wiring/delegation-mutate.ts",
+          "why": "«Несколько провайдеров»: проверка мутантами — отказ при выжившем мутанте или тесте, красном до мутантов, даже если другой пакет не прогнался; причины «непрогнанной», очередь по одной с пределом 30 минут, 20 прогонов с мутантами, 5 минут на прогон",
+          "sha": "3be4620c844ef129"
+        },
+        {
+          "path": "apps/web/src/features/CoreRoutes/ui/ModelClasses.tsx",
+          "why": "«Маршруты и классы моделей»: класс и чип источника у каждой модели, красный «понижен обучением» с причиной ядра, класс проекта, выбор класса своей модели и отказ ядра под строкой",
+          "sha": "4ea70142da515d50"
+        },
+        {
+          "path": "apps/web/src/features/CoreRoutes/model/modelClass.ts",
+          "why": "«Маршруты и классы моделей»: выбор правит routes.localOwn и routes.localUser настройки ядра, «не задан» снимает запись, правится только модель, записанная в настройке",
+          "sha": "d807f827865cdba0"
+        },
+        {
+          "path": "apps/web/src/features/CoreRoutes/model/routeLines.ts",
+          "why": "«Маршруты и классы моделей»: тона чипа источника и колонка по моделям",
+          "sha": "89948cd1501c0d9b"
+        },
+        {
+          "path": "apps/web/src/features/CoreRoutes/ui/RoutesCard.tsx",
+          "why": "«Маршруты и классы моделей»: карточка маршрутов, строки по маршрутам и моделям",
+          "sha": "2b155f4a7cb9e3d3"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/EstimateCard/EstimateLead.tsx",
+          "why": "«Куски делегирования в оценке»: отдан или остаётся, возвращён, сложность, пол класса, экономия по куску и «не оценена», причины дословно, итог, «после плана»",
+          "sha": "47edf4ff7038f825"
+        },
+        {
+          "path": "apps/web/src/features/CoreLaunch/ui/LeadSettingsCard/LearnedReset.tsx",
+          "why": "«Кольца обучения»: доля первых проходов по роли и классу, руки, выведенный по таблице класс, прочерк без проб, область — проект или все",
+          "sha": "d3ed75144a10b4f9"
+        },
+        {
+          "path": "apps/web/src/features/CoreTimeline/ui/BudgetsPanel/BudgetsPanel.tsx",
+          "why": "«Экономия делегированием»: итог со знаком, строка на кусок, возвращённый кусок красным минусом, куски без оценки верха отдельно",
+          "sha": "1c6f75342f7443b3"
+        },
+        {
+          "path": "apps/core/src/economy/tier-lowering.ts",
+          "why": "«Риск куска и модель шага»: R2 и R3 не понижаются, R0 и R1 — по контракту, пробе или выученному, замороженный ключ и поднятый потолок, ревью R3 на верхнем усилии",
+          "sha": "611cf85937547920"
+        },
+        {
+          "path": "apps/core/src/verifier/tripwire/tripwire.ts",
+          "why": "«Растяжка»: что краснит шаг (.skip и .only, удалённый тест, ключ доступа, путь риска вне своих путей), причина называет детектор и файл",
+          "sha": "a794d82c82273eb2"
+        },
+        {
+          "path": "apps/core/src/bootstrap/conductor-wiring/delegation-static.ts",
+          "why": "«Несколько провайдеров»: статические проверки реестра копии после правки делегата, отказ delegated-static-red, сигнал delegate-static-not-run",
+          "sha": "7507fd5f69d0889b"
+        },
+        {
+          "path": "apps/core/src/conductor/model-tools/hand-off.ts",
+          "why": "«Передача куска из сессии»: границы вызова, отказы по путям, проверке из реестра, занятой единице и глубине, ответ «не сверено»",
+          "sha": "4d255beb23838d7f"
+        },
+        {
+          "path": "apps/core/src/verifier/classes/kinds/translation.ts",
+          "why": "«Проверки по виду файлов»: правила переводов — разбор, пропавшие ключи, плейсхолдеры, пустые значения",
+          "sha": "d6f23363b1de3d21"
+        },
+        {
+          "path": "apps/core/src/verifier/classes/kinds/docs.ts",
+          "why": "«Проверки по виду файлов»: правила документов — размер, ограждение кода, уровни заголовков, ссылки, якоря",
+          "sha": "691d6110383e97fa"
+        },
+        {
+          "path": "apps/core/src/verifier/classes/kinds/config.ts",
+          "why": "«Проверки по виду файлов»: правила конфигов — разбор, схема package.json и tsconfig, табы в YAML",
+          "sha": "08bf9001583de5f2"
+        },
+        {
+          "path": "apps/core/src/conductor/run/cross-floor.ts",
+          "why": "«Второе ревью на другом CLI»: класс второго ревьюера не ниже автора, иначе пропуск с пометкой cross-review",
+          "sha": "721e06cc611ad60a"
+        },
+        {
+          "path": "apps/core/src/bootstrap/core-routes.ts",
+          "why": "«Несколько провайдеров»: маршрут своей модели ядро заводит только при запуске и только из раздела routes.localOwn своей настройки; вход CLI — у собранных переходников со входом",
+          "sha": "168741496bd3be9d"
+        },
+        {
+          "path": "apps/web/src/entities/AgentTree/model/coreAgents.ts",
+          "why": "«Режим моделей ревью»: что показано у помощника — «ещё неизвестна» у идущего без модели, «неизвестна» у кончившегося без ответа",
+          "sha": "5962838e2c7d5037"
+        },
+        {
+          "path": "apps/core/src/journal/reduce/agents-view/calls.ts",
+          "why": "«Названная модель — не всегда та, что ответила»: модель узла помощника — ответившая на последнем ходу, до хода — модель вызова",
+          "sha": "4aad700bfff27e47"
+        },
+        {
+          "path": "apps/core/src/adapters/sdk-stream/task-lines.ts",
+          "why": "«Режим моделей ревью»: параметр `model` вызова попадает в строку запуска помощника и стоит у узла до первого хода",
+          "sha": "41af937944511bac"
         }
       ]
     },
@@ -3541,6 +3991,53 @@
         }
       ],
       "confirmedAt": "2026-11-07T09:21:52.117Z"
+    },
+    {
+      "topic": "workVolume",
+      "document": "apps/web/src/pages/Help/topics/WorkVolumeTopic/WorkVolumeTopic.tsx",
+      "sources": [
+        {
+          "path": "apps/web/src/features/WorkVolume/ui/WorkVolumeCard.tsx",
+          "why": "«Карточка по шагам»: состояния, переключатель только через окно, факты тома, откат с причиной, ядро не отвечает",
+          "sha": "79f60d4041f49c44"
+        },
+        {
+          "path": "apps/web/src/features/WorkVolume/ui/WorkVolumeConsent.tsx",
+          "why": "«Окно включения»: корень, что перейдёт на том и что останется, неполный путь не пускает",
+          "sha": "5006d73d51ccb2f3"
+        },
+        {
+          "path": "apps/web/src/features/WorkVolume/model/workVolume.ts",
+          "why": "«Аналоги по ОС»: команды заведения тома, предложенный корень, выключение оставляет корень",
+          "sha": "f62addb6047cac9a"
+        },
+        {
+          "path": "packages/contracts/src/work-volume.ts",
+          "why": "Состояния карточки и корни по умолчанию для каждой ОС",
+          "sha": "4ef07367f00c2ea9"
+        },
+        {
+          "path": "packages/contracts/src/copy-location.ts",
+          "why": "«Копии»: каталог под корнем тома, повторяющий путь основной папки",
+          "sha": "8a2c4963dc15f531"
+        },
+        {
+          "path": "apps/core/src/bootstrap/work-volume/config.ts",
+          "why": "Умолчания раздела (copies, temp), выключен по умолчанию, раздел с ошибкой не действует",
+          "sha": "13b09199c99b2867"
+        },
+        {
+          "path": "apps/core/src/bootstrap/work-volume/state.ts",
+          "why": "«Откат»: том годен — есть, исправен, места не меньше порога; иначе прежние места",
+          "sha": "c8b25b08b0459962"
+        },
+        {
+          "path": "apps/server/src/domains/work-volume/work-volume.ts",
+          "why": "«Остатки убираются сами»: уборка своих каталогов прогонов старше суток; ядро не отвечает — на том ничего",
+          "sha": "cb6b6fe7f549b51a"
+        }
+      ],
+      "confirmedAt": "2026-12-13T16:29:34.768Z"
     }
   ]
 }

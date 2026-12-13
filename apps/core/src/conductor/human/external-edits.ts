@@ -27,6 +27,13 @@ export function externalEdits(prev: StatusSnapshot | null, next: StatusSnapshot)
   return out;
 }
 
+/** Два списка сдвигов одним: HEAD первым, пути по порядку, без повторов. */
+export function mergeEdits(a: readonly string[], b: readonly string[]): string[] {
+  const all = new Set([...a, ...b]);
+  const head = all.delete(HEAD_MOVED) ? [HEAD_MOVED] : [];
+  return [...head, ...[...all].sort()];
+}
+
 const SHOWN = 50;
 
 /** Раздел брифа (`external-edits`): шаг знает, что под ним правили, и не затирает правку. */
@@ -47,13 +54,15 @@ export function externalEditsSection(files: string[]): BriefSection {
 /**
  * Сверка на границе: новый снимок против прошлого. Сдвиг — строка `copy.changed-externally` и
  * раздел брифа; непрочитанный статус — раздел «не прочитано», не «правок нет» (класс `git.status`,
- * `onUnknown: run`). Возвращает снимок, ставший основой.
+ * `onUnknown: run`). Возвращает снимок, ставший основой. `carried` — сдвиги, уже снятые с основы до
+ * своей записи ядра (`CoreWrite`): основа после записи их не видит, назвать их — здесь.
  */
 export function noteExternalEdits(
   task: LiveTask,
   at: { unitId: string; stepId: string | null },
   prev: StatusSnapshot | null,
   read: Fact<StatusSnapshot>,
+  carried: readonly string[] = [],
 ): { base: StatusSnapshot | null; sections: BriefSection[] } {
   if (!('value' in read)) {
     const why = 'unknown' in read ? read.unknown : 'copy missing';
@@ -68,7 +77,7 @@ export function noteExternalEdits(
       ],
     };
   }
-  const files = externalEdits(prev, read.value);
+  const files = mergeEdits(carried, externalEdits(prev, read.value));
   if (files.length === 0) return { base: read.value, sections: [] };
   task.append({
     kind: 'copy.changed-externally',

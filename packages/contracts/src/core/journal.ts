@@ -10,6 +10,8 @@ import { JOURNAL_DATA_V1, type JournalKind } from './journal-data.ts';
 
 export {
   JOURNAL_DATA_V1,
+  JOURNAL_KEY_FIELDS,
+  BUDGET_SCOPE_SHAPE,
   ACTION_KINDS,
   RESOURCE_KINDS,
   ROUTE_KINDS,
@@ -28,15 +30,19 @@ export {
   REPORT_POINTS,
   SIGNAL_ACTIONS,
   SESSION_PROBE_VERDICTS,
+  ROUTE_GRANT_ROLES,
+  grantedRouteSchema,
 } from './journal-data.ts';
 export type {
   JournalKind,
+  JournalKeyFields,
   JournalDataV1,
   ActionKind,
   RequirementVerdict,
   HumanAskSource,
   SignalAction,
 } from './journal-data.ts';
+export type { RouteGrantRole } from './route-schema.ts';
 
 /** Версия, которую пишут; читаются все версии из `JOURNAL_DATA_BY_VERSION` через апкастеры. */
 export const JOURNAL_VERSION = 1;

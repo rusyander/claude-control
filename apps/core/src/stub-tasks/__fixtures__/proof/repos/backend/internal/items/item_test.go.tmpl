@@ -1,0 +1,35 @@
+package items
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestNormalizeTrimsAndUppercases(t *testing.T) {
+	got := Draft{SKU: "  ab-100 ", Name: " Bolt ", Quantity: 3}.Normalize()
+	want := Draft{SKU: "AB-100", Name: "Bolt", Quantity: 3}
+	if got != want {
+		t.Fatalf("Normalize() = %+v, want %+v", got, want)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	cases := []struct {
+		name  string
+		draft Draft
+		want  error
+	}{
+		{"valid", Draft{SKU: "AB-100", Name: "Bolt", Quantity: 0}, nil},
+		{"short sku", Draft{SKU: "AB", Name: "Bolt"}, ErrSKU},
+		{"lower-case sku", Draft{SKU: "ab-100", Name: "Bolt"}, ErrSKU},
+		{"empty name", Draft{SKU: "AB-100"}, ErrName},
+		{"negative quantity", Draft{SKU: "AB-100", Name: "Bolt", Quantity: -1}, ErrQuantity},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := c.draft.Validate(); !errors.Is(err, c.want) {
+				t.Fatalf("Validate() = %v, want %v", err, c.want)
+			}
+		})
+	}
+}

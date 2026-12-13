@@ -13,6 +13,7 @@ import {
   withLead,
   withoutRole,
   withParallelism,
+  withPlanFloor,
   withProfile,
   withPromotion,
   withRoleField,
@@ -66,6 +67,17 @@ describe('lead settings model (W3-16)', () => {
       projects: { r: { profile: 'economy' } },
     });
     expect(withLead(v, 'r', {}).doc.lead).toBeUndefined();
+  });
+
+  it('P213 the plan floor is a level field: profile gives standard, the level choice wins, the schema takes it', () => {
+    expect(effectiveWith(view(), '', {}).settings.planFloor).toBe('standard');
+    const patch = withPlanFloor(withProfile({}, 'economy'), 'strongest');
+    expect(patch).toEqual({ profile: 'economy', planFloor: 'strongest' });
+    expect(effectiveWith(view(), '', patch).settings.planFloor).toBe('strongest');
+    expect(patchProblems(patch)).toEqual([]);
+    expect(withLead(view(), '', patch).doc.lead).toEqual({
+      defaults: { profile: 'economy', planFloor: 'strongest' },
+    });
   });
 
   it('the draft starts from the written level and is "changed" only when it differs', () => {

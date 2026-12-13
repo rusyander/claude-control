@@ -19,7 +19,7 @@ export type {
 } from './session-capture.types.ts';
 
 /**
- * Ручка захвата проверок (03 §Process capture, 04:35-43): прокладка (`--require`) и обёртки PATH
+ * Ручка захвата проверок (03b §Process capture, 04:35-43): прокладка (`--require`) и обёртки PATH
  * спрашивают здесь, прежде чем исполнить проверку, и несут сюда итог прогона под арендой.
  *
  * Доступ — двумя ключами: токен сессии ядра (происхождение `session`, задача и шаг — из журнала по
@@ -70,7 +70,8 @@ export const CAPTURE_RESULT = z
   .strict();
 
 type Caller =
-  { origin: 'session'; taskId: string; sessionId: string; stepId: string } | { origin: 'pseudo' };
+  | { origin: 'session'; taskId: string; sessionId: string; stepId: string }
+  | { origin: 'pseudo' };
 
 /** Кто спрашивает: сессия (по токену и журналу) или держатель доступа захвата; иначе — отказ. */
 async function callerOf(

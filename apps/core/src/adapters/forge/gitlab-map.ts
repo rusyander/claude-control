@@ -10,6 +10,7 @@ import type {
   ForgeThread,
 } from '@agentdeck/contracts/core/forge';
 import { FORGE_JOB_STATUSES } from '@agentdeck/contracts/core/forge';
+import { own } from '../../lib/own.ts';
 import { asArray, isRecord, ms } from './http.ts';
 import { mrBodyHash, noteHash, sha256Hex, stripDraft } from './hash.ts';
 
@@ -24,6 +25,27 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 
 function authorName(v: unknown): string | null {
   return isRecord(v) ? str(v.username) : null;
+}
+
+/** Имя человека для карточки входящих: отображаемое, без него — логин; пусто — нет. */
+function personName(v: unknown): string | null {
+  if (!isRecord(v)) return null;
+  const name = str(v.name)?.trim() || str(v.username)?.trim();
+  return name || null;
+}
+
+/**
+ * Люди задачи/MR для карточки доски — не для отпечатка (смена исполнителя не помечает «тикет
+ * изменён»). Исполнители — до десяти, без повторов; нет списка — один `assignee` старого API.
+ */
+function peopleOf(v: Record<string, unknown>): { assignees: string[]; author?: string } {
+  const raw = asArray(v.assignees) ?? (v.assignee ? [v.assignee] : []);
+  const assignees = [...new Set(raw.map(personName).filter((n): n is string => n !== null))].slice(
+    0,
+    10,
+  );
+  const author = personName(v.author);
+  return { assignees, ...(author ? { author } : {}) };
 }
 
 export function gitlabMr(v: unknown): ForgeMr | null {
@@ -50,6 +72,8 @@ export function gitlabMr(v: unknown): ForgeMr | null {
     draft: v.draft === true || v.work_in_progress === true || clean !== title,
     author,
     createdAt,
+    title: clean,
+    description: body,
     bodyHash: mrBodyHash(clean, body),
   };
 }
@@ -98,6 +122,10 @@ export function gitlabIssue(v: unknown, links?: string[]): ForgeIssue | null {
   const description = str(v.description) ?? '';
   const epic = epicOf(v);
   const sorted = [...labels].sort();
+  const type = str(v.issue_type)?.trim();
+  const updatedAt = str(v.updated_at);
+  // Состояние и время правки — для карточки, в отпечаток не входят: закрытие не «тикет изменён».
+  const state = v.state === 'closed' ? 'closed' : v.state === 'opened' ? 'opened' : undefined;
   return {
     iid,
     project,
@@ -109,6 +137,10 @@ export function gitlabIssue(v: unknown, links?: string[]): ForgeIssue | null {
     ...(description ? { description } : {}),
     ...(epic ? { epic } : {}),
     ...(links ? { links } : {}),
+    ...(type ? { type } : {}),
+    ...(state ? { state } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    ...peopleOf(v),
   };
 }
 
@@ -136,7 +168,9 @@ export function gitlabInboxMr(v: unknown, openThreads = 0): ForgeInboxMr | null 
   if (iid === null || title === null || url === null || labels === null || project === null)
     return null;
   const description = str(v.description) ?? '';
+  const updatedAt = str(v.updated_at);
   return {
+    ...(updatedAt ? { updatedAt } : {}),
     iid,
     project,
     title: stripDraft(title),
@@ -150,6 +184,7 @@ export function gitlabInboxMr(v: unknown, openThreads = 0): ForgeInboxMr | null 
       openThreads,
     }),
     openThreads,
+    ...peopleOf(v),
   };
 }
 
@@ -287,7 +322,7 @@ function mrIidOf(v: Record<string, unknown>, type: ForgeActivityType): number | 
 /** Событие проекта → активность; вид, которого порт не знает (вход в группу …), — `undefined`. */
 export function gitlabActivity(v: unknown): ForgeActivity | null | undefined {
   if (!isRecord(v)) return null;
-  const type = typeof v.action_name === 'string' ? ACTIONS[v.action_name] : undefined;
+  const type = typeof v.action_name === 'string' ? own(ACTIONS, v.action_name) : undefined;
   if (!type) return undefined;
   const at = ms(v.created_at);
   const author = authorName(v.author);

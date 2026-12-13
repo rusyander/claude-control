@@ -1,4 +1,6 @@
 import type { LeadRole } from '@agentdeck/contracts/core/lead';
+import { lowerableKindCheckFor } from '../../verifier/classes/kinds.ts';
+import { INTEGRATION_ROLE } from '../gates/integrated.ts';
 import type {
   SplitDemotion,
   SplitPlanContract,
@@ -67,6 +69,29 @@ function coverageProblems(units: readonly SplitUnit[], plan: SplitPlanContract):
   ];
 }
 
+/**
+ * Обратная трассировка (D7): кусок, который делает работу (`implement`/`mechanical`), называет
+ * требование, ради которого он есть, — иначе его нечем принять и нечем оправдать. Ревью и сборка
+ * требований не несут; каркас (его интерфейс берёт другой кусок) существует ради потребителей.
+ * Открытых требований нет — трассировать не к чему.
+ */
+function untracedProblems(units: readonly SplitUnit[], plan: SplitPlanContract): SplitProblem[] {
+  if (plan.openRequirements.length === 0) return [];
+  const skeletons = new Set(units.flatMap((u) => (u.inputs ?? []).map((i) => i.from)));
+  return units
+    .filter(
+      (u) =>
+        (u.role === undefined || u.role === 'implement' || u.role === 'mechanical') &&
+        (u.acRefs ?? []).length === 0 &&
+        !skeletons.has(u.name),
+    )
+    .map((u) => ({
+      code: 'untraced-piece' as const,
+      units: [u.name],
+      detail: `${u.name} names no requirement (acRefs): every working piece traces to an open requirement`,
+    }));
+}
+
 function inputProblems(units: readonly SplitUnit[]): SplitProblem[] {
   const names = new Set(units.map((u) => u.name));
   const out: SplitProblem[] = [];
@@ -85,9 +110,18 @@ function inputProblems(units: readonly SplitUnit[]): SplitProblem[] {
   return out;
 }
 
-/** Роль куска после понижения механики: её видит проверка каркаса и строка единицы. */
+/**
+ * Роль куска после понижения: её видит проверка каркаса и строка единицы. Кусок `integrate` —
+ * сборочная работа модели, а роль `integrate` у единицы — это единица интеграции ядра (слияние
+ * голов кусков, своего MR нет, `gates/integrated.ts`), её заводит только ядро
+ * (`split/integration.ts`). Кусок с этой ролью у единицы стал бы ею: без предшественников копия
+ * не создаётся («no open unit»), с ними его правки не уходят ни в один MR (ts-s-01f: дочерняя
+ * задача интеграции разложила работу на три куска `integrate` и упала, не начав ни одного). Такой
+ * кусок идёт как `implement`, причина названа.
+ */
 function effectiveRole(u: SplitUnit, demoted: readonly SplitDemotion[]): LeadRole {
-  if (u.role === undefined || !isPieceRole(u.role)) return DEFAULT_PIECE_ROLE;
+  if (u.role === undefined || !isPieceRole(u.role) || u.role === INTEGRATION_ROLE)
+    return DEFAULT_PIECE_ROLE;
   return demoted.some((d) => d.unit === u.name) ? DEFAULT_PIECE_ROLE : u.role;
 }
 
@@ -116,13 +150,29 @@ function skeletonProblems(
   return out;
 }
 
+/**
+ * Класс проверки вида работы куска (этап 18, P227): своё и файлы спецификации целиком одного вида
+ * (перевод, документы, настройка) — правку принимает проверка класса (паритет ключей и подстановок,
+ * ссылки, схема), интерфейс кода у такого куска не нужен. Файлов нет — класса нет.
+ */
+function kindClassOf(u: SplitUnit): string | null {
+  const files = u.spec?.files ?? [];
+  if (files.length === 0) return null;
+  // Путь с `..`, абсолютный или с буквой диска не принадлежит ни одному классу (F-154, F-163):
+  // `docs/../src/x.ts` — файл кода, а не документ; отсев (`outsideRoot`) внутри `kindCheckFor`.
+  // Только виды, чья проверка ловит дефект сама (F-64): интерфейс кода не снимается с куска, чьё
+  // «дефект» проверка класса не видит (настройка).
+  return lowerableKindCheckFor([...u.ownedPaths, ...files])?.id ?? null;
+}
+
 function demotionsOf(units: readonly SplitUnit[]): SplitDemotion[] {
   const out: SplitDemotion[] = [];
   for (const u of units) {
     if (u.role !== 'mechanical') continue;
     const missing: string[] = [];
     if (!u.spec?.files || u.spec.files.length === 0) missing.push('files');
-    if (!u.spec?.interface || u.spec.interface.trim() === '') missing.push('interface');
+    if ((!u.spec?.interface || u.spec.interface.trim() === '') && kindClassOf(u) === null)
+      missing.push('interface');
     if (!u.spec?.check || u.spec.check.trim() === '') missing.push('check');
     if (missing.length > 0) out.push({ unit: u.name, missing });
   }
@@ -143,11 +193,31 @@ export function judgePlan(units: readonly SplitUnit[], plan: SplitPlanContract):
     ...checkProblems(units, plan),
     ...roleProblems(units),
     ...coverageProblems(units, plan),
+    ...untracedProblems(units, plan),
     ...inputProblems(units),
     ...skeletonProblems(units, roles),
   ];
-  const reasons = demoted.map(
-    (d) => `${d.unit}: mechanical without a complete spec (${d.missing.join(', ')}) → implement`,
-  );
+  const reasons = [
+    ...demoted.map(
+      (d) => `${d.unit}: mechanical without a complete spec (${d.missing.join(', ')}) → implement`,
+    ),
+    ...units
+      .filter(
+        (u) =>
+          u.role === 'mechanical' &&
+          !demoted.some((d) => d.unit === u.name) &&
+          (!u.spec?.interface || u.spec.interface.trim() === ''),
+      )
+      .map(
+        (u) =>
+          `${u.name}: mechanical without an interface: the ${kindClassOf(u)} class check accepts it`,
+      ),
+    ...units
+      .filter((u) => u.role === INTEGRATION_ROLE)
+      .map(
+        (u) =>
+          `${u.name}: integrate is the core's own merge unit (no MR of its own) → the piece runs as implement`,
+      ),
+  ];
   return { problems, roles, demoted, reasons };
 }

@@ -1,0 +1,94 @@
+{
+  "title": {
+    "ru": "Модели: текущие цены, в выборе только свежие версии, набор узнаёт инструменты Kimi Code",
+    "en": "Models: current prices, only the newest versions in the pickers, the kit recognises Kimi Code tools"
+  },
+  "summary": {
+    "ru": "Справочник цен знает текущие модели Claude, включая Haiku 5.5 с ценой по размеру запроса, а Sonnet 5 считается без отменённого подъёма цены. Хуки набора для Kimi Code ловят инструменты нынешнего CLI — прежний вариант не перехватывал ни одного.",
+    "en": "The price list knows the current Claude models, including Haiku 5.5 priced by request size, and Sonnet 5 is counted without the cancelled price rise. The kit's hooks for Kimi Code catch the tools of today's CLI — the previous variant intercepted none."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Оценка стоимости считает Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 и Mythos 5.2 по их собственным ценам, а не по ставке соседней модели.",
+        "en": "The cost estimate counts Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and Mythos 5.2 at their own prices rather than a neighbouring model's rate."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Sonnet 5 после 1 сентября 2026 считается по прежней цене 2 $ / 10 $ за миллион токенов: объявленный подъём до 3 $ / 15 $ отменён, и расход за эти месяцы больше не завышен на треть.",
+        "en": "Sonnet 5 after 1 September 2026 is counted at the same 2 $ / 10 $ per million tokens: the announced rise to 3 $ / 15 $ was cancelled, and spend for those months is no longer overstated by a third."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Аналитика", "en": "Analytics" },
+      "text": {
+        "ru": "Haiku 5.5 считается по двум ступеням: запрос до 100 тыс. токенов — по младшей цене, больше — по старшей. Ступень выбирается для каждого запроса отдельно.",
+        "en": "Haiku 5.5 is counted at two tiers: a request up to 100K tokens at the lower price, a larger one at the higher. The tier is picked per request."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Модели", "en": "Models" },
+      "text": {
+        "ru": "В выборе модели — в настройках, в шапке чата и на телефоне — из каждого семейства предлагается только самая свежая модель. Уже выбранная старая модель остаётся в списке, а карточка каталога по-прежнему раскрывает весь список.",
+        "en": "The model pickers — in the settings, the chat header and on the phone — offer only the newest model of each family. An older model already chosen stays listed, and the catalog card still expands the whole list."
+      },
+      "how": {
+        "ru": "Модели без семейства (каталог контура) и модели одного семейства с одной датой выхода не схлопываются. На телефоне чипов по-прежнему не больше восьми, но выбранная модель видна всегда.",
+        "en": "Models without a family (the contour's catalog) and models of one family with the same release date are not collapsed. The phone still shows at most eight chips, but the chosen model is always visible."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Модели", "en": "Models" },
+      "text": {
+        "ru": "Модель Claude по умолчанию подписана без версии: «Модель по умолчанию» в чате и «Как выбирает Claude» в настройках. Прежние подписи называли Opus 4.8 и после смены умолчания CLI показывали не ту модель.",
+        "en": "Claude's default model is labelled without a version: «Default model» in the chat and «Whatever Claude picks» in the settings. The previous labels named Opus 4.8 and showed the wrong model once the CLI's default moved on."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Справка по аналитике, чату и настройкам показывает текущие модели: снимки пересняты, примеры цен и подписи кадров называют Opus 5.5, Sonnet 5.5 и Haiku 5.5.",
+        "en": "The analytics, chat and settings help shows the current models: the screenshots are retaken, and the price examples and frame captions name Opus 5.5, Sonnet 5.5 and Haiku 5.5."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Вариант хуков для Kimi Code перехватывает инструменты нынешнего CLI — Bash, Edit, Write, Read, Grep, Glob, TodoList и Agent. Прежний вариант называл инструменты архивного kimi-cli и не срабатывал ни на одном вызове.",
+        "en": "The Kimi Code hook variant intercepts the tools of today's CLI — Bash, Edit, Write, Read, Grep, Glob, TodoList and Agent. The previous variant named the archived kimi-cli's tools and fired on no call at all."
+      },
+      "how": {
+        "ru": "Набор читает поля Kimi Code как поля Claude: путь файла из path, тайм-аут команды в секундах, список задач TodoList — как TodoWrite.",
+        "en": "The kit reads Kimi Code fields as Claude's: the file path from path, the command timeout in seconds, the TodoList task list as TodoWrite."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "model-cost-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: claude-opus-5-5 без своей строки в справочнике считалась по цене Opus 4.8 — 36,57 $",
+        "en": "Before: claude-opus-5-5 had no row of its own in the price list and was counted at the Opus 4.8 rate — 36.57 $"
+      }
+    },
+    {
+      "file": "model-cost-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: тот же объём той же claude-opus-5-5 считается по её собственной цене — 25,99 $",
+        "en": "After: the same volume of the same claude-opus-5-5 is counted at its own price — 25.99 $"
+      }
+    }
+  ]
+}

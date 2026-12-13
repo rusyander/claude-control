@@ -17,4 +17,15 @@ describe('server test sandbox', () => {
       false,
     );
   });
+
+  it('the analytics parse memo dir is inside the run temp, never the real ~/.agentdeck/analytics-memo', () => {
+    // Маршрут отчёта пишет память разбора при каждом обходе — тест не должен писать в настоящую.
+    const memo = process.env.AGENTDECK_ANALYTICS_MEMO_DIR;
+    expect(memo, 'the sandbox sets no AGENTDECK_ANALYTICS_MEMO_DIR').toBeTruthy();
+    expect(memo).not.toBe(join(homedir(), '.agentdeck', 'analytics-memo'));
+    const inside = relative(tmpdir(), memo ?? '');
+    expect(inside.startsWith('..') || isAbsolute(inside), `${memo} outside ${tmpdir()}`).toBe(
+      false,
+    );
+  });
 });

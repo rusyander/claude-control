@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро задач: длинная причина прошлого красного круга больше не ломает следующий круг шага",
+    "en": "Task core: a long reason of the previous red round no longer breaks the next round of the step"
+  },
+  "summary": {
+    "ru": "Новый круг шага получает в брифе причину, по которой прошлый круг стал красным. У шага плана эта причина ложилась поверх договора плана без предела, и длинный отказ переполнял часть брифа о шаге: бриф не собирался, и задача кончалась провалом вместо нового круга. Теперь причина занимает только оставшееся место; не помещается — в бриф идёт её начало и сколько срезано, полный текст остаётся в журнале задачи.",
+    "en": "A new round of a step gets in its brief the reason the previous round went red. For a plan step that reason was added on top of the plan contract with no limit, and a long refusal overflowed the step part of the brief: the brief failed to build and the task ended as failed instead of starting a new round. Now the reason takes only the room left; when it does not fit, the brief gets its beginning and how much was cut, and the full text stays in the task journal."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Второй круг шага после длинного отказа запускается: причина отказа в брифе обрезается с пометкой «… [N more bytes cut; the full reason is the step-red signal in the journal]», короткая причина идёт целиком.",
+        "en": "The second round of a step after a long refusal starts: the refusal reason in the brief is cut with the marker «… [N more bytes cut; the full reason is the step-red signal in the journal]», a short reason goes whole."
+      },
+      "how": {
+        "ru": "Строки договора плана и ворота шага остаются в брифе всегда; урезается только причина прошлого круга.",
+        "en": "The plan contract lines and the step's gates always stay in the brief; only the previous round's reason is cut."
+      }
+    }
+  ]
+}

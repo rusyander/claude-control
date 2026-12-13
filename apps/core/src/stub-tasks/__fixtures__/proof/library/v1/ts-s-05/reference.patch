@@ -1,0 +1,139 @@
+diff --git a/packages/cli/src/help.ts b/packages/cli/src/help.ts
+new file mode 100644
+index 0000000..7d90021
+--- /dev/null
++++ b/packages/cli/src/help.ts
+@@ -0,0 +1,53 @@
++import type { Lang } from './args.ts';
++import { t, type MessageKey } from './messages.ts';
++
++interface CommandHelp {
++  name: string;
++  flags: string;
++  about: MessageKey;
++  example: string;
++}
++
++const COMMON = '[--data <file>] [--lang en|ru]';
++
++/** One entry per command of `parseArgs`; a new command without an entry here has no help. */
++const COMMANDS: readonly CommandHelp[] = [
++  {
++    name: 'balance',
++    flags: `[--json] ${COMMON}`,
++    about: 'help.balance',
++    example: 'ledgerly balance --json',
++  },
++  {
++    name: 'transfer',
++    flags: `--from <account> --to <account> --amount <12.50> [--date YYYY-MM-DD] [--memo <text>] ${COMMON}`,
++    about: 'help.transfer',
++    example: 'ledgerly transfer --from cash --to card --amount 12.50 --memo rent',
++  },
++  {
++    name: 'report',
++    flags: `[--json] ${COMMON}`,
++    about: 'help.report',
++    example: 'ledgerly report --lang ru',
++  },
++  {
++    name: 'help',
++    flags: '[--lang en|ru]',
++    about: 'help.help',
++    example: 'ledgerly help --lang ru',
++  },
++];
++
++/** Usage line, then every command with its flags, what it does and one example. */
++export function helpText(lang: Lang): string {
++  const lines = [t(lang, 'help.usage'), ''];
++  for (const command of COMMANDS) {
++    lines.push(
++      `  ${command.name} ${command.flags}`,
++      `      ${t(lang, command.about)}`,
++      `      ${t(lang, 'help.example')}: ${command.example}`,
++      '',
++    );
++  }
++  return lines.join('\n').trimEnd();
++}
+diff --git a/packages/cli/src/index.ts b/packages/cli/src/index.ts
+index 9215a99..d314fd7 100644
+--- a/packages/cli/src/index.ts
++++ b/packages/cli/src/index.ts
+@@ -4,7 +4,7 @@ import { balanceCommand } from './commands/balance.ts';
+ import { reportCommand } from './commands/report.ts';
+ import { transferCommand } from './commands/transfer.ts';
+ import { loadLedger, saveLedger } from './data.ts';
+-import { t } from './messages.ts';
++import { helpText } from './help.ts';
+ 
+ function main(argv: readonly string[]): number {
+   const args = parseArgs(argv);
+@@ -26,8 +26,7 @@ function main(argv: readonly string[]): number {
+       return result.ok ? 0 : 1;
+     }
+     case 'help':
+-      // TODO(proof:cli-help-text): list every command with its flags and one example each.
+-      console.log(t(args.lang, 'help.usage'));
++      console.log(helpText(args.lang));
+       return 0;
+   }
+ }
+diff --git a/packages/cli/src/messages.ts b/packages/cli/src/messages.ts
+index 073653a..ad2db0b 100644
+--- a/packages/cli/src/messages.ts
++++ b/packages/cli/src/messages.ts
+@@ -6,7 +6,12 @@ const EN = {
+   'transfer.done': 'Transferred {amount} from {from} to {to}.',
+   'transfer.rejected': 'Transfer rejected: {reason}',
+   'report.header': 'Monthly totals',
+-  'help.usage': 'Usage: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
++  'help.usage': 'Usage: ledgerly <command> [flags]',
++  'help.example': 'Example',
++  'help.balance': 'Balances of the active accounts.',
++  'help.transfer': 'Moves money between two accounts and saves the ledger.',
++  'help.report': 'Inflow per month and account.',
++  'help.help': 'This help.',
+ } as const;
+ 
+ export type MessageKey = keyof typeof EN;
+@@ -17,7 +22,12 @@ const RU: Record<MessageKey, string> = {
+   'transfer.done': 'Переведено {amount} со счёта {from} на {to}.',
+   'transfer.rejected': 'Перевод отклонён: {reason}',
+   'report.header': 'Итоги по месяцам',
+-  'help.usage': 'Запуск: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
++  'help.usage': 'Запуск: ledgerly <команда> [флаги]',
++  'help.example': 'Пример',
++  'help.balance': 'Остатки активных счетов.',
++  'help.transfer': 'Переводит деньги между двумя счетами и сохраняет книгу.',
++  'help.report': 'Поступления по месяцам и счетам.',
++  'help.help': 'Эта справка.',
+ };
+ 
+ const CATALOGS: Record<Lang, Record<MessageKey, string>> = { en: EN, ru: RU };
+diff --git a/packages/cli/test/help.test.ts b/packages/cli/test/help.test.ts
+new file mode 100644
+index 0000000..88e3dfc
+--- /dev/null
++++ b/packages/cli/test/help.test.ts
+@@ -0,0 +1,19 @@
++import { describe, expect, it } from 'vitest';
++import { helpText } from '../src/help.ts';
++
++describe('help', () => {
++  it('lists every command with its flags and an example', () => {
++    const text = helpText('en');
++    for (const command of ['balance', 'transfer', 'report', 'help']) {
++      expect(text).toMatch(new RegExp(`^  ${command} `, 'm'));
++      expect(text).toContain(`Example: ledgerly ${command}`);
++    }
++    expect(text).toContain('--from <account> --to <account> --amount <12.50>');
++  });
++
++  it('speaks Russian with --lang ru, flags stay as typed', () => {
++    const text = helpText('ru');
++    expect(text.startsWith('Запуск: ledgerly <команда> [флаги]')).toBe(true);
++    expect(text).toContain('Пример: ledgerly transfer --from cash');
++  });
++});

@@ -1,0 +1,51 @@
+import { money, type Account } from '@ledgerly/core-lib';
+import { describe, expect, it } from 'vitest';
+import { render } from '../src/app.ts';
+import { createState } from '../src/state.ts';
+
+const accounts: Account[] = [
+  { id: 'a', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+describe('state store', () => {
+  it('applies a transfer and notifies listeners', () => {
+    const store = createState(accounts, 'en');
+    const seen: number[] = [];
+    store.subscribe((s) => seen.push(s.ledger.entries.length));
+    expect(store.transfer({ from: 'a', to: 'b', amount: money(100, 'EUR'), bookedOn: '2026-07-01', memo: '' })).toBe(
+      true,
+    );
+    expect(seen).toEqual([2]);
+    expect(store.get().lastError).toBeNull();
+  });
+
+  it('keeps the ledger and records the error of a rejected transfer', () => {
+    const store = createState(accounts, 'en');
+    expect(store.transfer({ from: 'a', to: 'zz', amount: money(100, 'EUR'), bookedOn: '2026-07-01', memo: '' })).toBe(
+      false,
+    );
+    expect(store.get().ledger.entries).toHaveLength(0);
+    expect(store.get().lastError).toBe('unknown account zz');
+  });
+
+  it('stops notifying after unsubscribe', () => {
+    const store = createState(accounts, 'en');
+    let calls = 0;
+    const off = store.subscribe(() => {
+      calls += 1;
+    });
+    store.setLocale('ru');
+    off();
+    store.setLocale('en');
+    expect(calls).toBe(1);
+  });
+
+  it('renders the page in the current locale', () => {
+    const store = createState(accounts, 'ru');
+    const html = render(store);
+    expect(html.startsWith('<h1>Ledgerly</h1>')).toBe(true);
+    expect(html).toContain('<h2>Счета</h2>');
+    expect(html).toContain('<h2>Новый перевод</h2>');
+  });
+});

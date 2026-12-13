@@ -14,7 +14,7 @@ import {
   type TestRunOutcome,
   type TestRunner,
 } from './mutate.types.ts';
-import { vitestRunner } from './vitest-runner.ts';
+import { notRunFlag, vitestRunner } from './vitest-runner.ts';
 
 /**
  * Прогон плана мутантов (G6, 04:72-74): на каждую строку — `find` ровно один раз, зелёный прогон
@@ -47,7 +47,8 @@ const delay = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 
 function busy(foreign: LiveForeign): MutateRefusal {
   return new MutateRefusal(
-    `mutate: другой прогон мутантов (pid ${foreign.pid}, начат ${foreign.started}) прямо сейчас подменяет файлы этого дерева — второй принял бы его мутанты за оригиналы. Дождитесь конца (--wait <сек>); если pid ${foreign.pid} не мутанты, удалите ${foreign.file}`,
+    `mutate: another mutant run (pid ${foreign.pid}, started ${foreign.started}) is replacing files of this tree right now — a second one would take its mutants for originals. Wait for it to end (--wait <sec>); if pid ${foreign.pid} is not running mutants, delete ${foreign.file}`,
+    { busy: true },
   );
 }
 
@@ -81,32 +82,32 @@ async function holdTree(
       journal.close();
     }
     if (Date.now() >= deadline) throw busy(foreign);
-    log(`mutate: дерево держит pid ${foreign.pid} — жду`);
+    log(`mutate: the tree is held by pid ${foreign.pid} — waiting`);
     await delay(WAIT_STEP_MS + Math.floor(Math.random() * WAIT_JITTER_MS));
   }
 }
 
 function isGreen(run: TestRunOutcome): string | undefined {
   if (run.kind === 'not-run') return run.reason;
-  if (run.fileErrors.length > 0) return `файл теста не собрался: ${run.fileErrors[0]}`;
-  if (run.tests.length === 0) return 'тест с таким именем не найден (или пропущен)';
+  if (run.fileErrors.length > 0) return `test file did not compile: ${run.fileErrors[0]}`;
+  if (run.tests.length === 0) return 'no test with that name (or skipped)';
   const failed = run.tests.filter((t) => t.status === 'failed');
-  if (failed.length > 0) return `красный без мутации: ${failed[0]?.path ?? ''}`;
-  if (!run.tests.some((t) => t.status === 'passed')) return 'тест пропущен — ни одного прохода';
+  if (failed.length > 0) return `red without a mutant: ${failed[0]?.path ?? ''}`;
+  if (!run.tests.some((t) => t.status === 'passed')) return 'test skipped — no passing run';
   return undefined;
 }
 
 function verdictOfMutant(run: TestRunOutcome): Pick<MutantResult, 'outcome' | 'detail'> {
   if (run.kind === 'not-run')
-    return { outcome: 'survived', detail: `прогон с мутантом не состоялся: ${run.reason}` };
+    return { outcome: 'survived', detail: `mutant run did not happen: ${run.reason}` };
   const failed = run.tests.filter((t) => t.status === 'failed');
-  if (failed.length > 0) return { outcome: 'killed', detail: `упал: ${failed[0]?.path ?? ''}` };
+  if (failed.length > 0) return { outcome: 'killed', detail: `failed: ${failed[0]?.path ?? ''}` };
   if (run.fileErrors.length > 0)
     return {
       outcome: 'survived',
-      detail: `не убит тестом: файл не собрался (${run.fileErrors[0] ?? ''}) — это не утверждение теста`,
+      detail: `not killed by a test: file did not compile (${run.fileErrors[0] ?? ''}) — not an assertion of the test`,
     };
-  return { outcome: 'survived', detail: `тест зелёный с мутантом (exit ${run.exit ?? '-'})` };
+  return { outcome: 'survived', detail: `test green with the mutant (exit ${run.exit ?? '-'})` };
 }
 
 function absolute(root: string, path: string): string {
@@ -118,13 +119,15 @@ function absolute(root: string, path: string): string {
  * MUSTFAIL_PID для mutation-guard и своя временная папка прогона. Папка — во временном каталоге
  * системы, НЕ под журналом в `.git`: тест, который заводит репозиторий в TEMP, внутри каталога
  * git получал отказ git («not a work tree») — красный без мутации, а не утверждение теста.
+ * Рабочий том годен — папка под его базой временных каталогов (`tempBase`), тоже вне `.git`.
  */
 function runnerEnv(
   io: MutateIo,
   base: NodeJS.ProcessEnv,
   pid: number,
+  tempBase: string = tmpdir(),
 ): { env: NodeJS.ProcessEnv; temp: string } {
-  const temp = join(tmpdir(), `agentdeck-mutate-${pid}-${Date.now().toString(36)}`);
+  const temp = join(tempBase, `agentdeck-mutate-${pid}-${Date.now().toString(36)}`);
   io.ensureDir(temp);
   return { env: { ...base, MUSTFAIL_PID: String(pid), TMPDIR: temp, TMP: temp, TEMP: temp }, temp };
 }
@@ -134,7 +137,10 @@ export async function runPlan(
   options: RunPlanOptions,
 ): Promise<MutantResult[]> {
   // Занять слот процесса синхронно, до первого await: проверка → await → запись пропускала второй вызов.
-  if (active) throw new MutateRefusal('mutate: прогон мутантов в этом процессе уже идёт');
+  if (active)
+    throw new MutateRefusal('mutate: a mutant run is already going in this process', {
+      busy: true,
+    });
   const slot: Active = {};
   active = slot;
   try {
@@ -166,7 +172,12 @@ async function runHeld(
   let failure: unknown;
   let temp: string | undefined;
   try {
-    const own = runnerEnv(io, options.env ?? (await readBaseEnv({ temp: false })), pid);
+    const own = runnerEnv(
+      io,
+      options.env ?? (await readBaseEnv({ temp: false })),
+      pid,
+      options.tempBase,
+    );
     temp = own.temp;
     const ctx: TestRunContext = {
       root: options.root,
@@ -186,7 +197,8 @@ async function runHeld(
   if (temp !== undefined) io.remove(temp);
   const stuck = journal.restoreAll();
   // Журнал остаётся: следующий старт (наш или mustfail) вернёт файлы по нему.
-  if (stuck.length > 0) throw new MutateRefusal(`mutate: НЕ ВЕРНУЛИСЬ файлы: ${stuck.join(', ')}`);
+  if (stuck.length > 0)
+    throw new MutateRefusal(`mutate: files did not come back: ${stuck.join(', ')}`);
   journal.close();
   if (failure !== undefined) throw failure;
   return results;
@@ -212,26 +224,39 @@ async function runRow(row: MutantPlanRow, deps: RowDeps): Promise<MutantResult> 
   const { io, runner, ctx, journal } = deps;
   const full = absolute(ctx.root, row.file);
   if (!io.inside(journal.place.top, full))
-    return { row, outcome: 'not-applied', detail: `${full} вне дерева ${journal.place.top}` };
+    return {
+      row,
+      outcome: 'not-applied',
+      detail: `${full} is outside the tree ${journal.place.top}`,
+    };
   const read = io.readBytes(full);
   if (!('value' in read))
     return {
       row,
       outcome: 'not-applied',
-      detail: 'absent' in read ? `файла ${full} нет` : `файл не читается: ${read.unknown}`,
+      detail:
+        'absent' in read ? `file ${full} does not exist` : `file is unreadable: ${read.unknown}`,
     };
   const original = read.value;
   const text = original.toString('utf8');
   // Не UTF-8: мутант, собранный через строку, переписал бы и чужие байты файла.
   if (!Buffer.from(text, 'utf8').equals(original))
-    return { row, outcome: 'not-applied', detail: 'файл не UTF-8 текст' };
+    return { row, outcome: 'not-applied', detail: 'file is not UTF-8 text' };
   const { find, replace } = rowForEol(text, row);
   const hits = text.split(find).length - 1;
   if (hits !== 1)
-    return { row, outcome: 'not-applied', detail: `find встречается ${hits} раз, нужно ровно 1` };
+    return {
+      row,
+      outcome: 'not-applied',
+      detail: `find occurs ${hits} times, exactly 1 is needed`,
+    };
   const baseKey = `${row.spec}\u0000${row.test}`;
-  if (!deps.baselines.has(baseKey))
-    deps.baselines.set(baseKey, isGreen(await runner.run(row, ctx)));
+  if (!deps.baselines.has(baseKey)) {
+    const base = await runner.run(row, ctx);
+    // Базу оборвал срок ступени — это не красный тест: в кэш она не идёт, следующий ряд решит сам.
+    if (notRunFlag(base, 'timeUp')) return timeUpResult(row, base);
+    deps.baselines.set(baseKey, isGreen(base));
+  }
   const notGreen = deps.baselines.get(baseKey);
   if (notGreen !== undefined) return { row, outcome: 'baseline-red', detail: notGreen };
   // База шла минуты: файл мог переписать кто-то ещё — его байты не «оригинал» под нашим журналом.
@@ -240,7 +265,7 @@ async function runRow(row: MutantPlanRow, deps: RowDeps): Promise<MutantResult> 
     return {
       row,
       outcome: 'not-applied',
-      detail: `${full} изменился, пока шёл прогон без мутации — чужая запись в дереве, мутант не пишется`,
+      detail: `${full} changed while the run without a mutant was going — a foreign write in the tree, the mutant is not written`,
     };
   const mutated = Buffer.from(
     text.replace(find, () => replace),
@@ -258,6 +283,21 @@ async function runRow(row: MutantPlanRow, deps: RowDeps): Promise<MutantResult> 
   // Сверка возврата — после finally: брошенное оттуда съело бы исходную ошибку прогона.
   const back = io.readBytes(full);
   if (!('value' in back) || !back.value.equals(original))
-    throw new MutateRefusal(`mutate: ${full} не вернулся к оригиналу после мутанта`);
+    throw new MutateRefusal(`mutate: ${full} did not return to the original after the mutant`);
+  if (notRunFlag(run, 'timeUp')) return timeUpResult(row, run);
   return { row, ...verdictOfMutant(run) };
+}
+
+/** Ряд не прогнан по сроку ступени (признак `timeUp`): не выживший и не красный. */
+export function isTimeUpResult(result: MutantResult): boolean {
+  return result.timeUp === true;
+}
+
+function timeUpResult(row: MutantPlanRow, run: TestRunOutcome): MutantResult {
+  return {
+    row,
+    outcome: 'not-applied',
+    detail: `run cut by the stage time budget: ${run.kind === 'not-run' ? run.reason : ''}`,
+    timeUp: true,
+  };
 }

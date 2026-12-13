@@ -8,7 +8,11 @@
  *
  * Что видно:
  *   - над доской строка «Входящие из трекера»: источников нет → так и сказано; после записи — их счёт;
- *   - «Источники»: Jira и GitLab добавляются, GitHub виден и выбрать его нельзя («не поддерживается»);
+ *   - «Источники» (P207): полоса «Подключённые системы» (`GET /api/integrations/connections`, тоже
+ *     подмена) — источник в одно нажатие с подключения, две Jira — два источника со своими
+ *     подключениями, GitHub и выключенное — серым без кнопки, «Добавить все»; проекты, доски и метки
+ *     — из каталога ВЫБРАННОГО подключения и только при открытом выборе; отказ каталога — причиной;
+ *     удалённое подключение — красной строкой, сосед не подставлен;
  *     новый источник — «Сам в очередь» ВЫКЛЮЧЕН; запись уходит `POST /config` целым документом с
  *     отпечатком и разделом `inbox`; плохое имя и занятое имя — причина, кнопка «Сохранить» заперта;
  *     ядро ответило 409 (настройку правили) — его причина и «Перечитать», молча ничего не пишется;
@@ -20,6 +24,9 @@
  *     причиной.
  *
  * Запуск: `node tools/qa/check-core-inbox.mjs` при поднятом `pnpm dev` (`APP_URL` — другой фронт).
+ * Фронт над деревом, в котором кто-то правит файлы, следит за ними и перезагружает страницу посреди
+ * сценария — нажатия падают по таймауту в 8 с, красными встают источники, поиск, сценарий записи и
+ * тесты: такой фронт поднимают с `VITE_NO_RELOAD=1` (без слежения и HMR).
  * `SHOTS=<dir>` — кадры в обеих темах (`SHOT_TAG`, по умолчанию AFTER). Код выхода: 0 — сходится,
  * 1 — провал.
  */
@@ -78,6 +85,77 @@ const STALE_BOARD = {
 
 const view = (doc) => ({ doc, digest: sha(JSON.stringify(doc)), drift: null, issues: [] });
 
+/** Подключение системы глазами экрана (`GET /api/integrations/connections`): токена нет никогда. */
+const connection = (kind, id, patch = {}) => ({
+  kind,
+  id,
+  label: '',
+  host: `${id}.acme.test`,
+  primary: id === kind,
+  enabled: true,
+  hasToken: true,
+  maskedToken: '',
+  state: 'ok',
+  ...patch,
+});
+
+/**
+ * Подключения панели (P207): две Jira (основная и «Эксплуатация»), выключенная третья, GitLab,
+ * GitHub (входящих нет) и Confluence (в полосу окна не попадает вовсе). Хосты — в зарезервированной
+ * зоне `.test`: полоса попадает в кадры справки, а проверка кадров считает `*.com` чужим доменом.
+ */
+export const INBOX_CONNECTIONS = [
+  connection('jira', 'jira', { host: 'tracker.acme.test' }),
+  connection('jira', 'ops', { label: 'Эксплуатация', host: 'ops.acme.test' }),
+  connection('jira', 'old', { enabled: false, host: 'old.acme.test' }),
+  connection('gitlab', 'gitlab', { host: 'gitlab.acme.test' }),
+  connection('github', 'github', { host: 'github.acme.test' }),
+  connection('confluence', 'confluence', { host: 'wiki.acme.test' }),
+];
+
+/** Каталоги подключений: вид:каталог → пункты (одинаковы у всех подключений вида). */
+const CATALOGS = {
+  'jira:projects': [
+    { id: 'PROJ', name: 'Продукт' },
+    { id: 'OPS', name: 'Эксплуатация' },
+  ],
+  'jira:boards': [{ id: '12', name: 'Доска команды' }],
+  'jira:labels': [
+    { id: 'qa-inbox', name: 'qa-inbox' },
+    { id: 'backend', name: 'backend' },
+  ],
+  'gitlab:projects': [{ id: 'group/app', name: 'App' }],
+  'gitlab:labels': [{ id: 'bug', name: 'bug' }],
+};
+
+/**
+ * Подключения и их каталоги на границе сети панели. Каждый запрос каталога записывается
+ * (`state.catalogs`: вид, подключение, каталог, поиск) — по ним судится, что список тянется только
+ * при открытом выборе и с того подключения, которое выбрано у источника.
+ */
+async function installConnectionsStub(page, state) {
+  state.catalogs = [];
+  state.connections = INBOX_CONNECTIONS;
+  await page.route(
+    /\/api\/integrations\/(connections|(jira|gitlab)\/[^/]+\/catalog\/\w+)(\?|$)/,
+    (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith('/connections')) return route.fulfill({ json: state.connections });
+      const parts = url.pathname.split('/');
+      const [kind, conn, catalog] = [parts[3], decodeURIComponent(parts[4] ?? ''), parts[6]];
+      state.catalogs.push({ kind, conn, catalog, q: url.searchParams.get('q') ?? '' });
+      if (kind === 'jira' && catalog === 'boards' && conn === 'ops') {
+        return route.fulfill({
+          json: { items: [], truncated: false, problem: { code: 'forbidden' } },
+        });
+      }
+      return route.fulfill({
+        json: { items: CATALOGS[`${kind}:${catalog}`] ?? [], truncated: false },
+      });
+    },
+  );
+}
+
 /**
  * Подменить ядру входящие поверх подмены доски. `state.doc` — действующая настройка (запись её
  * меняет), `state.mode` — вариации: `staleOnce` (первая запись 409), `searchDelayMs`,
@@ -102,7 +180,14 @@ export async function installCoreInboxStub(page, initialDoc = { v: 1 }) {
     if (path === '/nonce') {
       return route.fulfill({ json: { nonce: 'qa-inbox-nonce', expiresAt: Date.now() + 60_000 } });
     }
-    if (path === '/config' && method === 'GET') return route.fulfill({ json: view(state.doc) });
+    if (path === '/config' && method === 'GET') {
+      // Ядро под нагрузкой не ответило N раз подряд — дальше отвечает как обычно.
+      if (state.mode.configFailGets > 0) {
+        state.mode.configFailGets -= 1;
+        return route.fulfill({ status: 503, json: { error: 'Ядро задач не отвечает' } });
+      }
+      return route.fulfill({ json: view(state.doc) });
+    }
     if (path === '/config' && method === 'POST') {
       const body = request.postDataJSON();
       state.configs.push(body);
@@ -181,6 +266,7 @@ export async function installCoreInboxStub(page, initialDoc = { v: 1 }) {
     }
     return route.fallback();
   });
+  await installConnectionsStub(page, state);
   return state;
 }
 
@@ -367,31 +453,115 @@ async function sourcesScenario(page, state) {
   await page.locator('[data-board-inbox-open="sources"]').click();
   const dialog = page.locator('[data-inbox-sources]');
   check('«Источники» открывает окно источников', await has(dialog));
-  const system = dialog.getByLabel('Система источника');
-  const github = system.locator('option', { hasText: 'GitHub' });
+  const strip = dialog.locator('[data-inbox-connections]');
+  const chip = (key) => strip.locator(`[data-inbox-connection-chip="${key}"]`);
   check(
-    'GitHub виден в выборе системы, выбрать его нельзя — «не поддерживается»',
-    (await github.count()) === 1 &&
-      (await github.isDisabled().catch(() => false)) &&
-      /не поддерживается/.test((await github.textContent()) ?? ''),
-    await github.textContent().catch(() => 'нет варианта'),
+    'полоса «Подключённые системы»: две Jira, выключенная, GitLab и GitHub; Confluence в ней нет',
+    (await has(chip('jira:ops'), 10_000)) &&
+      (await strip.locator('[data-inbox-connection-chip]').count()) === 5 &&
+      (await chip('confluence:confluence').count()) === 0,
+    (await strip.textContent().catch(() => ''))?.slice(0, 300),
+  );
+  check(
+    'GitHub — серым «входящие не поддерживаются», без кнопки добавления',
+    (await chip('github:github').getAttribute('data-grey')) === 'true' &&
+      (await has(chip('github:github').getByText('входящие не поддерживаются'))) &&
+      (await chip('github:github').locator('[data-inbox-add]').count()) === 0,
+  );
+  check(
+    'выключенное подключение — серым «выключено или без ключа», ссылка в Настройки, добавить нельзя',
+    (await chip('jira:old').getAttribute('data-grey')) === 'true' &&
+      (await has(chip('jira:old').getByText('выключено или без ключа'))) &&
+      (await chip('jira:old').locator('[data-inbox-open-settings]').count()) === 1 &&
+      (await chip('jira:old').locator('[data-inbox-add]').count()) === 0,
+  );
+  check(
+    'источников нет, а пригодные подключения есть — «Добавить все»',
+    await has(dialog.locator('[data-inbox-add-all]')),
+  );
+  // Кнопка и ссылка не налезают на имя и хост подключения: в колонке 260px справа от длинного
+  // имени сайта они ложились поверх текста (кадр 10.11).
+  const overlaps = await strip.evaluate((root) => {
+    const hit = (a, b) =>
+      a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const out = [];
+    for (const item of root.querySelectorAll('[data-inbox-connection-chip]')) {
+      const action = item.querySelector('[data-inbox-add], [data-inbox-open-settings]');
+      if (!action) continue;
+      const box = action.getBoundingClientRect();
+      // Меряется сам текст (Range), а не коробка span: длинное имя сайта вылезает из узкой колонки,
+      // и коробка до кнопки не доходит, а буквы лежат под ней.
+      for (const span of item.querySelectorAll('span')) {
+        if (action.contains(span) || span.contains(action)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        for (const rect of range.getClientRects()) {
+          if (hit(box, rect)) out.push(item.getAttribute('data-inbox-connection-chip'));
+        }
+      }
+    }
+    return [...new Set(out)];
+  });
+  check(
+    'действие подключения не лежит поверх его имени и хоста',
+    overlaps.length === 0,
+    overlaps.join(', '),
   );
 
-  await system.selectOption('jira');
-  await dialog.locator('[data-inbox-add]').click();
+  await dialog.locator('[data-inbox-add="jira:jira"]').click();
   // Карточка ищется по месту: `data-inbox-source` — текущее имя, и оно меняется вместе с полем.
   const jira = dialog.locator('[data-inbox-source-index="0"]');
   check(
-    'Jira добавлена карточкой источника с именем «jira»',
-    await has(dialog.locator('[data-inbox-source="jira"][data-inbox-source-index="0"]')),
+    'одно нажатие на основной Jira — карточка «jira», подключение «основное»',
+    (await has(dialog.locator('[data-inbox-source="jira"][data-inbox-source-index="0"]'))) &&
+      (await jira.locator('[data-inbox-connection="jira"]').count()) === 1,
   );
   const autoQueue = jira.getByRole('switch', { name: /Сам в очередь/ });
   check(
-    'у нового источника «Сам в очередь» выключено (D28)',
-    (await autoQueue.getAttribute('aria-checked').catch(() => null)) === 'false',
+    'у нового источника «Сам в очередь» выключено (D28), «назначенные на меня» включено',
+    (await autoQueue.getAttribute('aria-checked').catch(() => null)) === 'false' &&
+      (await jira
+        .getByRole('switch', { name: /Только назначенные на меня/ })
+        .getAttribute('aria-checked')) === 'true',
   );
-  await jira.getByLabel('Метки', { exact: true }).fill('qa-inbox, backend');
-  await jira.getByRole('switch', { name: /Только назначенные на меня/ }).click();
+  check(
+    'на чипе основной Jira — «источников: 1»; «Добавить все» ушла',
+    (await has(chip('jira:jira').getByText('источников: 1'))) &&
+      (await dialog.locator('[data-inbox-add-all]').count()) === 0,
+  );
+  check(
+    'каталог не тянется, пока выбор закрыт',
+    state.catalogs.length === 0,
+    JSON.stringify(state.catalogs),
+  );
+  // Метки — из каталога подключения: список приходит только при открытом выборе.
+  await jira.locator('[data-multi-pick="labels"] [data-multi-pick-open]').click();
+  const list = page.locator('[role="listbox"]');
+  await list.locator('[data-multi-pick-option="qa-inbox"]').click();
+  await list.locator('[data-multi-pick-option="backend"]').click();
+  check(
+    'метки выбраны из каталога основной Jira: запрос `jira/jira/catalog/labels`',
+    state.catalogs.some((c) => c.kind === 'jira' && c.conn === 'jira' && c.catalog === 'labels') &&
+      (await jira.locator('[data-multi-pick-chip="qa-inbox"]').count()) === 1 &&
+      (await jira.locator('[data-multi-pick-chip="backend"]').count()) === 1,
+    JSON.stringify(state.catalogs),
+  );
+  // Граница: своя метка в 200 знаков предлагается, в 201 — нет (предел схемы ядра).
+  const search = page.locator('[data-multi-pick-search]');
+  await search.fill('x'.repeat(201));
+  const over = await page.locator('[data-multi-pick-option="free"]').count();
+  await search.fill('x'.repeat(200));
+  const atLimit = await page.locator('[data-multi-pick-option="free"]').count();
+  check(
+    'своя метка: 200 знаков — «Добавить», 201 — не предлагается',
+    over === 0 && atLimit === 1,
+    `201=${over} 200=${atLimit}`,
+  );
+  await search.press('Escape');
+  check(
+    'Escape закрывает выбор, окно источников остаётся',
+    (await list.count()) === 0 && (await has(dialog, 1_000)),
+  );
   await jira.getByLabel('Репозитории').fill('group/app = C:/work/app');
 
   // Отрицательный: плохое имя и занятое имя — причина видна, «Сохранить» заперта.
@@ -406,34 +576,75 @@ async function sourcesScenario(page, state) {
   );
   await jira.getByLabel('Имя источника').fill('jira');
   // Значение сверх предела схемы ядра — словами окна (поле и предел), без английской прозы zod.
-  const labelsField = jira.getByLabel('Метки', { exact: true });
-  await labelsField.fill(`qa-inbox, ${'x'.repeat(201)}`);
+  const bugField = jira.getByLabel('Метки дефекта', { exact: true });
+  await bugField.fill(`bug, ${'x'.repeat(201)}`);
   const problems = dialog.locator('[data-inbox-problems]');
   check(
-    'метка длиннее 200 — «метки — есть значение длиннее 200 знаков», без «Too big», «Сохранить» заперта',
-    (await has(problems.getByText('метки — есть значение длиннее 200 знаков', { exact: false }))) &&
+    'метка дефекта длиннее 200 — «метки дефекта — есть значение длиннее 200 знаков», без «Too big», «Сохранить» заперта',
+    (await has(
+      problems.getByText('метки дефекта — есть значение длиннее 200 знаков', { exact: false }),
+    )) &&
       (await problems.getByText('Too big', { exact: false }).count()) === 0 &&
       (await save.isDisabled()),
     (await problems.textContent().catch(() => ''))?.slice(0, 200),
   );
-  await labelsField.fill('qa-inbox, backend');
+  await bugField.fill('');
 
-  await system.selectOption('gitlab');
-  await dialog.locator('[data-inbox-add]').click();
-  const gitlab = dialog.locator('[data-inbox-source-index="1"]');
+  // Вторая Jira — своё подключение; её каталог спрашивается у неё, не у основной.
+  await dialog.locator('[data-inbox-add="jira:ops"]').click();
+  const ops = dialog.locator('[data-inbox-source-index="1"]');
   check(
-    'GitLab добавлен вторым источником',
-    await has(dialog.locator('[data-inbox-source="gitlab"][data-inbox-source-index="1"]')),
+    'вторая Jira «Эксплуатация» — карточка «ops» со своим подключением',
+    (await has(dialog.locator('[data-inbox-source="ops"][data-inbox-source-index="1"]'))) &&
+      (await ops.locator('[data-inbox-connection="ops"]').count()) === 1,
   );
-  await gitlab.getByLabel('Имя источника').fill('jira');
+  await ops.locator('[data-multi-pick="projects"] [data-multi-pick-open]').click();
+  await list.locator('[data-multi-pick-option="OPS"]').click();
+  await search.press('Escape');
+  check(
+    'проект OPS выбран из каталога «ops»: запрос `jira/ops/catalog/projects`',
+    state.catalogs.some((c) => c.conn === 'ops' && c.catalog === 'projects') &&
+      (await ops.locator('[data-multi-pick-chip="OPS"]').count()) === 1,
+    JSON.stringify(state.catalogs),
+  );
+  await ops.locator('[data-multi-pick="boards"] [data-multi-pick-open]').click();
+  check(
+    'каталог досок отказал (нет прав) — причина словами и «Повторить», не пустой список',
+    (await has(page.locator('[data-multi-pick-problem]').getByText('не хватает прав'))) &&
+      (await page.locator('[data-multi-pick-empty]').count()) === 0 &&
+      (await has(
+        page.locator('[data-multi-pick-problem]').getByRole('button', { name: 'Повторить' }),
+      )),
+  );
+  await search.press('Escape');
+  await ops.getByLabel('Имя источника').fill('jira');
   check(
     'занятое имя «jira» — причина «уже занято», «Сохранить» заперта',
     (await has(
       dialog.locator('[data-inbox-problems]').getByText('уже занято', { exact: false }),
     )) && (await save.isDisabled()),
   );
-  await gitlab.getByLabel('Имя источника').fill('gitlab');
-  await gitlab.getByRole('switch', { name: /MR, где я ревьюер/ }).click();
+  await ops.getByLabel('Имя источника').fill('ops');
+
+  await dialog.locator('[data-inbox-add="gitlab:gitlab"]').click();
+  const gitlab = dialog.locator('[data-inbox-source-index="2"]');
+  check(
+    'GitLab добавлен третьим источником, «MR, где я ревьюер» уже включено',
+    (await has(dialog.locator('[data-inbox-source="gitlab"][data-inbox-source-index="2"]'))) &&
+      (await gitlab
+        .getByRole('switch', { name: /MR, где я ревьюер/ })
+        .getAttribute('aria-checked')) === 'true',
+  );
+  await gitlab.locator('[data-multi-pick="projects"] [data-multi-pick-open]').click();
+  await list.locator('[data-multi-pick-option="group/app"]').click();
+  await search.press('Escape');
+  const folder = gitlab.locator('[data-inbox-folder="group/app"]');
+  check('выбранный проект GitLab — строка «Локальная папка: group/app»', await has(folder));
+  await folder.getByLabel('Локальная папка: group/app').selectOption({ label: 'Другая папка…' });
+  await folder.getByLabel('Путь папки: group/app').fill('C:/work/app');
+  // Кадр — с полосы подключений и первой карточки: так он встаёт парой к кадру «до».
+  await strip.scrollIntoViewIfNeeded();
+  await strip.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await shoot(page, 'inbox-sources');
 
   // Вариация: ядро ответило 409 — причина ядра и «Перечитать», без тихой записи.
@@ -457,20 +668,50 @@ async function sourcesScenario(page, state) {
       Boolean(firstWrite.doc.inbox),
     JSON.stringify(firstWrite)?.slice(0, 300),
   );
+  const [s0, s1, s2] = firstWrite?.doc?.inbox?.sources ?? [];
+  check(
+    'основная Jira: без поля connection, метки из каталога, назначенные на меня, репозиторий',
+    s0?.id === 'jira' &&
+      !('connection' in s0) &&
+      s0.autoQueue === false &&
+      JSON.stringify(s0.jira) ===
+        JSON.stringify({ labels: ['qa-inbox', 'backend'], assignedToMe: true }) &&
+      s0.repos['group/app'] === 'C:/work/app',
+    JSON.stringify(s0),
+  );
+  check(
+    'вторая Jira: connection «ops», проекты [OPS], autoQueue false',
+    s1?.id === 'ops' &&
+      s1.connection === 'ops' &&
+      s1.autoQueue === false &&
+      JSON.stringify(s1.jira?.projects) === JSON.stringify(['OPS']),
+    JSON.stringify(s1),
+  );
+  check(
+    'GitLab: проект group/app, его папка в repos, MR на ревью',
+    s2?.id === 'gitlab' &&
+      !('connection' in s2) &&
+      JSON.stringify(s2.gitlab?.projects) === JSON.stringify(['group/app']) &&
+      s2.gitlab?.reviewerMrs === true &&
+      JSON.stringify(s2.repos) === JSON.stringify({ 'group/app': 'C:/work/app' }),
+    JSON.stringify(s2),
+  );
   await dialog.locator('[data-inbox-reload]').click();
-  // Перечитано: черновик собран заново из новой настройки — источников в ней нет, добавить снова.
-  await system.selectOption('jira');
-  await dialog.locator('[data-inbox-add]').click();
-  const jira2 = dialog.locator('[data-inbox-source-index="0"]');
-  await jira2.getByLabel('Метки', { exact: true }).fill('qa-inbox, backend');
-  await jira2.getByRole('switch', { name: /Только назначенные на меня/ }).click();
-  await jira2.getByLabel('Репозитории').fill('group/app = C:/work/app');
+  // Перечитано: черновик собран заново из новой настройки — источников в ней нет; «Добавить все».
+  await dialog.locator('[data-inbox-add-all]').click();
+  check(
+    '«Добавить все» — по источнику на пригодное подключение: jira, ops, gitlab (без GitHub и выключенного)',
+    (await dialog
+      .locator('[data-inbox-source]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-inbox-source')).join(','))) ===
+      'jira,ops,gitlab',
+  );
   const before = state.configs.length;
   await save.click();
   await has(page.locator('[data-inbox-sources]'), 500);
   await page.waitForTimeout(800);
   const written = state.configs[before];
-  const source = written?.doc?.inbox?.sources?.[0];
+  const sources = written?.doc?.inbox?.sources ?? [];
   check(
     'запись после «Перечитать» — от нового отпечатка, прочие разделы сохранены (доска, записанная мимо окна)',
     written?.baseDigest === sha(JSON.stringify({ v: 1, board: STALE_BOARD })) &&
@@ -478,26 +719,43 @@ async function sourcesScenario(page, state) {
     JSON.stringify(written)?.slice(0, 300),
   );
   check(
-    'раздел inbox: Jira, метки, «назначенные на меня», репозиторий; autoQueue false',
-    source?.system === 'jira' &&
-      source.id === 'jira' &&
-      source.enabled === true &&
-      source.autoQueue === false &&
-      JSON.stringify(source.jira) ===
-        JSON.stringify({ labels: ['qa-inbox', 'backend'], assignedToMe: true }) &&
-      source.repos['group/app'] === 'C:/work/app',
-    JSON.stringify(source),
+    'раздел inbox: три источника, все «назначенные на меня», autoQueue false, у ops — connection',
+    sources.map((s) => `${s.id}:${s.connection ?? '-'}:${s.autoQueue}`).join(',') ===
+      'jira:-:false,ops:ops:false,gitlab:-:false' &&
+      sources[0]?.jira?.assignedToMe === true &&
+      sources[2]?.gitlab?.issues?.assignedToMe === true,
+    JSON.stringify(sources).slice(0, 400),
   );
   check(
-    'принятая запись закрывает окно, строка над доской — «1 источник»',
+    'принятая запись закрывает окно, строка над доской — «3 источника»',
     (await page.locator('[data-inbox-sources]').count()) === 0 &&
-      (await page.locator('[data-board-inbox]').getAttribute('data-board-inbox-sources')) === '1',
+      (await page.locator('[data-board-inbox]').getAttribute('data-board-inbox-sources')) === '3',
     (await page
       .locator('[data-inbox-error], [data-inbox-problems]')
       .allTextContents()
       .then((texts) => texts.join(' | '))) +
       ` · sources=${await page.locator('[data-board-inbox]').getAttribute('data-board-inbox-sources')}`,
   );
+
+  // Отрицательный: подключение «ops» удалили в Настройках — источник назван красным, сосед не
+  // подставлен; окно закрывается «Отменой» без записи.
+  state.connections = INBOX_CONNECTIONS.filter((c) => c.id !== 'ops');
+  await page.locator('[data-board-inbox-open="sources"]').click();
+  const gone = dialog.locator('[data-inbox-source="ops"]');
+  check(
+    'удалённое подключение — красная строка «больше нет» и «ops — удалено» в выборе',
+    (await has(gone.locator('[data-inbox-connection-missing]'), 10_000)) &&
+      (await gone.locator('[data-inbox-connection="ops"] option:checked').textContent()) ===
+        'ops — удалено',
+    await gone.textContent().catch(() => ''),
+  );
+  const writes = state.configs.length;
+  await page.getByRole('button', { name: 'Отмена' }).click();
+  check(
+    '«Отмена» закрывает окно без записи',
+    (await page.locator('[data-inbox-sources]').count()) === 0 && state.configs.length === writes,
+  );
+  state.connections = INBOX_CONNECTIONS;
 }
 
 async function searchScenario(page, state) {
@@ -824,6 +1082,40 @@ async function presetScenario(page, state) {
   await page.keyboard.press('Escape');
 }
 
+/**
+ * Ядро дважды подряд не ответило на чтение настройки (первый запрос и его повтор): красная строка
+ * «Настройка ядра не читается» видна, но через 10 с настройка перечитывается сама и строка уходит —
+ * без F5 и без возврата на вкладку (в приложении перечитывание по фокусу выключено).
+ */
+async function configRecoveryScenario(browser) {
+  const page = await newPage(browser);
+  try {
+    const state = await installCoreInboxStub(page);
+    state.mode.configFailGets = 2;
+    await page.goto(`${BASE}/core`, { waitUntil: 'domcontentloaded' });
+    const summary = page.locator('[data-board-inbox-summary]');
+    const unreadable = summary.getByText('Настройка ядра не читается', { exact: false });
+    check(
+      'два отказа подряд — красная строка «Настройка ядра не читается»',
+      await has(unreadable, 20_000),
+    );
+    await shoot(page, 'inbox-config-error');
+    const cleared = await unreadable
+      .waitFor({ state: 'detached', timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    await shoot(page, 'inbox-config-15s');
+    check(
+      'через 10 с настройка перечитана сама — строка ушла, источники видны',
+      cleared &&
+        (await page.locator('[data-board-inbox]').getAttribute('data-board-inbox-sources')) === '0',
+      (await summary.textContent().catch(() => ''))?.slice(0, 200),
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 /** Сценарий упал исключением (нет элемента, таймаут) — строка провала, следующий идёт дальше. */
 async function step(name, run) {
   try {
@@ -850,6 +1142,7 @@ async function main() {
     check('доска без ошибок страницы', page.errors.length === 0, page.errors.join('; '));
     await page.close();
     await step('тесты', () => testsScenario(browser));
+    await step('настройка после отказов', () => configRecoveryScenario(browser));
   } finally {
     await browser.close();
   }

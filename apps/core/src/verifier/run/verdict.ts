@@ -6,6 +6,7 @@ import {
   testsRan,
   type FilterKind,
 } from './failing.ts';
+import { fileLevel } from '../red/test-path.ts';
 import type { RunResult } from './run.types.ts';
 
 /**
@@ -54,14 +55,34 @@ export function narrowVerdict(
   if (verdict.kind === 'fail') {
     // Красный узкого прогона без единого упавшего теста, но со своей строкой раннера «фильтр пуст»
     // (A1r3-F05) — выборка, не код. Упавший на утверждении тест в том же выводе оставляет красный.
-    const empty =
-      parseFailing(narrowed.kind, narrowed.log).length === 0 &&
-      selectedNothing(narrowed.kind, narrowed.log);
-    if (!empty) return { verdict };
-    return {
-      verdict: { kind: 'no-verdict', reason: 'selection' },
-      note: `narrow run selected no test (${narrowed.kind} failed on an empty filter); not a red`,
-    };
+    const unnamed = parseFailing(narrowed.kind, narrowed.log).length === 0;
+    if (unnamed && selectedNothing(narrowed.kind, narrowed.log))
+      return {
+        verdict: { kind: 'no-verdict', reason: 'selection' },
+        note: `narrow run selected no test (${narrowed.kind} failed on an empty filter); not a red`,
+      };
+    // Ни упавшего теста, ни итога раннера: раннер не дошёл до тестов (cmd.exe «слишком длинная
+    // командная строка», F11 rr-s-01) — дело окружения запуска, не красный повтор.
+    if (unnamed && testsRan(narrowed.kind, narrowed.log) === null)
+      return {
+        verdict: { kind: 'no-verdict', reason: 'env' },
+        note: `narrow run: ${narrowed.kind} failed with no test named and no summary; the runner never reached the tests, not a red`,
+      };
+    // Ни один тест не выполнен, а красные — только целые файлы (сбор/импорт): выборка не совпала
+    // ни с чем, остальное упало вне неё (rr-l-01: `-t <путь>`). Вердикт остаётся красным — тем же
+    // красным может быть настоящая ошибка импорта файла выбранного теста, и `selection` её скрыл бы;
+    // заметка лишь говорит, что тестов не было, чтобы красный не читали как упавшие тесты.
+    const failing = parseFailing(narrowed.kind, narrowed.log);
+    if (
+      failing.length > 0 &&
+      failing.every(fileLevel) &&
+      testsRan(narrowed.kind, narrowed.log) === 0
+    )
+      return {
+        verdict,
+        note: `narrow run ran 0 tests: the red is ${new Set(failing.map((f) => f.file)).size} files failing outside any selected test, the selection matched nothing`,
+      };
+    return { verdict };
   }
   if (verdict.kind !== 'pass') return { verdict };
   const ran = testsRan(narrowed.kind, narrowed.log);

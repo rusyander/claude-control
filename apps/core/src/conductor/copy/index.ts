@@ -19,10 +19,17 @@ export {
   type ConfiguredInstall,
 } from './install-plan.ts';
 export {
+  gateBaseOf,
+  installDue,
+  installPending,
   journaledSetup,
   pinnedBaseOf,
+  pinnedTargetOf,
   reviewBaseOf,
+  stepEditsCopy,
+  SUCCESSOR_RELAID_SIGNAL,
   unitCopyOf,
+  unitEdited,
   unitRepoOf,
 } from './journal-view.ts';
 export { copyDirFor, worktreeDirName } from './location.ts';

@@ -4,6 +4,7 @@ import type { ProjectTestEnvironment } from '@agentdeck/contracts';
 import { Stack } from '@shared/ui/stack';
 import { Badge } from '@shared/ui/badge';
 import { Button } from '@shared/ui/button';
+import { FieldAction } from '@shared/ui/field-action';
 import { Icon } from '@shared/ui/icon';
 import { Typography } from '@shared/ui/typography';
 import { TextField } from '@shared/ui/text-field';
@@ -232,7 +233,7 @@ export function TestSettingsEnvironments({ board, onError }: TestSettingsSection
             />
           </div>
         </Stack>
-        <Stack direction="row" gap="var(--spacing-xs)" align="end" wrap>
+        <Stack direction="row" gap="var(--spacing-xs)" align="start" wrap>
           <div className={styles.halfField}>
             <TextField
               label={t('tests.settings.env.start')}
@@ -243,25 +244,27 @@ export function TestSettingsEnvironments({ board, onError }: TestSettingsSection
               isMono
             />
           </div>
-          <Button
-            variant="primary"
-            isLoading={isBusy}
-            disabled={draft.title.trim().length === 0}
-            onClick={() => void save()}
-          >
-            {editing ? t('tests.settings.save') : t('tests.settings.add')}
-          </Button>
-          {editing && (
+          <FieldAction>
             <Button
-              variant="ghost"
-              onClick={() => {
-                setDraft(EMPTY);
-                setEditing('');
-              }}
+              variant="primary"
+              isLoading={isBusy}
+              disabled={draft.title.trim().length === 0}
+              onClick={() => void save()}
             >
-              {t('tests.settings.cancel')}
+              {editing ? t('tests.settings.save') : t('tests.settings.add')}
             </Button>
-          )}
+            {editing && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setDraft(EMPTY);
+                  setEditing('');
+                }}
+              >
+                {t('tests.settings.cancel')}
+              </Button>
+            )}
+          </FieldAction>
         </Stack>
       </Stack>
 

@@ -233,7 +233,7 @@ describe('маршруты картинок: своя сеть, свои заг�
       const created = await app.inject({
         method: 'POST',
         url: '/api/media/decks/block',
-        payload: { chatId: 'chat-1', prompt: 'итоги', block, model: 'claude-opus-5' },
+        payload: { chatId: 'chat-1', prompt: 'итоги', block, model: 'claude-opus-5-5' },
       });
       expect(created.statusCode).toBe(200);
       return created.json() as { id: string; formats: string[] };
@@ -259,7 +259,7 @@ describe('маршруты картинок: своя сеть, свои заг�
       const created = await app.inject({
         method: 'POST',
         url: '/api/media/images/block',
-        payload: { chatId: 'c', prompt: 'схема', block: SVG, model: 'claude-opus-5' },
+        payload: { chatId: 'c', prompt: 'схема', block: SVG, model: 'claude-opus-5-5' },
       });
       expect(created.statusCode).toBe(200);
       const { id, name } = created.json() as { id: string; name: string };

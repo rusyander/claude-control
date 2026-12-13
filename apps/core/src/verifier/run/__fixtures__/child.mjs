@@ -20,6 +20,7 @@ if (mode === 'env') {
       tmp: tmpdir(),
       leak: process.env.AGENTDECK_RUN_TEST_LEAK ?? null,
       pinned: process.env.PINNED_BY_PROFILE ?? null,
+      ciStep: process.env.AGENTDECK_CI_STEP ?? null,
     })}\n`,
   );
   process.exit(Number(arg ?? '0'));

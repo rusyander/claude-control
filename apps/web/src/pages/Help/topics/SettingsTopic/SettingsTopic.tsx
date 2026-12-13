@@ -82,6 +82,7 @@ export function SettingsTopic() {
             { title: tr('cardCreds'), text: tr('cardCredsText') },
             { title: tr('cardEditor'), text: tr('cardEditorText') },
             { title: tr('cardInstallApp'), text: tr('cardInstallAppText') },
+            { title: tr('cardWorkVolume'), text: tr('cardWorkVolumeText') },
           ]}
         />
       </HelpSection>

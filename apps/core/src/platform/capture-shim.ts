@@ -5,7 +5,7 @@ import { currentOs, type OsKind } from './os-kind.ts';
 import { ensureTokenFile, readToken, type TokenFileOutcome } from './token-file.ts';
 
 /**
- * Сторона ядра у прокладки захвата (`capture-preload.cjs`, 03 §Process capture, G22): путь к
+ * Сторона ядра у прокладки захвата (`capture-preload.cjs`, 03b §Process capture, G22): путь к
  * файлу прокладки, имена её переменных и файл доступа захвата в доме ядра (G5). Прокладка — CJS
  * без зависимостей и импортов ядра (она исполняется в чужих процессах node), поэтому имена здесь
  * повторены, а тест сверяет их с экспортом самой прокладки — расхождение краснит, а не молчит.

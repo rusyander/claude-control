@@ -7,7 +7,9 @@
  * Простой ESM без зависимостей и без сборки: его грузят и vitest ядра (типы — `index.d.mts`),
  * и голый `node tools/qa/*.mjs`.
  */
-export { closedPortUrl, FORBIDDEN_SEGMENT, RESERVED_PORTS, startStubForge } from './server.mjs';
+export { closedPortUrl } from './closed-port.mjs';
+export { FORBIDDEN_SEGMENT, RESERVED_PORTS, startStubForge } from './server.mjs';
 export { GRAPHQL_FORBIDDEN } from './github-graphql.mjs';
 export { REVIEW_THREAD_BODIES, SCENARIO_NAMES } from './scenarios.mjs';
 export { DEFAULT_PROJECT, DEFAULT_USERS, mrBodyHash, sha256, stubAccess } from './state.mjs';
+export { DEFAULT_UPLOADS, RICH_GITLAB_MARKDOWN, UPLOAD_HEX } from './gitlab-ticket.mjs';

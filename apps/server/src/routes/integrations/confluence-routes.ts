@@ -30,8 +30,8 @@ export function registerIntegrationConfluenceRoutes(
   app: FastifyInstance,
   deps: IntegrationsDeps,
 ): void {
-  app.get('/api/integrations/confluence/spaces', (_request, reply) =>
-    guard(reply, () => listSpaces(confluenceAccess(deps))),
+  app.get('/api/integrations/confluence/spaces', (request, reply) =>
+    guard(reply, () => listSpaces(confluenceAccess(deps, request))),
   );
 
   app.get<{ Querystring: { q?: string; limit?: string } }>(
@@ -39,7 +39,7 @@ export function registerIntegrationConfluenceRoutes(
     (request, reply) =>
       guard(reply, () =>
         searchPages(
-          confluenceAccess(deps),
+          confluenceAccess(deps, request),
           requireString(
             request.query.q,
             'q',
@@ -53,7 +53,7 @@ export function registerIntegrationConfluenceRoutes(
   );
 
   app.get<{ Params: { id: string } }>('/api/integrations/confluence/page/:id', (request, reply) =>
-    guard(reply, () => readPage(confluenceAccess(deps), request.params.id)),
+    guard(reply, () => readPage(confluenceAccess(deps, request), request.params.id)),
   );
 
   app.post<{ Body: unknown }>('/api/integrations/confluence/page', (request, reply) =>
@@ -64,7 +64,7 @@ export function registerIntegrationConfluenceRoutes(
         body?: unknown;
         parentId?: unknown;
       } | null;
-      return createPage(confluenceAccess(deps), {
+      return createPage(confluenceAccess(deps, request), {
         spaceKey: requireString(
           body?.spaceKey,
           'spaceKey',
@@ -95,7 +95,7 @@ export function registerIntegrationConfluenceRoutes(
     (request, reply) =>
       guard(reply, () => {
         const body = request.body as { title?: unknown; body?: unknown } | null;
-        return updatePage(confluenceAccess(deps), request.params.id, {
+        return updatePage(confluenceAccess(deps, request), request.params.id, {
           title: optionalString(body?.title),
           body: textToStorage(
             requireString(

@@ -22,8 +22,16 @@ export function sha256OfText(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-/** Маска по всем строкам данных (ключи объекта — имена полей схемы, их не трогаем). */
-export function maskData(data: unknown, mask: MaskFn): { data: unknown; count: number } {
+/**
+ * Маска по всем строкам данных (ключи объекта — имена полей схемы, их не трогаем).
+ * `keep` — поля-ключи свёртки вида (`JOURNAL_KEY_FIELDS`): строка в поле ВЕРХНЕГО уровня, чьё значение
+ * ровно названного вида, остаётся как есть и в счёт не идёт; всё прочее — как всегда.
+ */
+export function maskData(
+  data: unknown,
+  mask: MaskFn,
+  keep?: Readonly<Record<string, RegExp>>,
+): { data: unknown; count: number } {
   let count = 0;
   const walk = (value: unknown): unknown => {
     if (typeof value === 'string') {
@@ -39,7 +47,16 @@ export function maskData(data: unknown, mask: MaskFn): { data: unknown; count: n
     }
     return value;
   };
-  return { data: walk(data), count };
+  const out =
+    keep && data && typeof data === 'object' && !Array.isArray(data)
+      ? Object.fromEntries(
+          Object.entries(data as Record<string, unknown>).map(([k, v]) => [
+            k,
+            typeof v === 'string' && keep[k]?.test(v) ? v : walk(v),
+          ]),
+        )
+      : walk(data);
+  return { data: out, count };
 }
 
 /** Данные вида по строгой схеме версии; ответ — список проблем (пусто — годится). */

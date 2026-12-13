@@ -54,6 +54,8 @@ export function stepWindows(
       decisions: economy.windows(routeId),
       // Начатая задача (P169): годные маршруты — не уход, а только варианты клика человека.
       offers: tier.ok ? [] : [...(tier.offers ?? [])],
+      // P214: шаг идёт ступенью ниже — длинное окно на 99 % его не держит.
+      ...(tier.ok && tier.stepDown ? { steppedDown: true } : {}),
     };
   }
   return out;

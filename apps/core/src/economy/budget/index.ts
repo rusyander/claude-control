@@ -1,5 +1,7 @@
 export {
   LEARNED_BUDGET_FACTOR,
+  LEARNED_BUDGET_MIN_RUNS,
+  learnedForBudget,
   budgetState,
   decideBudget,
   spentTokens,

@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { mirroredHolder } from '@agentdeck/contracts/copy-location';
 import { AppStore } from '../../../lib/app-store/app-store.ts';
+import { createWorkVolumeView, setWorkVolumeView } from '../../work-volume/work-volume.ts';
 import { checkIntegration } from '../check.ts';
 import { dropLink, linkForCwd, readLinks, writeLink } from '../links.ts';
 import { readHealth, saveHealth } from '../health.ts';
@@ -176,6 +178,30 @@ describe('domains/integrations/links: привязка проекта', () => {
     expect(linkForCwd(store, worktree)?.link.jiraIssueKey).toBe('PRJ-1');
     expect(linkForCwd(store, join(project, 'apps', 'web'))?.link.jiraIssueKey).toBe('PRJ-1');
   });
+
+  // Рабочий том есть только в Windows (17.11.2026): раскладка — пути Windows.
+  it.runIf(process.platform === 'win32')(
+    'копия ветки на рабочем томе — тот же проект; без корня тома тот же путь — чужой',
+    async () => {
+      writeLink(store, project, undefined, { jiraIssueKey: 'PRJ-1' });
+      // Корень тома — на другой букве, чем проект: temp сессии сам бывает на V: (тот же диск — без зеркала).
+      const otherLetter = project.slice(0, 1).toUpperCase() === 'V' ? 'W' : 'V';
+      const volumeRoot = `${otherLetter}:\\wt`;
+      const onVolume = join(mirroredHolder(project, volumeRoot) as string, 'feature-x');
+      expect(linkForCwd(store, onVolume)).toBeUndefined();
+      const view = createWorkVolumeView({
+        readSection: async () => ({ enabled: false, root: volumeRoot }),
+      });
+      await view.ready();
+      setWorkVolumeView(view);
+      try {
+        expect(linkForCwd(store, onVolume)?.link.jiraIssueKey).toBe('PRJ-1');
+        expect(linkForCwd(store, join(onVolume, 'apps', 'web'))?.link.jiraIssueKey).toBe('PRJ-1');
+      } finally {
+        setWorkVolumeView(undefined);
+      }
+    },
+  );
 
   it('чужой каталог не подхватывает чужую привязку', () => {
     writeLink(store, project, undefined, { jiraIssueKey: 'PRJ-1' });

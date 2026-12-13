@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import * as lib from '../src/index.ts';
+
+type ArchiveFn = (ledger: lib.Ledger, accountId: string) => lib.Ledger;
+
+const accounts: lib.Account[] = [
+  { id: 'a', name: 'Cash', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'b', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+  { id: 'c', name: 'Old', kind: 'savings', currency: 'EUR', archived: false },
+];
+
+function withMoney(): lib.Ledger {
+  const ids = lib.createIdSource('tx');
+  return lib.postTransfer(
+    lib.emptyLedger(accounts),
+    { from: 'a', to: 'b', amount: lib.money(500, 'EUR'), bookedOn: '2026-03-01', memo: '' },
+    () => ids.next(),
+  );
+}
+
+const archiveAccount = (lib as unknown as { archiveAccount?: ArchiveFn }).archiveAccount;
+
+function failure(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof lib.LedgerError ? error.code : `not a LedgerError: ${String(error)}`;
+  }
+  return 'no error';
+}
+
+describe('archiveAccount in core-lib', () => {
+  it('is exported from the package entry point', () => {
+    expect(typeof archiveAccount).toBe('function');
+  });
+
+  it('archives a zero-balance account without touching the old ledger', () => {
+    const before = withMoney();
+    const after = (archiveAccount as ArchiveFn)(before, 'c');
+    expect(after.accounts.get('c')?.archived).toBe(true);
+    expect(before.accounts.get('c')?.archived).toBe(false);
+    expect(after.entries).toEqual(before.entries);
+  });
+
+  it('a balance that returned to zero can be archived too', () => {
+    const ids = lib.createIdSource('tx');
+    const back = lib.postTransfer(
+      withMoney(),
+      { from: 'b', to: 'a', amount: lib.money(500, 'EUR'), bookedOn: '2026-03-02', memo: '' },
+      () => ids.next(),
+    );
+    expect((archiveAccount as ArchiveFn)(back, 'b').accounts.get('b')?.archived).toBe(true);
+  });
+
+  it('refuses a non-zero balance, either sign, with account-not-empty', () => {
+    expect(failure(() => (archiveAccount as ArchiveFn)(withMoney(), 'a'))).toBe('account-not-empty');
+    expect(failure(() => (archiveAccount as ArchiveFn)(withMoney(), 'b'))).toBe('account-not-empty');
+  });
+
+  it('refuses an unknown account with unknown-account', () => {
+    expect(failure(() => (archiveAccount as ArchiveFn)(withMoney(), 'zz'))).toBe('unknown-account');
+  });
+});

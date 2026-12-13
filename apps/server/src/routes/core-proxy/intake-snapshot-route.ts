@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { ConnectionRef } from '@agentdeck/contracts/integration-connections';
 import { trackerSnapshot } from '../../domains/core-intake/tracker-snapshot.ts';
 import type { AtlassianAccess } from '../../domains/integrations/atlassian/client.ts';
 import { guard, requireString } from '../integrations/shared.ts';
@@ -15,25 +16,44 @@ import { guard, requireString } from '../integrations/shared.ts';
 export const TRACKER_SNAPSHOT_ROUTE = '/api/core-intake/tracker-snapshot';
 
 export interface IntakeSnapshotRouteDeps {
-  /** Доступ к Jira из настроек и сохранённого ключа; не подключена — бросает отказ интеграции. */
-  access: () => AtlassianAccess;
+  /**
+   * Доступ к Jira выбранного подключения (P207) из настроек и его ключа; не подключено или названо
+   * и пропало — бросает отказ интеграции, соседний сайт не подставляется.
+   */
+  access: (ref: ConnectionRef) => AtlassianAccess;
   now?: () => number;
+}
+
+/**
+ * Какое подключение читать: `connection` — названо формой запуска, `url` — вставленная ссылка на
+ * задачу (её хост сам называет сайт). Ни того ни другого — первое подключённое, как раньше.
+ */
+function refOf(query: { connection?: unknown; url?: unknown }): ConnectionRef {
+  const explicit = typeof query.connection === 'string' ? query.connection.trim() : '';
+  const url = typeof query.url === 'string' && /^https?:\/\//i.test(query.url) ? query.url : '';
+  return { ...(explicit ? { explicit } : {}), ...(url ? { url } : {}) };
 }
 
 export function registerIntakeSnapshotRoute(
   app: FastifyInstance,
   deps: IntakeSnapshotRouteDeps,
 ): void {
-  app.get<{ Querystring: { key?: string } }>(TRACKER_SNAPSHOT_ROUTE, (request, reply) =>
-    guard(reply, () => {
-      const key = requireString(
-        request.query.key,
-        'key',
-        'нужен ключ задачи трекера',
-        'request-tracker-key-missing',
-        { field: 'key' },
-      );
-      return trackerSnapshot(deps.access(), key, deps.now ? { now: deps.now } : {});
-    }),
+  app.get<{ Querystring: { key?: string; connection?: string; url?: string } }>(
+    TRACKER_SNAPSHOT_ROUTE,
+    (request, reply) =>
+      guard(reply, () => {
+        const key = requireString(
+          request.query.key,
+          'key',
+          'нужен ключ задачи трекера',
+          'request-tracker-key-missing',
+          { field: 'key' },
+        );
+        return trackerSnapshot(
+          deps.access(refOf(request.query)),
+          key,
+          deps.now ? { now: deps.now } : {},
+        );
+      }),
   );
 }

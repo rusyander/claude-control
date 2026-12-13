@@ -16,7 +16,7 @@ import { REVIEW_LINK_PRESET } from '@agentdeck/contracts/core/review-link';
 import { ANSWER_REVIEWERS_PRESET } from '../estimate/estimate.ts';
 import { CHAT_PRESET } from '../estimate/placement.ts';
 import { mergedRelated } from '../inbox/related.ts';
-import { GROUP_MIXED_PROBLEM } from '../intake/group.ts';
+import { GROUP_MIXED_PROBLEM, groupIdOf } from '../intake/group.ts';
 import { isPresetId } from '../scenario/presets.ts';
 import type { BoardFile } from './store.types.ts';
 
@@ -24,7 +24,9 @@ import type { BoardFile } from './store.types.ts';
  * Ходы человека на доске (этап 12, P152): колонка стадии — факт журнала, её руками не двигают.
  * Человек решает только то, что до задачи: входящие → очередь или «в работу» (голова очереди),
  * отклонить, вернуть из отклонённых, порядок очереди (= приоритет) и входящих, объединить записи
- * «Входящих» в одну (`merge`, D26 — только этим ходом, сам ядро не сливает никогда). Карточка задачи
+ * «Входящих» в одну (`merge`, D26 — только этим ходом, сам ядро не сливает никогда) и связать записи
+ * общей группой (`group`, P231: записи остаются отдельными, их задачи несут один `groupId`; `ungroup`
+ * снимает). Карточка задачи
  * ходов доски не имеет: перехват, возврат, доработка, остановка и отмена — команды задачи.
  * Ход вне списка — отказ 409 со списком разрешённых, а не тихое «ничего».
  */
@@ -38,8 +40,8 @@ export type MoveRefusal = {
 
 const ALLOWED: Record<BoardEntryState, readonly BoardMoveTo[]> = {
   // `merge` — только во «Входящих» (D26, P186): запись в очереди человек уже ставил тем снимком.
-  inbox: ['queue', 'work', 'rejected', 'inbox', 'set-preset', 'merge'],
-  queued: ['queue', 'work', 'inbox', 'rejected', 'set-preset'],
+  inbox: ['queue', 'work', 'rejected', 'inbox', 'set-preset', 'merge', 'group', 'ungroup'],
+  queued: ['queue', 'work', 'inbox', 'rejected', 'set-preset', 'group', 'ungroup'],
   rejected: ['restore'],
   // Старт начат или задача есть: дальше ведёт журнал задачи, не доска.
   starting: [],
@@ -47,8 +49,9 @@ const ALLOWED: Record<BoardEntryState, readonly BoardMoveTo[]> = {
 };
 
 /** Разрешённые ходы записи сейчас — тот же список, что видит панель на карточке. */
-export function allowedMoves(entry: Pick<BoardEntry, 'state'>): BoardMoveTo[] {
-  return [...ALLOWED[entry.state]];
+export function allowedMoves(entry: Pick<BoardEntry, 'state' | 'group'>): BoardMoveTo[] {
+  // «Убрать из группы» есть только у записи, которая в группе: иначе ход ничего бы не значил.
+  return ALLOWED[entry.state].filter((to) => to !== 'ungroup' || entry.group !== undefined);
 }
 
 /** В какое состояние ведёт ход: `work` — та же очередь, только голова. */
@@ -245,6 +248,11 @@ export function applyMove(
     return { ok: true };
   }
   if (move.to === 'merge') return applyMerge(file, entry, move.entryIds ?? [], refuse);
+  if (move.to === 'group') return applyGroup(file, entry, move.entryIds ?? [], move.cmdId, refuse);
+  if (move.to === 'ungroup') {
+    delete entry.group;
+    return { ok: true };
+  }
   const state = targetOf(move.to);
   const rank = rankIn(file.entries, state, entry.entryId, placeOf(move));
   if (typeof rank !== 'number') return refuse(rank.refused);
@@ -263,6 +271,56 @@ export function applyMove(
 }
 
 type Refuse = (reason: string) => { ok: false } & MoveRefusal;
+
+/** Запись уже сама группа (среди источников есть пункты группы): второй группой её не накрыть. */
+function isGroupEntry(entry: BoardEntry): boolean {
+  if (entry.launch.kind !== 'fields') return false;
+  const { source, sources } = entry.launch.fields;
+  return [source, ...(Array.isArray(sources) ? sources : [])].some(isGroupItem);
+}
+
+/**
+ * Ход человека `group` (P231): `target` и записи `ids` получают один `group`; записи остаются
+ * отдельными, каждая стартует свою задачу с общим `groupId`. Номер группы — уже имеющийся у `target`,
+ * иначе новый от ключа хода. Только записи «Входящих» и очереди, не пункты группы и не записи другой
+ * группы (сначала `ungroup`: тихо перенести запись из группы в группу значило бы обрубить ту, где её ждут).
+ */
+function applyGroup(
+  file: BoardFile,
+  target: BoardEntry,
+  ids: readonly string[],
+  cmdId: string,
+  refuse: Refuse,
+): { ok: true } | ({ ok: false } & MoveRefusal) {
+  if (ids.length === 0) return refuse('group names no entries to join');
+  const id = target.group ?? groupIdOf(cmdId);
+  const joined: BoardEntry[] = [target];
+  for (const other of ids) {
+    const one = file.entries.find((e) => e.entryId === other);
+    if (!one)
+      return {
+        ok: false,
+        status: 404,
+        code: 'unknown-card',
+        allowed: allowedMoves(target),
+        reason: `no board entry ${other}`,
+      };
+    joined.push(one);
+  }
+  for (const entry of joined) {
+    const what = `entry ${entry.entryId} (${entry.source.key ?? entry.source.kind})`;
+    if (entry.state !== 'inbox' && entry.state !== 'queued')
+      return refuse(`${what} is ${entry.state}: only inbox and queued entries group`);
+    if (isGroupEntry(entry))
+      return refuse(`${what} is already a group of items; it cannot join another group`);
+    if (entry.preset === ANSWER_REVIEWERS_PRESET)
+      return refuse(`${what} answers reviewers; it starts by itself and does not group`);
+    if (entry.group !== undefined && entry.group !== id)
+      return refuse(`${what} is in another group; ungroup it first`);
+  }
+  for (const entry of joined) entry.group = id;
+  return { ok: true };
+}
 
 /** Снимки тикетов в полях запуска записи (`source` или `sources`); не тикетная запись — причина. */
 function ticketSourcesOf(entry: BoardEntry): IntakeSource[] | { refused: string } {
@@ -329,6 +387,11 @@ function applyMerge(
     if (one.state !== 'inbox')
       return refuse(
         `entry ${id} (${one.source.key ?? one.source.kind}) is ${one.state}: only inbox entries merge`,
+      );
+    // Сложенная запись уходит: её группа осталась бы без неё, а группа цели — без её задач.
+    if (one.group !== undefined && one.group !== target.group)
+      return refuse(
+        `entry ${id} (${one.source.key ?? one.source.kind}) is in another group; ungroup it first`,
       );
     folded.push(one);
   }

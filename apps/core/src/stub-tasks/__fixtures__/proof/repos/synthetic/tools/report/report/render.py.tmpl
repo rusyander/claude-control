@@ -1,0 +1,36 @@
+"""Plain-text rendering of the totals."""
+
+from __future__ import annotations
+
+from typing import Sequence
+
+from report.aggregate import AccountTotals
+
+SYMBOLS = {"EUR": "€", "USD": "$", "RUB": "₽", "GBP": "£"}
+
+
+def format_minor(minor: int, currency: str) -> str:
+    """``-1234, 'EUR'`` → ``-€12.34`` (same output as core-lib ``formatAmount``)."""
+    sign = "-" if minor < 0 else ""
+    whole, fraction = divmod(abs(minor), 100)
+    return f"{sign}{SYMBOLS.get(currency, currency + ' ')}{whole}.{fraction:02d}"
+
+
+# TODO(proof:report-csv-output): add a CSV renderer next to the text one.
+def render_text(rows: Sequence[AccountTotals], title: str) -> str:
+    header = ("Account", "In", "Out", "Net")
+    body = [
+        (
+            r.account_id,
+            format_minor(r.inflow, r.currency),
+            format_minor(r.outflow, r.currency),
+            format_minor(r.net, r.currency),
+        )
+        for r in rows
+    ]
+    widths = [max(len(line[col]) for line in [header, *body]) for col in range(len(header))]
+    lines = [title, ""]
+    for line in [header, *body]:
+        cells = [line[0].ljust(widths[0])] + [cell.rjust(w) for cell, w in zip(line[1:], widths[1:])]
+        lines.append("  ".join(cells).rstrip())
+    return "\n".join(lines)

@@ -14,6 +14,8 @@
 //     renames  a name the diff removed (env var, route, snake/kebab key) that no changed file still has,
 //              yet the repo still references at head — CI, helm, docs, .env included
 //     knobs    env vars the added lines read: code default vs chart / .env / compose, `| default` eating 0
+//     history  a removed line whose oldest `git log -S` commit is a fix/security/revert (pass 7); a line the diff
+//              re-adds anywhere counts as moved; lines past the cap or time budget print as unchecked
 //     mutants  a mustfail --mutants plan over changed guard lines (negate, boundary, early return, n±1);
 //              [--test <name that must fail>] [--cmd "<test cmd>"]; run on a scratch clone, never the reviewed tree
 //     lint     real analyzers, rows ONLY for head-side added lines: semgrep (registry rulesets cached under
@@ -24,7 +26,7 @@
 //              [--semgrep-config a.yaml,b.yaml (local rules instead of the registry)] [--cap 15 per file]
 //              [--style (keep formatter/style codes: ruff E501/I/UP/W/D…, staticcheck ST*; skipped and counted by default)]
 //              Tool trouble is a `# <tool>: …` header line, never a non-zero exit. eslint/tsc stay with the project gates.
-//     all      sweep + guards + renames + knobs + lint (--no-lint drops it)
+//     all      sweep + guards + renames + knobs + history + lint (--no-lint drops it)
 import { spawn, spawnSync } from 'node:child_process';
 import {
   readFileSync,
@@ -333,6 +335,61 @@ export function renames(repo, head, d, max = 300) {
     );
   }
   return out;
+}
+
+const HISTORY_PROSE = /\.(?:mdx?|txt|rst)$/i;
+const HISTORY_COMMENT = /^(?:\/\/|\/\*|\*|#|--|<!--|"""|''')/;
+// Russian alternatives match commit subjects written in Russian, not agent text.
+const FIX_SUBJECT =
+  /\b(?:bug|hot)?fix(?:e[sd])?\b|\bsecurity\b|\brevert|\bcve\b|исправ|почин|уязвим/i;
+
+/**
+ * Pass 7, mechanically: a removed line that a fix commit added. No lane ran `git log -S` by hand, each named it unwalked.
+ * A line that reappears anywhere in the diff was moved. Lines past the cap or the budget are printed as unchecked, never dropped silently.
+ */
+export function history(repo, base, d, { max = 300, budgetMs = 20000 } = {}) {
+  const added = new Set(d.added.map((l) => l.text.trim()));
+  const seen = new Set();
+  const lines = d.removed.filter((l) => {
+    const text = l.text.trim();
+    const key = `${l.file}\0${text}`;
+    if (
+      text.length < 16 ||
+      TESTISH.test(l.file) ||
+      HISTORY_PROSE.test(l.file) ||
+      HISTORY_COMMENT.test(text) ||
+      added.has(text) ||
+      seen.has(key)
+    )
+      return false;
+    seen.add(key);
+    return true;
+  });
+  const groups = new Map();
+  const started = Date.now();
+  let walked = 0;
+  for (const l of lines.slice(0, max)) {
+    if (Date.now() - started > budgetMs) break;
+    walked++;
+    const text = l.text.trim();
+    const oldest = git(repo, 'log', base, '--format=%h %s', `-S${text}`, '--', l.file)
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .at(-1);
+    if (!oldest || !FIX_SUBJECT.test(oldest.replace(/^\S+ /, ''))) continue;
+    const key = `${l.file}\0${oldest}`;
+    groups.set(key, [...(groups.get(key) ?? []), l]);
+  }
+  const rows = [...groups].map(
+    ([key, ls]) =>
+      `${ls[0].file}:${ls.map((x) => x.line).join(',')} \`${ls[0].text.trim().slice(0, 100)}\`${ls.length > 1 ? ` +${ls.length - 1} more` : ''} — added by ${key.split('\0')[1]}`,
+  );
+  if (walked < lines.length)
+    rows.push(
+      `(${lines.length - walked} of ${lines.length} removed lines unchecked: over the budget of ${max} lines or ${Math.round(budgetMs / 1000)} s — \`git log -S\` by hand on the ones that matter)`,
+    );
+  return rows;
 }
 
 const KNOB_READ = [
@@ -1250,7 +1307,7 @@ async function main() {
   const o = args(rest);
   if (!cmd || !o.base) {
     console.error(
-      'usage: review-sweep.mjs sweep|guards|renames|knobs|mutants|lint|all --base <sha> [--head <sha>] [--repo dir] [--paths a,b|@file] [--test <name>] [--cmd "<test cmd>"] [--cap N (0 = all)] [--out file]\n' +
+      'usage: review-sweep.mjs sweep|guards|renames|knobs|history|mutants|lint|all --base <sha> [--head <sha>] [--repo dir] [--paths a,b|@file] [--test <name>] [--cmd "<test cmd>"] [--cap N (0 = all)] [--out file]\n' +
         '  lint/all: [--timeout 120] [--tools semgrep,vet,staticcheck,ruff] [--no-install] [--semgrep-config a.yaml] [--style] [--no-lint (all only)]',
     );
     return 2;
@@ -1332,6 +1389,7 @@ async function main() {
   if (cmd === 'guards' || cmd === 'all') add('guards', guards(repo, o.base, head, [...d.files]));
   if (cmd === 'renames' || cmd === 'all') add('renames', renames(repo, head, d));
   if (cmd === 'knobs' || cmd === 'all') add('knobs', knobs(repo, head, d));
+  if (cmd === 'history' || cmd === 'all') add('history', history(repo, o.base, d));
   if (cmd === 'lint' || (cmd === 'all' && !o['no-lint'])) {
     const drift = checkoutDrift(repo, head, [...addedIndex(d).keys()]);
     if (drift.length && cmd === 'lint') {

@@ -127,8 +127,8 @@ describe('каталог: чем можно вести разговор', () => 
     // Поле вида ищется по нескольким именам, и у части шлюзов там лежит совсем
     // другое. Считать такую строку объявлением значило бы спрятать от человека
     // рабочую модель.
-    expect(catalogChatModels([{ id: 'gpt-4o', kind: 'model' }]).map((m) => m.id)).toEqual([
-      'gpt-4o',
+    expect(catalogChatModels([{ id: 'gpt-6.1-sol', kind: 'model' }]).map((m) => m.id)).toEqual([
+      'gpt-6.1-sol',
     ]);
   });
 
@@ -260,17 +260,17 @@ describe('выбор модели одного прогона', () => {
 
   it('полное имя ступени переводится строкой карты своего семейства', () => {
     // Ступень разделения уезжает развёрнутым именем, а карту человек пишет
-    // семейством — строка «opus» обязана сработать и для `claude-opus-5`.
-    expect(chooseRunModel(rules, 'claude-opus-5')).toEqual({
+    // семейством — строка «opus» обязана сработать и для `claude-opus-5-5`.
+    expect(chooseRunModel(rules, 'claude-opus-5-5')).toEqual({
       model: 'company-large',
-      asked: 'claude-opus-5',
+      asked: 'claude-opus-5-5',
       source: 'mapped',
       replaced: true,
     });
     // Точное имя каталога сильнее догадки по семейству, а слово семейства в
     // чужом имени семейством Claude не считается.
-    const catalogued = { ...rules, catalog: [...rules.catalog, 'claude-opus-5'] };
-    expect(chooseRunModel(catalogued, 'claude-opus-5')).toMatchObject({ source: 'asked' });
+    const catalogued = { ...rules, catalog: [...rules.catalog, 'claude-opus-5-5'] };
+    expect(chooseRunModel(catalogued, 'claude-opus-5-5')).toMatchObject({ source: 'asked' });
     expect(chooseRunModel(rules, 'magnum-opus-7')).toMatchObject({ source: 'default' });
   });
 

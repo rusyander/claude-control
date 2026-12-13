@@ -31,21 +31,47 @@ export interface LoginLostDeps {
   loginState?: (adapter: string, routeId: string) => Promise<LoginState>;
   raise(r: HumanPointRaise): { kind: string; askId?: string };
   note?(event: string, data: Record<string, unknown>): void;
+  /**
+   * Суд вариантов на входе суда шага (`offerJudgeOf`): `pool` — маршруты, из которых суд шага
+   * выбирает (маршруты шага под контуром P118, реестр, CLI первого ревьюера, роли этапа 18) —
+   * маршрут вне него клик бы не взял, шаг кончился бы `no-route`; `keep` — пол ревьюера над самим
+   * кликом (этап 18). Нет порта — набор задачи как есть, годно всё.
+   */
+  judge?: () => LoginOfferJudge;
+}
+
+export interface LoginOfferJudge {
+  pool: readonly AllowedRoute[];
+  keep: (offer: string) => boolean;
 }
 
 /**
- * Варианты перевода: годные маршруты набора, кроме потерявшего вход (тот же отбор, что у окна).
- * Потерян вход CLI — отпадают только маршруты входа этого CLI; его ключ API или локальный маршрут
- * входа не ждут, и модель, которую несёт только такой маршрут, — вариант `model:` (ревью этапа 12).
+ * Варианты перевода: маршруты, из которых суд шага выбирает, кроме потерявшего вход. Потерян вход
+ * CLI — отпадают только маршруты входа этого CLI; его ключ API или локальный маршрут входа не ждут,
+ * и модель, которую несёт только такой маршрут, — вариант `model:` (ревью этапа 12).
  */
-function loginOffers(task: LiveTask, adapter: string, routeId: string): string[] {
-  const routes = allowedRoutesOf(task.state) as readonly AllowedRoute[];
-  const planned = routes.find((r) => r.route.id === routeId && r.adapter === adapter);
+function loginOffers(
+  task: LiveTask,
+  adapter: string,
+  routeId: string,
+  judge?: LoginOfferJudge,
+): string[] {
+  const routes = judge?.pool ?? (allowedRoutesOf(task.state) as readonly AllowedRoute[]);
+  const mine = (r: AllowedRoute): boolean => r.route.id === routeId && r.adapter === adapter;
+  // Плановый — маршрут сессии; вне пула (набор сменился) он берётся из набора задачи: от него
+  // нужны только CLI и шаблон модели.
+  const planned =
+    routes.find(mine) ?? (allowedRoutesOf(task.state) as readonly AllowedRoute[]).find(mine);
   if (!planned) return [];
   const usable = routes.filter(
     (r) => r !== planned && !(r.adapter === adapter && r.route.kind === 'cli-login'),
   );
-  return offersOf({ paidOnRefusal: task.state.created?.paidOnRefusal }, planned, usable);
+  return offersOf(
+    { paidOnRefusal: task.state.created?.paidOnRefusal },
+    planned,
+    usable,
+    judge?.keep,
+  );
 }
 
 /**
@@ -80,7 +106,7 @@ export async function settleLoginLost(
     data: { routeId, stepId: input.stepId },
   });
   const lang = askLangOf(task.state);
-  const offers = loginOffers(task, session.adapter, routeId);
+  const offers = loginOffers(task, session.adapter, routeId, deps.judge?.());
   deps.raise({
     source: 'login',
     stepId: input.stepId,

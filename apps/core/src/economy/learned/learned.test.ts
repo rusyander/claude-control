@@ -17,6 +17,7 @@ import { decideTier } from '../tier.ts';
 import { tierDecisionBody } from '../records.ts';
 import type { AllowedRoute } from '../tier.types.ts';
 import {
+  LEARNED_CACHE_VERSION,
   learnFrom,
   learnedCachePath,
   learnedPathsFor,
@@ -186,6 +187,59 @@ describe('G7 learned: from finished journals in a throwaway core home', () => {
     task.close();
   });
 
+  it('F-315: a pin cleared afterwards (the last row of the level is null) leaves the step in the learning, a standing one does not', async () => {
+    const { task, taskId } = await openFresh(tempDir('learned-'));
+    const cleared = step(task, { outcome: 'done', tokens: 11 });
+    const standing = step(task, { outcome: 'done', tokens: 22 });
+    const row = (unitId: string, value: string | null) =>
+      task.append({
+        kind: 'override.set',
+        actor: 'human:panel',
+        data: {
+          cmdId: newId(),
+          scope: 'unit',
+          scopeId: unitId,
+          field: 'model',
+          value,
+          timing: 'safe-point',
+        },
+      });
+    row(cleared.unitId, 'model-a');
+    row(cleared.unitId, null);
+    row(standing.unitId, 'model-a');
+    task.append({ kind: 'task.ended', actor: 'core', data: { outcome: 'done' } });
+    const samples = samplesOfJournal(taskId, readJournalLines(task.dir, taskId).lines);
+    expect(samples?.steps.map((s) => s.tokens)).toEqual([11]);
+    task.close();
+  });
+
+  it.each([
+    ['defaultAdapter', 1],
+    ['adapter', 0],
+  ] as const)(
+    'an override.set row of field %s on the task leaves %i steps to learn from (F-58)',
+    async (field, learned) => {
+      const { task, taskId } = await openFresh(tempDir('learned-'));
+      step(task, { outcome: 'done', tokens: 5 });
+      task.append({
+        kind: 'override.set',
+        actor: 'human:panel',
+        data: {
+          cmdId: newId(),
+          scope: 'task',
+          scopeId: taskId,
+          field,
+          value: 'claude',
+          timing: 'now',
+        },
+      });
+      task.append({ kind: 'task.ended', actor: 'core', data: { outcome: 'done' } });
+      const samples = samplesOfJournal(taskId, readJournalLines(task.dir, taskId).lines);
+      expect(samples?.steps).toHaveLength(learned);
+      task.close();
+    },
+  );
+
   it('readLearned: journals → table, cache written; a broken cache is rebuilt, a gone task leaves it', async () => {
     const home = tempDir('learned-home-');
     const tasksDir = join(home, 'tasks');
@@ -274,7 +328,7 @@ describe('stage 8 learned tool-call p95 per effect class (F9 stall threshold)', 
     for (const t of [a, b, open]) t.task.close();
   });
 
-  it('stage 8 learned cache v1 (no toolMs) is recomputed from the journals and rewritten as v3', async () => {
+  it('stage 8 learned cache v1 (no toolMs) is recomputed from the journals and rewritten at the current cache version', async () => {
     const home = tempDir('learned-v1-');
     const tasksDir = join(home, 'tasks');
     mkdirSync(tasksDir, { recursive: true });
@@ -301,7 +355,7 @@ describe('stage 8 learned tool-call p95 per effect class (F9 stall threshold)', 
     // 500…10 000 мс по 500: 19-й по порядку = 9 500.
     expect('value' in got && got.value.toolMsP95).toEqual({ wait: 9_500 });
     const written = JSON.parse(readFileSync(cacheFile, 'utf8'));
-    expect(written.version).toBe(3);
+    expect(written.version).toBe(LEARNED_CACHE_VERSION);
     expect(written.journals[a.taskId].toolMs.wait).toHaveLength(20);
   });
 });
@@ -347,6 +401,8 @@ describe('stage 11 W2-11 auto-promotion by first-pass rate (F1, P140)', () => {
       stop: `${END_REASON.stopped}: observer.stall: s1`,
       // Дорога трижды не открыла сеанс — `no-outcome: session refused …`.
       refused: `${END_REASON.noOutcome}: session refused 3 times: route window closed`,
+      // Маршрут трижды отказал `route_unavailable` (модель упала и не загрузилась) — сбой среды.
+      noRoute: `${END_REASON.noRoute}: session refused 3 times: session road refused: route_unavailable: model gone`,
       // Модель кончила без заявления и правок — это провал ступени.
       own: `${END_REASON.noOutcome}: no edits, no step_done`,
       // Красный вердикт проверки — новый круг (`reenter-step`): тоже провал ступени.
@@ -361,7 +417,7 @@ describe('stage 11 W2-11 auto-promotion by first-pass rate (F1, P140)', () => {
       task.close();
       return { retry: retry.stepId, got: learnFrom([samples]).firstPass?.[keyOf(KEY)] ?? [] };
     };
-    for (const why of [ends.stop, ends.refused]) {
+    for (const why of [ends.stop, ends.refused, ends.noRoute]) {
       const { retry, got } = await probesOf(why);
       expect(got.map((s) => [s.sampleId, s.passed])).toEqual([[retry, true]]);
     }
@@ -467,19 +523,19 @@ describe('stage 11 W2-11 auto-promotion by first-pass rate (F1, P140)', () => {
     };
     const fixture = { version: 2, journals: { [a.taskId]: v2 } };
     const up = upcastLearnedCache(fixture)!;
-    expect(up.version).toBe(3);
+    expect(up.version).toBe(LEARNED_CACHE_VERSION);
     expect(up.journals[a.taskId]!.steps).toHaveLength(v2.steps.length);
     expect(up.journals[a.taskId]!.steps.map((s) => s.key.role)).toEqual(['implement', 'implement']);
     expect(learnFrom(Object.values(up.journals)).byKey).toEqual(learnFrom([v3]).byKey);
     expect(learnFrom(Object.values(up.journals)).tasks).toEqual(learnFrom([v3]).tasks);
     expect(upcastLearnedCache({ version: 1, journals: {} })).toBeNull();
-    // На диске: кэш v2 читается без пересборки и переписывается как v3.
+    // На диске: кэш v2 читается без пересборки и переписывается текущей версией (`LEARNED_CACHE_VERSION`).
     const cacheFile = learnedCachePath(home);
     mkdirSync(join(home, 'cache'), { recursive: true });
     writeFileSync(cacheFile, JSON.stringify(fixture));
     const read = await readLearned({ tasksDir, cacheFile, resetsFile: learnedResetsPath(home) });
     expect('value' in read && read.value.byKey).toEqual(learnFrom([v3]).byKey);
-    expect(JSON.parse(readFileSync(cacheFile, 'utf8')).version).toBe(3);
+    expect(JSON.parse(readFileSync(cacheFile, 'utf8')).version).toBe(LEARNED_CACHE_VERSION);
     // Сброс человеком: пробы ключа до `at` не считаются, сброс переживает следующее чтение.
     // Вклад v2 проб не нёс — кэш с нуля, из журнала: пробы ключа есть до сброса.
     writeFileSync(cacheFile, '{broken');

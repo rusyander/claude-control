@@ -58,7 +58,14 @@ describe('маршруты продолжения в чистой сессии',
   let project: string;
   let app: FastifyInstance;
   let store: AppStore;
-  let started: { chatId: string; prompt: string; cwd: string; model?: string; effort?: string }[];
+  let started: {
+    chatId: string;
+    prompt: string;
+    cwd: string;
+    model?: string;
+    effort?: string;
+    handoff?: boolean;
+  }[];
 
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'cc-handoff-'));
@@ -74,6 +81,7 @@ describe('маршруты продолжения в чистой сессии',
           cwd: options.cwd,
           ...(options.model ? { model: options.model } : {}),
           ...(options.effort ? { effort: options.effort } : {}),
+          ...(options.handoff ? { handoff: options.handoff } : {}),
         });
       },
       stop: () => undefined,
@@ -153,6 +161,8 @@ describe('маршруты продолжения в чистой сессии',
     expect(started[0]?.cwd).toBe(project);
     // Задание новой сессии обязано назвать файл-опору: контекста у неё нет.
     expect(started[0]?.prompt).toContain('.agent/PROGRESS.md');
+    // Текст продолжения пишут панель и прошлая сессия — прогон знает, что это не слова человека (⚪-4).
+    expect(started[0]?.handoff).toBe(true);
   });
 
   it('«только завести чат» отдаёт задание, не запуская прогон', async () => {
@@ -313,7 +323,7 @@ describe('маршруты продолжения в чистой сессии',
    */
   describe('наследование модели', () => {
     beforeEach(() => {
-      store.updateSettings({ chatModel: 'claude-opus-5', chatEffort: 'high' });
+      store.updateSettings({ chatModel: 'claude-opus-5-5', chatEffort: 'high' });
       store.setChatLink('sess-1', {
         parentChatId: 'parent-1',
         title: 'Форма входа',
@@ -387,7 +397,7 @@ describe('маршруты продолжения в чистой сессии',
         payload: { projectPath: project, chatId: 'обычный', proposal: PROPOSAL },
       });
 
-      expect(started[0]?.model).toBe('claude-opus-5');
+      expect(started[0]?.model).toBe('claude-opus-5-5');
       expect(store.getChatLink(started[0]?.chatId ?? '')).toBeUndefined();
     });
   });
@@ -395,9 +405,10 @@ describe('маршруты продолжения в чистой сессии',
 
 describe('планировщик продолжения', () => {
   /** Прогон-заглушка: печатает заданный текст и завершается. */
-  function fakeRun(text: string): RunLike {
+  function fakeRun(text: string, seen?: Parameters<RunLike['start']>[0][]): RunLike {
     return {
-      start: async (_options, onEvent) => {
+      start: async (options, onEvent) => {
+        seen?.push(options);
         onEvent({ kind: 'text', text });
         onEvent({ kind: 'done', costUsd: 0, durationMs: 1, sessionId: 'sess-1' });
       },
@@ -407,7 +418,8 @@ describe('планировщик продолжения', () => {
 
   function build(text: string, mtime: number | undefined, contextLimit = 0) {
     const chains = new HandoffChains();
-    const registry = new ChatRunRegistry(() => fakeRun(text));
+    const seen: Parameters<RunLike['start']>[0][] = [];
+    const registry = new ChatRunRegistry(() => fakeRun(text, seen));
     // Связь переносит владелец планировщика (`bootstrap/runtime/runtime.ts`); здесь она
     // подменена картой, чтобы проверить сам перенос, а не хранилище.
     const links = new Map<string, { model?: string }>();
@@ -428,7 +440,7 @@ describe('планировщик продолжения', () => {
         },
       }),
     );
-    return { chains, registry, links, carried };
+    return { chains, registry, links, carried, seen };
   }
 
   /** Прогон, который перед завершением сообщает размер окна. */
@@ -498,6 +510,26 @@ describe('планировщик продолжения', () => {
     // Новый разговор виден реестру: это и есть продолжение цепочки.
     const active = registry.active().map((run) => run.chatId);
     expect(active.some((id) => id.startsWith('new-'))).toBe(true);
+  });
+
+  // Ре-ревью раунда 2 (⚪-R2): текст автопродолжения повторяет исходное задание человека — его
+  // «возьми Sonnet» не должно снова выбирать модель, перебивая шапку, выбранную с тех пор.
+  it('автопродолжение идёт с пометкой handoff: исходное задание в его тексте — не слова человека', async () => {
+    const { chains, registry, seen } = build(`Готово.\n\n${block(PROPOSAL)}`, Date.now() + 10_000);
+    chains.setAuto(['чат-слова'], true);
+
+    registry.start(
+      'чат-слова',
+      { prompt: 'Почини тест. возьми Sonnet', cwd: 'C:/work/проект' },
+      { projectPath: 'C:/work/проект' },
+    );
+    await new Promise((done) => setTimeout(done, 20));
+
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen[0]).not.toHaveProperty('handoff');
+    const next = seen[1]!;
+    expect(next.prompt).toContain('возьми Sonnet');
+    expect(next.handoff).toBe(true);
   });
 
   it('продолжение остаётся тем же потребителем контура, что и работа до него', async () => {

@@ -1,0 +1,8 @@
+package httpapi
+
+import "net/http"
+
+// health answers the liveness probe used by docker-compose and the verifier stand.
+func health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}

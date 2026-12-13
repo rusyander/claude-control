@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ServerContext } from '../../../context.ts';
 import type { ServerMessageCode, ServerMessageParams } from '@agentdeck/contracts/server-messages';
@@ -63,6 +64,9 @@ import {
 } from '@agentdeck/contracts/request-bodies';
 import { humanOnly } from '../human-only/human-only.ts';
 import { humanOnlyDepsFor } from '../human-only/human-only-deps.ts';
+
+/** Сколько принятых решений по правам помнить для повтора: за сессию их десятки. */
+const DECIDED_PERMISSIONS_CAP = 500;
 
 /** Отказ на новое сообщение, пока прошлый ответ ещё генерируется. */
 const RUN_BUSY_MESSAGE =
@@ -148,7 +152,11 @@ export function registerChatRunRoutes(
   // Маршруты решений человека отвечают только человеку: процесс модели —
   // потомок любого прогона или CLI панели — получает 403 (`human-only.ts`).
   const humanDeps = humanOnlyDepsFor(registry);
-  const sentOnce = new SentOnce();
+  // Метки в файле: телефон, потерявший ответ, досылает слово и новой панели после перезапуска.
+  const sentOnce = new SentOnce(join(ctx.location.paths.appData, 'sent-once.json'));
+  // Решения по запросам прав, уже принятые этим маршрутом: повтор того же решения после
+  // потерянного ответа — «принято», а не «запрос закрыт» (15.1 ack). Только последние.
+  const decidedPermissions = new Map<string, 'allow' | 'deny'>();
   // Реестр считает расход, но тарифов не знает: прайс и свои цены пользователя
   // доступны только здесь. Отдаём ему саму функцию, а не таблицу, — тогда правка
   // цен в настройках подхватывается со следующего же шага.
@@ -156,6 +164,8 @@ export function registerChatRunRoutes(
     estimateStepCost(model, tokens, {
       overrides: ctx.store.getSettings().modelPricing,
       entries: ctx.pricing.current().entries,
+      // Шаг — один вызов API: его размер выбирает ступень цены; у остатка сверки пусто.
+      promptTokens: tokens.promptTokens,
     }),
   );
   // Скорость ответа переживает конец хода: лента из транскрипта берёт время отсюда.
@@ -845,6 +855,18 @@ export function registerChatRunRoutes(
           ? { behavior: 'allow' }
           : { behavior: 'deny', message: message ?? 'Denied by the user.' },
       );
+      if (outcome === 'ok' || outcome === 'held') {
+        decidedPermissions.delete(toolUseId);
+        decidedPermissions.set(toolUseId, behavior);
+        while (decidedPermissions.size > DECIDED_PERMISSIONS_CAP) {
+          const oldest = decidedPermissions.keys().next().value;
+          if (oldest === undefined) break;
+          decidedPermissions.delete(oldest);
+        }
+      } else if (decidedPermissions.get(toolUseId) === behavior) {
+        // То же решение второй раз: первое дошло, а ответ телефон потерял. Принято.
+        return { ok: true, duplicate: true };
+      }
       // Умерший запрос — не «принято»: CLI его уже не ждёт, и человек обязан
       // узнать, что его «Разрешить» ничего не запустило.
       if (outcome === 'expired') return refuseExpired(reply);

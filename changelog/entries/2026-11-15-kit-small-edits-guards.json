@@ -1,0 +1,56 @@
+{
+  "title": {
+    "ru": "Набор: малая правка служебного документа проходит без вопроса, массовая замена из любого CLI по-прежнему спрашивает",
+    "en": "Kit: a small edit of an agent doc goes through without a question, a replace-all from any CLI still asks"
+  },
+  "summary": {
+    "ru": "Охрана языка и места служебных документов в наборе спрашивала подтверждение даже на исправление одной строки в уже существующем файле. Теперь малая правка на месте проходит сразу, а запись целиком, новый файл, большая правка и замена всех вхождений спрашивают, как раньше, в каком бы CLI ни шла работа. Правка из нескольких частей больше не обходит охрану. Заодно подсказка о версии Node и прогон проверок на ложную зелень перестали спотыкаться на закреплённой версии и длинных командах.",
+    "en": "The kit's language and location guards for agent docs asked for confirmation even on a one-line fix in an existing file. Now a small in-place edit goes through at once, while a whole-file write, a new file, a large edit and a replace-all still ask, as before, whatever CLI is doing the work. A multi-part edit no longer bypasses the guards. The Node version hint and the false-green check run also stopped tripping over a pinned version and long commands."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Правка уже существующего служебного документа — до 15 строк и до 3000 символов с каждой стороны, без замены всех вхождений — больше не спрашивает подтверждения ни у охраны языка, ни у охраны места документа.",
+        "en": "An edit of an existing agent doc — up to 15 lines and 3000 characters on each side, no replace-all — no longer asks for confirmation from either the language guard or the doc location guard."
+      },
+      "how": {
+        "ru": "Размер считается по обеим сторонам правки: замена большого куска маленьким текстом остаётся большой правкой и спрашивает. Вставка без заменяемого текста тоже спрашивает.",
+        "en": "Size counts both sides of the edit: replacing a large section with a short text stays a large edit and asks. An insertion with no replaced text asks too."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Замена всех вхождений из других CLI — флаг replaceAll в OpenCode, несколько ожидаемых замен в Gemini и Qwen, флаг у отдельной правки в Kimi, одной или в списке, в том числе флаг, переданный строкой «true», — распознаётся как массовая замена, поэтому мимо охраны набора без вопроса не проходит.",
+        "en": "A replace-all from other CLIs — OpenCode's replaceAll flag, several expected replacements in Gemini and Qwen, the flag on a single Kimi edit, alone or in a list, including a flag sent as the string «true» — is recognised as a replace-all, so it does not slip past the kit's guards without a question."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Правку из нескольких частей охрана языка и места документа судит как сумму её частей, из какого бы CLI она ни пришла: русский текст в английском документе получает отказ, а без вопроса проходит только правка, у которой части вместе укладываются в те же 15 строк и 3000 символов с каждой стороны.",
+        "en": "The language and doc location guards judge a multi-part edit as the sum of its parts, whichever CLI sends it: Russian text in an English doc is refused, and only an edit whose parts together stay within the same 15 lines and 3000 characters on each side passes without a question."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Подсказка о версии Node принимает точно закреплённую версию как нижнюю границу в пределах той же старшей версии и не считает каталог CLI, ведущий ссылкой на выбранную сборку Node, перекрывающим её.",
+        "en": "The Node version hint accepts an exactly pinned version as a floor within the same major and no longer treats a CLI directory that links to the chosen Node build as shadowing it."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Проверка на ложную зелень запускает команду длиннее 4000 символов из временного файла сценария: в Git Bash такая команда больше не обрывается посередине.",
+        "en": "The false-green check runs a command longer than 4000 characters from a temporary script file: in Git Bash such a command is no longer cut off midway."
+      }
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import { Typography } from '@shared/ui/typography';
 import { TextField } from '@shared/ui/text-field';
 import { SelectField } from '@shared/ui/select-field';
 import {
+  useIntegrationConnections,
   useIntegrationLinks,
   useJiraProjects,
   useRemoveIntegrationLink,
@@ -21,6 +22,8 @@ import { withConfluencePage } from '../../model/withConfluencePage';
 import { withoutJiraIssue } from '../../model/withoutJiraIssue';
 import { withoutConfluencePage } from '../../model/withoutConfluencePage';
 import { cleanLink } from '../../model/cleanLink';
+import { withPin, type PinField } from '../../model/linkPins';
+import { PinSelect } from '../PinSelect/PinSelect';
 
 /**
  * Привязка проекта или группы тестов к внешнему контексту.
@@ -44,10 +47,19 @@ export function IntegrationLinkModal({
   const links = useIntegrationLinks(projectPath, isOpen);
   const save = useSaveIntegrationLink(projectPath);
   const remove = useRemoveIntegrationLink(projectPath);
-  const jiraProjects = useJiraProjects(isOpen);
-
+  const connections = useIntegrationConnections();
   const [scope, setScope] = useState(initialScope);
   const [draft, setDraft] = useState<IntegrationLink>({});
+  // Проекты и поиск — с сайта закреплённого подключения (P207), иначе выбор сервера.
+  const jiraProjects = useJiraProjects(isOpen, draft.jiraConnection);
+  const pinOf = (field: PinField) => (
+    <PinSelect
+      field={field}
+      connections={connections.data ?? []}
+      value={draft[field]}
+      onChange={(id) => setDraft((current) => withPin(current, field, id))}
+    />
+  );
 
   // Форма собирается из привязки ВЫБРАННОЙ области: пока данные едут, показывать
   // чужие значения нельзя — их сохранят не глядя.
@@ -113,8 +125,10 @@ export function IntegrationLinkModal({
           <Typography variant="body-sm" weight="medium">
             {t('integrations.links.jiraTitle')}
           </Typography>
+          {pinOf('jiraConnection')}
           <AtlassianSearchPicker
             kind="jira"
+            connection={draft.jiraConnection}
             chosen={jiraChosen}
             onChoose={(key, title) =>
               setDraft((current) =>
@@ -135,8 +149,10 @@ export function IntegrationLinkModal({
           <Typography variant="body-sm" weight="medium">
             {t('integrations.links.confluenceTitle')}
           </Typography>
+          {pinOf('confluenceConnection')}
           <AtlassianSearchPicker
             kind="confluence"
+            connection={draft.confluenceConnection}
             chosen={draft.confluencePageTitle ?? draft.confluencePageId ?? ''}
             onChoose={(id, title) =>
               setDraft((current) =>
@@ -168,6 +184,7 @@ export function IntegrationLinkModal({
           ]}
         />
 
+        {pinOf('forgeConnection')}
         <TextField
           label={t('integrations.links.forgeRepo')}
           value={draft.forgeRepo ?? ''}

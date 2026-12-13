@@ -16,8 +16,11 @@ export type JsPm = 'pnpm' | 'yarn' | 'npm' | 'bun';
 /** Обнаруженная проверка до решения о наборе публикации: `role` нужна правилу requiredAt. */
 export interface DetectedCheck {
   entry: CheckEntry;
-  /** test / static / build / live — без CI набор публикации по умолчанию берёт test и static. */
-  role: 'test' | 'static' | 'build' | 'live';
+  /**
+   * test / static / build / live / migration / contract — без CI набор публикации по умолчанию
+   * берёт test и static.
+   */
+  role: 'test' | 'static' | 'build' | 'live' | 'migration' | 'contract';
   /** Сигнатура для сопоставления с командой CI (04:48): см. `ci.ts`. */
   match: CiSignature;
 }

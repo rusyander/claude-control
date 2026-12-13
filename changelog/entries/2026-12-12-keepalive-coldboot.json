@@ -1,0 +1,36 @@
+{
+  "title": {
+    "ru": "Сторож стенда: после перезагрузки Windows панель поднимается сама, без цикла «порт занят»",
+    "en": "Stand watchdog: after a Windows reboot the panel comes up on its own, without a «port in use» loop"
+  },
+  "summary": {
+    "ru": "Холодная загрузка растягивала подъём панели, сторож считал её умершей, перезапускал, а процессы прежнего запуска оставались жить и держали порты 5178 и 8888. Замена падала с «порт занят» снова и снова. Теперь сторож ждёт медленный старт дольше и при перезапуске снимает дерево процессов целиком.",
+    "en": "A cold boot stretched the panel start-up, the watchdog took it for dead and restarted it, while processes of the previous start stayed alive and held ports 5178 and 8888. The replacement kept failing with «port in use». Now the watchdog waits longer for a slow start and removes the whole process tree on restart."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Сторож стенда", "en": "Stand watchdog" },
+      "text": {
+        "ru": "Сразу после загрузки системы, а также пока запущенный сторожем процесс жив и ещё ни разу не ответил, молчание порта не считается смертью: пауза 3–10 минут вместо 90 секунд. Зависший старт по-прежнему перезапускается.",
+        "en": "Right after system boot, and while the process started by the watchdog is alive and has never answered, a silent port is not treated as death: the wait is 3–10 minutes instead of 90 seconds. A hung start is still restarted."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Сторож стенда", "en": "Stand watchdog" },
+      "text": {
+        "ru": "Перезапуск снимает все процессы прежнего запуска, даже если список процессов Windows собирается дольше 15 секунд: снимок повторяется с пределом в минуту. Порт, который после снятия всё же занят остатком прежнего запуска, освобождается до старта замены.",
+        "en": "A restart removes every process of the previous start even when the Windows process list takes longer than 15 seconds: the snapshot is retried with a one-minute limit. A port still held by a leftover of the previous start is freed before the replacement starts."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Сторож стенда", "en": "Stand watchdog" },
+      "text": {
+        "ru": "Сторож больше не снимает процесс, который держит порт, если запустил его не сам сторож; остаток собственного запуска по-прежнему добивается. Пауза после запуска только одной половины стенда не становится бесконечной при откате системных часов.",
+        "en": "The watchdog no longer kills a process that holds a port when the watchdog did not start it; a leftover of its own start is still finished off. The pause after starting only one half of the stand no longer turns endless when the system clock is set back."
+      }
+    }
+  ]
+}

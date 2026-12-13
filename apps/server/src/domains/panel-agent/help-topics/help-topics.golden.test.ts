@@ -46,7 +46,10 @@ const GOLDEN: ReadonlyArray<{ lang: 'ru' | 'en'; query: string; topic: string }>
   { lang: 'en', query: 'what are these rules for', topic: 'rules' },
   { lang: 'en', query: 'how does the panel agent work', topic: 'panelAgent' },
   { lang: 'en', query: 'change history', topic: 'history' },
-  { lang: 'en', query: 'how do I split tasks across chats', topic: 'chat' },
+  // Делит работу на части ядро (с 04.11 чат не делит, его раздел «Step model and work in parts»
+  // отсылает к «Задачам ядра»); с английским текстом ядра (15.11) «split tasks» — его. Русский
+  // вопрос «по чатам» остаётся у чата: тот же ответ, ссылкой.
+  { lang: 'en', query: 'how do I split tasks across chats', topic: 'core' },
   { lang: 'en', query: 'how much did I spend on tokens', topic: 'analytics' },
   { lang: 'en', query: 'how to connect a contour', topic: 'platform' },
   { lang: 'en', query: 'how do I run the project tests', topic: 'tests' },

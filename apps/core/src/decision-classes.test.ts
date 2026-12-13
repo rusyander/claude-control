@@ -146,4 +146,28 @@ describe('decision classes', () => {
     },
     PROGRAM_TIMEOUT_MS,
   );
+
+  it(
+    'P01 sees the stage 18 delegate class: a DelegationDecision outside economy/delegate is red, inside it is the one judge',
+    () => {
+      const delegation = [
+        "import type { DelegationDecision } from '@agentdeck/contracts/core/capability';",
+        "export const pick = (): DelegationDecision => ({ verdict: 'keep' }) as DelegationDecision;",
+      ].join('\n');
+      expect(
+        violations(exportedJudges(program({ 'conductor/zz-delegate.ts': delegation }))).sort(),
+      ).toEqual(
+        [
+          'conductor/zz-delegate.ts:pick judges delegate outside its module economy/delegate',
+          'delegate has 2 judges: economy/delegate/delegate.ts:decideDelegation, conductor/zz-delegate.ts:pick',
+        ].sort(),
+      );
+      const owned = exportedJudges(program({ 'economy/delegate/delegate.ts': delegation }));
+      expect(violations(owned)).toEqual([]);
+      expect(owned.map((j) => `${j.type}@${j.file}`)).toContain(
+        'DelegationDecision@economy/delegate/delegate.ts',
+      );
+    },
+    PROGRAM_TIMEOUT_MS,
+  );
 });

@@ -5,6 +5,7 @@ import { stopSession } from '../../adapters/launcher/session-io.ts';
 import type { SdkAdapter } from '../../adapters/sdk-stream/sdk-adapter.ts';
 import { unitCopyOf } from '../../conductor/copy/index.ts';
 import { raiseHumanPoint } from '../../conductor/human/raise.ts';
+import { economyReady } from '../../conductor/run/economy-ready.ts';
 import { runTask } from '../../conductor/run/run.ts';
 import type {
   ConductorHooks,
@@ -15,11 +16,14 @@ import type {
   StepCtx,
 } from '../../conductor/run/run.types.ts';
 import { decideRouting, presetOf, readLibraryScenario } from '../../conductor/scenario/index.ts';
+import { withFusion } from '../../conductor/fusion/index.ts';
+import { withHandOffs } from '../../conductor/next/index.ts';
 import type { SeatPort } from '../../conductor/schedule/index.ts';
 import type { TaskRegistry } from '../../conductor/tasks.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { readJournalLines } from '../../journal/read-lines.ts';
 import type { SessionRoad } from '../session-road.ts';
+import { libraryScenarioOf } from '../session-state.ts';
 import { createEndCloser, OPEN_SESSION } from './close-ended.ts';
 import { cliLoginRouteId } from '../../routes/cli-login/cli-login.ts';
 import type { LoopOptions } from './conductor-wiring.types.ts';
@@ -201,8 +205,17 @@ export function startLoops(deps: LoopsDeps): Loops {
     }
   };
 
+  // Версия, записанная командой `edit-scenario` под живым исполнителем, в заготовке старта её нет:
+  // без чтения библиотеки здесь исполнитель вечно писал `scenario.missing` и задача стояла (P70).
+  const fromLibrary = libraryScenarioOf(deps.scenariosDir);
   const scenarioOf = (ref: ScenarioRef): Scenario | undefined =>
-    presetOf(ref) ?? scenarios.get(keyOf(ref));
+    presetOf(ref) ?? scenarios.get(keyOf(ref)) ?? fromLibrary(ref);
+
+  /**
+   * Версии, чей файл есть, но не разбирается (`invalid`, например шаг с id, зарезервированным
+   * после записи версии): исполнитель кончает задачу с этой причиной, а не спит (F-74).
+   */
+  const unreadable = new Map<string, string>();
 
   /** Сценарии задачи из библиотеки — заранее: исполнитель берёт их синхронно. */
   const preload = async (task: LiveTask): Promise<void> => {
@@ -211,13 +224,15 @@ export function startLoops(deps: LoopsDeps): Loops {
       if (!ref || scenarioOf(ref)) continue;
       const got = await readLibraryScenario(deps.scenariosDir, ref);
       if (got.kind === 'value') scenarios.set(keyOf(ref), got.scenario);
-      else
+      else {
+        if (got.kind === 'invalid') unreadable.set(keyOf(ref), got.reason);
         deps.note('loop.scenario-unread', {
           taskId: task.taskId,
           ref: keyOf(ref),
           kind: got.kind,
           ...('reason' in got ? { reason: got.reason } : {}),
         });
+      }
     }
   };
 
@@ -226,7 +241,12 @@ export function startLoops(deps: LoopsDeps): Loops {
     const st = task.state;
     const rec = st.steps[stepId];
     const ref = st.scenario?.ref ?? st.created?.scenario;
-    const def = ref ? scenarioOf(ref)?.steps.find((d) => d.id === rec?.stepDefId) : undefined;
+    const scenario = ref ? scenarioOf(ref) : undefined;
+    // Шаг передачи куска (P228) и план-кандидат слияния (P229) — определения, производные от
+    // сценария (`withHandOffs`, `withFusion`).
+    const def = scenario
+      ? withFusion(withHandOffs(scenario, st), st).steps.find((d) => d.id === rec?.stepDefId)
+      : undefined;
     if (!rec || !def) return null;
     return {
       taskId: task.taskId,
@@ -291,6 +311,8 @@ export function startLoops(deps: LoopsDeps): Loops {
     // Шаг, заявленный прежним ядром, исполнитель не откроет (он в `checking`): его живую сессию
     // прикрепляем здесь — права решает ядро, конец потока снимает её остаток. Вернётся шаг на
     // доработку — исполнитель получит эту же сессию.
+    // Прикрепление судит маршрут шага (`checkingCtx`) — это первый `routingEnv` задачи после запуска.
+    if (resumed.size > 0) await economyReady(deps.economy, task, deps.note);
     for (const stepId of resumed.keys()) {
       const state = task.state.steps[stepId]?.state;
       if (state === 'running' || state === 'queued') continue;
@@ -304,6 +326,7 @@ export function startLoops(deps: LoopsDeps): Loops {
     const run = runTask(task, {
       hooks: deps.hooks,
       scenarioOf,
+      scenarioProblemOf: (ref) => unreadable.get(keyOf(ref)),
       sessions: port,
       raise: (r) => raiseHumanPoint(task, r),
       copyDirOf: (unitId) => unitCopyOf(task, unitId)?.dir ?? null,

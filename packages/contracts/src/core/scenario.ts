@@ -51,6 +51,24 @@ const slug = (what: string) => z.string().regex(SLUG, what);
 export const stepDefId = slug('step id');
 export const scenarioId = slug('scenario id');
 
+/**
+ * Идентификаторы шагов, которые ядро выдаёт само: `hand-off-<n>` (n — 1…99999, без ведущего нуля,
+ * дочерний шаг передачи) и `plan-fusion-<k>` (k — одна цифра 1…9, кандидат плана). Шаг автора с
+ * таким id молча подменял бы производное определение, поэтому сценарий с ним отказан и ядром, и
+ * редактором панели — правило одно здесь. Ядро выдаёт их разборами `isHandOffDefId`
+ * (`conductor/next/hand-off.ts`) и `isFusionDefId` (`conductor/fusion/derive.ts`); тест в ядре
+ * держит это правило равным им.
+ */
+const RESERVED_STEP_ID = /^(?:hand-off-[1-9][0-9]{0,4}|plan-fusion-[1-9])$/;
+export function isReservedStepId(id: string): boolean {
+  return RESERVED_STEP_ID.test(id);
+}
+
+/** Причина отказа шагу с зарезервированным id — одна строка для ядра и редактора. */
+export function reservedStepIdProblem(id: string): string {
+  return `${id}: step id is reserved for steps the core derives (hand-off-<n>, plan-fusion-<k>); rename the step`;
+}
+
 export const gateSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('requirements-covered') }),
   z.strictObject({ kind: z.literal('check-green'), checkId }),

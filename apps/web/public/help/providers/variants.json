@@ -5,29 +5,29 @@
       "light-ru": {
         "file": "01-selector.png",
         "width": 1116,
-        "height": 996
+        "height": 995
       },
       "light-en": {
         "file": "01-selector.en.png",
         "width": 1116,
-        "height": 996
+        "height": 995
       },
       "dark-ru": {
         "file": "01-selector.dark.png",
         "width": 1116,
-        "height": 996
+        "height": 995
       },
       "dark-en": {
         "file": "01-selector.dark.en.png",
         "width": 1116,
-        "height": 996
+        "height": 995
       }
     },
     "switch/02-chosen": {
       "light-ru": {
         "file": "02-chosen.png",
         "width": 1116,
-        "height": 1115
+        "height": 1114
       },
       "light-en": {
         "file": "02-chosen.en.png",
@@ -37,7 +37,7 @@
       "dark-ru": {
         "file": "02-chosen.dark.png",
         "width": 1116,
-        "height": 1115
+        "height": 1114
       },
       "dark-en": {
         "file": "02-chosen.dark.en.png",
@@ -49,88 +49,88 @@
       "light-ru": {
         "file": "03-check.png",
         "width": 1116,
-        "height": 299
+        "height": 278
       },
       "light-en": {
         "file": "03-check.en.png",
         "width": 1116,
-        "height": 280
+        "height": 259
       },
       "dark-ru": {
         "file": "03-check.dark.png",
         "width": 1116,
-        "height": 299
+        "height": 278
       },
       "dark-en": {
         "file": "03-check.dark.en.png",
         "width": 1116,
-        "height": 280
+        "height": 259
       }
     },
     "switch/04-check-result": {
       "light-ru": {
         "file": "04-check-result.png",
         "width": 1116,
-        "height": 820
+        "height": 799
       },
       "light-en": {
         "file": "04-check-result.en.png",
         "width": 1116,
-        "height": 818
+        "height": 798
       },
       "dark-ru": {
         "file": "04-check-result.dark.png",
         "width": 1116,
-        "height": 820
+        "height": 799
       },
       "dark-en": {
         "file": "04-check-result.dark.en.png",
         "width": 1116,
-        "height": 818
+        "height": 798
       }
     },
     "switch/05-keys": {
       "light-ru": {
         "file": "05-keys.png",
         "width": 1116,
-        "height": 1274
+        "height": 1254
       },
       "light-en": {
         "file": "05-keys.en.png",
         "width": 1116,
-        "height": 1274
+        "height": 1254
       },
       "dark-ru": {
         "file": "05-keys.dark.png",
         "width": 1116,
-        "height": 1274
+        "height": 1254
       },
       "dark-en": {
         "file": "05-keys.dark.en.png",
         "width": 1116,
-        "height": 1274
+        "height": 1254
       }
     },
     "switch/06-format": {
       "light-ru": {
         "file": "06-format.png",
         "width": 1116,
-        "height": 704
+        "height": 683
       },
       "light-en": {
         "file": "06-format.en.png",
         "width": 1116,
-        "height": 704
+        "height": 683
       },
       "dark-ru": {
         "file": "06-format.dark.png",
         "width": 1116,
-        "height": 704
+        "height": 683
       },
       "dark-en": {
         "file": "06-format.dark.en.png",
         "width": 1116,
-        "height": 704
+        "height": 703
       }
     },
     "switch/07-panel": {

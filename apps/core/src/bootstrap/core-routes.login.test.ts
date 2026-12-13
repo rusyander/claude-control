@@ -37,4 +37,18 @@ describe('core routes — a CLI-login route only where the launch takes it', () 
     expect(ids).toEqual(expect.arrayContaining(['cli-login:claude', 'cli-login:qwen']));
     expect(ids).not.toContain('cli-login:codex');
   });
+
+  it('stage 18: the cli-login window source follows the CLI facts — claude reads rate_limit_event in-band, qwen stays unknown', async () => {
+    const routes = buildCoreRoutes(createAdapterRegistry(), layout, undefined);
+    const limitOf = async (id: string) => await routes.get(id)!.read.limit();
+    // Переходник Claude разбирает строку окна (`adapters/claude/window.ts`) — маршрут обязан
+    // сказать то же, иначе вид маршрутов врёт «unknown» при живом окне.
+    expect(createAdapterRegistry().get('claude')?.caps.windowEvent).toBe(true);
+    expect(await limitOf('cli-login:claude')).toEqual({
+      value: { kind: 'window', source: 'in-band-event' },
+    });
+    expect(await limitOf('cli-login:qwen')).toEqual({
+      value: { kind: 'window', source: 'unknown' },
+    });
+  });
 });

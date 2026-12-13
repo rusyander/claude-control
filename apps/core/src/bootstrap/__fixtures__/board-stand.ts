@@ -15,6 +15,7 @@ import { createConfigPort, type CoreConfigWiring } from '../core-config/port.ts'
 import type { BootEconomy } from '../economy-wiring/boot-economy.ts';
 import type { ReviewLinkWiring } from '../review-link-wiring/index.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
+import type { ContourPolicy } from '../../policy/resolve/resolve.types.ts';
 import { gitRepo, testEnv, type TestEnv } from '../../conductor/split/__fixtures__/split-stand.ts';
 
 /**
@@ -74,6 +75,8 @@ export async function startBoardStand(
     now?: () => number;
     reviewLink?: () => ReviewLinkWiring | undefined;
     noSplit?: boolean;
+    /** Обязательный контур, как его даёт загрузка (`contourNow`); нет — контура нет. */
+    contour?: () => ContourPolicy | undefined;
     /** До сборки проводки (как файлы дома до загрузки ядра): дом ядра стенда и репозиторий. */
     seed?: (seed: {
       s: Stand;
@@ -119,6 +122,7 @@ export async function startBoardStand(
     windows: s.windows,
     allocator: {} as AllocatorWiring,
     now,
+    ...(opts.contour ? { contour: opts.contour } : {}),
   });
   cell.wiring = w;
   w.start();

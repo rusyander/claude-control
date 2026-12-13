@@ -27,8 +27,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      # Версия pnpm берётся из `packageManager` в package.json.
-      - uses: pnpm/action-setup@v4
+      # Версия pnpm берётся из `packageManager` в package.json; pnpm 12 ставит action-setup не ниже 6.1.
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -61,6 +61,10 @@ jobs:
       # Прежнее имя продукта не возвращается: разрешённые места
       # перечислены с точным числом вхождений, самопроверка — внутри.
       - run: pnpm brand
+      # Имена и адреса чужого закрытого репозитория (сервис, модуль, стенд, путь
+      # со строкой, id трекера) в публичный репозиторий не попадают; мест-исключений
+      # нет, самопроверка — внутри.
+      - run: pnpm citations
 
   # Ядро (apps/core) на трёх ОС. Часть кода исполняется только на одной из них (exec-бит,
   # группы процессов и environ — POSIX; таблица процессов и WMI — Windows), поэтому порог
@@ -79,7 +83,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -114,7 +118,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc

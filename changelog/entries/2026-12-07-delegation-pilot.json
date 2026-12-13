@@ -1,0 +1,44 @@
+{
+  "title": {
+    "ru": "Пилот делегирования: механические куски — своей модели",
+    "en": "Delegation pilot: mechanical pieces go to the own model"
+  },
+  "summary": {
+    "ru": "Механический кусок задачи с полным контрактом, покрытый проверкой и без правил риска, может делать своя модель через Claude. Каждый такой кусок проходит лестницу проверок, а провал любой ступени возвращает его провайдеру по умолчанию. Выключено по умолчанию.",
+    "en": "A mechanical piece of a task with a complete contract, covered by a check and free of risk rules, can be done by the own model through Claude. Each such piece climbs a ladder of checks, and a failure at any rung returns it to the default provider. Off by default."
+  },
+  "items": [
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Выключатель «Отдавать куски другим CLI и своей модели» в «Подробно» карточки ведения; пилот начинался с механических кусков одной своей модели. «Максимум качества» держит его выключенным и называет причину.",
+        "en": "The «Hand pieces to other CLIs and the own model» switch under Details of the leading card; the pilot began with the mechanical pieces of the own model alone. Maximum quality keeps it off and names why."
+      },
+      "area": { "ru": "Запуск задачи", "en": "Task launch" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Лестница проверки куска своей модели: проверки шага, правки только в своих путях (правка вне их — отказ до ревью), ревью на провайдере по умолчанию ревьюером не ниже класса автора.",
+        "en": "The check ladder of an own-model piece: the step checks, edits only inside its paths (an edit outside them is refused before review), review on the default provider by a reviewer not below the author class."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Возврат: красная ступень или ответ без исхода — кусок переделывает провайдер по умолчанию на верхнем выборе в свежем сеансе, черновик своей модели выбрасывается, повторно кусок не делегируется. Занятое место своей модели не ждут.",
+        "en": "Return: a red rung or a reply with no outcome — the default provider redoes the piece at its top pick in a fresh session, the own-model draft is discarded, the piece is never delegated again. A busy own-model slot is not waited for."
+      },
+      "area": { "ru": "Задачи ядра", "en": "Core tasks" }
+    },
+    {
+      "kind": "added",
+      "text": {
+        "ru": "Строка «Делегирование» в оценке задачи: маршруты своей модели и ступени проверки. Решения «Делегирование» и «Модель» в ленте называют, почему кусок ушёл или остался. Справка «Ядро» — раздел «Несколько провайдеров (пилот)».",
+        "en": "The «Delegation» line in the task estimate: own-model routes and the check rungs. The Delegation and Model decisions in the feed name why a piece went or stayed. The «Core» help — section «Several providers (pilot)»."
+      },
+      "area": { "ru": "Оценка", "en": "Estimate" }
+    }
+  ]
+}

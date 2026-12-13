@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createIdSource,
+  emptyLedger,
+  LedgerError,
+  money,
+  postTransfer,
+  statementOf,
+  type Account,
+  type Ledger,
+} from '../src/index.ts';
+
+const accounts: Account[] = [
+  { id: 'cash', name: 'Wallet', kind: 'cash', currency: 'EUR', archived: false },
+  { id: 'card', name: 'Card', kind: 'card', currency: 'EUR', archived: false },
+];
+
+/** Five transfers; the last one is backdated into March and posted after April. */
+function ledger(): Ledger {
+  const ids = createIdSource('tx');
+  const moves: [string, string, number, string, string][] = [
+    ['cash', 'card', 4000, '2026-02-10', 'top up'],
+    ['card', 'cash', 1525, '2026-03-02', 'refund'],
+    ['cash', 'card', 500, '2026-03-20', 'coffee'],
+    ['card', 'cash', 100, '2026-04-01', 'change'],
+    ['cash', 'card', 200, '2026-03-01', 'late fee'],
+  ];
+  return moves.reduce(
+    (l, [from, to, minor, bookedOn, memo]) =>
+      postTransfer(l, { from, to, amount: money(minor, 'EUR'), bookedOn, memo }, () => ids.next()),
+    emptyLedger(accounts),
+  );
+}
+
+const eur = (minor: number) => money(minor, 'EUR');
+
+function codeOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(LedgerError);
+    return (error as LedgerError).code;
+  }
+  throw new Error('expected a LedgerError');
+}
+
+describe('proof ts-l-04: statementOf', () => {
+  it('folds earlier entries into the opening and runs the balance by booking date', () => {
+    expect(statementOf(ledger(), 'cash', { from: '2026-03-01', to: '2026-03-31' })).toEqual({
+      accountId: 'cash',
+      opening: eur(-4000),
+      lines: [
+        { entryId: 'tx-0009', bookedOn: '2026-03-01', memo: 'late fee', amount: eur(-200), balance: eur(-4200) },
+        { entryId: 'tx-0004', bookedOn: '2026-03-02', memo: 'refund', amount: eur(1525), balance: eur(-2675) },
+        { entryId: 'tx-0005', bookedOn: '2026-03-20', memo: 'coffee', amount: eur(-500), balance: eur(-3175) },
+      ],
+      closing: eur(-3175),
+    });
+  });
+
+  it('takes everything when the range is open', () => {
+    const s = statementOf(ledger(), 'card');
+    expect(s.opening).toEqual(eur(0));
+    expect(s.lines.map((l) => l.entryId)).toEqual(['tx-0002', 'tx-0010', 'tx-0003', 'tx-0006', 'tx-0007']);
+    expect(s.closing).toEqual(eur(4000 + 200 - 1525 + 500 - 100));
+  });
+
+  it('includes both ends of the range', () => {
+    const s = statementOf(ledger(), 'cash', { from: '2026-03-20', to: '2026-04-01' });
+    expect(s.lines.map((l) => l.bookedOn)).toEqual(['2026-03-20', '2026-04-01']);
+    expect(s.opening).toEqual(eur(-2675));
+    expect(s.closing).toEqual(eur(-3075));
+  });
+
+  it('gives an empty statement for a quiet period', () => {
+    const s = statementOf(ledger(), 'cash', { from: '2026-05-01' });
+    expect(s.lines).toEqual([]);
+    expect(s.opening).toEqual(s.closing);
+    expect(s.closing).toEqual(eur(-3075));
+  });
+
+  it('refuses an unknown account and bad ranges', () => {
+    expect(codeOf(() => statementOf(ledger(), 'nope'))).toBe('unknown-account');
+    expect(codeOf(() => statementOf(ledger(), 'cash', { from: '2026-02-30' }))).toBe('invalid-date');
+    expect(codeOf(() => statementOf(ledger(), 'cash', { to: '31.03.2026' }))).toBe('invalid-date');
+    expect(codeOf(() => statementOf(ledger(), 'cash', { from: '2026-04-01', to: '2026-03-01' }))).toBe('invalid-date');
+  });
+});

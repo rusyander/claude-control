@@ -1,14 +1,21 @@
 import { z } from 'zod';
+import { REVIEW_MODE_PIN_SOURCES, REVIEW_MODE_WORD_MAX, REVIEW_MODES } from '../review-mode.ts';
 import { registryId, sha256Hex, uuidv7 } from './ids.ts';
 import { AGENT_END_HOWS, BG_END_HOWS, BG_KINDS, ownerChainSchema } from './agents.ts';
 import { DECISION_CLASS_IDS } from './decisions.ts';
 import { intakeCardSchema } from './intake.ts';
-import { LEAD_PROFILES, LEAD_ROLES, TASK_CLASSES } from './lead.ts';
+import { LEAD_PROFILES, LEAD_ROLES, PLAN_FLOORS, TASK_CLASSES } from './lead.ts';
 import { CI_CLASSES, FORGE_KINDS } from './forge.ts';
 import { COMMIT_SHAPES } from './publish.ts';
 import { stepDoneSchema } from './model-tools.ts';
 import type { CheckEntryRoad, RecordGrade, RecordOrigin } from './records.ts';
-import { ROUTE_KINDS, allowedRouteSchema, routeSchema } from './route-schema.ts';
+import {
+  ROUTE_GRANT_ROLES,
+  ROUTE_KINDS,
+  allowedRouteSchema,
+  grantedRouteSchema,
+  routeSchema,
+} from './route-schema.ts';
 import { overlayEntrySchema, scenarioRefSchema, stepDefId } from './scenario.ts';
 import {
   ASK_MACHINE,
@@ -22,7 +29,15 @@ import {
 } from './states.ts';
 import { HOOK_OBSERVATIONS_MAX, hookObservationSchema } from './user-layer.ts';
 import { GRANT_OPS } from './grant-ops.ts';
-import { JOURNAL_DATA_S12, takeoverOfSchema, taskBoardEntrySchema } from './journal-data-s12.ts';
+import {
+  JOURNAL_DATA_S12,
+  reworkOfSchema,
+  takeoverOfSchema,
+  taskBoardEntrySchema,
+} from './journal-data-s12.ts';
+import { JOURNAL_DATA_S18 } from './journal-data-s18.ts';
+import { JOURNAL_DATA_FUSION } from './journal-data-fusion.ts';
+import { riskDecisionSchema } from './risk.ts';
 import { sessionCarryShape } from './session-carry.ts';
 
 /**
@@ -55,7 +70,7 @@ function transition<S extends string, E extends string, K extends string>(
 }
 
 // Маршрут модели — лист `route-schema.ts` (его читает и сценарий); здесь реэкспорт для прежних импортов.
-export { ROUTE_KINDS, routeSchema, allowedRouteSchema };
+export { ROUTE_GRANT_ROLES, ROUTE_KINDS, routeSchema, allowedRouteSchema, grantedRouteSchema };
 
 /** Где лежит доступ сессии — только вид, значение никогда не попадает в журнал (11 §Policy). */
 export const CREDENTIAL_KINDS = [
@@ -233,8 +248,14 @@ export const JOURNAL_DATA_V1 = {
     userLayerHash: sha256Hex.nullable(),
     envPin: z.string(),
     requirementsSource: z.string(),
-    allowedRoutes: z.array(allowedRouteSchema),
+    allowedRoutes: z.array(grantedRouteSchema),
     routesSourceLevel: sourceLevel,
+    /**
+     * Провайдер по умолчанию D (этап 18, §3.4): переходник запуска, с которого роли ведущего не
+     * уходят никогда; чужие тройки набора без `roles` — только второе ревью. Нет поля — задача до
+     * этапа 18: роли не ограничены, суд прежний байт-в-байт.
+     */
+    defaultAdapter: registryId.optional(),
     /** Ключ повтора оценки (G5): повтор того же `cmdId` находит эту задачу; `null` — задача ядра. */
     origin: z.strictObject({ cmdId: uuidv7 }).nullable(),
     launchPolicy: z.enum(LAUNCH_POLICIES),
@@ -325,6 +346,30 @@ export const JOURNAL_DATA_V1 = {
       .strictObject({
         profile: z.enum(LEAD_PROFILES),
         class: z.enum(TASK_CLASSES).optional(),
+        /**
+         * Этап 18 (P229): слияние планов закреплено при создании. Только `true`: нет поля — выключено;
+         * правка настроек идущую задачу не двигает (как `planFloor`, P213).
+         */
+        fusion: z.literal(true).optional(),
+      })
+      .optional(),
+    /** Режим моделей ревью, закреплённый при создании (D3): он главнее слов в ходе задачи. */
+    reviewMode: z
+      .strictObject({
+        mode: z.enum(REVIEW_MODES),
+        source: z.enum(REVIEW_MODE_PIN_SOURCES),
+        word: z.string().min(1).max(REVIEW_MODE_WORD_MAX).optional(),
+      })
+      .optional(),
+    /**
+     * Пол модели шага плана, закреплённый при создании (P213): маршрутизация читает только его,
+     * живые настройки — никогда, так что идущая задача держит свой пол. Нет поля (старые журналы)
+     * — пола нет, повтор свёртки тот же.
+     */
+    planFloor: z
+      .strictObject({
+        choice: z.enum(PLAN_FLOORS),
+        source: z.enum(['profile', 'defaults', 'project']),
       })
       .optional(),
     /**
@@ -341,6 +386,8 @@ export const JOURNAL_DATA_V1 = {
     boardEntry: taskBoardEntrySchema.optional(),
     /** Этап 12: чат перехвата (`chat@1`) — чью единицу он ведёт; возврат ядру закрывает его. */
     takeoverOf: takeoverOfSchema.optional(),
+    /** Этап 12 (P162): носитель доработки — чью задачу он дорабатывает словом человека. */
+    reworkOf: reworkOfSchema.optional(),
   }),
   'task.transition': transition(TASK_MACHINE, 'taskId'),
   'task.ended': z.strictObject({ outcome: z.enum(['done', 'cancelled', 'failed']) }),
@@ -381,6 +428,19 @@ export const JOURNAL_DATA_V1 = {
      * уже понижена до `implement`). Нет — роль по умолчанию вида шага.
      */
     role: z.enum(LEAD_ROLES).optional(),
+  }),
+  /**
+   * Красное следствие правки единицы лежит в файле соседа по делению (go-m-01): единица, чья правка
+   * его сломала, получает этот путь для правки — как свой, пока идёт её ветка. Планируемые пути
+   * (`unit.created.ownedPaths`) не меняются: по ним судятся требования и находки соседей.
+   */
+  'unit.owned': z.strictObject({
+    unitId: uuidv7,
+    paths: z.array(z.string().min(1)).min(1).max(50),
+    /** Единицы деления, чьими путями названы файлы. */
+    from: z.array(uuidv7).min(1),
+    /** Строка решения владения, по которой путь передан. */
+    decisionId: uuidv7,
   }),
   'unit.transition': transition(UNIT_MACHINE, 'unitId'),
   'split.proposed': z.strictObject({
@@ -435,6 +495,11 @@ export const JOURNAL_DATA_V1 = {
      */
     basis: z.enum(STEP_END_BASES),
     reason: z.string().max(2000),
+    /**
+     * Шаг остановил человек своим ответом (срок, токены, исчерпанный маршрут, потерянный вход): явный
+     * признак, который суд делегата читает раньше хвоста причины `human stop`. Нет поля — старый журнал.
+     */
+    byHuman: z.boolean().optional(),
   }),
   /** Напоминание модели о `step_done` — одно на конец хода (P16), не больше трёх подряд. */
   'step.reminded': z.strictObject({
@@ -463,7 +528,14 @@ export const JOURNAL_DATA_V1 = {
     cmdId: uuidv7,
     scope: z.enum(OVERRIDE_SCOPES),
     scopeId: uuidv7,
-    field: z.enum(['model', 'effort', 'adapter']),
+    /**
+     * `defaultAdapter` (этап 18, G8, `set-cli` `mode:'default'`): называет провайдера по умолчанию
+     * D, но выбор CLI не закрепляет — чужие тройки с ролями остаются кандидатами своих ролей.
+     * Обучение (`learned/derive.ts`, длительности шагов) такую строку правкой пробы не считает:
+     * шаги задачи из выученного не выпадают (F-58). `adapter` — закрепление: другие переходники
+     * выбор отбрасывают.
+     */
+    field: z.enum(['model', 'effort', 'adapter', 'defaultAdapter']),
     value: registryId.nullable(),
     timing: z.enum(COMMAND_TIMINGS),
   }),
@@ -529,8 +601,17 @@ export const JOURNAL_DATA_V1 = {
      * Аренда маршрута, на которой сеанс запущен: её id у маршрута и ресурсы (`resource.created`
      * владельца `core`). По ней конец задачи снимает аренду и после перезапуска ядра. Нет у строк
      * до того, как дорога стала её писать.
+     * `baseUrl` — адрес маршрута, к которому привязан CLI (только origin + путь, без запроса и
+     * учётных данных): по нему ядро после перезапуска спрашивает маршрут сеанса, прикреплённого
+     * заново. Нет у строк до этого и у маршрута без адреса.
      */
-    lease: z.strictObject({ leaseId: z.string().min(1), rids: z.array(uuidv7) }).optional(),
+    lease: z
+      .strictObject({
+        leaseId: z.string().min(1),
+        rids: z.array(uuidv7),
+        baseUrl: z.string().min(1).optional(),
+      })
+      .optional(),
   }),
   'session.transition': transition(SESSION_MACHINE, 'sessionId'),
   'turn.usage': z.strictObject({
@@ -628,6 +709,12 @@ export const JOURNAL_DATA_V1 = {
     parentToolUseId: z.string().min(1).max(256).nullable(),
     tool: z.string().min(1).max(256),
     target: z.string().max(2000),
+    /**
+     * Ответ модели, в котором вызов попросили (`message.id` строки `assistant` потока Claude): вызовы
+     * одного ответа модель назвала разом, отказа первого она ещё не видела (повтор отказа, F7).
+     * Нет поля — CLI ответ не назвал или строка старая.
+     */
+    messageId: z.string().min(1).max(256).optional(),
   }),
   /**
    * Этап 11 (P146-P148): сессия запустила субагента. Источник — строки задач потока CLI
@@ -647,6 +734,8 @@ export const JOURNAL_DATA_V1 = {
     /** Глубина вложенности; `null` — CLI её не назвал. */
     depth: nonNeg.nullable(),
     briefExcerpt: z.string().max(2000).nullable(),
+    /** Описание запуска (`description` инструмента Agent), замаскировано, ≤200; старые строки — без него. */
+    label: z.string().min(1).max(200).nullable().optional(),
   }),
   'agent.ended': z.strictObject({
     sessionId: uuidv7,
@@ -902,8 +991,9 @@ export const JOURNAL_DATA_V1 = {
    */
   'routes.set': z.strictObject({
     cmdId: uuidv7,
-    allowedRoutes: z.array(allowedRouteSchema),
-    widened: z.array(allowedRouteSchema),
+    allowedRoutes: z.array(grantedRouteSchema),
+    /** Новые тройки и тройки, получившие роль сверх прежних (этап 18). */
+    widened: z.array(grantedRouteSchema),
   }),
   'window.state': z.strictObject({
     routeId: registryId,
@@ -938,8 +1028,38 @@ export const JOURNAL_DATA_V1 = {
   error: z.strictObject({ code: z.string().min(1), detail: z.string() }),
   'journal.repaired': z.strictObject({ bytes: nonNeg }),
   'journal.migrated': z.strictObject({ fromV: nonNeg, toV: nonNeg }),
+  /**
+   * Риск куска единицы (этап 18, ref B4, P225): ступень R0–R3 и вид работы, по которым суд `tier`
+   * держит потолок или понижает. Одна строка на единицу, пока решение то же; другое решение (кусок
+   * передан, реестр проверок прочитан) — новая строка, последняя действует.
+   */
+  'risk.decided': z.strictObject({ unitId: uuidv7, decision: riskDecisionSchema }),
   ...JOURNAL_DATA_S12,
+  ...JOURNAL_DATA_S18,
+  ...JOURNAL_DATA_FUSION,
 } as const;
 
 export type JournalKind = keyof typeof JOURNAL_DATA_V1;
 export type JournalDataV1 = { [K in JournalKind]: z.infer<(typeof JOURNAL_DATA_V1)[K]> };
+
+/**
+ * Область `budget.state` — ключ поиска свёртки (`budgets[scope]`, суд предела `tokenLimit`): литеральный
+ * префикс `tokens:` (или его нет) + `step|task|session:` + id ядра. Строка видом ровно такая и никакая другая.
+ */
+export const BUDGET_SCOPE_SHAPE =
+  /^(?:tokens:)?(?:step|task|session):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export type JournalKeyFields = Partial<Record<JournalKind, Readonly<Record<string, RegExp>>>>;
+
+/**
+ * Поля данных, по значению которых свёртка ищет запись: маска секретов журнала их не трогает, если
+ * значение — ровно названный вид. Причина: маска DLP читает `tokens:step:<id>` как пару «имя секрета:
+ * значение с цифрой» и пишет `tokens:••••••` — свёртка не находила продление предела, ядро повторяло его
+ * без конца (ts-s-01, 23.11; тот же класс, что ключ `budget-tokens:` у вопроса). Правила DLP не меняются,
+ * исключение — поле + точный вид, а не текст: тот же текст в другом поле, или значение с хвостом/другим
+ * видом, маскируется как прежде. Новое поле данных, по которому свёртка ищет запись, вносится сюда или
+ * доказывается как есть тестом `journal/key-fields.mask.test.ts`.
+ */
+export const JOURNAL_KEY_FIELDS: JournalKeyFields = {
+  'budget.state': { scope: BUDGET_SCOPE_SHAPE },
+};

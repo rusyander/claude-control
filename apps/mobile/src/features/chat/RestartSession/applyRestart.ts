@@ -4,7 +4,8 @@
  * `started`: продолжение уже заведено, экран переходит в него.
  */
 export type RestartReply<Started> =
-  { mode: 'requested'; prompt: string } | ({ mode: 'started' } & Started);
+  | { mode: 'requested'; prompt: string }
+  | ({ mode: 'started' } & Started);
 
 export async function applyRestart<Started>(
   reply: RestartReply<Started>,

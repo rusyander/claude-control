@@ -1,5 +1,5 @@
 import { quoteJql } from '@agentdeck/trackers/jira';
-import type { InboxRead } from './kind.ts';
+import type { InboxRead } from './inbox.types.ts';
 
 /**
  * Запрос поиска человека → что спросить у источника (этап 12, P167, ревью волны 2). Поле поиска

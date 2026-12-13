@@ -3,7 +3,7 @@ import styles from './search-field.module.scss';
 import type { SearchFieldProps } from './search-field.types';
 
 /** Поле поиска по списку раздела. */
-export function SearchField({ value, onChange, placeholder, label }: SearchFieldProps) {
+export function SearchField({ value, onChange, placeholder, label, maxLength }: SearchFieldProps) {
   return (
     <div className={styles.root}>
       <Icon name="search" size={24} className={styles.icon} />
@@ -14,6 +14,7 @@ export function SearchField({ value, onChange, placeholder, label }: SearchField
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-label={label}
+        maxLength={maxLength}
       />
     </div>
   );

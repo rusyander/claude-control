@@ -1,7 +1,11 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import type { CoreProxyCode, CoreSupervisorStatus } from '@agentdeck/contracts/core/supervisor';
+import type {
+  CoreDownCause,
+  CoreProxyCode,
+  CoreSupervisorStatus,
+} from '@agentdeck/contracts/core/supervisor';
 import { queryKeys } from '@shared/api/query-keys';
 import { Button } from '@shared/ui/button';
 import { EmptyState } from '@shared/ui/empty-state';
@@ -20,6 +24,14 @@ const ICON_OF_VIEW: Record<CoreFaultView, IconName> = {
   unverified: 'warning',
   unreachable: 'warning',
 };
+
+/** `exit` своей строки не требует — код или сигнал уже показаны рядом. */
+const CAUSE_KEY = {
+  vanished: 'coreTimeline.fault.cause.vanished',
+  'no-sign-of-life': 'coreTimeline.fault.cause.noSignOfLife',
+  'boot-timeout': 'coreTimeline.fault.cause.bootTimeout',
+  'launch-failed': 'coreTimeline.fault.cause.launchFailed',
+} as const satisfies Record<Exclude<CoreDownCause, 'exit'>, string>;
 
 /**
  * Карточка отказа прокладки ядра (этап 10): приложение поднимает ядро само, поэтому «ядро не
@@ -88,6 +100,13 @@ function FaultDetails({ status }: { status: CoreSupervisorStatus }) {
           </Typography>
         )}
       </Stack>
+      {/* Причина словами: снятое надзором или пропавшее ядро журнала не оставляет, и без этой
+          строки карточка показывала бы только «ничего не написало». */}
+      {exit && exit.cause !== 'exit' && (
+        <Typography variant="body-sm" data-core-fault-cause={exit.cause}>
+          {t(CAUSE_KEY[exit.cause], { seconds: Math.round((exit.limitMs ?? 0) / 1000) })}
+        </Typography>
+      )}
       <Typography variant="caption" color="subtle">
         {t('coreTimeline.fault.logTitle')}
       </Typography>

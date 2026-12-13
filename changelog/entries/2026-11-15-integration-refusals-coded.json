@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Интеграции: отказы при правке подключений приходят на языке интерфейса",
+    "en": "Integrations: refusals when editing connections come in the interface language"
+  },
+  "summary": {
+    "ru": "Три отказа раздела «Интеграции» приходили только по-русски, в том числе в английском интерфейсе панели и телефона: лишнее дополнительное подключение, попытка снять основное подключение и непрошедшая проверка с несохранённым токеном. Теперь у каждого из них есть код сообщения, и текст показывается на языке интерфейса. Русские формулировки не изменились.",
+    "en": "Three refusals in Integrations came only in Russian, the English panel and phone interface included: one extra connection too many, an attempt to remove the primary connection, and a failed check whose token was not saved. Each now has a message code, so its text shows in the interface language. The Russian wording is unchanged."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Интеграции", "en": "Integrations" },
+      "text": {
+        "ru": "Отказ «дополнительных подключений не больше N», отказ снять основное подключение и отказ проверки, когда токен не сохранён, в английском интерфейсе панели и телефона показываются по-английски.",
+        "en": "The refusal «no more than N extra connections», the refusal to remove the primary connection and the check refusal when the token is not saved show in English in the English panel and phone interface."
+      }
+    }
+  ]
+}

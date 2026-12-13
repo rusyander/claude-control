@@ -6,6 +6,7 @@ import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import type { PermitContext } from '../../policy/permit/permit.types.ts';
 import { inventorySession } from './layer-journal.ts';
+import { isLeadWorker } from './lead-worker.ts';
 import type { RoadStart } from './road.types.ts';
 
 /**
@@ -18,10 +19,16 @@ import type { RoadStart } from './road.types.ts';
 export interface SessionLayerBook {
   /** Опись, посчитанная стартом сеанса (`null` — переходник описи не даёт). */
   started(sessionId: string, inventory: UserLayerInventory | null): void;
-  /** Поля слоя `PermitContext`; заодно ставит ленивую опись сеанса, если старт её ещё не дал. */
+  /**
+   * Поля слоя `PermitContext`; заодно ставит ленивую опись сеанса, если старт её ещё не дал.
+   * `leaseModel` — маршрут сеанса знает только модель аренды, и привязка направила в неё имена
+   * ступеней (`aliasesToLeaseModel`, F-36): имя модели на проводе (под ним её знает сервер).
+   * `null` — имена ступеней никуда не направлены.
+   */
   context(
     start: RoadStart,
     adapter: CliAdapter | undefined,
+    leaseModel?: string | null,
   ): Pick<PermitContext, 'layer' | 'subagents'>;
   /** Опись сеанса для крана слоя; сеанса нет в книге — `null` (кандидатов отказа нет). */
   inventoryOf(sessionId: string): UserLayerInventory | null;
@@ -69,15 +76,17 @@ export function createSessionLayerBook(): SessionLayerBook {
     started(sessionId, inventory) {
       book.set(sessionId, () => inventory);
     },
-    context(start, adapter) {
+    context(start, adapter, leaseModel = null) {
       const { task, sessionId } = start;
+      // Слой сеанса из журнала — одно чтение на обе ленивые выборки (опись и окружение подагента).
+      const runOf = once(() => layerOf(task, start));
       if (!book.has(sessionId)) {
         const inventory = adapter?.inventory;
         book.set(
           sessionId,
           once(() => {
             if (!inventory) return null;
-            const layer = layerOf(task, start);
+            const layer = runOf();
             return inventory(
               start.pin,
               start.cwd,
@@ -104,6 +113,25 @@ export function createSessionLayerBook(): SessionLayerBook {
       };
       // `subagentHooks` по контракту — и хук ядра, и запреты держатся внутри подагента (проба G5).
       const holds = adapter?.caps.subagentHooks === true;
+      // Окружение модели подагента (D1): слой сеанса — один раз, файлы настроек — на каждом суде
+      // (CLI перечитывает их посреди сеанса). Не прочлось или управляемые настройки не дают
+      // однозначного ответа — `null`, судья отказывает.
+      const envOf = adapter?.subagentModelEnv;
+      const subagentEnv = envOf
+        ? () => {
+            try {
+              const layer = runOf();
+              return envOf(
+                start.pin,
+                start.cwd,
+                layer.repoLayer,
+                inventorySession(layer, start.layer),
+              );
+            } catch {
+              return null;
+            }
+          }
+        : null;
       return {
         layer: { skills: start.layer.skills },
         subagents: {
@@ -113,11 +141,30 @@ export function createSessionLayerBook(): SessionLayerBook {
             ? { reportedCeiling, openWithoutCeiling: start.stepKind === 'chat' }
             : {}),
           modelRank,
-          definitionModel: (type) =>
-            inventoryOf(sessionId)?.agents.find((a) => a.name === type)?.model ?? null,
+          // `'inherit'` — слово определения (модель сеанса), `null` — строки нет: решает окружение.
+          // Агента с этим именем в описи нет — встроенный агент CLI (определение человека старше).
+          definitionModel: (type) => {
+            const own = inventoryOf(sessionId)?.agents.find((a) => a.name === type);
+            if (own) return own.model;
+            const builtIn = adapter?.builtInAgentModels;
+            return builtIn && Object.hasOwn(builtIn, type) ? (builtIn[type] ?? null) : null;
+          },
+          ...(subagentEnv ? { subagentEnv } : {}),
+          // Маршрут знает одну модель (F-36): её имя на проводе и написания ступеней, которые
+          // привязка переходника направила в неё, — модель сеанса; переходник без такой привязки не
+          // направляет ничего. Написания переходник даёт в нижнем регистре: CLI сводит регистр и
+          // пробелы по краям сам, прежде чем развернуть имя ступени.
+          ...(leaseModel !== null
+            ? {
+                servedAsSession: (model: string) =>
+                  model === leaseModel ||
+                  (adapter?.aliasedRungs ?? []).includes(model.trim().toLowerCase()),
+              }
+            : {}),
           readOnlyHolds: holds,
           // Единица задачи под ведением (этап 11, P141); чат под ведением только наблюдается.
-          leadWorker: task.state.created?.lead !== undefined && start.stepKind !== 'chat',
+          // Шаг ревью — не исполнитель ведущего: его дорожки и проверяющие — субагенты режима ревью.
+          leadWorker: isLeadWorker(task.state, start.stepKind),
         },
       };
     },

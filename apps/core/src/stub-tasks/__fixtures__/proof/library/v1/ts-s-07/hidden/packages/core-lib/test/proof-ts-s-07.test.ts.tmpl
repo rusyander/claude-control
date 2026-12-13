@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import type { Account } from '../src/account.ts';
+import { emptyLedger } from '../src/ledger.ts';
+import { money } from '../src/money.ts';
+import { validateTransfer } from '../src/validation.ts';
+
+const a: Account = { id: 'a', name: 'Main', kind: 'card', currency: 'EUR', archived: false };
+const b: Account = { id: 'b', name: 'Savings', kind: 'savings', currency: 'EUR', archived: false };
+const ledger = emptyLedger([a, b]);
+const at = (amountMinor: number) =>
+  validateTransfer(ledger, {
+    from: 'a',
+    to: 'b',
+    amount: money(amountMinor, 'EUR'),
+    bookedOn: '2026-06-01',
+    memo: '',
+  });
+const OVER = { field: 'amount', message: 'amount exceeds the transfer limit' };
+
+describe('transfer limit of 10 000.00, inclusive', () => {
+  it('allows ordinary large transfers below the limit', () => {
+    expect(at(500_000)).toEqual([]);
+    expect(at(999_999)).toEqual([]);
+  });
+
+  it('allows exactly 10 000.00', () => {
+    expect(at(1_000_000)).toEqual([]);
+  });
+
+  it('refuses one minor unit above the limit', () => {
+    expect(at(1_000_001)).toEqual([OVER]);
+  });
+});

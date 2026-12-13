@@ -1,0 +1,54 @@
+{
+  "title": {
+    "ru": "Ядро с множеством задач больше не снимается панелью посреди загрузки",
+    "en": "A core with many tasks is no longer stopped by the panel mid-boot"
+  },
+  "summary": {
+    "ru": "Панель ждала ответа поднятого ядра 15 секунд от запуска и снимала его, если ответа не было. Ядру с десятком открытых задач загрузка занимает дольше, поэтому панель снимала его каждый раз перед самой готовностью, после пяти попыток сдавалась, и на карточке сбоя не было ни кода выхода, ни строки журнала. Теперь ядро, которое уже начало загрузку, получает до трёх минут, а карточка сбоя называет, почему ядро ушло.",
+    "en": "The panel waited 15 seconds from launch for a started core to answer and stopped it if it had not. A core with a dozen open tasks needs longer to boot, so the panel stopped it every time right before it was ready, gave up after five attempts, and the fault card showed neither an exit code nor a log line. Now a core that has begun booting gets up to three minutes, and the fault card names why the core went away."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Ядро, которое взяло свой дом и грузится, панель ждёт до трёх минут. 15 секунд остаются только для процесса, который не подал признаков жизни.",
+        "en": "The panel waits up to three minutes for a core that has taken its home and is booting. The 15-second limit stays only for a process that shows no sign of life."
+      },
+      "area": { "ru": "Ядро задач", "en": "Task core" }
+    },
+    {
+      "kind": "fixed",
+      "text": {
+        "ru": "Если дом занят другим ядром, которое ещё грузится, панель дожидается его и подключается к нему, а не запускает своё ядро каждую секунду.",
+        "en": "When the home is held by another core that is still booting, the panel waits for it and connects to it instead of starting its own core every second."
+      },
+      "area": { "ru": "Ядро задач", "en": "Task core" }
+    },
+    {
+      "kind": "improved",
+      "text": {
+        "ru": "Карточка сбоя ядра называет причину ухода: ядро вышло само, пропало без итога, не подало признаков жизни, не догрузилось за срок или не запустилось. Срок, по которому его сняли, указан в секундах.",
+        "en": "The core fault card names why the core went away: it exited on its own, vanished without a record, showed no sign of life, did not finish booting in time, or failed to start. The limit it was stopped by is given in seconds."
+      },
+      "area": { "ru": "Ядро задач", "en": "Task core" }
+    }
+  ],
+  "images": [
+    {
+      "file": "fault-card-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: «каждый раз оно падало», журнал пуст, причины нет",
+        "en": "Before: «it crashed every time», the log is empty, no cause"
+      }
+    },
+    {
+      "file": "fault-card-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: строка «Ядро не подало признаков жизни за 15 с — даже не начало загрузку, и панель сняла его»",
+        "en": "After: the line «The core showed no sign of life within 15 s — it did not even start booting, so the panel stopped it»"
+      }
+    }
+  ]
+}

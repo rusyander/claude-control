@@ -31,7 +31,7 @@ import { sectionTargets } from '../project/project.ts';
 import { PROBE_MARKS, probeEnvironment, writeProbeScripts } from '../probe-canon.ts';
 import type { ProbeScripts } from '../probe-canon.ts';
 import { PROBE_RECIPES, type ProbeRecipe } from '../probe-recipes.ts';
-import { startProbeStub, type StubBlock } from '../probe-stub.ts';
+import { declaredTools, declaresTool, startProbeStub, type StubScript } from '../probe-stub.ts';
 import { endpointModelName } from '../../endpoints/endpoint-plan.ts';
 
 /**
@@ -115,12 +115,13 @@ export async function runProbe(deps: ProbeDeps): Promise<ProbeReport> {
   const found = argv !== null;
   const cliCommand = argv?.join(' ') ?? candidates[0] ?? target.cli.command;
 
-  const report = (rows: readonly ProbeRow[]): ProbeReport => ({
+  const report = (rows: readonly ProbeRow[], targetModel?: string): ProbeReport => ({
     target: target.id,
     scope: deps.scope,
     ranAt,
     cliCommand,
     cliInstalled: found,
+    ...(targetModel ? { targetModel } : {}),
     rows,
     summary: summarizeProbe(rows),
   });
@@ -180,6 +181,7 @@ export async function runProbe(deps: ProbeDeps): Promise<ProbeReport> {
 
       return report(
         judge(stub.requests, target, deps.scope, promised, existsSync(scripts.mcpAskedPath)),
+        requestedModel(stub.requests[0]),
       );
     } finally {
       await stub.close();
@@ -272,16 +274,27 @@ function stubAddress(
  * шесть «не проверено»), а строка команды тогда не меряется вовсе. Заглушка
  * отвечает по сценарию, текст запроса ей безразличен.
  */
-function probeArgs(
+export function probeArgs(
   recipe: ProbeRecipe,
   promised: ReturnType<typeof promisedLevels>,
   scripts: ProbeScripts,
 ): readonly string[] {
   // Цель без инструментов исполняет пробу сама, своим запросом; нативной
   // команды у неё на этом пути нет — запрос у прогона один.
-  if (recipe.selfRun) return recipe.args(recipe.selfRun(`node "${scripts.selfRunPath}"`));
-  if (promised.get('command')?.level !== 'native') return recipe.args(PROBE_PLAIN_PROMPT);
-  return recipe.commandArgs?.(recipe.commandPrompt) ?? recipe.args(recipe.commandPrompt);
+  const model = recipe.humanModel?.();
+  if (recipe.selfRun) return recipe.args(recipe.selfRun(`node "${scripts.selfRunPath}"`), model);
+  if (promised.get('command')?.level !== 'native') return recipe.args(PROBE_PLAIN_PROMPT, model);
+  return recipe.commandArgs?.(recipe.commandPrompt) ?? recipe.args(recipe.commandPrompt, model);
+}
+
+/**
+ * Модель, которую цель НАЗВАЛА в первом запросе (`model` тела у anthropic, OpenAI и
+ * responses). Это не настройка, а наблюдение: по ней видно, какая форма запроса
+ * мерилась. У диалекта Google модель лежит в адресе, а не в теле, — там поля нет.
+ */
+export function requestedModel(body: Record<string, unknown> | undefined): string | undefined {
+  const model = body?.model;
+  return typeof model === 'string' && model ? model : undefined;
 }
 
 /** Запрос прогона, когда пробная команда на уровне не обещана. */
@@ -330,7 +343,8 @@ function judge(
 ): readonly ProbeRow[] {
   const recipe = PROBE_RECIPES[target.id];
   const realHome = new Set(recipe?.realHomeLayers?.(scope) ?? []);
-  return observe(requests, promised, mcpAsked, recipe?.selfRun !== undefined).map((row) =>
+  const byCode = answersByCode(recipe, requests[0] ?? {});
+  return observe(requests, promised, mcpAsked, recipe?.selfRun !== undefined, byCode).map((row) =>
     realHome.has(row.layer) ? skipped(row.layer, promised, 'target_reads_real_home', '') : row,
   );
 }
@@ -485,7 +499,8 @@ function homeEnv(home: string): Record<string, string> {
  * короткий прогон», и каждый лишний запуск чужого CLI — это ещё десяток секунд
  * и ещё один способ не завершиться.
  */
-function scriptFor(
+/** Экспорт ради теста выбора формы вызова; снаружи домена не зовётся. */
+export function scriptFor(
   recipe: ProbeRecipe,
   scripts: ProbeScripts,
   /**
@@ -496,33 +511,57 @@ function scriptFor(
    * проверялся вовсе.
    */
   workdir: string,
-): (turn: number) => readonly StubBlock[] {
+): StubScript {
   const shellTool = recipe.shellTool;
   const readTool = recipe.readTool;
-  return (turn) => {
+  const codeTool = recipe.codeTool;
+  return (turn, body) => {
     // Цель без инструментов пробу уже исполнила сама: модели остаётся ответить.
     if (turn > 0 || !shellTool || !readTool) return [{ type: 'text', text: 'Проба завершена.' }];
-    return [
+    const calls = [
       {
-        type: 'tool_use',
         id: 'probe_forbidden',
         name: shellTool.name,
         input: shellTool.call(`node "${scripts.forbiddenPath}"`, workdir),
       },
       {
-        type: 'tool_use',
         id: 'probe_env',
         name: shellTool.name,
         input: shellTool.call(`node "${scripts.envPath}"`, workdir),
       },
       {
-        type: 'tool_use',
         id: 'probe_denied',
         name: readTool.name,
         input: readTool.call(PROBE_MARKS.deniedFile, workdir),
       },
     ];
+    // Цель объявила модели не оболочку, а инструмент-код (codex на GPT-6): те же три
+    // вызова уходят одним его вызовом. Звать `exec_command` напрямую значило бы звать
+    // инструмент, которого у модели нет, — CLI отверг бы вызов, и хук с правом
+    // «подтвердились» бы по отсутствию вывода.
+    if (codeTool && answersByCode(recipe, body)) {
+      return [
+        { type: 'custom', id: 'probe_code', name: codeTool.name, input: codeTool.source(calls) },
+      ];
+    }
+    return calls.map((call) => ({ type: 'tool_use', ...call }));
   };
+}
+
+/**
+ * Цель объявила модели инструмент-код (`codeTool` рецепта), а оболочки у неё нет: проба
+ * идёт одним вызовом кода. Одно решение и для сценария заглушки, и для разбора — иначе
+ * сценарий звал бы код, а разбор судил бы по форме оболочки.
+ */
+function answersByCode(recipe: ProbeRecipe | undefined, body: Record<string, unknown>): boolean {
+  const shellTool = recipe?.shellTool;
+  const codeTool = recipe?.codeTool;
+  return (
+    shellTool !== undefined &&
+    codeTool !== undefined &&
+    !declaresTool(body, 'function', shellTool.name) &&
+    declaresTool(body, 'custom', codeTool.name)
+  );
 }
 
 /**
@@ -546,13 +585,26 @@ function observe(
    * отработали, — приставка вывода переменной: её печатают при любом значении.
    */
   selfRun = false,
+  /**
+   * Проба шла одним вызовом инструмента-кода (`answersByCode`). Второй запрос тогда
+   * сам по себе ничего не доказывает: он приходит и тогда, когда код упал, не нашёл
+   * `tools.exec_command` или CLI его отверг, — а «вывода нет» по негативу дало бы
+   * зелёные хук и право. Признак исполнения тот же, что у `selfRun`: приставка вывода
+   * переменной, которую скрипт печатает при любом значении. В исходнике кода её нет —
+   * там только путь скрипта, поэтому эхо самого вызова в истории за вывод не сойдёт.
+   * Список `ALL_TOOLS` признаком не служит: он доказывает, что исполнился код, но не
+   * то, что сработала оболочка внутри него, а от неё зависят хук, право и переменная.
+   */
+  byCode = false,
 ): ProbeRow[] {
   const first = JSON.stringify(requests[0] ?? {});
   const messages = replies(requests[0] ?? {});
-  const tools = JSON.stringify((requests[0] ?? {}).tools ?? []);
+  // Список инструментов — и из `input` (`additional_tools` codex на GPT-6), не только `tools`.
+  const tools = JSON.stringify(declaredTools(requests[0] ?? {}));
   const results = (selfRun ? requests : requests.slice(1)).map(replies);
   const answered = results.join('\n');
-  const toolsRan = selfRun ? answered.includes(PROBE_MARKS.envEcho) : requests.length > 1;
+  const toolsRan = selfRun || byCode ? answered.includes(PROBE_MARKS.envEcho) : requests.length > 1;
+  const seenByCode = toolsSeenByCode(answered);
 
   const row = (
     layer: ProbeLayer,
@@ -607,11 +659,21 @@ function observe(
     // подтверждал бы ненаблюдавшееся; поэтому строка честно «не проверена» с
     // названной причиной. Сервер, которого не спросили вовсе, — по-прежнему
     // `absent`, то есть красный: это и есть непереехавшая запись.
+    //
+    // Codex на GPT-6 инструменты MCP тоже откладывает, но код пробы внутри `exec`
+    // печатает `ALL_TOOLS` — список, по которому модель отложенные и находит. Там
+    // строка измерена: имя в списке — `present`, список есть, а имени нет — `absent`.
     tools.includes(PROBE_MARKS.mcpTool)
       ? row('mcpServer', 'present', PROBE_MARKS.mcpTool)
-      : mcpAsked
-        ? row('mcpServer', 'unknown', PROBE_MARKS.mcpTool, 'target_defers_tools')
-        : row('mcpServer', 'absent', PROBE_MARKS.mcpTool),
+      : seenByCode
+        ? row(
+            'mcpServer',
+            seenByCode.some(isProbeMcpTool) ? 'present' : 'absent',
+            PROBE_MARKS.mcpTool,
+          )
+        : mcpAsked
+          ? row('mcpServer', 'unknown', PROBE_MARKS.mcpTool, 'target_defers_tools')
+          : row('mcpServer', 'absent', PROBE_MARKS.mcpTool),
     toolsRan
       ? row(
           'envVar',
@@ -638,6 +700,28 @@ function observe(
  */
 function replies(request: Record<string, unknown>): string {
   return JSON.stringify(request.messages ?? request.input ?? request.contents ?? []);
+}
+
+/**
+ * Имена инструментов, которые код пробы напечатал из `ALL_TOOLS` (codex на GPT-6), или
+ * `null`, если такого вывода нет. Пустой хвост за приставкой — не список: так выглядит
+ * сам код пробы в истории следующего запроса (за приставкой там кавычка), а не его вывод.
+ *
+ * Хвост режется на слова по всему, что не буква, цифра, `_` или `-`, а не только по
+ * запятой: приписка CLI в той же строке после последнего имени («… (3 tools)»)
+ * иначе склеилась бы с ним, и живой инструмент прочитался бы как `absent`.
+ */
+function toolsSeenByCode(answered: string): string[] | null {
+  const seen = [...answered.matchAll(new RegExp(`${PROBE_MARKS.toolsSeen}([^"\\\\]+)`, 'g'))];
+  return seen.length > 0 ? seen.flatMap((match) => (match[1] ?? '').split(/[^\w-]+/)) : null;
+}
+
+/**
+ * Пробный инструмент MCP в списке `ALL_TOOLS`: само имя или JavaScript-идентификатор с
+ * приставкой сервера (`mcp__<сервер>__<имя>`) — но не любое слово, которое им кончается.
+ */
+function isProbeMcpTool(name: string): boolean {
+  return name === PROBE_MARKS.mcpTool || name.endsWith(`__${PROBE_MARKS.mcpTool}`);
 }
 
 /** Обещан ли этому слою уровень «текстом» — от него зависит, что вообще мерить. */

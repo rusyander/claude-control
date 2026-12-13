@@ -7,7 +7,7 @@ import type { RouteContext } from './route-context.types.ts';
 /**
  * `GET /v1/board` (этап 12, P152, P159): карточки, записи и пределы доски. Читают ядро и панель;
  * колонку собирает только ядро — по фактам журнала. Хранилище не прочиталось — 500 с причиной, а
- * не пустая доска; проводки нет — 501.
+ * не пустая доска; проводки нет — 501. `?view=cards` — то же без `entries` (вид доски панели).
  */
 
 export function registerBoardView(
@@ -25,7 +25,15 @@ export function registerBoardView(
     }
     try {
       // Подсказки «связано с …» (D26, P186) — чистая функция записей снимка, считается на чтении.
-      return reply.code(200).send(withRelatedHints(await board.read()));
+      const full = withRelatedHints(await board.read());
+      // `?view=cards` — вид доски панели (план board-ux §3.9 a): записи с телами снимков тикетов
+      // (запрос до 64 КБ на каждую) панель не читает, а под 900 «Входящими» они — мегабайты на
+      // каждой перечитке. Подсказки уже посчитаны по записям, карточки их несут.
+      if ((request.query as { view?: unknown } | undefined)?.view === 'cards') {
+        const { entries: _entries, ...cards } = full;
+        return reply.code(200).send(cards);
+      }
+      return reply.code(200).send(full);
     } catch (error) {
       return reply
         .code(500)

@@ -38,6 +38,41 @@ const BRIDGE = join(REPO, 'tools/mcp/panel.mjs');
 /** Метка в разделах настройки, которые модели не отдаются (маршруты моделей, маски чтения). */
 const CANARY = 'canary-route-script-Q7xW2mZ9';
 
+/** Записи «Входящих» стенда: два Jira-тикета разного типа, один Jira без исполнителя и MR форжа. */
+const BOARD_SEED = [
+  { i: 1, kind: 'tracker', system: 'jira', key: 'PROJ-1', type: 'Bug', assignees: ['alice'] },
+  { i: 2, kind: 'tracker', system: 'jira', key: 'PROJ-2', type: 'Story', assignees: ['bob'] },
+  { i: 3, kind: 'tracker', system: 'jira', key: 'PROJ-3', type: 'Bug', assignees: [] },
+  {
+    i: 4,
+    kind: 'forge',
+    system: 'gitlab',
+    key: 'grp/app!7',
+    type: undefined,
+    assignees: ['alice'],
+  },
+] as const;
+
+function boardEntryOf(seed: (typeof BOARD_SEED)[number]): Record<string, unknown> {
+  const title = `Карточка ${seed.key}`;
+  return {
+    entryId: `01a1c6b5-08ce-7000-988c-${seed.i.toString(16).padStart(12, '0')}`,
+    state: 'inbox',
+    rank: seed.i,
+    stop: 'mr',
+    preset: seed.kind === 'forge' ? 'mr-review' : 'tracker-ticket',
+    source: { kind: seed.kind, system: seed.system, key: seed.key, title },
+    launch: { kind: 'fields', fields: { title, request: title } },
+    createdAt: 1_794_335_115_468 + seed.i,
+    ticket: {
+      assignees: seed.assignees,
+      labels: [],
+      components: [],
+      ...(seed.type ? { type: seed.type } : {}),
+    },
+  };
+}
+
 interface Stand {
   coreHome: string;
   stop(): Promise<void>;
@@ -127,6 +162,11 @@ describe('core reads of the panel agent against a live core', () => {
           })}\n`,
           'utf8',
         );
+        writeFileSync(
+          join(coreHome, 'board.json'),
+          `${JSON.stringify({ v: 1, entries: BOARD_SEED.map(boardEntryOf), moves: [] })}\n`,
+          'utf8',
+        );
         const out = execFileSync(
           process.execPath,
           ['--experimental-strip-types', '--no-warnings', SEED, coreHome, 'Ведущий читает задачу'],
@@ -208,6 +248,56 @@ describe('core reads of the panel agent against a live core', () => {
     expect(opened.content[0]!.text).toContain(
       `The panel opened /core?id=${seeded.taskId} on the human's screen.`,
     );
+  });
+
+  it('core_board: sources=jira returns exactly the seeded Jira entries, the filter is the board’s', async () => {
+    const all = resultOf(await call('core_board'));
+    expect(all.matched).toBe(4);
+    expect(served).toContain('GET /api/core/board');
+    const jira = resultOf(await call('core_board', { sources: ['jira'] }));
+    expect(jira.matched).toBe(3);
+    expect((jira.cards as Array<{ key: string }>).map((card) => card.key).sort()).toEqual([
+      'PROJ-1',
+      'PROJ-2',
+      'PROJ-3',
+    ]);
+    const bugsOfAlice = resultOf(
+      await call('core_board', { sources: ['jira'], types: ['Bug'], assignees: ['alice'] }),
+    );
+    expect((bugsOfAlice.cards as Array<{ key: string }>).map((card) => card.key)).toEqual([
+      'PROJ-1',
+    ]);
+    const unassigned = resultOf(await call('core_board', { assignees: ['none'] }));
+    expect((unassigned.cards as Array<{ key: string }>).map((card) => card.key)).toEqual([
+      'PROJ-3',
+    ]);
+    const mr = resultOf(await call('core_board', { types: ['@mr'] }));
+    expect((mr.cards as Array<{ key: string }>).map((card) => card.key)).toEqual(['grp/app!7']);
+    // Варианты считает тот же `facetsOf`: при выбранном источнике проекты — только его.
+    expect(
+      (jira.facets as Record<string, { options: Array<{ value: string }> }>).projects!.options.map(
+        (option) => option.value,
+      ),
+    ).toEqual(['jira:PROJ']);
+  });
+
+  it('core_board_prepare opens the armed board and moves nothing in the core', async () => {
+    const before = served.length;
+    const tool = await call('core_board_prepare', {
+      sources: ['jira'],
+      types: ['Bug'],
+      select: 'filtered',
+      action: 'queue',
+    });
+    const text = tool.content[0]!.text;
+    expect(text).toMatch(/^Done\./);
+    expect(text).toContain(
+      'The panel opened /core?view=board&insource=jira&intype=Bug&sel=filtered&prep=queue',
+    );
+    // Ни одного запроса к ядру: ни чтения, ни хода — кнопку нажимает человек.
+    expect(served.slice(before).filter((route) => route.includes('/api/core/'))).toEqual([]);
+    const board = await coreRead<{ entries: Array<{ state: string }> }>('/api/core/board');
+    expect(board.entries.map((entry) => entry.state)).toEqual(['inbox', 'inbox', 'inbox', 'inbox']);
   });
 
   it('core_report on a task without a report fails in words', async () => {

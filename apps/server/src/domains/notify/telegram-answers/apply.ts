@@ -1,4 +1,5 @@
 import type { InboxQuestion } from '@agentdeck/contracts/chat-inbox';
+import { cutHead } from './cut.ts';
 import type { ChatFile } from './replies.ts';
 import type { AskTarget, ApplyOutcome, ChatRoute } from './telegram-answers.types.ts';
 
@@ -22,7 +23,12 @@ export interface InjectReply {
 export type Inject = (request: InjectRequest) => Promise<InjectReply>;
 
 export type Answer =
-  | { kind: 'decision'; behavior: 'allow' | 'deny' }
+  | {
+      kind: 'decision';
+      behavior: 'allow' | 'deny';
+      /** Свой ответ владельца вместо разрешения (только право хука): отказ с этим текстом. */
+      message?: string;
+    }
   | {
       kind: 'questions';
       questions: readonly InboxQuestion[];
@@ -83,7 +89,7 @@ function refusal(reply: InjectReply): string {
   const text = [body.message, body.error].find(
     (value): value is string => typeof value === 'string' && value.trim() !== '',
   );
-  return `${reply.statusCode}${text ? ` ${text.slice(0, 200)}` : ''}`;
+  return `${reply.statusCode}${text ? ` ${cutHead(text, 200)}` : ''}`;
 }
 
 /** 404 самого Fastify — маршрута нет вовсе (а не «вопроса уже нет»). */
@@ -129,6 +135,7 @@ export async function applyAnswer(
       if (answer.kind !== 'decision') return { ok: false, detail: 'не то решение' };
       const reply = await post(`/api/outside/asks/${enc(target.toolUseId)}/answer`, {
         behavior: answer.behavior,
+        ...(answer.behavior === 'deny' && answer.message ? { message: answer.message } : {}),
       });
       return outcomeOf(reply, [404, 409]);
     }

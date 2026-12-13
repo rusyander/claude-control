@@ -1,6 +1,6 @@
-import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deadPortUrl } from '../__fixtures__/dead-port.ts';
 import { CREATED, tempDir } from '../journal/__fixtures__/journal-harness.ts';
 import { newId } from '../lib/ids/uuidv7.ts';
 import { createStandWatch } from '../verifier/stand/index.ts';
@@ -32,21 +32,13 @@ afterEach(async () => {
   core = undefined;
 });
 
-async function closedPortUrl(): Promise<string> {
-  const s: Server = createServer();
-  await new Promise<void>((done) => s.listen(0, '127.0.0.1', done));
-  const { port } = s.address() as { port: number };
-  await new Promise((done) => s.close(done));
-  return `http://127.0.0.1:${port}/health`;
-}
-
 describe('boot hands one stand registry to the session road and the check services', () => {
   it('task end through the booted road releases the core stand and detaches the watch the verifier attached', async () => {
     core = await bootCore({ home: join(tempDir('boot-stands-'), 'core'), build: 'stands-test' });
     const deps = seen.deps;
     expect(deps).toBeDefined();
     const task = await core.registry.create(CREATED);
-    const url = await closedPortUrl();
+    const url = await deadPortUrl('/health');
     const rid = newId();
     task.append({
       kind: 'resource.created',

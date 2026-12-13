@@ -14,6 +14,7 @@ import {
   until,
   waitFiles,
 } from './__fixtures__/restart-kit.ts';
+import { expectNoLeaks } from '../../__fixtures__/no-leaks.ts';
 
 /**
  * P10 для `local:own` (11 R:PR-04, P113): окно повторной выдачи места ждущего упавшего ядра
@@ -90,7 +91,7 @@ describe('P10 local:own — the re-issue window runs from the first death fact, 
       recheckMs: 100,
     });
     const r = recorder();
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
     const second = await track(route.acquire({ taskId: 'fresh', model: MODEL }, r.record));
     // Не раньше первой смерти + окна (смерть прочитана не раньше старта B).
     expect(reapedAt).toBeGreaterThanOrEqual(b.spawnedAt + FIRST_DEATH_WINDOW);
@@ -110,7 +111,7 @@ describe('P10 local:own — the re-issue window runs from the first death fact, 
     expect(journal.decisions[0]?.numbers?.['elapsedMs']).toBeGreaterThanOrEqual(FIRST_DEATH_WINDOW);
     expect(waitFiles(layout)).toEqual([]);
     expect(deadMarks(layout)).toEqual([]);
-    expect((await route.release(second, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(second, r.record)).leaks);
   }, 120_000);
 
   it('P10 local:own: core B reading the owner as unknown writes no death — core C starts the window at its own dead read', async () => {
@@ -126,11 +127,11 @@ describe('P10 local:own — the re-issue window runs from the first death fact, 
     // сервера под нагрузкой длится секунды и само по себе съедает окно.
     await restore(route);
     expect(deadMarks(layout)).toEqual([markOf('queued')]);
-    expect((await route.release(lease, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, r.record)).leaks);
     const second = await track(route.acquire({ taskId: 'fresh', model: MODEL }, r.record));
     expect(Date.now() - startC).toBeGreaterThanOrEqual(WINDOW);
     expect(deadMarks(layout)).toEqual([]);
-    expect((await route.release(second, r.record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(second, r.record)).leaks);
   }, 120_000);
 
   it('P10 local:own: an owner read alive refutes an earlier death record — the record is removed, the place untouched', async () => {
@@ -157,7 +158,7 @@ describe('P10 local:own — the re-issue window runs from the first death fact, 
     expect(waitFiles(layout)).toHaveLength(3);
     // Снова «мёртв» — счёт начинается заново, а не с часа назад.
     expect(markWaitDead(layout.workRoot, place, 42)).toBe(42);
-    expect((await route.release(lease, recorder().record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, recorder().record)).leaks);
   }, 120_000);
 
   it('P10 local:own: a live core whose own start was unreadable at its restore (`unknown:` start on its places) is never read dead — no death record, its place outlives the window; once its pid is gone → dead', async () => {
@@ -192,7 +193,7 @@ describe('P10 local:own — the re-issue window runs from the first death fact, 
     // Номера больше нет — это уже факт смерти, недоказанный старт его не отменяет.
     sleepers.find((child) => child.pid === live.pid)?.kill();
     expect(await until(() => deadMarks(layout).includes(markOf('other')), 30_000)).toBe(true);
-    expect((await route.release(lease, recorder().record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, recorder().record)).leaks);
   }, 120_000);
 
   it('P10 local:own: a place re-issued to a live second core inside the window is left alone when the window of its dead former owner ends', async () => {
@@ -214,6 +215,6 @@ describe('P10 local:own — the re-issue window runs from the first death fact, 
     expect(journal.decisions).toEqual([]);
     expect(waitFiles(layout)).toHaveLength(1);
     expect(deadMarks(layout)).toEqual([]);
-    expect((await route.release(lease, recorder().record)).leaks).toEqual([]);
+    expectNoLeaks((await route.release(lease, recorder().record)).leaks);
   }, 120_000);
 });

@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Справка: тексты о ядре, страже субагентов и Telegram уточнены по поведению кода",
+    "en": "Help: texts on the core, the subagent guard and Telegram corrected to match the code"
+  },
+  "summary": {
+    "ru": "В справке несколько фраз обещали больше или меньше, чем делает панель: команды git рядом с закрытыми каталогами копии, молчание стража на локальной модели, «неизвестна» у помощника с названной моделью, порядок и отказ при сборе окружения субагента, обрезка вопросов в Telegram. Фразы приведены в соответствие.",
+    "en": "Several help sentences promised more or less than the panel does: git commands next to the copy's closed directories, the guard's silence on a local model, «unknown» for a helper whose call named a model, the order and refusal when the subagent environment is assembled, and how questions are cut in Telegram. The sentences now match."
+  },
+  "items": [
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Команда git, которая называет закрытый каталог копии (git add .claude/…, git log -- .claude/…, git --git-dir=.git …), получает тот же отказ, что и другие команды оболочки; остальные команды git проходят. На локальной модели страж не спрашивает об одиночном субагенте, а Workflow по-прежнему показывает человеку. Помощник, закончившийся без ответа, показывает «неизвестна» только если вызов не назвал модель.",
+        "en": "A git command that names a closed directory of the copy (git add .claude/…, git log -- .claude/…, git --git-dir=.git …) gets the same refusal as other shell commands; other git commands pass. On a local model the guard does not ask about a single subagent, while a Workflow is still shown to the human. A helper that ended without a reply shows «unknown» only when its call named no model."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Справка ядра описывает замок оболочки полнее: образцы исключения и поиска, цели перенаправления, пути с маской или переменной, место, куда ляжет копия, рекурсивное удаление предка закрытого каталога и то, чего замок не видит (программы, пишущие файлы сами, распаковка архивов). Названы имена ступеней на маршрутах, которые знают одну модель, полный набор заменяемых кавычек в вопросе о кругах, паузы повторов при нечитаемом журнале после MR и закрытие решённого шага при сбое снятия сеанса. Страж субагентов при CLAUDE_CODE_SUBAGENT_MODEL_FORCE судит Explore и Plan по модели из окружения.",
+        "en": "The core help describes the shell lock in full: exclusion and search patterns, redirect targets, paths with a mask or a variable, the place a copy lands, a recursive delete of an ancestor of a closed folder, and what the lock does not see (programs that write files themselves, unpacked archives). It names the rung spellings on routes that know one model, the full set of replaced quotes in the round-cap question, the retry pauses for an unreadable journal after the MR, and the closing of a decided step when ending its session fails. Under CLAUDE_CODE_SUBAGENT_MODEL_FORCE the subagent guard judges Explore and Plan by the environment model."
+      }
+    }
+  ]
+}

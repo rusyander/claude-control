@@ -1,0 +1,46 @@
+{
+  "title": {
+    "ru": "Делегирование и слияние планов: провайдера по умолчанию называет ядро, а не догадка «Claude»",
+    "en": "Delegation and plan fusion: the default provider is named by the core, not guessed as «Claude»"
+  },
+  "summary": {
+    "ru": "Провайдер по умолчанию ядра — первый CLI со входом в ядре, и это не всегда Claude: без входа Claude им становится, например, Qwen Code. Экран делегирования считал провайдером по умолчанию всегда Claude и потому метил «собственный вход» и «планировщика, которого ядро пропускает» не у того CLI. Теперь ядро называет провайдера по умолчанию в ответе маршрутов, экран показывает его строкой над разрешениями и метит собственный вход именно этого CLI. Если ядро его не назвало, экран пишет «неизвестно» и ничего не угадывает.",
+    "en": "The core's default provider is the first CLI with a login in the core, and it is not always Claude: without a Claude login it becomes, for example, Qwen Code. The delegation screen always took Claude for the default provider and so marked the «own login» and the «planner the core skips» on the wrong CLI. Now the core names the default provider in the routes reply, the screen shows it as a line above the grants and marks the own login of exactly that CLI. When the core does not name it, the screen says «unknown» and guesses nothing."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Настройки ведущего", "en": "Lead settings" },
+      "text": {
+        "ru": "Над строками делегирования появилась строка «Провайдер по умолчанию ядра — …». Строка собственного входа этого CLI помечена «вход провайдера по умолчанию — ядро его пропускает», и новую галочку на ней не поставить ни в делегировании, ни в слиянии планов. Планировщик на входе провайдера по умолчанию назван пропущенным при любой модели, как его и пропускает ядро.",
+        "en": "A line «The core's default provider is …» now sits above the delegation rows. The own-login row of that CLI is marked «the default provider's login — the core skips it», and no new tick can be set on it, in delegation or in plan fusion. A planner on the default provider's login is named skipped at any model, the way the core skips it."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Ответ «GET /v1/routes» несёт поле «defaultAdapter»: CLI, который новая задача берёт по умолчанию, или пустое значение, если входа CLI нет ни у кого.",
+        "en": "The «GET /v1/routes» reply carries a «defaultAdapter» field: the CLI a new task takes by default, or an empty value when no CLI has a login."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "default-provider-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: над строками делегирования провайдер по умолчанию не назван, экран считал им Claude",
+        "en": "Before: the default provider is not named above the delegation rows, the screen took Claude for it"
+      }
+    },
+    {
+      "file": "default-provider-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: над строками стоит строка «Провайдер по умолчанию ядра — Claude», названная ядром",
+        "en": "After: a line «The core’s default provider is Claude», named by the core, sits above the rows"
+      }
+    }
+  ]
+}

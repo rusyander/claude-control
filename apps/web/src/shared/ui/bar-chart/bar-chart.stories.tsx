@@ -25,10 +25,10 @@ const meta = {
   },
   args: {
     items: [
-      { id: '1', label: 'claude-opus-4-8', value: 18_700_000_000, valueLabel: '18,7 млрд' },
-      { id: '2', label: 'claude-fable-5', value: 3_500_000_000, valueLabel: '3,5 млрд' },
-      { id: '3', label: 'claude-opus-4-7', value: 14_300_000, valueLabel: '14,3 млн' },
-      { id: '4', label: 'claude-haiku-4-5', value: 2_100_000, valueLabel: '2,1 млн' },
+      { id: '1', label: 'claude-opus-5-5', value: 18_700_000_000, valueLabel: '18,7 млрд' },
+      { id: '2', label: 'claude-fable-5-2', value: 3_500_000_000, valueLabel: '3,5 млрд' },
+      { id: '3', label: 'claude-sonnet-5-5', value: 14_300_000, valueLabel: '14,3 млн' },
+      { id: '4', label: 'claude-haiku-5-5', value: 2_100_000, valueLabel: '2,1 млн' },
     ],
   },
 } satisfies Meta<typeof BarChart>;
@@ -107,6 +107,6 @@ export const ОдноЗначение: Story = {
     },
   },
   args: {
-    items: [{ id: '1', label: 'claude-opus-4-8', value: 100, valueLabel: '22,2 млрд' }],
+    items: [{ id: '1', label: 'claude-opus-5-5', value: 100, valueLabel: '22,2 млрд' }],
   },
 };

@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +17,7 @@ import { CAPTURE_TOOLS } from '../mcp/capture-wrap.ts';
 import { SPOOL_RECORD } from '../verifier/spool/ingest.ts';
 import { CAPTURE_ENV_NAMES, CAPTURE_RUNNERS, CAPTURE_SHIM } from './capture-shim.ts';
 import { scratchIndexTree } from './git.ts';
+import { LOCAL_EXCLUDED_CAP, LOCAL_EXCLUDED_SKIP_DIR } from './git/tree.ts';
 
 /**
  * Помощники прокладки захвата (`capture-preload.cjs`) по одному: кто бегун проверки, ключ
@@ -20,6 +30,8 @@ interface Shim {
   RUNNERS: RegExp[];
   ENV_NAMES: string[];
   SPOOL_CAP: number;
+  LOCAL_EXCLUDED_CAP: { files: number; bytes: number };
+  LOCAL_EXCLUDED_SKIP_DIR: string;
   isCheckRunner(script: unknown): boolean;
   envDigest(env: Record<string, string | undefined>, extra?: string): string;
   envValues(env: Record<string, string | undefined>, extra?: string): Record<string, string | null>;
@@ -323,15 +335,178 @@ describe('spool: the result without a core, in the shape the core ingests', () =
       const file = shim.spool(home, { ...record, cwd, truncated: false }, () => undefined);
       return JSON.parse(readFileSync(file!, 'utf8')) as { tree: unknown; envNames: unknown };
     };
-    const core = await scratchIndexTree(repo);
+    // Файл под `.git/info/exclude`: ключ ядра его видит, и личность прогона обязана видеть тоже (F-06).
+    writeFileSync(join(repo, '.git', 'info', 'exclude'), 'local/\nnode_modules/\n');
+    mkdirSync(join(repo, 'local'));
+    writeFileSync(join(repo, 'local', 'note.txt'), 'l1\n');
+    mkdirSync(join(repo, 'node_modules', 'pkg'), { recursive: true });
+    writeFileSync(join(repo, 'node_modules', 'pkg', 'index.js'), 'm1\n');
+    const core = await scratchIndexTree(repo, {}, true);
     expect('value' in core).toBe(true);
     const first = at(join(repo, 'sub'));
     expect(first.tree).toBe((core as { value: string }).value);
+    // Не то же дерево, что без локальных исключений: личность считается деревом ключа.
+    const plain = await scratchIndexTree(repo);
+    expect((plain as { value: string }).value).not.toBe(first.tree);
     expect(first.envNames).toEqual(['CI', 'NODE_ENV', 'TZ']);
+    // Правка файла под info/exclude сдвигает личность; правка в `node_modules` — нет, как у ядра.
+    writeFileSync(join(repo, 'node_modules', 'pkg', 'index.js'), 'm2\n');
+    expect(at(repo).tree).toBe(first.tree);
+    writeFileSync(join(repo, 'local', 'note.txt'), 'l2\n');
+    const moved = at(repo).tree;
+    expect(moved).not.toBe(first.tree);
+    expect(moved).toBe(((await scratchIndexTree(repo, {}, true)) as { value: string }).value);
     writeFileSync(join(repo, 'a.txt'), 'two\n');
-    expect(at(repo).tree).not.toBe(first.tree);
+    expect(at(repo).tree).not.toBe(moved);
     // Не репозиторий — личности нет (`null`), ядро такой файл не примет, а не примет его чужим.
     expect(at(join(root, 'home-tree')).tree).toBeNull();
+  });
+
+  it('the local-exclude ceiling and the skipped folder are the core tree numbers: a shim copy that drifts fails here', () => {
+    expect(shim.LOCAL_EXCLUDED_CAP).toEqual(LOCAL_EXCLUDED_CAP);
+    expect(shim.LOCAL_EXCLUDED_SKIP_DIR).toBe(LOCAL_EXCLUDED_SKIP_DIR);
+  });
+
+  describe('F-20: the shim tree follows the core key where the logic, not the numbers, can drift', () => {
+    const init = (name: string) => {
+      const repo = join(root, name);
+      mkdirSync(repo, { recursive: true });
+      execFileSync('git', ['init', '-q', '-b', 'main', repo], { stdio: 'ignore' });
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' });
+      writeFileSync(join(repo, 'a.txt'), 'one\n');
+      return { repo, git };
+    };
+    const commit = (git: (...args: string[]) => unknown) => {
+      git('add', '-A');
+      git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base');
+    };
+    const spooled = (cwd: string) => {
+      const file = shim.spool(
+        join(root, 'home-f20'),
+        { ...record, cwd, truncated: false },
+        () => undefined,
+      );
+      return (JSON.parse(readFileSync(file!, 'utf8')) as { tree: string | null }).tree;
+    };
+    const coreTree = async (repo: string) => scratchIndexTree(repo, {}, true);
+
+    it('over the file ceiling the tree is null — as the core key is unknown — even when a rebuild from HEAD would count fewer files', async () => {
+      // Файлы закоммичены, но сняты с индекса (`rm --cached`) и спрятаны info/exclude: копия настоящего
+      // индекса видит их «чужими» (потолок), перестройка с нуля от HEAD — отслеживаемыми (дерево есть).
+      // Прокладка обязана ответить `null` сразу, а не пересобирать (ветка `error.capped`).
+      const { repo, git } = init('cap-files');
+      mkdirSync(join(repo, 'local'));
+      for (let i = 0; i <= LOCAL_EXCLUDED_CAP.files; i += 1)
+        writeFileSync(join(repo, 'local', `f${i}.txt`), `${i}\n`);
+      commit(git);
+      git('rm', '-r', '--cached', '-q', 'local');
+      writeFileSync(join(repo, '.git', 'info', 'exclude'), 'local/\n');
+      expect(spooled(repo)).toBeNull();
+      expect('unknown' in (await coreTree(repo))).toBe(true);
+    }, 120_000);
+
+    it('over the byte ceiling the tree is null — one sparse file past the cap', async () => {
+      const { repo, git } = init('cap-bytes');
+      commit(git);
+      writeFileSync(join(repo, '.git', 'info', 'exclude'), 'local/\n');
+      mkdirSync(join(repo, 'local'));
+      const big = join(repo, 'local', 'big.bin');
+      writeFileSync(big, '');
+      truncateSync(big, LOCAL_EXCLUDED_CAP.bytes + 1);
+      expect(spooled(repo)).toBeNull();
+      expect('unknown' in (await coreTree(repo))).toBe(true);
+    });
+
+    it('a nested repository inside a locally excluded folder is not added, as in the core key', async () => {
+      const { repo, git } = init('nested');
+      commit(git);
+      writeFileSync(join(repo, '.git', 'info', 'exclude'), 'local/\n');
+      const inner = join(repo, 'local', 'inner');
+      mkdirSync(inner, { recursive: true });
+      writeFileSync(join(inner, 'x.txt'), 'x\n');
+      execFileSync('git', ['init', '-q', '-b', 'main', inner], { stdio: 'ignore' });
+      execFileSync('git', ['-C', inner, 'add', '-A'], { stdio: 'ignore' });
+      execFileSync(
+        'git',
+        ['-C', inner, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'inner'],
+        { stdio: 'ignore' },
+      );
+      const core = (await coreTree(repo)) as { value: string };
+      expect(spooled(repo)).toBe(core.value);
+      // Тот же репозиторий без вложенного: дерево не сдвинулось, вложенный в него не попал.
+      const bare = init('nested-bare');
+      commit(bare.git);
+      expect(core.value).toBe(((await coreTree(bare.repo)) as { value: string }).value);
+    });
+
+    it('a racy index row (file rewritten in the second the index was written, same size) is re-read by the shim tree as by the core key', async () => {
+      // Копия индекса несёт mtime настоящего: по нему git узнаёт «гоночную» строку и перечитывает тело
+      // файла. Свежий mtime копии делал строку «чистой» — в дереве оставался старый blob (Linux; на
+      // Windows копия файла сама сохраняет время записи, там расхождения нет). `checkStat=minimal` и
+      // `trustctime=false` сводят окно к одной секунде, чтобы оно было детерминированным.
+      const { repo, git } = init('racy');
+      git('config', 'core.checkStat', 'minimal');
+      git('config', 'core.trustctime', 'false');
+      const file = join(repo, 'a.txt');
+      const index = join(repo, '.git', 'index');
+      const t = Math.floor(Date.now() / 1000) - 120;
+      utimesSync(file, t, t);
+      commit(git);
+      // Строка индекса записана с mtime T, сам индекс получает T; файл переписан тем же размером с T.
+      utimesSync(file, t, t);
+      git('update-index', '--really-refresh');
+      utimesSync(index, t, t);
+      writeFileSync(file, 'two\n');
+      utimesSync(file, t, t);
+      const core = ((await coreTree(repo)) as { value: string }).value;
+      const head = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD^{tree}'], {
+        encoding: 'utf8',
+      }).trim();
+      // Перечитанное тело — правка видна в дереве ядра (иначе проба ничего не проверяет).
+      expect(core).not.toBe(head);
+      expect(spooled(repo)).toBe(core);
+    });
+
+    it('a file hidden only by core.excludesFile is in the tree and moves it, as in the core key', async () => {
+      const { repo, git } = init('excludes-file');
+      commit(git);
+      const list = join(root, 'excludes-file.list');
+      writeFileSync(list, 'secret.txt\n');
+      git('config', 'core.excludesFile', list);
+      writeFileSync(join(repo, 'secret.txt'), 's1\n');
+      const first = spooled(repo);
+      expect(first).toBe(((await coreTree(repo)) as { value: string }).value);
+      expect(first).not.toBe(((await scratchIndexTree(repo)) as { value: string }).value);
+      writeFileSync(join(repo, 'secret.txt'), 's2\n');
+      const moved = spooled(repo);
+      expect(moved).not.toBe(first);
+      expect(moved).toBe(((await coreTree(repo)) as { value: string }).value);
+    });
+  });
+
+  it('the scratch index dir under a Cyrillic TEMP is gone after spool — a real process, no repair installed', () => {
+    // Прокладка живёт в чужом процессе без починки fs.rmSync: своя node без setupFiles vitest,
+    // TEMP с кириллицей (Node 23.0–24.13 на Windows молча оставил бы `agentdeck-index-*`).
+    const repo = join(root, 'temp-repo');
+    mkdirSync(repo, { recursive: true });
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    execFileSync('git', ['init', '-q', '-b', 'main', repo], { stdio: 'ignore' });
+    const temp = join(root, 'Пользователь-temp');
+    mkdirSync(temp);
+    const script = [
+      `const shim = require(${JSON.stringify(CAPTURE_SHIM)});`,
+      'const [home, cwd] = process.argv.slice(1);',
+      `const record = ${JSON.stringify({ ...record, truncated: false })};`,
+      'const file = shim.spool(home, { ...record, cwd }, () => undefined);',
+      "process.stdout.write(JSON.parse(require('node:fs').readFileSync(file, 'utf8')).tree);",
+    ].join('\n');
+    const tree = execFileSync(process.execPath, ['-e', script, join(root, 'home-temp'), repo], {
+      encoding: 'utf8',
+      env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp },
+    });
+    expect(tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(readdirSync(temp).filter((name) => name.startsWith('agentdeck-index-'))).toEqual([]);
   });
 
   it('full spool or no home → not written, the reason on stderr', () => {

@@ -17,13 +17,14 @@ const strings = (v: unknown): string[] =>
 
 /**
  * Ожидание окна: держащее окно с самым свежим фактом и варианты из последнего решения `tier`
- * (метки — как в журнале). Не `waiting-window` или держащего окна нет — `null`.
+ * (метки — как в журнале). Задача не ждёт окна (ни `waiting-window`, ни оценка с флагом
+ * `estimateWindow`) или держащего окна нет — `null`.
  */
 export function windowWaitOf(
   state: TaskFoldState,
   lines: readonly JournalLine[],
 ): WindowWaitView | null {
-  if (state.task !== 'waiting-window') return null;
+  if (state.task !== 'waiting-window' && state.estimateWindow !== true) return null;
   const holding = Object.values(state.windows)
     .filter((w) => HOLDING.has(w.verdict))
     .sort((a, b) => b.seq - a.seq)[0];

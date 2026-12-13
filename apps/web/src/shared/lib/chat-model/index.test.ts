@@ -38,7 +38,7 @@ describe('список выбора модели', () => {
     modelSelectOptions(models, MODEL_OPTIONS, (value) => value || 'как выберет CLI');
 
   it('алиасы идут первыми, конкретные модели — следом и подписаны id', () => {
-    const result = options([model('claude-opus-5', 'Claude Opus 5')]);
+    const result = options([model('claude-opus-5-5', 'Claude Opus 5.5')]);
 
     expect(result.slice(0, 3)).toEqual([
       { value: '', label: 'как выберет CLI' },
@@ -46,8 +46,8 @@ describe('список выбора модели', () => {
       { value: 'opus', label: 'opus' },
     ]);
     expect(result.at(-1)).toEqual({
-      value: 'claude-opus-5',
-      label: 'Claude Opus 5 · claude-opus-5',
+      value: 'claude-opus-5-5',
+      label: 'Claude Opus 5.5 · claude-opus-5-5',
     });
   });
 
@@ -56,7 +56,7 @@ describe('список выбора модели', () => {
     // кнопки «сделать по умолчанию» не имеет. Выбор дефолта пишет ровно ту же
     // настройку — запрет, который держится в одном из двух мест, не запрет.
     const result = options([
-      model('claude-opus-5', 'Claude Opus 5'),
+      model('claude-opus-5-5', 'Claude Opus 5.5'),
       { ...model('ru-embed', 'ru-embed'), retired: true, lastSeenAt: '2026-09-01' },
     ]);
 
@@ -80,12 +80,74 @@ describe('список выбора модели', () => {
   });
 
   it('выбранная модель остаётся в списке, даже когда каталог не скачался', () => {
-    const withPinned = withCurrentValue(options([]), 'claude-opus-4-8');
+    const withPinned = withCurrentValue(options([]), 'claude-opus-5-5');
 
-    expect(withPinned.at(-1)).toEqual({ value: 'claude-opus-4-8', label: 'claude-opus-4-8' });
+    expect(withPinned.at(-1)).toEqual({ value: 'claude-opus-5-5', label: 'claude-opus-5-5' });
     // Уже присутствующее значение не дублируется, пустое не добавляется.
     expect(withCurrentValue(options([]), 'opus')).toHaveLength(MODEL_OPTIONS.length);
     expect(withCurrentValue(options([]), '')).toHaveLength(MODEL_OPTIONS.length);
+  });
+});
+
+/**
+ * В выборе — только самая свежая модель каждого семейства (владелец, 15.11.2026:
+ * старые версии нигде не предлагаются). Каталог сервера остаётся полным: по
+ * старым записям работают автозамена дефолта и цены.
+ */
+describe('список выбора: только свежая модель семейства', () => {
+  const dated = (id: string, family: string, releaseDate?: string): ModelInfo => ({
+    id,
+    name: id,
+    family,
+    vendor: 'anthropic',
+    ...(releaseDate ? { releaseDate } : {}),
+  });
+  const catalog = [
+    dated('claude-opus-4-8', 'claude-opus', '2026-03-10'),
+    dated('claude-opus-5-5', 'claude-opus', '2026-10-21'),
+    dated('claude-opus-5', 'claude-opus', '2026-06'),
+    dated('claude-sonnet-5-5', 'claude-sonnet', '2026-10-21'),
+    dated('claude-sonnet-5', 'claude-sonnet', '2026-07-01'),
+  ];
+  const values = (models: ModelInfo[], selected?: string): string[] =>
+    modelSelectOptions(models, [], (value) => value, selected).map((option) => option.value);
+
+  it('из семейства остаётся самая свежая по дате выхода, порядок каталога сохраняется', () => {
+    expect(values(catalog)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5']);
+  });
+
+  it('уже выбранная старая модель остаётся в списке со своей подписью из каталога', () => {
+    const result = modelSelectOptions(catalog, [], (value) => value, 'claude-opus-4-8');
+
+    expect(result.map((option) => option.value)).toEqual([
+      'claude-opus-4-8',
+      'claude-opus-5-5',
+      'claude-sonnet-5-5',
+    ]);
+    expect(result[0]).toEqual({
+      value: 'claude-opus-4-8',
+      label: 'claude-opus-4-8 · claude-opus-4-8',
+    });
+  });
+
+  it('пропавшая у контура свежая модель место в семействе не занимает', () => {
+    const result = values([
+      dated('claude-opus-5', 'claude-opus', '2026-06-01'),
+      { ...dated('claude-opus-5-5', 'claude-opus', '2026-10-21'), retired: true },
+    ]);
+
+    expect(result).toEqual(['claude-opus-5']);
+  });
+
+  it('модели без семейства (контур) и без даты не схлопываются', () => {
+    const result = values([
+      dated('qwen2.5:7b', ''),
+      dated('qwen2.5:14b', ''),
+      dated('gpt-6-luna', 'gpt-luna'),
+      dated('gpt-6-luna-mini', 'gpt-luna'),
+    ]);
+
+    expect(result).toEqual(['qwen2.5:7b', 'qwen2.5:14b', 'gpt-6-luna', 'gpt-6-luna-mini']);
   });
 });
 

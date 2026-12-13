@@ -4,7 +4,7 @@ import type { Route, RouteId, RouteRecorder } from '@agentdeck/contracts/core/ro
 import type { AdapterRegistry } from '../adapters/index.ts';
 import type { CoreHomeLayout } from '../platform/core-home.ts';
 import { readCoreConfig, sectionProblem } from '../platform/core-config/read.ts';
-import { createCliLoginRoute } from '../routes/cli-login/cli-login.ts';
+import { cliLoginRouteOf } from '../routes/cli-login/cli-login.ts';
 import { createOwnRoute, type OwnModel } from '../routes/local/own/own.ts';
 import { createUserRoute } from '../routes/local/user/user.ts';
 import { createLiveRouteRegistry, type RouteRegistry } from '../routes/registry.ts';
@@ -112,14 +112,15 @@ export function buildLiveCoreRoutes(
   core?: { bootId: string; journal?: RouteRecorder },
   panel?: PanelRouteSources,
 ): LiveCoreRoutes {
-  // Окно у входа CLI — событием потока, только если переходник его объявил и разбирает; сейчас
-  // ни один не объявил (нет случая в наборе соответствия) — `unknown`, отказ читается в потоке.
-  // Заготовкам (этап 10) и переходникам только с адресом модели (`cliLogin: false`, Codex) входа
+  // Окно у входа CLI — событием потока там, где факты запуска CLI его называют (`windowEvent`):
+  // у Claude это `rate_limit_event`, его разбирает `adapters/claude/window.ts`; у остальных —
+  // `unknown`, отказ читается в потоке. Факты берёт маршрут (`cliLoginRouteOf`): загрузка пакет
+  // фактов не читает. Заготовкам (этап 10) и переходникам только с адресом модели (`cliLogin: false`, Codex) входа
   // CLI нет: иначе он попал бы в набор по умолчанию каждой задачи, а запуск его всегда отказывает.
   const routes: Route[] = adapters
     .all()
     .filter((adapter) => adapter.built !== false && adapter.cliLogin !== false)
-    .map((adapter) => createCliLoginRoute({ id: adapter.id }));
+    .map((adapter) => cliLoginRouteOf(adapter.id));
   for (const stub of config?.stub ?? []) routes.push(createStubRoute({ ...stub }));
   if (config?.localOwn) {
     routes.push(

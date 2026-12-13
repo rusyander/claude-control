@@ -4,4 +4,6 @@ export interface SearchFieldProps {
   placeholder?: string;
   /** Подпись для скринридера: визуально поле подписи не имеет. */
   label: string;
+  /** Предел длины текста: поле не принимает символов, которых не учтёт поиск. */
+  maxLength?: number;
 }

@@ -1,12 +1,14 @@
 ---
 name: situational-rules
-description: Rules that apply only at one moment — a git write, a published text, a forge/tracker call, a test or check about to run, a review, a live stand run, docker, a local model, a PDF, a hook or config edit, a doc being placed, a visible UI fix. Load the matching reference before that action. On Claude Code the kit's rule-injector hook delivers them by itself; on a CLI without that hook, read the reference by hand.
+description: Use before a git write, published text, forge call, test run, review, live stand run, docker, local model, PDF, hook or config edit, doc placement, UI fix.
 ---
 
 # Situational rules
 
 Each rule below is needed at exactly one moment, so it is not loaded every turn. Before the action in
-the left column, read the reference on the right (once per session, again after a compaction).
+the left column, read the reference on the right (once per session, again after a compaction). On
+Claude Code the kit's rule-injector hook delivers them by itself; on a CLI without that hook, read the
+reference by hand.
 
 | About to…                                                                        | Read                                                   |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------ |

@@ -1,6 +1,7 @@
 import { maskSecretsInText } from '@agentdeck/dlp/secret-mask';
 import { withoutDeferredWaitLines } from '@agentdeck/contracts/deferred-asks';
 import { endsWithQuestion } from '../../chat/chain-outcome/chain-outcome.ts';
+import { cutHead } from '../telegram-answers/cut.ts';
 
 /**
  * Чтение итога хода для карточки Telegram: закрыта ли задача, ждёт ли агент
@@ -22,7 +23,7 @@ const OPTION_LIMIT = 60;
 const QUESTIONS_MAX = 3;
 
 const clip = (text: string, limit: number): string =>
-  text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text;
+  text.length > limit ? `${cutHead(text, limit - 1).trimEnd()}…` : text;
 
 /** Текст без блоков кода — вопрос внутри кода не вопрос человеку. Маска — до всякой обрезки. */
 function proseOf(text: string): string {

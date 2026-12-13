@@ -60,14 +60,17 @@ export function registerChatInboxRoutes(
       chats: readChats(projectsDir(ctx)),
       runs,
       permissions: session.pendingPermissions(),
+      // Вопрос основной сессии сводка берёт из транскрипта; вопроса субагента в
+      // транскрипте родителя нет — его даёт только хук панели.
       outsidePermissions: (relay?.pending() ?? [])
-        .filter((ask) => ask.toolName !== 'AskUserQuestion')
+        .filter((ask) => ask.toolName !== 'AskUserQuestion' || ask.agentId)
         .map((ask) => ({
           toolUseId: ask.toolUseId,
           sessionId: ask.sessionId,
           toolName: ask.toolName,
           input: ask.input,
           askedAt: new Date(ask.askedAt).toISOString(),
+          ...(ask.agentId ? { agentId: ask.agentId } : {}),
         })),
       lastAsked: (chatId) => readTail(chatId)?.asked,
       // Синоним пишет прогон, назвавший под ключом разговора другую сессию

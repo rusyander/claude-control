@@ -404,14 +404,14 @@ describe('deckFromBlock: колода, надиктованная агентом
       chatId: 'chat-9',
       prompt: 'итоги квартала',
       block: JSON.stringify(DECK),
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
     });
 
     // Ни одного запроса: то, что агент уже сказал, панель не переспрашивает.
     expect(called).toBe(0);
     expect(deck).toMatchObject({
       source: 'agent',
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       chatId: 'chat-9',
       slideCount: 3,
     });
@@ -439,7 +439,7 @@ describe('правка колоды: панель помнит вместо аг
       chatId: 'chat-1',
       prompt: 'итоги квартала',
       block: JSON.stringify(deck),
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
     });
   }
 
@@ -469,7 +469,7 @@ describe('правка колоды: панель помнит вместо аг
       chatId: 'chat-1',
       prompt: 'итоги квартала',
       block: JSON.stringify({ ...DECK, title: 'Итоги квартала — коротко' }),
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       reviseOf: previous.id,
     });
 

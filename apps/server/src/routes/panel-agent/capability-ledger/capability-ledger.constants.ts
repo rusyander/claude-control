@@ -253,6 +253,14 @@ export const ROUTE_LEDGER: RouteLedger = {
   'POST /api/integrations/confluence/page': 'human:outward',
   'PUT /api/integrations/confluence/page/:id': 'human:outward',
   // integrations/connector-routes.ts
+  // connection-routes.ts — несколько подключений и каталоги (P207, P212). Завести или поменять
+  // подключение — тело с ключом: дело человека (владелец 12.11.2026), как вход и токен адреса.
+  'DELETE /api/integrations/connections/:kind/:connId': 'action:remove_integration_connection',
+  'GET /api/integrations/connections': 'action:list_integration_connections',
+  'GET /api/integrations/gitlab/:connId/catalog/:catalog': 'action:integration_catalog',
+  'GET /api/integrations/jira/:connId/catalog/:catalog': 'action:integration_catalog',
+  'POST /api/integrations/connections/:kind/:connId/check': 'action:check_integration_connection',
+  'PUT /api/integrations/connections/:kind/:connId': 'human:secret',
   'GET /api/integrations/discover': 'human:secret',
   'POST /api/integrations/discover': 'human:secret',
   'DELETE /api/integrations/:id': 'action:forget_integration',
@@ -724,6 +732,9 @@ export const ROUTE_LEDGER: RouteLedger = {
   // phone-signing-routes/phone-signing-routes.ts — подпись решений ключом телефона:
   // привязка, отзыв и режим — только человек, агент панели их не трогает.
   'GET /api/phone-signing': 'human:remote',
+  // work-volume-routes.ts — сводка рабочего тома для карточки «Настройки → Общие»: только
+  // чтение, включает том человек через строгий суд ядра (`POST /api/core/config`).
+  'GET /api/work-volume': 'internal:ui-state',
   'POST /api/phone-signing/devices': 'human:remote',
   'POST /api/phone-signing/devices/:id/revoke': 'human:remote',
   'POST /api/phone-signing/mode': 'human:remote',
@@ -839,9 +850,10 @@ export const ROUTE_LEDGER: RouteLedger = {
   // ядра. Действия нет (W3-19): снимок нужен только телу оценки, а оценка — кнопка человека;
   // саму задачу агент уже читает `jira_issue`.
   'GET /api/core-intake/tracker-snapshot': 'gap:P3',
-  // Доска задач ядра (этап 12): чтение ведущему пока не нужно; ход на доске ставит задачу в
-  // очередь или в работу — полномочие человека (новая строка `human:`, D2 не задет).
-  'GET /api/core/board': 'gap:P3',
+  // Доска задач ядра (этап 12): чтение — `core_board` (тот же фильтр «Входящих», что у окна); ход на
+  // доске ставит задачу в очередь или в работу — полномочие человека (новая строка `human:`, D2 не
+  // задет), а `core_board_prepare` ходов не делает, только открывает доску с выбором.
+  'GET /api/core/board': 'action:core_board',
   'POST /api/core/board/move': 'human:rights',
   // Новые записи доски («В очередь», импорт) — тоже ход человека: очередь стартует сама.
   'POST /api/core/board/entries': 'human:rights',

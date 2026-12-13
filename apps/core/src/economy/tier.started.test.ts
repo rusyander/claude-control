@@ -1,7 +1,9 @@
 import type { WindowDecision } from '@agentdeck/contracts/core/economy';
 import { describe, expect, it } from 'vitest';
+import { cliLoginRouteId } from '../routes/cli-login/cli-login.ts';
 import { decideTier } from './tier.ts';
 import { tierDecisionBody } from './records.ts';
+import { routeLabel } from './route-label.ts';
 import type { AllowedRoute, TierInput } from './tier.types.ts';
 import { DEFERRABLE } from './window/index.ts';
 
@@ -41,7 +43,7 @@ const SONNET_LOGIN: AllowedRoute = { ...LOGIN, modelPattern: 'claude-sonnet*' };
 const OPUS_LOCAL: AllowedRoute = {
   adapter: 'claude',
   route: { kind: 'local', id: 'opus-box' },
-  modelPattern: 'claude-opus-5',
+  modelPattern: 'claude-opus-5-5',
 };
 
 const held = (routeId: string, verdict: WindowDecision['verdict'] = 'held'): WindowDecision => ({
@@ -59,7 +61,7 @@ const input = (over: Partial<TierInput> = {}): TierInput => ({
   stepId: STEP,
   stepModel: { tier: 'ceiling' },
   allowed: [LOGIN, CODEX],
-  ceiling: 'claude-opus-5',
+  ceiling: 'claude-opus-5-5',
   overrides: [],
   ...over,
 });
@@ -130,29 +132,29 @@ describe('P169 started task: a window never moves route, model or CLI without a 
     const got = decideTier(
       input({
         allowed: [SONNET_LOGIN, OPUS_LOCAL],
-        ceiling: 'claude-sonnet-5',
+        ceiling: 'claude-sonnet-5-5',
         windows: [held('cli-login-claude', 'refused')],
         started: true,
       }),
     );
-    expect(got).toMatchObject({ ok: false, offers: ['model:claude-opus-5'] });
+    expect(got).toMatchObject({ ok: false, offers: ['model:claude-opus-5-5'] });
   });
 
   it('started: a model the other route does not serve is never offered; unknown list keeps the offer', () => {
     const over = {
       allowed: [SONNET_LOGIN, OPUS_LOCAL],
-      ceiling: 'claude-sonnet-5',
+      ceiling: 'claude-sonnet-5-5',
       windows: [held('cli-login-claude', 'refused')],
       started: true,
     };
     const lists: Record<string, readonly string[] | null> = { 'opus-box': ['claude-haiku-5'] };
     const absent = decideTier(input({ ...over, servedModels: (id) => lists[id] ?? null }));
     expect(absent).toMatchObject({ ok: false, offers: [] });
-    lists['opus-box'] = ['claude-opus-5'];
+    lists['opus-box'] = ['claude-opus-5-5'];
     const served = decideTier(input({ ...over, servedModels: (id) => lists[id] ?? null }));
-    expect(served).toMatchObject({ ok: false, offers: ['model:claude-opus-5'] });
+    expect(served).toMatchObject({ ok: false, offers: ['model:claude-opus-5-5'] });
     const unknown = decideTier(input({ ...over, servedModels: () => null }));
-    expect(unknown).toMatchObject({ ok: false, offers: ['model:claude-opus-5'] });
+    expect(unknown).toMatchObject({ ok: false, offers: ['model:claude-opus-5-5'] });
   });
 
   it('started on codex (its last session): claude open again — the step stays on codex', () => {
@@ -219,5 +221,26 @@ describe('P169 started task: a window never moves route, model or CLI without a 
       offers: ['cli:codex'],
       alternatives: ['codex/cli-login:cli-login-codex'],
     });
+  });
+
+  it('route ids as the core builds them already carry their kind: reason and journal row name the route once, never `cli-login:cli-login:`', () => {
+    const real = (r: AllowedRoute): AllowedRoute => ({
+      ...r,
+      route: { kind: r.route.kind, id: cliLoginRouteId(r.adapter) },
+    });
+    const got = decideTier(
+      input({
+        allowed: [real(LOGIN), real(CODEX)],
+        windows: [held(cliLoginRouteId('claude'), 'refused')],
+        started: true,
+      }),
+    );
+    expect(got.reasons[0]).toMatch(/^route claude\/cli-login:claude\/claude-\* window refused/);
+    expect(tierDecisionBody(got).output).toMatchObject({
+      waits: 'claude/cli-login:claude',
+      alternatives: ['codex/cli-login:codex'],
+    });
+    expect(routeLabel({ kind: 'stub', id: 'stub:proof' })).toBe('stub:proof');
+    expect(routeLabel({ kind: 'api-key', id: 'anthropic-key' })).toBe('api-key:anthropic-key');
   });
 });

@@ -122,7 +122,11 @@ function schemaSides(doc: unknown, into: Map<string, Set<Side>>): void {
   collect(doc, 'response', []);
   while (queue.length > 0) {
     const [name, side] = queue.shift() as [string, Side];
-    collect(schemas[name], side, ['components', 'schemas', name]);
+    collect(Object.hasOwn(schemas, name) ? schemas[name] : undefined, side, [
+      'components',
+      'schemas',
+      name,
+    ]);
   }
 }
 

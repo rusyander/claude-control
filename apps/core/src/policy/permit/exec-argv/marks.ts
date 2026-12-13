@@ -28,6 +28,37 @@ export function variable(name: string): string {
 
 export const PROCESS_SUBSTITUTION = hole('<');
 
+/**
+ * Вывод команды (`$(…)`, обратные кавычки), значения которого разбор не знает: это значение, как
+ * `$OUT`, а не маска файлов текущего каталога (P04: судья не судит по тексту). Тег `()` не
+ * начинается с `$` — `foreign.ts` читает `$`-теги как имена переменных PowerShell.
+ */
+export const SUBSTITUTION = hole('()');
+
+/** Раскрытие параметра с операцией (`${T%/*}`, `${TMPDIR:-/tmp}`); `name` — переменная в его начале или ''. */
+export function parameter(name: string): string {
+  return hole(`{${name}`);
+}
+
+// eslint-disable-next-line no-control-regex -- метки дыр и есть управляющие знаки \0 и \1
+const STARTS_WITH_VALUE = /^\u0000(?:\$|\(\)|\{)/;
+
+/** Слово начинается со значения (переменная, вывод команды, раскрытие параметра), не с маски. */
+export function startsWithValue(word: string): boolean {
+  return STARTS_WITH_VALUE.test(word);
+}
+
+/** Слово для отказа: дыры читаемо (`$NAME`, `$(…)`, `${NAME…}`, `<(…)`, `*`), без байтов меток. */
+export function shownWord(word: string): string {
+  return word.replace(HOLE, (_all, tag: string) => {
+    if (tag.startsWith('$')) return tag;
+    if (tag === '()') return '$(…)';
+    if (tag.startsWith('{')) return tag.length > 1 ? `\${${tag.slice(1)}…}` : '${…}';
+    if (tag === '<') return '<(…)';
+    return '*';
+  });
+}
+
 export function isOpaque(word: string): boolean {
   return word.includes(OPEN);
 }
@@ -80,6 +111,13 @@ export function expandWord(
   if (!isOpaque(word)) return [word];
   let known = true;
   const out = word.replace(HOLE, (all, tag: string) => {
+    if (tag.startsWith('{')) {
+      // `${T%/*}` известного T — может быть его родителем, `${HOME:-x}` — домом: значение
+      // неизвестно, слово судится как маска (fail-closed). Неизвестное имя остаётся значением.
+      const name = tag.slice(1);
+      known = false;
+      return name !== '' && (env.has(name) || HOME_VARS.has(name.toUpperCase())) ? hole() : all;
+    }
     if (!tag.startsWith('$')) {
       known = false;
       return all;

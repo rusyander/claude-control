@@ -1,0 +1,63 @@
+{
+  "title": {
+    "ru": "Карточка делегирования называет записи, которые ядро отбросит, а галочка «реализация» включает флаг implement",
+    "en": "The delegation card names the entries the core will drop, and the «implement» tick turns the implement flag on"
+  },
+  "summary": {
+    "ru": "Запись делегата или планировщика слияния на платном маршруте или на входе другого CLI ядро не берёт, а карточка показывала её как обычную. Теперь под строками стоит строка «Ядро эти записи не возьмёт» с причиной, и такая запись не считается живым делегатом. Галочка «реализация» при выключенном флаге implement раньше ничего не давала молча; теперь она сама включает флаг.",
+    "en": "The core does not take a delegate or plan-fusion planner entry on a paid route or on another CLI's login, yet the card showed it as a normal one. Now a «The core will not take these entries» line with the reason stands below the rows, and such an entry is not counted as a live delegate. The «implement» tick used to do nothing silently while the implement flag was off; now it turns the flag on itself."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Записи делегата на платном маршруте (ключ API, шлюз) или на входе другого CLI названы под строками ролей с причиной, предупреждение «Отдать некому» учитывает их, а планировщики слияния на таких маршрутах названы в карточке слияния. Живость записи судится по её маршруту; пока маршруты ядра не пришли, карточка о записях ничего не утверждает.",
+        "en": "Delegate entries on a paid route (API key, gateway) or on another CLI's login are named below the role rows with the reason, the «Nobody can take a piece» warning counts them, and plan-fusion planners on such routes are named in the fusion card. An entry is judged live by its route; until the core routes arrive, the card claims nothing about entries."
+      },
+      "images": ["dropped-before.png", "dropped-after.png"]
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Явная галочка «реализация» включает флаг implement, даже если в настройке он записан выключенным. Отмеченная реализация при выключенном флаге названа отдельной причиной простоя.",
+        "en": "An explicit «implement» tick turns the implement flag on even when the config has it off. A ticked implement with the flag off is named as its own idle cause."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Запуск группы и доски больше не затирает признак закреплённого планировщика из оценки. Подписи делегатов в ответе о делегировании не повторяют вид входа дважды, а вход провайдера по умолчанию с названной моделью остаётся делегатом.",
+        "en": "Starting a group or a board no longer wipes the pinned-planner flag of the estimate. Delegate labels in the delegation reply no longer repeat the login kind twice, and the default provider's login with a named model stays a delegate."
+      }
+    },
+    {
+      "kind": "docs",
+      "area": { "ru": "Справка", "en": "Help" },
+      "text": {
+        "ru": "Справка «Ядро задач» описывает записи, которые ядро отбросит, и то, как галочка «реализация» включает флаг.",
+        "en": "The «Core tasks» help describes the entries the core will drop and how the «implement» tick turns the flag on."
+      }
+    }
+  ],
+  "images": [
+    {
+      "file": "dropped-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: запись на шлюзе выглядит обычной, предупреждения нет",
+        "en": "Before: the gateway entry looks normal, no warning"
+      }
+    },
+    {
+      "file": "dropped-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «Ядро эти записи не возьмёт: … платный маршрут» и «Отдать некому» с причиной",
+        "en": "After: «The core will not take these entries: … paid route» and «Nobody can take a piece» with the reason"
+      }
+    }
+  ]
+}

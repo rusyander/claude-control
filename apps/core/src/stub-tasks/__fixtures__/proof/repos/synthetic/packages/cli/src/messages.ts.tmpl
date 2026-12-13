@@ -1,0 +1,28 @@
+import type { Lang } from './args.ts';
+
+const EN = {
+  'balance.header': 'Balances',
+  'balance.empty': 'No accounts yet.',
+  'transfer.done': 'Transferred {amount} from {from} to {to}.',
+  'transfer.rejected': 'Transfer rejected: {reason}',
+  'report.header': 'Monthly totals',
+  'help.usage': 'Usage: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
+} as const;
+
+export type MessageKey = keyof typeof EN;
+
+const RU: Record<MessageKey, string> = {
+  'balance.header': 'Остатки',
+  'balance.empty': 'Счетов пока нет.',
+  'transfer.done': 'Переведено {amount} со счёта {from} на {to}.',
+  'transfer.rejected': 'Перевод отклонён: {reason}',
+  'report.header': 'Итоги по месяцам',
+  'help.usage': 'Запуск: ledgerly <balance|transfer|report> [--json] [--lang en|ru]',
+};
+
+const CATALOGS: Record<Lang, Record<MessageKey, string>> = { en: EN, ru: RU };
+
+/** Message with `{name}` placeholders filled; a missing value stays visible as `{name}`. */
+export function t(lang: Lang, key: MessageKey, vars: Record<string, string> = {}): string {
+  return CATALOGS[lang][key].replace(/\{(\w+)\}/g, (whole, name: string) => vars[name] ?? whole);
+}

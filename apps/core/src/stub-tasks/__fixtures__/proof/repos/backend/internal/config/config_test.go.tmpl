@@ -1,0 +1,29 @@
+package config
+
+import "testing"
+
+func env(values map[string]string) func(string) string {
+	return func(k string) string { return values[k] }
+}
+
+func TestDefaults(t *testing.T) {
+	cfg, err := FromEnv(env(nil))
+	if err != nil || cfg.Port != 8080 || cfg.DatabaseURL != "" || cfg.Addr() != ":8080" {
+		t.Fatalf("FromEnv(empty) = %+v, %v", cfg, err)
+	}
+}
+
+func TestReadsPortAndDatabase(t *testing.T) {
+	cfg, err := FromEnv(env(map[string]string{"PORT": "9090", "DATABASE_URL": "postgres://db/inventory"}))
+	if err != nil || cfg.Port != 9090 || cfg.DatabaseURL != "postgres://db/inventory" {
+		t.Fatalf("FromEnv() = %+v, %v", cfg, err)
+	}
+}
+
+func TestRejectsBadPort(t *testing.T) {
+	for _, raw := range []string{"http", "0", "70000"} {
+		if _, err := FromEnv(env(map[string]string{"PORT": raw})); err == nil {
+			t.Fatalf("FromEnv(PORT=%q) accepted", raw)
+		}
+	}
+}

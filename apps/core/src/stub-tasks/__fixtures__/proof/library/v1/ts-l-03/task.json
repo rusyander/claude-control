@@ -1,0 +1,16 @@
+{
+  "id": "ts-l-03",
+  "title": "Архивация счёта: core-lib, API и CLI",
+  "prompt": "Нужна архивация счёта. В core-lib — archiveAccount(ledger, accountId): возвращает новый леджер, где счёт в архиве. Счёт с ненулевым остатком не архивируется (LedgerError с кодом account-not-empty), неизвестный — unknown-account, повторная архивация ничего не меняет. В API — POST /accounts/:id/archive: 200 с счётом, 404 для неизвестного, 409 при ненулевом остатке. В CLI — команда archive --account <id>: сохраняет файл леджера, при отказе выходит с кодом 1 и файл не трогает.",
+  "repo": "synthetic",
+  "class": "L",
+  "mechanical": false,
+  "expectedUnits": 3,
+  "entry": "group",
+  "group": { "id": "proof-group-ledger", "ticket": "PROJ-141" },
+  "ticket": "PROJ-141",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 2100000, "minutes": 300 },
+  "overBudget": "ask"
+}

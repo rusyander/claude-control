@@ -83,6 +83,8 @@ export const queryKeys = {
   /** Защита данных: настройки, правила и состояние локального прокси. */
   dlp: ['dlp'] as const,
   localModels: ['local-models'] as const,
+  /** Рабочий том (`GET /api/work-volume`): вердикт ядра для карточки «Общих». */
+  workVolume: ['work-volume'] as const,
   /** MCP-серверы локального прогона проекта (L4): цена, выбор, запас окна. Под корнем `localModels` — его сброс перечитывает и их. */
   localMcp: (project: string) => ['local-models', 'mcp', project] as const,
   /** Что сервер моделей делает с запросом чата (L6): этап, разбор промпта, тишина. */

@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { ConfigView, SetConfigReply } from '@agentdeck/contracts/core/config';
 import type { EstimateFields, EstimateReply } from '@agentdeck/contracts/core/estimate';
 import { coreGet, corePost, fetchNonce, newUuidv7, pageLoadId } from '@entities/CoreTask';
+import { coreConfigQueryOptions } from '@shared/api/coreConfigQuery';
 import { queryKeys } from '@shared/api/query-keys';
 import { toLanguage } from '@shared/config/i18n';
+import { announceWidening } from '@shared/ui/config-warnings';
 import { withCliPath } from '../model/cliOverride';
 import type { ScenarioListing } from '../model/launch.types';
 import type { ReviewLinkFields } from '../model/reviewLinkDraft';
@@ -23,13 +25,12 @@ export function useScenarioListing() {
   });
 }
 
-/** Действующая настройка ядра с отпечатком — основа записи пути CLI. */
+/**
+ * Действующая настройка ядра с отпечатком — основа записи пути CLI. Параметры выборки (повтор,
+ * перезапрос при ошибке) — общие со всеми копиями запроса (`coreConfigQueryOptions`), своих здесь нет.
+ */
 export function useCoreConfig() {
-  return useQuery({
-    queryKey: queryKeys.core.config,
-    queryFn: () => coreGet<ConfigView>('/config'),
-    retry: false,
-  });
+  return useQuery(coreConfigQueryOptions(coreGet<ConfigView>));
 }
 
 /**
@@ -76,6 +77,8 @@ export function useSaveCliPath() {
         proof: { nonce, page },
       });
     },
+    // У записи пути своей строки под кнопкой нет — расширение, названное ядром, показывает тост.
+    onSuccess: announceWidening,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.core.config }),
   });
 }

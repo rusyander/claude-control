@@ -181,22 +181,22 @@
       "light-ru": {
         "file": "04-revealed.png",
         "width": 1114,
-        "height": 130
+        "height": 129
       },
       "light-en": {
         "file": "04-revealed.en.png",
         "width": 1114,
-        "height": 130
+        "height": 129
       },
       "dark-ru": {
         "file": "04-revealed.dark.png",
         "width": 1114,
-        "height": 130
+        "height": 129
       },
       "dark-en": {
         "file": "04-revealed.dark.en.png",
         "width": 1114,
-        "height": 130
+        "height": 129
       }
     },
     "secret/05-secret-edit": {

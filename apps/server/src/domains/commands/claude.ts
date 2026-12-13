@@ -81,7 +81,8 @@ function pluginCommands(
   notesCodes: (NestedServerMessage | null)[],
 ): SlashCommand[] {
   const registry = readJson(join(pluginsRoot, 'installed_plugins.json')) as
-    { version?: unknown; plugins?: Record<string, unknown> } | undefined;
+    | { version?: unknown; plugins?: Record<string, unknown> }
+    | undefined;
   const plugins = registry?.plugins;
   if (!plugins || typeof plugins !== 'object') return [];
   if (registry.version !== REGISTRY_VERSION) {

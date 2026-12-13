@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Исполнитель под ведением работает один, а параллельные вызовы одного ответа модели не считаются повтором отказа",
+    "en": "A lead-routed worker works alone, and parallel calls of one model answer no longer count as a repeated refusal"
+  },
+  "summary": {
+    "ru": "Сеансу единицы задачи под ведением ядро предлагало инструмент субагента, а потом отказывало каждый вызов кодом lead-worker. Модель просила трёх субагентов одним ответом, три отказа одной цели наблюдатель засчитывал как повтор и останавливал шаг, хотя модель решала один раз и о первом отказе ещё не знала. Теперь повтором считается только отказ вызова из более позднего ответа модели; если номер ответа неизвестен, счёт прежний. Сеанс под ведением на claude и qwen больше не получает инструмент субагента, а его задание одной строкой говорит, что он работает один. Отказ lead-worker остаётся страховкой. Чат, шаги ревью и задачи без ведения не меняются.",
+    "en": "The core offered the subagent tool to a unit session of a lead-routed task and then refused every call with lead-worker. The model asked for three subagents in one answer, and the observer counted three refusals of one target as a repeat and stopped the step, though the model decided once and did not yet know about the first refusal. Now only a refusal of a call from a later model answer counts as a repeat; when the answer is unknown, counting stays as before. A lead-routed session on claude and qwen is no longer given the subagent tool, and its brief says in one line that it works alone. The lead-worker refusal stays as a backstop. Chat, review steps and tasks without a lead are unchanged."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Отказы вызовов, пришедших одним ответом модели, засчитываются как одно решение: шаг останавливает только тот же отказ из следующего ответа.",
+        "en": "Refusals of calls that came in one model answer count as one decision: only the same refusal from a later answer stops the step."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Сеанс единицы задачи под ведением не видит инструмента субагента (claude: Agent и Task, qwen: agent), а в задании есть строка о том, что он работает один.",
+        "en": "A unit session of a lead-routed task does not see the subagent tool (claude: Agent and Task, qwen: agent), and its brief carries a line saying it works alone."
+      }
+    }
+  ]
+}

@@ -73,6 +73,28 @@ describe('pin base at estimate', () => {
     expect(await pinBase(solo, 'no-such-branch')).toEqual({ absent: true });
   });
 
+  // Прогон этапа 13 (ts-s-01): ребёнок XL приколот sha базы родителя, а строка base-pin
+  // предупреждала «<sha> is a local branch» — sha неподвижен, fetch его не касается.
+  it('a full commit sha is pinned exactly, without a fetch and without a warning note', async () => {
+    const { clone } = remoteAndClone('exact');
+    const sha = g(clone, 'rev-parse', 'origin/main');
+    g(clone, 'remote', 'set-url', 'origin', join(root, 'nowhere.git'));
+    let fetched = 0;
+    const fetch = async () => {
+      fetched += 1;
+      return { value: true as const };
+    };
+    expect(await pinBase(clone, sha, { fetch })).toEqual({
+      value: { ref: sha, sha, source: 'commit', note: null },
+    });
+    expect(fetched).toBe(0);
+    // Короткий sha и ветка по-прежнему идут через fetch: короткий может стать неоднозначным.
+    await pinBase(clone, sha.slice(0, 12), { fetch });
+    expect(fetched).toBe(1);
+    // Полный sha, которого нет в репозитории, — `absent`, не тихая подмена.
+    expect(await pinBase(clone, 'f'.repeat(40), { fetch })).toEqual({ absent: true });
+  });
+
   it('history lists files per commit, tracked files and the unit diff incl. untracked', async () => {
     const dir = join(root, 'hist');
     g(root, 'init', '-q', '-b', 'main', dir);

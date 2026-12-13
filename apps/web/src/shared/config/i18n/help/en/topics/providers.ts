@@ -329,6 +329,15 @@ export const providersEn: typeof providersRu = {
       'encrypted, only a mask ever leaves the server, and they never reach the backups, ' +
       'the history, the search or the export.',
 
+    coreLinkTitle: 'Several providers in one task',
+    coreLinkCaption:
+      'A provider is more than a section switch: the task core can hand a piece of a task to ' +
+      'another CLI or to your own model, and in the "Maximum quality" profile it can bring in a ' +
+      'second reviewer on another CLI. Off by default. What is handed over, who checks it and how ' +
+      'it shows in the feed is in the "Core tasks" document, section "The lead: how the core runs ' +
+      'a task", cards "Several providers (pilot)" and "A second review on another CLI"; the step ' +
+      'saving levers are in the "Chat" help.',
+
     notesTitle: 'Things that trip people up',
     noteMissingTitle: 'A missing CLI is not a breakage',
     noteMissingText:

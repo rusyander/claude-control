@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { currencyOf, isCurrencyCode } from '../src/currency.ts';
+import { emptyLedger, postTransfer, balanceOf } from '../src/ledger.ts';
+import { formatAmount, money } from '../src/money.ts';
+
+describe('currencies without minor units', () => {
+  it('knows JPY and KRW with zero minor units', () => {
+    expect(isCurrencyCode('JPY')).toBe(true);
+    expect(isCurrencyCode('KRW')).toBe(true);
+    expect(currencyOf('JPY')).toMatchObject({ minorUnits: 0, symbol: '¥' });
+    expect(currencyOf('KRW')).toMatchObject({ minorUnits: 0, symbol: '₩' });
+  });
+
+  it('formats whole amounts without a fraction', () => {
+    expect(formatAmount(money(1500, 'JPY'))).toBe('¥1500');
+    expect(formatAmount(money(-7, 'KRW'))).toBe('-₩7');
+    expect(formatAmount(money(0, 'JPY'))).toBe('¥0');
+  });
+
+  it('keeps two decimals for the other currencies', () => {
+    expect(formatAmount(money(12345, 'EUR'))).toBe('€123.45');
+    expect(formatAmount(money(-5, 'USD'))).toBe('-$0.05');
+  });
+
+  it('posts and balances a yen transfer', () => {
+    let n = 0;
+    const ledger = postTransfer(
+      emptyLedger([
+        { id: 'a', name: 'Tokyo', kind: 'cash', currency: 'JPY', archived: false },
+        { id: 'b', name: 'Osaka', kind: 'card', currency: 'JPY', archived: false },
+      ]),
+      { from: 'a', to: 'b', amount: money(3000, 'JPY'), bookedOn: '2026-04-01', memo: '' },
+      () => `t${(n += 1)}`,
+    );
+    expect(formatAmount(balanceOf(ledger, 'b'))).toBe('¥3000');
+    expect(formatAmount(balanceOf(ledger, 'a'))).toBe('-¥3000');
+  });
+});

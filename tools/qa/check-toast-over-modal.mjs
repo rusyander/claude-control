@@ -9,6 +9,8 @@
  *     указателя по тосту; наведённый тост держится, увёл указатель — уходит;
  *   - тост доступен с клавиатуры из окна: не под `aria-hidden`, Tab из окна доходит до его кнопки
  *     «Закрыть», нажатие закрывает тост, а окно остаётся открытым;
+ *   - стопка в окне для скринридера — список из простых пунктов (axe `list`/`listitem`), роль
+ *     срочности и живая область — на обёртке внутри пункта;
  *   - открытая всплывашка (выбор периода в аналитике) окном не считается: тост остаётся на странице.
  *
  * Запуск: `node tools/qa/check-toast-over-modal.mjs` при поднятом `pnpm dev` (`APP_URL` — другой
@@ -17,6 +19,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { AxeBuilder } from '@axe-core/playwright';
 import { chromium } from 'playwright';
 import { bypassOnboarding } from './bypass-onboarding.mjs';
 
@@ -62,7 +65,9 @@ const toastLi = (page, text) => page.locator('li', { hasText: text }).first();
 
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // Своя вкладка в своём контексте: axe не разбирает страницы из browser.newPage().
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
   await bypassOnboarding(page);
   const res = await page.goto(`${BASE}/rules`, { waitUntil: 'domcontentloaded' }).catch(() => null);
   if (!res) {
@@ -104,6 +109,22 @@ try {
   // 3. Клавиатура: не под aria-hidden, Tab из окна доходит до «Закрыть» тоста.
   const hidden = await one.evaluate((el) => Boolean(el.closest('[aria-hidden="true"]')));
   check('тост не под aria-hidden окна', !hidden);
+
+  // Скринридер: стопка в окне — список из простых пунктов, роль и живая область — на обёртке
+  // внутри пункта. Пункт с ролью выпадал из списка (axe `list`), стоило тосту встать в окно.
+  const host = await page.locator('[data-toast-host]').getAttribute('data-toast-host');
+  const { violations } = await new AxeBuilder({ page })
+    .include('[data-toast-host]')
+    .withRules(['list', 'listitem', 'aria-allowed-role'])
+    .analyze();
+  check(
+    `axe стопки в окне (${host}): список цел (${violations.map((v) => v.id).join(', ') || 'без нарушений'})`,
+    host === 'dialog' && violations.length === 0,
+  );
+  check(
+    'ошибка читается сразу: role="alert" aria-live="assertive" внутри пункта',
+    (await one.locator('[role="alert"][aria-live="assertive"]').count()) === 1,
+  );
   await dialog.locator('input, textarea, button').first().focus();
   let reached = false;
   for (let i = 0; i < 40 && !reached; i++) {

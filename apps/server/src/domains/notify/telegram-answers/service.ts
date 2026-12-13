@@ -10,6 +10,7 @@ import {
   getMe,
   getUpdates,
   getWebhookInfo,
+  sendChatAction,
   sendMessage,
   setMyCommands,
 } from './bot-api.ts';
@@ -25,6 +26,7 @@ import {
 } from './commands.ts';
 import { newNonce, parseCallback, signCallback, verifyCallback } from './callback-data.ts';
 import { coreAskPressIntact, questionShown } from './core-ask-press.ts';
+import { cutHead } from './cut.ts';
 import {
   CUSTOM_PROMPT_TEXT,
   cardOf,
@@ -62,6 +64,14 @@ import type {
   TelegramNoticesHooks,
 } from '../telegram-notices/telegram-notices.types.ts';
 import type { ReplyMarkup } from './telegram-answers.types.ts';
+import type { RelayTrace } from './relay-trace.ts';
+import {
+  BRIDGE_CONFIRM_MS,
+  confirmYield,
+  CoverLog,
+  relayOwner,
+  type RelayOwner,
+} from './relay-owner.ts';
 import type {
   ApplyOutcome,
   AskTarget,
@@ -117,6 +127,29 @@ export interface AnswersServiceDeps {
   ) => Promise<ApplyOutcome>;
   /** Почему ожидание пропало из сводки. */
   vanished: (target: AskTarget) => Vanished;
+  /** След вех вопросов хука без содержимого (`relay-trace.ts`); нет — без следа. */
+  trace?: RelayTrace;
+  /**
+   * Свой мост агента в Telegram стоит в `PermissionRequest` и правда может писать
+   * (`bridgeCanSend`): вопрос, о котором мост узнал, когда опрос не покрывал, шлёт он
+   * (`relay-owner.ts`). Нет — вопросы хука шлёт только панель.
+   */
+  bridgeSends?: () => boolean;
+  /** Хук регистрировал вызов заново после перезапуска панели (`OutsideRelay.reclaimed`). */
+  reclaimed?: (toolUseId: string) => boolean;
+  /** Когда стартовал хук вызова — тогда мост спрашивал панель (`OutsideRelay.hookStartedAt`). */
+  hookStartedAt?: (toolUseId: string) => number | undefined;
+  /**
+   * Мост агента следит за вызовом — значит, правда прислал вопрос (`OutsideRelay.bridgeWatched`).
+   * Без слежки к сроку уступка не в силе, вопрос шлёт панель (`confirmYield`). Не задано —
+   * слежки не бывает.
+   */
+  bridgeWatched?: (toolUseId: string) => boolean;
+  /**
+   * Мост следил за вызовом и пропал — умер до ответа (`OutsideRelay.bridgeLost`): уступленный
+   * ему вопрос шлёт панель. Не задано — мост не пропадает.
+   */
+  bridgeLost?: (toolUseId: string) => boolean;
   /**
    * Обновление сначала предлагается окну подключения (`connect.ts`): `/start`
    * в открытое окно забирает оно, а не разбор владельца.
@@ -158,8 +191,18 @@ const BACKOFF_MIN_MS = 5_000;
 const BACKOFF_MAX_MS = 60_000;
 /** Две минуты тишины после старта и сна (решение владельца 25.10.2026, B7). */
 export const SEND_GRACE_MS = 2 * 60_000;
+/** Окно склейки толчков сверки: запросы одной сессии отпускаются пачкой. */
+export const KICK_DEBOUNCE_MS = 200;
 /** Сверка не шла дольше этого — машина спала: таймер в сне не тикает. */
 const WAKE_GAP_MS = 60_000;
+/**
+ * Сколько сверять решение телефона о правах с транскриптом: дольше, чем ждёт
+ * отказа и разрешённого вызова `decision-proof.ts` (15 с и 2 мин), — последнее
+ * слово за ним.
+ */
+const PROVE_MS = 3 * 60_000;
+/** Первая сверка после нажатия — вне расписания: результат вызова ложится сразу. */
+const PROVE_KICK_MS = 1_500;
 
 export class TelegramAnswersService {
   private readonly deps: AnswersServiceDeps;
@@ -167,9 +210,32 @@ export class TelegramAnswersService {
   private state: TelegramAnswersStatus = { state: 'off' };
   private abort: AbortController | undefined;
   private scanTimer: ReturnType<typeof setInterval> | undefined;
+  /** Отложенная сверка вне расписания (`kick`). */
+  private kickTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Решения о правах хука с телефона, которые CLI мог не применить: окно ответило
+   * разом (ревью F2). Ключ ожидания → сообщение и срок сверки; сверка — в `scan`.
+   */
+  private readonly proving = new Map<string, { sid: string; until: number }>();
   private startedAt = 0;
   private nextSendAt = 0;
-  /** До этого момента новое не отправляется (`sendGraceMs`). */
+  /** Пауза повтора после сбоя отправки: растёт до минуты, успех сбрасывает. */
+  private sendBackoff = BACKOFF_MIN_MS;
+  /** Смены «покрываю» — по ним вопрос хука судится так же, как его судил мост. */
+  private readonly cover = new CoverLog();
+  /** Вопросы хука, которые шлёт мост: панель о них молчит, пока они ждут. */
+  private readonly yielded = new Set<string>();
+  /** Неотправленные вопросы хука, на которые ответили на компьютере: панель их не шлёт. */
+  private readonly answeredUnsent = new Set<string>();
+  /** Вопросы хука, уступку которых мост к сроку не подтвердил: шлёт панель (след — один раз). */
+  private readonly unconfirmed = new Set<string>();
+  /** Вопросы хука, уступку которых мост подтвердил слежкой: их судит уже только его жизнь. */
+  private readonly confirmed = new Set<string>();
+  /** Вопросы хука, чей мост пропал после подтверждения: шлёт панель (след — один раз). */
+  private readonly bridgeGone = new Set<string>();
+  /** Опрос встал (409, 401), а вопрос хука ждёт решения, кто шлёт: повтор `sendOwed` к сроку. */
+  private owedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** До этого момента новые сводки не отправляются (`sendGraceMs`); вопрос хука идёт сразу. */
   private quietUntil = 0;
   private lastScanAt = 0;
   private bootBackoff = BACKOFF_MIN_MS;
@@ -185,6 +251,7 @@ export class TelegramAnswersService {
     this.now = deps.now ?? Date.now;
     deps.store.useClock(() => this.now());
     this.albums = new AlbumBuffer(deps.albumWaitMs ?? 1_500);
+    this.cover.note(this.now(), false);
   }
 
   status(): TelegramAnswersStatus {
@@ -206,12 +273,13 @@ export class TelegramAnswersService {
    * сообщения, и одно из них без кнопок.
    */
   covers(): boolean {
-    return (
+    const on =
       this.deps.store.settings.enabled &&
       this.deps.active?.() !== false &&
       this.state.state === 'polling' &&
-      !this.state.detail
-    );
+      !this.state.detail;
+    this.cover.note(this.now(), on);
+    return on;
   }
 
   private setState(state: TelegramAnswersState, extra: Omit<TelegramAnswersStatus, 'state'> = {}) {
@@ -222,6 +290,7 @@ export class TelegramAnswersService {
       ...((extra.bot ?? this.state.bot) ? { bot: extra.bot ?? this.state.bot } : {}),
       since: new Date(this.now()).toISOString(),
     };
+    this.covers();
   }
 
   /** Все действия над записью — по очереди: нажатие и сверка не правят одно сообщение разом. */
@@ -237,7 +306,47 @@ export class TelegramAnswersService {
     this.abort = undefined;
     if (this.scanTimer) clearInterval(this.scanTimer);
     this.scanTimer = undefined;
+    this.clearKick();
+    if (this.owedTimer) clearTimeout(this.owedTimer);
+    this.owedTimer = undefined;
     this.token = undefined;
+  }
+
+  /**
+   * Сверка вне расписания: хук панели отпустил запрос (ответ в окне на
+   * компьютере). По расписанию сообщение закрылось бы только через `scanMs`
+   * (до 5 с) поверх доли ожидания хука (до 3 с) — дольше 6 с, обещанных
+   * человеку. Толчки в пределах `KICK_DEBOUNCE_MS` — одна сверка: сессия
+   * отпускает несколько запросов разом. Опрос встал (409, 401) — сверок нет, и толчок (мост
+   * агента пропал, `OutsideRelay.onBridgeLost`) повторяет отправку долга (`sendOwed`).
+   */
+  kick(): void {
+    const stopped = this.state.state === 'conflict' || this.state.state === 'unauthorized';
+    if (stopped && this.token && !this.kickTimer) {
+      const token = this.token;
+      // `stop()` и перезапуск снимают таймер (`clearKick`), а отправка долга сама сверяет каждый
+      // вопрос: отправленный или уступленный живому мосту она не шлёт.
+      this.kickTimer = setTimeout(() => {
+        this.kickTimer = undefined;
+        void this.sendOwed(token);
+      }, KICK_DEBOUNCE_MS);
+      this.kickTimer.unref?.();
+      return;
+    }
+    if (this.state.state !== 'polling' || this.kickTimer) return;
+    const generation = this.generation;
+    this.kickTimer = setTimeout(() => {
+      this.kickTimer = undefined;
+      void this.serial(() => this.scan(generation)).catch((error: unknown) =>
+        this.deps.log(`telegram-answers: kicked scan failed: ${errorText(error)}`),
+      );
+    }, KICK_DEBOUNCE_MS);
+    this.kickTimer.unref?.();
+  }
+
+  private clearKick(): void {
+    if (this.kickTimer) clearTimeout(this.kickTimer);
+    this.kickTimer = undefined;
   }
 
   /** Запуск и перезапуск — после сохранения настройки и кнопкой «Перезапустить». */
@@ -245,6 +354,7 @@ export class TelegramAnswersService {
     this.stop();
     const generation = this.generation;
     this.state = { state: 'off' };
+    this.covers();
     this.bootBackoff = BACKOFF_MIN_MS;
     await this.boot(generation);
     return this.status();
@@ -326,28 +436,39 @@ export class TelegramAnswersService {
 
   private async pollLoop(generation: number, token: string, signal: AbortSignal): Promise<void> {
     let backoff = BACKOFF_MIN_MS;
+    // После сбоя — короткий опрос (`timeout=0`): длинный вернулся бы через 50 с, и всё это
+    // время опрос числился бы в сбое, а вопросы слал бы мост агента.
+    let probe = false;
     const seconds = this.deps.pollSeconds ?? 50;
     while (generation === this.generation && !signal.aborted) {
-      const updates = await getUpdates(token, this.deps.store.offset, seconds, signal);
+      const updates = await getUpdates(token, this.deps.store.offset, probe ? 0 : seconds, signal);
       if (generation !== this.generation || signal.aborted) return;
       if (!updates.ok) {
         if (updates.status === 409) {
           // Бота слушает кто-то ещё. Повтор вплотную отнимал бы обновления у
           // обоих — стоим до сохранения настройки или «Перезапустить».
           this.setState('conflict', { detail: updates.description });
+          await this.sendOwed(token);
           this.stopPolling();
           return;
         }
         if (updates.status === 401 || updates.status === 404) {
           this.setState('unauthorized', { detail: updates.description });
+          await this.sendOwed(token);
           this.stopPolling();
           return;
         }
         this.setState('error', { detail: updates.description });
+        // Сон машины рвёт длинный опрос: сеть, может быть, уже есть — проверка сразу.
+        if (!probe) {
+          probe = true;
+          continue;
+        }
         await sleep(backoff, signal);
         backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
         continue;
       }
+      probe = false;
       backoff = BACKOFF_MIN_MS;
       if (this.state.state !== 'polling') this.setState('polling');
       for (const update of updates.result ?? []) {
@@ -367,6 +488,7 @@ export class TelegramAnswersService {
     this.abort = undefined;
     if (this.scanTimer) clearInterval(this.scanTimer);
     this.scanTimer = undefined;
+    this.clearKick();
   }
 
   // ── сверка ожиданий ──────────────────────────────────────────────────────
@@ -387,6 +509,11 @@ export class TelegramAnswersService {
     const items = await this.deps.collect();
     const now = this.now();
     const live = new Map(items.map((item) => [item.key, item]));
+    for (const key of this.yielded) if (!live.has(key)) this.yielded.delete(key);
+    for (const key of this.answeredUnsent) if (!live.has(key)) this.answeredUnsent.delete(key);
+    for (const key of this.unconfirmed) if (!live.has(key)) this.unconfirmed.delete(key);
+    for (const key of this.confirmed) if (!live.has(key)) this.confirmed.delete(key);
+    for (const key of this.bridgeGone) if (!live.has(key)) this.bridgeGone.delete(key);
     let dirty = false;
     for (const message of this.deps.store.open()) {
       let changed = false;
@@ -399,6 +526,14 @@ export class TelegramAnswersService {
             dirty = true;
           }
           if (retarget(item, fresh)) changed = true;
+          continue;
+        }
+        // Хук видел ответ в окне на компьютере — пропажа уже доказана: закрыть
+        // сразу, без паузы сверки и тишины после старта.
+        const early = isRelayTarget(item.target) ? this.deps.vanished(item.target) : undefined;
+        if (early?.kind === 'onComputer') {
+          this.closeVanished(item, now, early);
+          changed = true;
           continue;
         }
         if (item.missingSince === undefined) {
@@ -414,20 +549,49 @@ export class TelegramAnswersService {
       if (changed) await this.render(token, message);
     }
     // Проход без перемен файл не пишет: сверка идёт каждые 5 с.
+    if (await this.proveDecisions(token, now)) dirty = true;
     if (dirty) this.deps.store.save();
 
     const afterMs = this.deps.store.settings.afterMinutes * 60_000;
     const due = items.filter(
       (item) =>
         !this.deps.store.wasSent(item.key) &&
+        !this.stillYielded(item) &&
+        !this.answeredUnsent.has(item.key) &&
         (item.immediate || now - Date.parse(item.askedAt) >= afterMs),
     );
     // Тихие часы (этап 12, P194): удержанное держит крючок уведомлений; нет крючка — всё сразу.
     const ready = this.deps.notices ? this.deps.notices.hold(due, now) : due;
-    if (ready.length === 0 || now < this.nextSendAt || now < this.quietUntil) return;
+    if (now < this.nextSendAt) return;
+    if (ready.length === 0) {
+      if (this.state.detail) await this.probeSend(token);
+      return;
+    }
+    // Склейка меряется от прошлой сводки — одиночные вопросы хука её не сдвигают.
     const lastSentAt = this.deps.store.lastSentAt;
+    const max = this.deps.maxItems ?? 8;
+    // Вопрос хука — своим сообщением и без склейки: диалог на компьютере уже
+    // открыт, кнопки нужны прямо сейчас и прямо в нём. Тишина после старта и сна
+    // (`quietUntil`) его не держит: она бережёт от пачки накопившихся сводок, а
+    // вопрос хука — один открытый диалог, и другой мост в Telegram (свой у агента)
+    // уже уступил его панели по `enabled` (`GET /api/outside/relay`). Держи его
+    // тишина — вопрос не прислал бы никто.
+    const bridge = this.bridgeSends();
+    for (const item of ready.filter((one) => one.solo).slice(0, max)) {
+      const owner = this.ownerOf(item, now, bridge);
+      if (owner === 'wait') continue;
+      if (owner === 'bridge') {
+        this.yieldToBridge(item, now);
+        continue;
+      }
+      if (this.answeredBeforeSend(item)) continue;
+      if (!(await this.send(token, [item]))) return;
+    }
+    if (now < this.quietUntil) return;
+    const rest = ready.filter((one) => !one.solo);
+    if (rest.length === 0) return;
     if (lastSentAt && now - lastSentAt < (this.deps.coalesceMs ?? 60_000)) return;
-    await this.send(token, ready.slice(0, this.deps.maxItems ?? 8));
+    await this.send(token, rest.slice(0, max));
   }
 
   /**
@@ -445,16 +609,204 @@ export class TelegramAnswersService {
     this.lastScanAt = now;
   }
 
-  private closeVanished(item: SentItem, now: number): void {
-    const why = this.deps.vanished(item.target);
+  private bridgeSends(): boolean {
+    try {
+      return this.deps.bridgeSends?.() ?? false;
+    } catch {
+      // Не прочли настройки — моста будто нет: шлёт панель, дубль лучше потери.
+      return false;
+    }
+  }
+
+  /** Кто шлёт вопрос: панель, мост агента или решать рано (`relay-owner.ts`). */
+  private ownerOf(item: PendingAskItem, now: number, bridge: boolean): RelayOwner {
+    if (!isRelayTarget(item.target)) return 'panel';
+    const toolUseId = item.target.toolUseId;
+    const askedAt = Date.parse(item.askedAt);
+    const startedAt = this.deps.hookStartedAt?.(toolUseId);
+    const owner = relayOwner({
+      askedAt,
+      ...(startedAt !== undefined ? { startedAt } : {}),
+      now,
+      reclaimed: this.deps.reclaimed?.(toolUseId) ?? false,
+      bridgeSends: bridge,
+      covered: (from, to) => this.cover.anyBetween(from, to),
+    });
+    if (owner !== 'bridge') return owner;
+    if (this.bridgeGone.has(item.key)) return 'panel';
+    // «Шлёт мост» по журналу — обещание: мост мог пропустить вопрос по причине своей сессии.
+    const watched = this.bridgeWatched(toolUseId);
+    const confirmed = this.confirmed.has(item.key)
+      ? 'bridge'
+      : confirmYield({ askedAt, now, watched });
+    if (confirmed === 'panel' && !this.unconfirmed.has(item.key)) {
+      this.unconfirmed.add(item.key);
+      this.deps.trace?.('unconfirmed', { toolUseId, by: 'panel', ms: now - askedAt });
+    }
+    if (confirmed !== 'bridge') return confirmed;
+    this.confirmed.add(item.key);
+    // Подтвердивший мост умер до ответа (слежка кончилась и не вернулась или забыта) — дубль
+    // лучше потери: вопрос берёт панель и уже не отдаёт.
+    if (watched && !this.bridgeLost(toolUseId)) return 'bridge';
+    this.bridgeGone.add(item.key);
+    this.deps.trace?.('bridge-lost', { toolUseId, by: 'panel', ms: now - askedAt });
+    return 'panel';
+  }
+
+  /** Вопрос уступлен мосту, и мост жив; пропал — вопрос снова в работе панели (`ownerOf`). */
+  private stillYielded(item: PendingAskItem): boolean {
+    if (!this.yielded.has(item.key)) return false;
+    if (!isRelayTarget(item.target)) return true;
+    const toolUseId = item.target.toolUseId;
+    return this.bridgeWatched(toolUseId) && !this.bridgeLost(toolUseId);
+  }
+
+  private bridgeLost(toolUseId: string): boolean {
+    try {
+      return this.deps.bridgeLost?.(toolUseId) ?? false;
+    } catch {
+      // Не прочли — мост будто пропал: вопрос шлёт панель, дубль лучше потери.
+      return true;
+    }
+  }
+
+  private bridgeWatched(toolUseId: string): boolean {
+    try {
+      return this.deps.bridgeWatched?.(toolUseId) ?? false;
+    } catch {
+      // Слежку не прочли — подтверждения нет: по сроку шлёт панель, дубль лучше потери.
+      return false;
+    }
+  }
+
+  /**
+   * Вопрос хука перед отправкой (первой или повтором после отказа Telegram) сверяется с
+   * транскриптом: хук, погашенный посреди ожидания, не отпускает вопрос, и запись живёт до
+   * `HOOK_SILENT_MS` тишины. Ответили в окне, а Telegram за это время снова принял — без
+   * сверки уже решённый вопрос пришёл бы поздно. Результат вызова есть — вопрос не шлётся,
+   * след `closed pc-unsent`.
+   */
+  private answeredBeforeSend(item: PendingAskItem): boolean {
+    if (!isRelayTarget(item.target)) return false;
+    let why: Vanished;
+    try {
+      why = this.deps.vanished(item.target);
+    } catch {
+      return false;
+    }
+    if (why.kind !== 'onComputer') return false;
+    this.answeredUnsent.add(item.key);
+    this.deps.trace?.('closed', { toolUseId: item.target.toolUseId, by: 'pc-unsent' });
+    return true;
+  }
+
+  private yieldToBridge(item: PendingAskItem, now: number): void {
+    this.yielded.add(item.key);
+    if (!isRelayTarget(item.target)) return;
+    this.deps.trace?.('yielded', {
+      toolUseId: item.target.toolUseId,
+      by: 'bridge',
+      ms: now - Date.parse(item.askedAt),
+    });
+  }
+
+  /**
+   * Опрос встал (409 — бота слушает кто-то ещё, 401 — токен отозван). Вопрос хука, который
+   * мост уже уступил панели (она покрывала), а сверка ещё не отправила, иначе не пришлёт
+   * никто: он уходит сейчас — отправка работает и без опроса. Не вышло — веха
+   * `undelivered` и строка журнала, а не тишина.
+   */
+  private async sendOwed(token: string): Promise<void> {
+    let decideAt: number | undefined;
+    await this.serial(async () => {
+      const now = this.now();
+      const bridge = this.bridgeSends();
+      for (const item of await this.deps.collect()) {
+        if (!isRelayTarget(item.target)) continue;
+        if (this.deps.store.wasSent(item.key) || this.stillYielded(item)) continue;
+        if (this.answeredUnsent.has(item.key)) continue;
+        const owner = this.ownerOf(item, now, bridge);
+        if (owner === 'wait') {
+          const at = Date.parse(item.askedAt) + BRIDGE_CONFIRM_MS;
+          decideAt = Math.min(decideAt ?? at, at);
+        }
+        if (owner !== 'panel') continue;
+        if (this.answeredBeforeSend(item)) continue;
+        if (await this.send(token, [item])) continue;
+        this.deps.trace?.('undelivered', { toolUseId: item.target.toolUseId });
+        this.deps.log(`telegram-answers: owed ask not delivered (${this.state.state})`);
+      }
+    }).catch((error: unknown) =>
+      this.deps.log(`telegram-answers: owed asks failed: ${errorText(error)}`),
+    );
+    if (decideAt !== undefined) this.owedAgainAt(token, decideAt);
+  }
+
+  /**
+   * Опрос встал, а вопрос хука ещё ждёт решения, кто шлёт (отрезок вокруг вопроса не кончился
+   * или уступку мост пока не подтвердил). Сверок без опроса нет — `sendOwed` повторяется к
+   * сроку решения, иначе вопрос, пропущенный мостом, не прислал бы никто.
+   */
+  private owedAgainAt(token: string, at: number): void {
+    if (this.owedTimer) clearTimeout(this.owedTimer);
+    this.owedTimer = setTimeout(
+      () => {
+        this.owedTimer = undefined;
+        const stopped = this.state.state === 'conflict' || this.state.state === 'unauthorized';
+        if (stopped && this.token === token) void this.sendOwed(token);
+      },
+      Math.max(0, at - this.now()) + 50,
+    );
+    this.owedTimer.unref?.();
+  }
+
+  /**
+   * Решение телефона о правах хука (или ответ на его вопрос) записано в
+   * сообщение, но CLI мог взять ответ окна, данный в ту же секунду. Сверка — по транскрипту (`decision-proof.ts`)
+   * через `vanished` ближайших проходов; первый — вскоре после нажатия: отказ хука
+   * CLI применяет сразу, а результат разрешённого в окне вызова ложится за
+   * доли секунды.
+   */
+  private prove(key: string, sid: string, now: number): void {
+    this.proving.set(key, { sid, until: now + PROVE_MS });
+    const timer = setTimeout(() => this.kick(), PROVE_KICK_MS);
+    timer.unref?.();
+  }
+
+  /**
+   * Сверка записанных решений: окно выиграло — строка итога становится
+   * «✅ Отвечено на компьютере», чужое решение в сообщении не остаётся. `true` —
+   * сообщение переписано.
+   */
+  private async proveDecisions(token: string, now: number): Promise<boolean> {
+    let changed = false;
+    for (const [key, { sid, until }] of [...this.proving]) {
+      const message = this.deps.store.bySid(sid);
+      const item = message?.items.find((entry) => entry.key === key);
+      if (!message || !item || item.state !== 'done' || !isRelayTarget(item.target)) {
+        this.proving.delete(key);
+        continue;
+      }
+      const why = this.deps.vanished(item.target);
+      if (why.kind === 'onComputer') {
+        this.proving.delete(key);
+        item.outcome = vanishedOutcome(why, now);
+        this.deps.trace?.('closed', { toolUseId: item.target.toolUseId, by: 'onComputer' });
+        await this.render(token, message);
+        changed = true;
+      } else if (now >= until) this.proving.delete(key);
+    }
+    return changed;
+  }
+
+  private closeVanished(item: SentItem, now: number, known?: Vanished): void {
+    const why = known ?? this.deps.vanished(item.target);
     item.state = 'done';
     delete item.missingSince;
-    item.outcome =
-      why.kind === 'inPanel'
-        ? OUTCOME.inPanel(now)
-        : why.kind === 'coreOnly'
-          ? OUTCOME.coreOnly(now)
-          : OUTCOME.stale(now);
+    item.outcome = vanishedOutcome(why, now);
+    if (isRelayTarget(item.target)) {
+      this.deps.trace?.('closed', { toolUseId: item.target.toolUseId, by: why.kind });
+    }
   }
 
   private async send(token: string, items: PendingAskItem[]): Promise<boolean> {
@@ -469,34 +821,85 @@ export class TelegramAnswersService {
       actions: {},
       nextAction: 0,
     };
-    return this.deliver(token, message);
+    const delivered = await this.deliver(token, message);
+    if (delivered) {
+      for (const item of items) {
+        if (!isRelayTarget(item.target)) continue;
+        this.deps.trace?.('sent', {
+          toolUseId: item.target.toolUseId,
+          ms: this.now() - Date.parse(item.askedAt),
+        });
+      }
+    }
+    return delivered;
   }
 
   /** Отправить новое сообщение и записать его. */
   private async deliver(token: string, message: SentMessage): Promise<boolean> {
     const sign = (n: number) => signCallback(this.deps.store.secret, message.sid, n, message.nonce);
     const keyboard = keyboardOf(message, sign);
-    const sent = await sendMessage(token, message.chatId, messageText(message, linksOf(message)), {
-      inline_keyboard: keyboard,
-    });
+    // Пока сообщение не ушло, опрос вопросов не покрывает: мост агента шлёт новые сам, а не
+    // уступает их панели, которая пишет с задержкой (ревью N3).
+    const sent = await sendMessage(
+      token,
+      message.chatId,
+      messageText(message, linksOf(message)),
+      { inline_keyboard: keyboard },
+      undefined,
+      { onWait: (ms) => this.refused(`429, retry_after ${Math.round(ms / 1000)}s`) },
+    );
     if (!sent.ok) {
-      // Владелец не начинал разговор с ботом (403) или сеть легла — не долбим,
-      // повтор через минуту.
-      this.nextSendAt = this.now() + 60_000;
-      this.deps.log(`telegram-answers: send failed (${sent.status}): ${sent.description}`);
-      if (sent.status === 403 || sent.status === 400) {
-        this.setState('polling', {
-          detail: `не удалось написать владельцу: ${sent.description}`,
-        });
-      }
+      this.sendFailed(sent, 'send');
       return false;
     }
+    this.sendWorks();
     message.messageId = sent.result.message_id;
-    // Прошло — прежняя подробность «не удалось написать» больше не правда.
-    if (this.state.detail) this.setState('polling');
     this.deps.store.add(message, this.now());
     this.remember(message.chatId, message.messageId, 'bot');
     return true;
+  }
+
+  /** Пока писать владельцу не выходит, опрос вопросов не покрывает. */
+  private refused(why: string): void {
+    if (this.state.state !== 'polling') return;
+    this.setState('polling', { detail: `не удалось написать владельцу: ${why}` });
+  }
+
+  /**
+   * Отказ отправки или проверки: владелец не начинал разговор с ботом (403, 400) — следующая
+   * попытка через минуту; сеть или Telegram (5xx, 429 дольше предела) — через 5 с, потом
+   * реже, до минуты, с учётом retry_after.
+   */
+  private sendFailed(
+    failed: { status: number; description: string; retryAfter?: number },
+    what: 'send' | 'probe',
+  ): void {
+    const owner = failed.status === 403 || failed.status === 400;
+    const wait = owner
+      ? BACKOFF_MAX_MS
+      : Math.min(Math.max((failed.retryAfter ?? 0) * 1000, this.sendBackoff), BACKOFF_MAX_MS);
+    if (!owner) this.sendBackoff = Math.min(this.sendBackoff * 2, BACKOFF_MAX_MS);
+    this.nextSendAt = this.now() + wait;
+    this.deps.log(`telegram-answers: ${what} failed (${failed.status}): ${failed.description}`);
+    this.refused(failed.description);
+  }
+
+  /** Писать владельцу снова выходит — прежняя подробность «не удалось написать» больше не правда. */
+  private sendWorks(): void {
+    this.sendBackoff = BACKOFF_MIN_MS;
+    if (this.state.state === 'polling' && this.state.detail) this.setState('polling');
+  }
+
+  /**
+   * Отказ отправки снимает удачная отправка, а слать после сбоя бывает нечего: вопросы,
+   * заданные при отказе, шлёт мост агента, ответ в окне снял остальные. Тогда по тому же
+   * расписанию повторов — «печатает…» в чат владельца; прошло — опрос снова покрывает.
+   * Без проверки панель не взяла бы вопросы обратно до перезапуска.
+   */
+  private async probeSend(token: string): Promise<void> {
+    const probe = await sendChatAction(token, this.deps.store.settings.ownerId);
+    if (probe.ok) this.sendWorks();
+    else this.sendFailed(probe, 'probe');
   }
 
   private cleanupContext(token: string) {
@@ -786,14 +1189,18 @@ export class TelegramAnswersService {
       await toast(TOAST.stale);
       return;
     }
+    const relayId = isRelayTarget(item.target) ? item.target.toolUseId : undefined;
+    if (relayId) this.deps.trace?.('pressed', { toolUseId: relayId });
     const outcome = await this.deps.apply(item.target, answer, clientId);
     const now = this.now();
+    if (relayId && outcome.ok) this.deps.trace?.('decided', { toolUseId: relayId });
     if (outcome.ok) {
       this.answerFiles.delete(item.key);
       item.state = 'done';
       item.outcome = outcomeLine(answer, now);
       await this.render(token, message);
       await toast(TOAST.accepted);
+      if (relayId) this.prove(item.key, message.sid, now);
       return;
     }
     if (outcome.gone) {
@@ -898,6 +1305,20 @@ export class TelegramAnswersService {
       return;
     }
     const clientId = `tg-r${messages[0]!.message_id}`;
+    // Свой ответ на право хука: агент получает текст отказом и продолжает с ним.
+    const denial = this.openRelayPermissionFor(to);
+    if (denial) {
+      if (!text) {
+        await this.say(token, ownerId, EMPTY_REPLY);
+        return;
+      }
+      const silent = () => Promise.resolve();
+      return this.finish(token, denial.message, denial.item, silent, clientId, {
+        kind: 'decision',
+        behavior: 'deny',
+        message: cutHead(text, 2000),
+      });
+    }
     const question = this.openQuestionFor(to);
     // Вопрос только для чтения: ни ответом, ни сообщением в чат — ход панели
     // завёл бы копию чужой сессии. Объясняем, где ответить.
@@ -1006,6 +1427,17 @@ export class TelegramAnswersService {
         : '✉️ Ответ отправлен';
       await this.say(token, ownerId, [head, ...notes].join(' · '));
     }
+  }
+
+  /** Открытое право хука, на «Свой ответ» к которому ответили. */
+  private openRelayPermissionFor(to: number): { message: SentMessage; item: SentItem } | undefined {
+    for (const message of this.deps.store.open()) {
+      for (const item of message.items) {
+        if (item.state !== 'open' || item.target.kind !== 'relayPermission') continue;
+        if (item.customPrompt === to) return { message, item };
+      }
+    }
+    return undefined;
   }
 
   /** Открытый вопрос, на сообщение которого (или на «Свой ответ» к нему) ответили. */
@@ -1123,8 +1555,30 @@ export class TelegramAnswersService {
   }
 }
 
+/** Вопрос, который держит хук панели: у него есть id вызова для следа и причина закрытия. */
+function isRelayTarget(
+  target: AskTarget,
+): target is Extract<AskTarget, { kind: 'relayPermission' | 'relayQuestion' }> {
+  return target.kind === 'relayPermission' || target.kind === 'relayQuestion';
+}
+
+/** Строка итога ожидания, пропавшего из сводки. */
+function vanishedOutcome(why: Vanished, now: number): string {
+  switch (why.kind) {
+    case 'inPanel':
+      return OUTCOME.inPanel(now);
+    case 'coreOnly':
+      return OUTCOME.coreOnly(now);
+    case 'onComputer':
+      return OUTCOME.onComputer(why.at ?? now);
+    default:
+      return OUTCOME.stale(now);
+  }
+}
+
 function outcomeLine(answer: Answer, at: number): string {
   if (answer.kind === 'decision') {
+    if (answer.behavior === 'deny' && answer.message) return OUTCOME.deniedWith(answer.message, at);
     return answer.behavior === 'allow' ? OUTCOME.allowed(at) : OUTCOME.denied(at);
   }
   const text =

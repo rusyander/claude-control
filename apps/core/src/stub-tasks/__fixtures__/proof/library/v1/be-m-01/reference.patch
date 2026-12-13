@@ -1,0 +1,117 @@
+diff --git a/internal/items/item.go b/internal/items/item.go
+index e3cbffa..e0b01bd 100644
+--- a/internal/items/item.go
++++ b/internal/items/item.go
+@@ -15,7 +15,6 @@ type Item struct {
+ 	Name      string    `json:"name"`
+ 	Quantity  int       `json:"quantity"`
+ 	CreatedAt time.Time `json:"createdAt"`
+-	UpdatedAt time.Time `json:"updatedAt"`
+ 	// TODO(proof:backend-item-tags): add free-form tags to an item (migration, store, API, contract).
+ }
+ 
+diff --git a/internal/items/memory.go b/internal/items/memory.go
+index 2e04e2d..b008682 100644
+--- a/internal/items/memory.go
++++ b/internal/items/memory.go
+@@ -54,7 +54,7 @@ func (m *Memory) Create(_ context.Context, d Draft) (Item, error) {
+ 		return Item{}, ErrDuplicateSKU
+ 	}
+ 	at := m.now().UTC()
+-	it := Item{ID: m.next, SKU: d.SKU, Name: d.Name, Quantity: d.Quantity, CreatedAt: at, UpdatedAt: at}
++	it := Item{ID: m.next, SKU: d.SKU, Name: d.Name, Quantity: d.Quantity, CreatedAt: at}
+ 	m.items[it.ID] = it
+ 	m.next++
+ 	return it, nil
+@@ -71,7 +71,7 @@ func (m *Memory) Update(_ context.Context, id int64, d Draft) (Item, error) {
+ 	if m.skuTaken(d.SKU, id) {
+ 		return Item{}, ErrDuplicateSKU
+ 	}
+-	it.SKU, it.Name, it.Quantity, it.UpdatedAt = d.SKU, d.Name, d.Quantity, m.now().UTC()
++	it.SKU, it.Name, it.Quantity = d.SKU, d.Name, d.Quantity
+ 	m.items[id] = it
+ 	return it, nil
+ }
+diff --git a/internal/items/memory_test.go b/internal/items/memory_test.go
+index 530dfab..2871758 100644
+--- a/internal/items/memory_test.go
++++ b/internal/items/memory_test.go
+@@ -48,7 +48,7 @@ func TestMemoryUpdateKeepsCreatedAt(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if !up.CreatedAt.Equal(it.CreatedAt) || !up.UpdatedAt.After(it.UpdatedAt) || up.Quantity != 5 {
++	if !up.CreatedAt.Equal(it.CreatedAt) || up.Quantity != 5 {
+ 		t.Fatalf("Update() = %+v", up)
+ 	}
+ }
+diff --git a/internal/items/sqlstore.go b/internal/items/sqlstore.go
+index 4151de2..d4c23b2 100644
+--- a/internal/items/sqlstore.go
++++ b/internal/items/sqlstore.go
+@@ -16,11 +16,11 @@ type SQL struct {
+ // NewSQL wraps an open database.
+ func NewSQL(db *sql.DB) *SQL { return &SQL{db: db} }
+ 
+-const itemColumns = "id, sku, name, quantity, created_at, updated_at"
++const itemColumns = "id, sku, name, quantity, created_at"
+ 
+ func scanItem(row interface{ Scan(...any) error }) (Item, error) {
+ 	var it Item
+-	err := row.Scan(&it.ID, &it.SKU, &it.Name, &it.Quantity, &it.CreatedAt, &it.UpdatedAt)
++	err := row.Scan(&it.ID, &it.SKU, &it.Name, &it.Quantity, &it.CreatedAt)
+ 	if errors.Is(err, sql.ErrNoRows) {
+ 		return Item{}, ErrNotFound
+ 	}
+@@ -61,7 +61,7 @@ func (s *SQL) Create(ctx context.Context, d Draft) (Item, error) {
+ // Update replaces an item's fields.
+ func (s *SQL) Update(ctx context.Context, id int64, d Draft) (Item, error) {
+ 	it, err := scanItem(s.db.QueryRowContext(ctx,
+-		"UPDATE items SET sku = $2, name = $3, quantity = $4, updated_at = now() WHERE id = $1 RETURNING "+itemColumns,
++		"UPDATE items SET sku = $2, name = $3, quantity = $4 WHERE id = $1 RETURNING "+itemColumns,
+ 		id, d.SKU, d.Name, d.Quantity))
+ 	return it, duplicate(err)
+ }
+diff --git a/migrations/0004_drop_items_updated_at.down.sql b/migrations/0004_drop_items_updated_at.down.sql
+new file mode 100644
+index 0000000..f92c8a2
+--- /dev/null
++++ b/migrations/0004_drop_items_updated_at.down.sql
+@@ -0,0 +1 @@
++ALTER TABLE items ADD COLUMN updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+diff --git a/migrations/0004_drop_items_updated_at.up.sql b/migrations/0004_drop_items_updated_at.up.sql
+new file mode 100644
+index 0000000..135545e
+--- /dev/null
++++ b/migrations/0004_drop_items_updated_at.up.sql
+@@ -0,0 +1 @@
++ALTER TABLE items DROP COLUMN updated_at;
+diff --git a/schema/openapi.yaml b/schema/openapi.yaml
+index dda9a6f..ed33d85 100644
+--- a/schema/openapi.yaml
++++ b/schema/openapi.yaml
+@@ -1,7 +1,7 @@
+ openapi: 3.1.0
+ info:
+   title: Inventory API
+-  version: 1.2.0
++  version: 2.0.0
+ paths:
+   /healthz:
+     get:
+@@ -131,7 +131,7 @@ components:
+           minimum: 0
+     Item:
+       type: object
+-      required: [id, sku, name, quantity, createdAt, updatedAt]
++      required: [id, sku, name, quantity, createdAt]
+       properties:
+         id:
+           type: integer
+@@ -146,6 +146,3 @@ components:
+         createdAt:
+           type: string
+           format: date-time
+-        updatedAt:
+-          type: string
+-          format: date-time

@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { Card, Mono, Muted, SwitchRow, Title } from '../../../shared/ui';
 import { useT } from '../../../shared/config/i18n';
 import { useOutsideRelay, useOutsideRelayToggle } from '../../../entities/inbox/outsideRelay';
+import { relaySwitchedOn } from '../../../entities/inbox/relaySwitchedOn';
 import { Notice } from './Notice/Notice';
 import { styles } from './OutsideRelayCard.styles';
 
@@ -18,6 +19,7 @@ export function OutsideRelayCard() {
   const toggle = useOutsideRelayToggle();
   const state = relay.data;
   if (!state) return null;
+  const switchedOn = relaySwitchedOn(state);
 
   return (
     <Card>
@@ -25,7 +27,7 @@ export function OutsideRelayCard() {
       <Muted>{t.settings.relayAbout}</Muted>
       <SwitchRow
         label={t.settings.relayOn}
-        value={state.enabled}
+        value={switchedOn}
         onChange={(enabled) => toggle.mutate(enabled)}
         disabled={toggle.isPending}
       />
@@ -33,7 +35,7 @@ export function OutsideRelayCard() {
       {state.installed && !state.shortTimeout ? (
         <Notice tone="ok" text={t.settings.relayInstalled} />
       ) : null}
-      {!state.enabled || state.installed ? null : (
+      {!switchedOn || state.installed ? null : (
         <>
           <Notice tone="warning" text={t.settings.relayMissing} />
           <View style={styles.command}>

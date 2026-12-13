@@ -1,12 +1,15 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
-import { toolPlanFor } from '@agentdeck/contracts/core/model-tools';
 import type { CheckRecord, ComposeDecision } from '@agentdeck/contracts/core/records';
 import {
+  gateBaseOf,
+  installDue,
   journaledSetup,
-  pinnedBaseOf,
+  pinnedTargetOf,
+  stepEditsCopy,
   unitCopyOf,
   type CopySetupDecision,
 } from '../../conductor/copy/index.ts';
+import { gatePartOf } from '../../conductor/gates/index.ts';
 import {
   finalGate,
   redBeforeOf,
@@ -25,11 +28,13 @@ import { readJournalLines } from '../../journal/read-lines.ts';
 import type { LiveTask } from '../../journal/resume.ts';
 import { newId } from '../../lib/ids/uuidv7.ts';
 import { diskFree, diskVerdict } from '../../platform/machine.ts';
-import { makeScratchDir } from '../../platform/scratch.ts';
 import { profileMoved } from '../../verifier/profile/index.ts';
 import { copyWiring, type CopyWiring } from '../copy-wiring.ts';
 import { snapshotPinnedProfile } from '../verifier-wiring/pinned-profile.ts';
 import { copyProfileDeps } from '../verifier-wiring/queue.ts';
+import { workVolumeFor, type WorkVolume } from '../work-volume/state.ts';
+import { askScratchOf, journalTmpdirOnce } from '../work-volume/task-temp.ts';
+import { settleConsequences } from './caller-handover.ts';
 import type { ConductorWiringDeps } from './conductor-wiring.types.ts';
 
 /**
@@ -50,12 +55,28 @@ import type { ConductorWiringDeps } from './conductor-wiring.types.ts';
 const FROM = 'conductor/wiring';
 const ok: HookVerdict = { ok: true };
 const why = (f: Fact<unknown>): string => ('unknown' in f ? f.unknown : 'absent');
+
 const stop = (scope: 'step' | 'unit', code: string, reason: string): HookVerdict => ({
   ok: false,
   stop: scope,
   code,
   reason,
 });
+
+/**
+ * Отказ состава финальной проверки — вердикт шага с условиями по одному: по их кодам ядро решает,
+ * ведёт ли отказ в правку (`conductor/next/final-gate-red.ts`, ts-s-01d), а не по разбору текста.
+ */
+export function composeRefusal(decision: Exclude<ComposeDecision, { kind: 'ready' }>): HookVerdict {
+  if (decision.kind !== 'refuse') return stop('step', 'compose-refused', decision.kind);
+  return {
+    ok: false,
+    stop: 'step',
+    code: 'compose-refused',
+    reason: `${decision.unmet.map((m) => `${m.code} ${m.subject}`).join('; ')} — ${decision.next}`,
+    unmet: decision.unmet.map((m) => ({ code: m.code, subject: m.subject })),
+  };
+}
 
 export interface WiringBoundaries {
   copy?: Pick<CopyWiring, 'prepare' | 'remove'>;
@@ -64,6 +85,8 @@ export interface WiringBoundaries {
   /** Фоновая работа (ранние прогоны): по умолчанию не ждётся; тест получает промис. */
   background?: (job: Promise<unknown>) => void;
   outcomes?: Pick<OutcomeDeps, 'pollMs' | 'waitMs'>;
+  /** Рабочий том (S5): каталог копий и база временных каталогов; по умолчанию — из настройки ядра. */
+  volume?: Pick<WorkVolume, 'copyHolder' | 'freshTempBase'>;
 }
 
 interface UnitRepoView {
@@ -97,43 +120,26 @@ function journalInPlace(task: LiveTask, unitId: string, root: string): void {
   });
 }
 
-/**
- * Каталог вопроса — создан и записан ресурсом ядра раз на задачу: перезапуск ядра посреди хода
- * второй строки не пишет, а каталог, снятый кем-то снаружи, создаётся заново.
- */
-function journalScratch(task: LiveTask, unitId: string): void {
-  const dir = makeScratchDir(task.taskId);
-  const seen = readJournalLines(task.dir, task.taskId).lines.some(
-    (l) =>
-      l.kind === 'resource.created' &&
-      (l.data as { kind?: string; ref?: string }).kind === 'tmpdir' &&
-      (l.data as { ref?: string }).ref === dir,
-  );
-  if (seen) return;
-  task.append({
-    kind: 'resource.created',
-    actor: 'core',
-    unitId,
-    data: { rid: newId(), kind: 'tmpdir', owner: 'core', release: 'task-end', ref: dir },
-  });
-}
-
-/** Шаг правит копию: встроенные инструменты не только чтения (оценка и разбор задачи — чтение). */
-function editsCopy(kind: string): boolean {
-  const plan = toolPlanFor(kind);
-  return plan !== null && plan.builtins !== 'read-only';
+/** Причина отказа от тома по месту: мало или неизвестно; `undefined` — места хватает. */
+function lowVolume(disk: ReturnType<typeof diskVerdict>): string | undefined {
+  if (disk.kind === 'low')
+    return `volume free ${disk.free.freeBytes} bytes below ${disk.thresholdBytes}`;
+  if (disk.kind === 'doubt') return `volume free space unknown: ${disk.reason}`;
+  return undefined;
 }
 
 export function createWiringHooks(
   deps: ConductorWiringDeps,
   b: WiringBoundaries = {},
 ): ConductorHooks {
+  const volume = b.volume ?? workVolumeFor(deps.layout.config, deps.note);
   const copy =
     b.copy ??
     copyWiring({
       registry: deps.registry,
       layout: deps.layout,
       profileOf: deps.verifier.profile.profileOf,
+      tempBase: () => volume.freshTempBase(),
     });
   const free = b.diskFree ?? ((path: string) => diskFree(path));
   const background =
@@ -143,6 +149,25 @@ export function createWiringHooks(
         deps.note('wiring.background-failed', { error: String(error) }),
       );
     });
+  /**
+   * Каталог копий на томе для новой копии: том годен и места на нём выше порога — зеркальный
+   * каталог; иначе соседняя раскладка у основной копии и заметка с причиной (останова нет).
+   */
+  async function volumeHolder(
+    taskId: string,
+    unitId: string,
+    mainPath: string,
+  ): Promise<string | undefined> {
+    const placement = await volume.copyHolder(mainPath);
+    if ('sibling' in placement) return undefined;
+    const reason =
+      'fallback' in placement
+        ? placement.fallback
+        : lowVolume(diskVerdict(await free(placement.root), placement.threshold));
+    if (reason === undefined && 'holder' in placement) return placement.holder;
+    deps.note('wiring.copy-root-fallback', { taskId, unitId, reason });
+    return undefined;
+  }
   /** Отпечатки сдвига, о которых сигнал уже лёг (задача:репо:fp) — один сигнал на новый отпечаток. */
   const signalled = new Set<string>();
   /** Шаги, для которых ранние прогоны уже запущены. */
@@ -218,15 +243,15 @@ export function createWiringHooks(
 
   /** Ранние прогоны итога в простое: шаг только чтения идёт после сданной работы над кодом. */
   function maybePreRun(task: LiveTask, s: StepCtx, repoKey: string, dir: string): void {
-    if (editsCopy(s.def.kind) || preRan.has(s.stepId)) return;
+    if (stepEditsCopy(s.def.kind) || preRan.has(s.stepId)) return;
     const workDone = Object.values(task.state.steps).some(
-      (st) => st.unitId === s.unitId && editsCopy(st.stepKind) && st.state === 'done',
+      (st) => st.unitId === s.unitId && stepEditsCopy(st.stepKind) && st.state === 'done',
     );
     if (!workDone) return;
     preRan.add(s.stepId);
     background(
       (async () => {
-        const base = pinnedBaseOf(task, s.unitId) ?? repoOfUnit(task, s.unitId)?.baseRef ?? null;
+        const base = gateBaseOf(task, s.unitId) ?? repoOfUnit(task, s.unitId)?.baseRef ?? null;
         const scope = await deps.verifier.queue.scope(
           { repoKey, path: dir, baseRef: base },
           task.taskId,
@@ -265,7 +290,7 @@ export function createWiringHooks(
         stepId: s.stepId,
         project: repo.repoKey,
         copyDir: found.dir,
-        baseRef: pinnedBaseOf(task, s.unitId) ?? repo.baseRef,
+        baseRef: gateBaseOf(task, s.unitId) ?? repo.baseRef,
         checkId,
       },
       od.value,
@@ -279,6 +304,7 @@ export function createWiringHooks(
     rounds: number,
     ran: number,
   ): void {
+    const deferred = decision.kind === 'ready' ? (decision.deferred ?? []) : [];
     task.append({
       kind: 'decision',
       actor: 'core',
@@ -293,11 +319,13 @@ export function createWiringHooks(
           ran,
           units: decision.kind === 'ready' ? decision.units.length : 0,
           unmet: decision.kind === 'refuse' ? decision.unmet.length : 0,
+          // s13: отложенное до интеграции видно в строке решения; без него строка как раньше.
+          ...(deferred.length > 0 ? { deferred: deferred.length } : {}),
         },
         reasons:
           decision.kind === 'refuse'
             ? decision.unmet.map((u) => `${u.code}: ${u.subject}`)
-            : [decision.kind],
+            : [decision.kind, ...deferred.map((d) => `deferred: ${d.ref} (${d.why})`)],
         output: JSON.parse(JSON.stringify(decision)) as never,
       },
     });
@@ -356,7 +384,8 @@ export function createWiringHooks(
       // Лёгкая сессия «ask»: репозитория нет, место — временный каталог ядра; его снимает
       // уборка конца задачи по строке ресурса (`tmpdir`, `task-end`), как любой каталог ядра.
       if (isScratchTask(task)) {
-        journalScratch(task, u.unitId);
+        // Каталог вопроса — раз на задачу; база закреплена первой строкой ресурса (том или ОС).
+        journalTmpdirOnce(task, askScratchOf(task, await volume.freshTempBase()), u.unitId);
         return { verdict: ok, sections: [] };
       }
       // Чат из панели на месте (грант человека на корень): копии нет и не будет — её не
@@ -374,7 +403,13 @@ export function createWiringHooks(
           sections: [],
         };
       const sections: BriefSection[] = [];
-      if (!unitCopyOf(task, u.unitId)) {
+      // Каталог копий на рабочем томе (S5): решается только для новой копии без закреплённой цели —
+      // повтор после перезапуска берёт цель из журнала, смена настройки посреди задачи её не двигает.
+      const holder =
+        !unitCopyOf(task, u.unitId) && !pinnedTargetOf(task, u.unitId)
+          ? await volumeHolder(task.taskId, u.unitId, repo.path)
+          : undefined;
+      if (!unitCopyOf(task, u.unitId) && !holder) {
         // P101: новая копия — гигабайты; при низком диске её не выкладывают, сомнение не держит.
         const disk = diskVerdict(await free(repo.path));
         if (disk.kind === 'low')
@@ -395,6 +430,7 @@ export function createWiringHooks(
       }
       const prepared = await copy.prepare(u.taskId, u.unitId, {
         ...(task.state.task === 'estimating' ? { deferInstall: true } : {}),
+        ...(holder ? { holder } : {}),
       });
       if (!('value' in prepared))
         return { verdict: stop('unit', 'copy-unknown', `copy: ${why(prepared)}`), sections };
@@ -428,14 +464,20 @@ export function createWiringHooks(
       if (!task || !placed || !repo) return { verdict: ok, sections: [] };
       const sections: BriefSection[] = [];
       const setup = journaledSetup(task, s.unitId);
-      if (setup?.installDeferred && editsCopy(s.def.kind) && task.state.task !== 'estimating') {
+      // Упавшую установку после правок в копии не повторяем (`prepareUnitCopy` её и не повторит), а
+      // записанный провал уже ушёл в шаг — второй раз его в задание не кладём.
+      if (
+        installDue(task, s.unitId, setup) &&
+        stepEditsCopy(s.def.kind) &&
+        task.state.task !== 'estimating'
+      ) {
         const done = await copy.prepare(s.taskId, s.unitId, {});
         sections.push(
           'value' in done
             ? copySection(done.value.decision)
             : {
                 id: 'copy-setup',
-                text: `Deferred install could not run: ${why(done)}`,
+                text: `Pending install could not run: ${why(done)}`,
                 from: FROM,
               },
         );
@@ -489,6 +531,7 @@ export function createWiringHooks(
           verdict: stop('step', 'compose-unknown', `verifier: ${why(od)}`),
           compositionId: null,
         };
+      const part = gatePartOf(task.state, u.unitId);
       const got = await finalGate(
         {
           taskId: u.taskId,
@@ -497,7 +540,9 @@ export function createWiringHooks(
           project: repo.repoKey,
           copyDir: placed.dir,
           sourceRepo: repo.path,
-          baseRef: pinnedBaseOf(task, u.unitId) ?? repo.baseRef,
+          // s13: интеграция судится от закреплённой базы задачи, часть — по своим единицам.
+          baseRef: gateBaseOf(task, u.unitId) ?? repo.baseRef,
+          ...(part ? { part } : {}),
         },
         od.value,
       );
@@ -505,17 +550,16 @@ export function createWiringHooks(
         return { verdict: stop('step', 'compose-unknown', why(got)), compositionId: null };
       const { decision, compositionId } = got.value;
       journalCompose(task, u.unitId, decision, got.value.rounds, got.value.ran.length);
-      if (decision.kind !== 'ready')
+      if (decision.kind === 'refuse')
         return {
-          verdict: stop(
-            'step',
-            'compose-refused',
-            decision.kind === 'refuse'
-              ? `${decision.unmet.map((m) => `${m.code} ${m.subject}`).join('; ')} — ${decision.next}`
-              : decision.kind,
-          ),
+          // Красное в файле соседа по делению: владелец один (`caller-handover.ts`).
+          verdict: composeRefusal({
+            ...decision,
+            unmet: settleConsequences(task, u.unitId, decision),
+          }),
           compositionId,
         };
+      if (decision.kind !== 'ready') return { verdict: composeRefusal(decision), compositionId };
       await caseRunsOf(task, od.value, repo.repoKey, placed.dir, decision.units);
       return { verdict: ok, compositionId };
     },

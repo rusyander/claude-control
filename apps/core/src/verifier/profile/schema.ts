@@ -8,6 +8,19 @@ import type { Profile } from '@agentdeck/contracts/core/records';
 
 const SCHEME = z.enum(['postgres', 'mysql', 'mongodb', 'redis', 'amqp', 'kafka', 'other']);
 
+const FILTER_KIND = z.enum([
+  'vitest',
+  'jest',
+  'pytest',
+  'unittest',
+  'go',
+  'playwright',
+  'gradle',
+  'maven',
+  'dotnet',
+  'cargo',
+]);
+
 const entry = z.strictObject({
   id: z.string(),
   class: z.enum([
@@ -26,26 +39,30 @@ const entry = z.strictObject({
   baseDependent: z.boolean(),
   filter: z
     .strictObject({
-      kind: z.enum([
-        'vitest',
-        'jest',
-        'pytest',
-        'go',
-        'playwright',
-        'gradle',
-        'maven',
-        'dotnet',
-        'cargo',
-      ]),
+      kind: FILTER_KIND,
       argv: z.array(z.string()),
+      filesFrom: z.literal('unit').optional(),
+    })
+    .optional(),
+  report: FILTER_KIND.optional(),
+  retry: z
+    .strictObject({
+      kind: FILTER_KIND,
+      argv: z.array(z.string()),
+      filesFrom: z.literal('unit').optional(),
+      units: z.array(z.string()).optional(),
     })
     .optional(),
   inputs: z.array(z.string()),
+  env: z.record(z.string(), z.string()).optional(),
+  timeoutMs: z.number().int().positive().optional(),
   envAllow: z.array(z.string()),
   tools: z.array(z.string()),
   artifacts: z.array(z.string()),
   needs: z.array(z.strictObject({ service: z.string() })),
   stand: z.strictObject({ health: z.string(), perUnit: z.boolean() }).optional(),
+  unitForm: z.string().min(1).optional(),
+  selects: z.array(z.string()).optional(),
   source: z.enum(['platform', 'live-user', 'scenario', 'project-file', 'user-layer', 'detected']),
 });
 

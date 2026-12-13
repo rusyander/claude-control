@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро: команда оболочки, которая пишет в закрытые для правки каталоги копии, отклоняется",
+    "en": "Core: a shell command that writes into edit-denied directories of the copy is refused"
+  },
+  "summary": {
+    "ru": "Write и Edit отклонялись в каталогах, закрытых сеансу для правки: .qwen и служебный каталог git копии, каталоги шага. Та же запись через Bash или PowerShell проходила, например перенаправлением в .qwen/settings.json или в хук .git/hooks. Теперь такая команда отклоняется с причиной denied-path. Программа, которая пишет файлы сама (node -e, python -c, свой скрипт), этой проверке не видна; правка тех же путей через Write и Edit по-прежнему отклоняется.",
+    "en": "Write and Edit were refused in directories closed to the session for editing: .qwen and the git directory of the copy, step directories. The same write through Bash or PowerShell went through, for example a redirect into .qwen/settings.json or into a .git/hooks hook. Such a command is now refused with reason denied-path. A program that writes files by itself (node -e, python -c, a script of its own) is not seen by this check; editing the same paths through Write and Edit is still refused."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Отклоняется команда оболочки, которая называет такой каталог или путь внутри него: цель перенаправления (при любой команде, echo тоже), аргумент, маску вроде .qw*, путь с переменной перед таким каталогом ($D/.git/hooks/…). Каталог .git закрыт на любой глубине копии, как и для Write и Edit: хук вложенного репозитория (vendor/lib/.git/hooks/…) тоже отклоняется. Рекурсивное удаление или перенос каталога над таким путём (rm -rf ., rm -rf *, Remove-Item -Recurse, rd /s, mv . ../x, find . -delete) отклоняется; вложенный репозиторий внутри удаляемого каталога (rm -rf vendor) без чтения диска не виден. Поиск по всей копии (rg x .), команды git, которые не называют закрытый путь (git status), и файлы с похожим именем (.qwen-notes.md) не затронуты; команда git, которая называет такой путь (git log -- .qwen, git diff .git/config), отклоняется. Чтение этих каталогов через оболочку тоже отклоняется, например cat .git/HEAD; инструмент Read их по-прежнему читает.",
+        "en": "A shell command that names such a directory or a path inside it is refused: a redirect target (whatever the command, echo included), an argument, a mask such as .qw*, a path with a variable before such a directory ($D/.git/hooks/…). A .git directory is closed at any depth of the copy, as for Write and Edit: a hook of a nested repository (vendor/lib/.git/hooks/…) is refused too. A recursive delete or move of a directory above such a path (rm -rf ., rm -rf *, Remove-Item -Recurse, rd /s, mv . ../x, find . -delete) is refused; a nested repository inside the deleted directory (rm -rf vendor) is not seen without reading the disk. A search over the whole copy (rg x .), git commands that name no closed path (git status) and similarly named files (.qwen-notes.md) are not affected; a git command that names such a path (git log -- .qwen, git diff .git/config) is refused. Reading these directories through the shell is refused too, for example cat .git/HEAD; the Read tool still reads them."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Образец, которым команда исключает каталог или ищет по имени, целью записи не считается: grep --exclude-dir=.git, tar --exclude .git, find . -not -path './.git/*', -Exclude в Get-ChildItem проходят и для .claude копии. Образцом считается только значение опции, которая у этой команды значение берёт, и только при полном имени опции. Флаг без значения с похожим именем (tee --ignore-interrupts, rsync --ignore-existing, tar --exclude-vcs) следующее слово образцом не делает: оно проверяется как путь. find с действием над найденным (-delete, -exec) по-прежнему отклоняется: там образец решает, что будет удалено. Так же отклоняется find, чей вывод читает другая команда: по трубе (find … | xargs rm), в подстановке или через файл списка.",
+        "en": "A pattern a command uses to exclude a directory or to search by name is not taken as a write target: grep --exclude-dir=.git, tar --exclude .git, find . -not -path './.git/*' and Get-ChildItem -Exclude pass, for the copy's .claude too. Only the value of an option that takes a value for that command counts as a pattern, and only when the option is spelled in full. A flag without a value and with a similar name (tee --ignore-interrupts, rsync --ignore-existing, tar --exclude-vcs) does not turn the next word into a pattern: that word is checked as a path. A find with an action on its matches (-delete, -exec) is still refused: there the pattern decides what gets deleted. So is a find whose output another command reads: through a pipe (find … | xargs rm), in a substitution or through a list file."
+      }
+    }
+  ]
+}

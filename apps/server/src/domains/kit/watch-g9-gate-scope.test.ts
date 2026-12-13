@@ -12,7 +12,7 @@ import { builtinKitDir } from './service.ts';
  * 6: `npm --prefix D exec -- vitest …` и `npx --prefix D vitest …` стартуют в папке оболочки, конфиг,
  *    setup и псевдонимы D не грузятся — «наборы не загружаются», дважды (18 с + 27 с). Отказ с верной формой.
  * 10: узкие составные команды (`cd shared-ui && npx vitest run <файл> > ../лог; npm run build`,
- *    `npm --prefix inst-admin-ui run type-check`) судились как полный гейт: цель перенаправления читалась
+ *    `npm --prefix admin-ui run type-check`) судились как полный гейт: цель перенаправления читалась
  *    аргументом, `--prefix <пакет>` не считался одним пакетом. Каждая из них режет вывод `| head`: прочти
  *    хук её полным гейтом — отказ «гейт с обрезанным выводом», поэтому тишина здесь и есть доказательство.
  * Запуск — через диспетчер событий, как его зовёт hooks.json.
@@ -24,7 +24,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 // Копия монорепозитория в миниатюре: корень репозитория, пакеты со своим конфигом vitest.
 const ROOT = join(dir, 'copy');
-for (const pkg of ['inst-admin-ui', 'shared-ui']) {
+for (const pkg of ['admin-ui', 'shared-ui']) {
   mkdirSync(join(ROOT, pkg), { recursive: true });
   writeFileSync(join(ROOT, pkg, 'package.json'), '{}\n');
   writeFileSync(join(ROOT, pkg, 'vitest.config.ts'), 'export default {};\n');
@@ -77,12 +77,12 @@ function gate(command: string, env: NodeJS.ProcessEnv, records: object[] = [prom
 
 const NARROW_10 = [
   'cd shared-ui && npx vitest run src/components/GuardrailForm/GuardrailForm.test.tsx > ../.agent/tmp-vitest.log 2>&1; echo exit=$?; grep -E "Test Files|Tests |FAIL" ../.agent/tmp-vitest.log | head; npm run build > ../.agent/tmp-build.log 2>&1; echo build=$?; tail -3 ../.agent/tmp-build.log',
-  `cd ${FWD}/inst-admin-ui && npx tsc -p tsconfig.app.json --noEmit > ../.agent/tmp-tsc.log 2>&1; echo tsc=$?; grep -c "error TS" ../.agent/tmp-tsc.log; npx vitest run src/pages/knowledge-bases src/features/kb-access-config > ../.agent/tmp-kb.log 2>&1; grep -E "Test Files|Tests |FAIL" ../.agent/tmp-kb.log | head -20`,
-  `cd ${POSIX}; npm --prefix inst-admin-ui run test:ci -- src/pages/mcp src/features/mcp > .agent/e5-mcp-tests.log 2>&1; echo exit=$?; npm --prefix inst-admin-ui run type-check > .agent/e5-tsc.log 2>&1; echo tsc=$?; grep "error TS" .agent/e5-tsc.log | head`,
+  `cd ${FWD}/admin-ui && npx tsc -p tsconfig.app.json --noEmit > ../.agent/tmp-tsc.log 2>&1; echo tsc=$?; grep -c "error TS" ../.agent/tmp-tsc.log; npx vitest run src/pages/knowledge-bases src/features/kb-access-config > ../.agent/tmp-kb.log 2>&1; grep -E "Test Files|Tests |FAIL" ../.agent/tmp-kb.log | head -20`,
+  `cd ${POSIX}; npm --prefix admin-ui run test:ci -- src/pages/mcp src/features/mcp > .agent/e5-mcp-tests.log 2>&1; echo exit=$?; npm --prefix admin-ui run type-check > .agent/e5-tsc.log 2>&1; echo tsc=$?; grep "error TS" .agent/e5-tsc.log | head`,
 ];
 const PREFIX_6: [string, string] = [
-  'npm --prefix inst-admin-ui exec -- vitest run src/pages/users/CreateRolePage src/pages/skills > .agent/tmp-vitest-e7.log 2>&1; echo exit=$?',
-  'npx --prefix inst-admin-ui vitest run --root inst-admin-ui src/pages/users/CreateRolePage src/pages/skills > .agent/tmp-vitest-e7.log 2>&1; echo exit=$?',
+  'npm --prefix admin-ui exec -- vitest run src/pages/users/CreateRolePage src/pages/skills > .agent/tmp-vitest-e7.log 2>&1; echo exit=$?',
+  'npx --prefix admin-ui vitest run --root admin-ui src/pages/users/CreateRolePage src/pages/skills > .agent/tmp-vitest-e7.log 2>&1; echo exit=$?',
 ];
 
 describe('gate-at-end: узкие составные команды не гейт (g9 10)', () => {
@@ -101,10 +101,10 @@ describe('gate-at-end: узкие составные команды не гей�
 
   it('узкие формы рядом тоже проходят', () => {
     for (const command of [
-      'npm --prefix inst-admin-ui run test:ci -- src/pages/users/CreateRolePage > .agent/e7.log 2>&1',
-      'cd inst-admin-ui && npx vitest related src/pages/users/CreateRolePage/index.tsx --run',
-      'cd inst-admin-ui && npx vitest run -t "CreateRolePage"',
-      'npm --prefix inst-admin-ui exec -- tsc -p tsconfig.app.json --noEmit',
+      'npm --prefix admin-ui run test:ci -- src/pages/users/CreateRolePage > .agent/e7.log 2>&1',
+      'cd admin-ui && npx vitest related src/pages/users/CreateRolePage/index.tsx --run',
+      'cd admin-ui && npx vitest run -t "CreateRolePage"',
+      'npm --prefix admin-ui exec -- tsc -p tsconfig.app.json --noEmit',
     ])
       expect(gate(command, {}).decision, command).toBeUndefined();
   });
@@ -114,7 +114,7 @@ describe('gate-at-end: --prefix у npm exec / npx не меняет папку �
   it.each(PREFIX_6)('отказ с верной формой в любой сессии: %s', (command) => {
     const r = gate(command, {});
     expect(r.decision).toBe('deny');
-    expect(r.reason).toContain('cd inst-admin-ui && npx vitest run <files>');
+    expect(r.reason).toContain('cd admin-ui && npx vitest run <files>');
   });
 
   it('повтор того же вызова после отказа проходит (оболочка уже в пакете)', () => {
@@ -150,7 +150,7 @@ describe('gate-at-end: --prefix у npm exec / npx не меняет папку �
     mkdirSync(join(ROOT, 'docs'), { recursive: true });
     expect(gate('npx --prefix docs vitest run a.test.ts', {}).decision).toBeUndefined();
     expect(
-      gate('npm --prefix inst-admin-ui run test:ci -- src/pages/users', {}).decision,
+      gate('npm --prefix admin-ui run test:ci -- src/pages/users', {}).decision,
     ).toBeUndefined();
   });
 });

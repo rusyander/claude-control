@@ -8,7 +8,12 @@ import { unitView } from '../next/attempts.ts';
 import { leadGate } from '../next/lead-gate.ts';
 import { publishStep } from '../next/publish.ts';
 import { presetOf } from '../scenario/presets.ts';
-import { INTEGRATION_ROLE, INTEGRATION_STEP_IDS, integratedGate } from './integrated.ts';
+import {
+  INTEGRATION_ROLE,
+  INTEGRATION_STEP_IDS,
+  integratedGate,
+  integrationRoundOf,
+} from './integrated.ts';
 
 /**
  * Ворота `integrated` у судьи `next` (этап 11, W3-18b) на свёртке настоящих строк журнала:
@@ -223,6 +228,33 @@ describe('W3-18b integrated gate at next: publish waits for a green integration'
     });
     expect(integratedGate(state, A)).toBeNull();
     expect(publishOf(state, A)).toMatchObject({ kind: 'start-step', stepDefId: 'publish' });
+  });
+});
+
+describe('P216: a requirement handed back after the integration green starts a new gate round', () => {
+  const held = (sinceSeq: number, labels: string[] = ['R2']) => ({ labels, sinceSeq });
+
+  it('held since a line after the last gate attempt started → a new gate round, as for a moved head', () => {
+    const state = plan('ready');
+    expect(integrationRoundOf(state, I, held(10_000))).toEqual({
+      kind: 'start-step',
+      unitId: I,
+      stepDefId: INTEGRATION_STEP_IDS[0],
+      round: 1,
+      why: 'stale',
+    });
+  });
+
+  it('held since a line the last gate attempt already saw → no new round; nothing held → none either', () => {
+    const state = plan('ready');
+    expect(integrationRoundOf(state, I, held(1))).toBeNull();
+    expect(integrationRoundOf(state, I, held(10_000, []))).toBeNull();
+    expect(integrationRoundOf(state, I)).toBeNull();
+  });
+
+  it('a unit that is not a green integration never gets a round from it', () => {
+    expect(integrationRoundOf(plan('ready'), A, held(10_000))).toBeNull();
+    expect(integrationRoundOf(plan('running'), I, held(10_000))).toBeNull();
   });
 });
 

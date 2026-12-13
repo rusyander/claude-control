@@ -25,7 +25,13 @@ export type {
  */
 
 /** Действия без маршрута: исполняются в процессе сервера, в реестре их нет. */
-export const LOCAL_ACTIONS: readonly string[] = ['where_am_i', 'list_sections', 'open_page'];
+export const LOCAL_ACTIONS: readonly string[] = [
+  'where_am_i',
+  'list_sections',
+  'open_page',
+  // Открывает доску ядра с выбором и взведённой кнопкой; запроса к ядру нет, ход делает человек.
+  'core_board_prepare',
+];
 
 /** Почему нажать должен человек — модели, по-английски. */
 const HUMAN_REASONS: Readonly<Record<HumanReason, string>> = {

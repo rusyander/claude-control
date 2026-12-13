@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { monthKey, parseIsoDate, sameMonth } from '../src/dates.ts';
+
+describe('dates', () => {
+  it('parses an ISO day as UTC midnight', () => {
+    expect(parseIsoDate('2026-03-31').toISOString()).toBe('2026-03-31T00:00:00.000Z');
+  });
+
+  it('refuses impossible and malformed days', () => {
+    expect(() => parseIsoDate('2026-02-30')).toThrow(/no such day/);
+    expect(() => parseIsoDate('2026-2-3')).toThrow(/expected YYYY-MM-DD/);
+  });
+
+  it('accepts the leap day of a leap year only', () => {
+    expect(parseIsoDate('2028-02-29').getUTCDate()).toBe(29);
+    expect(() => parseIsoDate('2027-02-29')).toThrow(/no such day/);
+  });
+
+  it('groups days by month', () => {
+    expect(monthKey('2026-11-05')).toBe('2026-11');
+    expect(sameMonth('2026-11-01', '2026-11-30')).toBe(true);
+    expect(sameMonth('2026-11-30', '2026-12-01')).toBe(false);
+  });
+});

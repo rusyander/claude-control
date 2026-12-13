@@ -66,7 +66,7 @@ function reply(
 
 const MODELS = JSON.stringify({
   data: [
-    { id: 'gpt-4o', kind: 'chat' },
+    { id: 'gpt-6.1-sol', kind: 'chat' },
     { id: 'ru-embed', kind: 'embedding' },
   ],
 });
@@ -82,7 +82,7 @@ describe('probePlatform: пять исходов', () => {
     expect(result.outcome).toBe('ok');
     expect(result.reachable).toBe(true);
     expect(result.models).toEqual([
-      { id: 'gpt-4o', kind: 'chat' },
+      { id: 'gpt-6.1-sol', kind: 'chat' },
       { id: 'ru-embed', kind: 'embedding' },
     ]);
     // Отозванный ключ какое-то время ещё принимается — удачная проверка этого
@@ -99,7 +99,7 @@ describe('probePlatform: пять исходов', () => {
     const result = await probePlatform({
       platform: BASE,
       token: 'sk-live',
-      fetchImpl: reply(JSON.stringify({ data: [{ id: 'gpt-4o', type: 'model' }] })),
+      fetchImpl: reply(JSON.stringify({ data: [{ id: 'gpt-6.1-sol', type: 'model' }] })),
     });
 
     const chat = result.capabilities.find((finding) => finding.id === 'chat');

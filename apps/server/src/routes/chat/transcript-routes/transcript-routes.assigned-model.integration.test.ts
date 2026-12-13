@@ -66,13 +66,13 @@ describe('GET /api/chats — назначенная модель', () => {
     store.setChatLink('g-1', {
       parentChatId: 'parent-1',
       groupIndex: 0,
-      model: 'claude-haiku-4-5',
+      model: 'claude-haiku-5-5',
       effort: 'medium',
       createdAt: '2026-09-25T10:00:00.000Z',
     });
 
     expect(await chat('g-1')).toMatchObject({
-      assignedModel: 'claude-haiku-4-5',
+      assignedModel: 'claude-haiku-5-5',
       effort: 'medium',
     });
   });

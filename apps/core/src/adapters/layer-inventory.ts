@@ -238,7 +238,12 @@ export function skillFlowOf(fm: Frontmatter | null): {
 export const nameOf = (fm: Frontmatter | null, fallback: string): string =>
   str(fm?.data.name) ?? fallback;
 
-/** Модель агента; `inherit` и пусто — `null` (наследует модель сеанса). */
+/**
+ * Модель агента; `inherit` и пусто — `null`: переходник без окружения модели подагента (qwen) —
+ * модель сеанса. Claude слово `inherit` хранит сам (`claude/layer-parts.ts`): у него `null` значит
+ * «строки нет — решает окружение», а `inherit` — модель сеанса, которую перекрывает только
+ * `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (`layer-permit.ts`).
+ */
 export function agentModelOf(fm: Frontmatter | null): string | null {
   const model = str(fm?.data.model);
   return model && model !== 'inherit' ? model : null;

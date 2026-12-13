@@ -102,16 +102,16 @@ const defaultModelLabel = (html: string): string | undefined =>
 // заведённая на haiku, не должна отвечать человеку на модели из настроек.
 describe('модель в шапке чата', () => {
   it('назначенная разговору модель важнее настройки', () => {
-    const html = render({ assignedModel: 'claude-haiku-4-5' }, 'high', 'claude-opus-4-1');
+    const html = render({ assignedModel: 'claude-haiku-5-5' }, 'high', 'claude-opus-5-5');
 
-    expect(html).toContain('data-effective-model="claude-haiku-4-5"');
+    expect(html).toContain('data-effective-model="claude-haiku-5-5"');
     expect(defaultModelLabel(html)).toContain('haiku');
   });
 
   it('без назначения — модель из настроек', () => {
-    const html = render({}, 'high', 'claude-opus-4-1');
+    const html = render({}, 'high', 'claude-opus-5-5');
 
-    expect(html).toContain('data-effective-model="claude-opus-4-1"');
+    expect(html).toContain('data-effective-model="claude-opus-5-5"');
     expect(defaultModelLabel(html)).toContain('opus');
   });
 });
@@ -120,7 +120,7 @@ describe('модель в шапке чата', () => {
 // Claude и слал `opus` из настроек — ядро получало `set-model opus` для qwen.
 describe('модель в шапке чата другого CLI (W3-17a)', () => {
   const QWEN_CATALOG: ModelInfo[] = [
-    { id: 'qwen3-coder-plus', name: 'Qwen3 Coder Plus', family: 'qwen-coder', vendor: 'alibaba' },
+    { id: 'qwen3.8-max', name: 'Qwen3.8 Max', family: 'qwen-max', vendor: 'alibaba' },
   ];
   const renderCli = (
     cli: string,
@@ -152,20 +152,18 @@ describe('модель в шапке чата другого CLI (W3-17a)', () =
     const html = renderCli('qwen', 'opus');
 
     expect(html).toContain('data-effective-model=""');
-    expect(optionValues(html)).toEqual(['', 'qwen3-coder-plus']);
+    expect(optionValues(html)).toEqual(['', 'qwen3.8-max']);
     expect(defaultModelLabel(html)).toBe('как выберет CLI');
   });
 
   it('qwen: назначенная разговору модель Claude тоже не уходит', () => {
-    const html = renderCli('qwen', '', { assignedModel: 'claude-haiku-4-5' });
+    const html = renderCli('qwen', '', { assignedModel: 'claude-haiku-5-5' });
 
     expect(html).toContain('data-effective-model=""');
   });
 
   it('qwen: своя модель из настроек уходит как была', () => {
-    expect(renderCli('qwen', 'qwen3-coder-plus')).toContain(
-      'data-effective-model="qwen3-coder-plus"',
-    );
+    expect(renderCli('qwen', 'qwen3.8-max')).toContain('data-effective-model="qwen3.8-max"');
   });
 
   // Ревью W3-17a (M-F1): каталог OpenCode Zen (и каталог контура у любого CLI) несёт `claude-*` —
@@ -174,17 +172,17 @@ describe('модель в шапке чата другого CLI (W3-17a)', () =
   it('opencode: claude-* из его же каталога уходит и стоит в списке; алиас Claude — нет', () => {
     const zen: ModelInfo[] = [
       {
-        id: 'claude-sonnet-4-5',
-        name: 'Claude Sonnet 4.5',
+        id: 'claude-sonnet-5-5',
+        name: 'Claude Sonnet 5.5',
         family: 'claude-sonnet',
         vendor: 'opencode',
       },
-      { id: 'gpt-5', name: 'GPT-5', family: 'gpt', vendor: 'opencode' },
+      { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', family: 'gpt-sol', vendor: 'opencode' },
     ];
-    const html = renderCli('opencode', 'claude-sonnet-4-5', {}, zen);
+    const html = renderCli('opencode', 'claude-sonnet-5-5', {}, zen);
 
-    expect(html).toContain('data-effective-model="claude-sonnet-4-5"');
-    expect(optionValues(html)).toEqual(['', 'claude-sonnet-4-5', 'gpt-5']);
+    expect(html).toContain('data-effective-model="claude-sonnet-5-5"');
+    expect(optionValues(html)).toEqual(['', 'claude-sonnet-5-5', 'gpt-6.1-sol']);
     expect(renderCli('opencode', 'opus', {}, zen)).toContain('data-effective-model=""');
   });
 
@@ -196,8 +194,8 @@ describe('модель в шапке чата другого CLI (W3-17a)', () =
       'data-effective-model="claude-sonnet-5-5"',
     );
     expect(
-      renderCli('qwen', '', { assignedModel: 'claude-haiku-4-5' }, QWEN_CATALOG, true),
-    ).toContain('data-effective-model="claude-haiku-4-5"');
+      renderCli('qwen', '', { assignedModel: 'claude-haiku-5-5' }, QWEN_CATALOG, true),
+    ).toContain('data-effective-model="claude-haiku-5-5"');
   });
 
   it('claude: алиасы Claude на месте, модель из настроек уходит', () => {

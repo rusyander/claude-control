@@ -90,6 +90,7 @@ export const decisionsRu: DecisionTexts = {
       'run-core-step': 'Шаг исполняет ядро',
       'post-step': 'Разобрать итог шага',
       remind: 'Напомнить сессии',
+      'route-retry': 'Проверить маршрут и продолжить сессию',
       'derive-outcome': 'Вывести исход шага',
       'stop-step': 'Остановить шаг',
       'park-session': 'Поставить сессию на паузу',
@@ -102,6 +103,7 @@ export const decisionsRu: DecisionTexts = {
       raise: 'Спросить человека',
       'skip-step': 'Пропустить шаг',
       'end-unit': 'Завершить единицу',
+      'settle-hand-off': 'Закрыть передачу куска',
       'launch-children': 'Запустить следующие дочерние задачи',
       'finish-task': 'Завершить задачу',
       'fail-task': 'Задача не удалась',
@@ -128,7 +130,13 @@ export const decisionsRu: DecisionTexts = {
   },
   ownership: {
     label: 'Владение путём',
-    outcomes: { inside: 'В своих путях', outside: 'Вне своих путей' },
+    outcomes: {
+      inside: 'В своих путях',
+      outside: 'Вне своих путей',
+      consequence: 'Красное в файле соседней части',
+      'parent-reverted': 'Правки родителя откачены вместе с черновиком делегата',
+      'link-refused': 'Откат не пошёл по ссылке делегата наружу копии',
+    },
   },
   safepoint: {
     label: 'Безопасная точка',
@@ -220,6 +228,13 @@ export const decisionsRu: DecisionTexts = {
       M: 'Класс M — одна единица и ревью',
       L: 'Класс L — несколько единиц и сборка',
       XL: 'Класс XL — дочерние задачи',
+    },
+  },
+  delegate: {
+    label: 'Делегирование',
+    outcomes: {
+      delegate: 'Кусок отдан делегату',
+      keep: 'Кусок остаётся на провайдере по умолчанию',
     },
   },
 };

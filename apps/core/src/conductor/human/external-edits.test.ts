@@ -86,6 +86,26 @@ describe('P69 manual edits in a copy', () => {
     s.task.close();
   });
 
+  it('P69 an edit while the session idles at a turn end is named before the delivery, once; without a base it is the base', async () => {
+    const s = await setup();
+    // Ядро только что поднялось: основы нет — снимок перед доставкой становится основой.
+    writeFileSync(join(s.dir, 'a.txt'), 'before any base\n');
+    expect((await s.hooks.beforeDeliver!(s.ctx)).sections).toEqual([]);
+    expect(changed(s.task)).toEqual([]);
+    await s.hooks.onTurnEnd!(s.ctx, { seq: 1, hadStepDone: false });
+    // Сессия стоит на вопросе, человек правит копию, потом отвечает.
+    writeFileSync(join(s.dir, 'b.txt'), 'b.txt v2\n');
+    const got = await s.hooks.beforeDeliver!(s.ctx);
+    expect(changed(s.task)).toEqual([['b.txt']]);
+    expect(got.sections).toMatchObject([{ id: 'external-edits' }]);
+    expect(got.sections[0]?.text).toContain('- b.txt');
+    // Названная правка — основа: ни повтор доставки, ни следующий шаг её не называют снова.
+    expect((await s.hooks.beforeDeliver!(s.ctx)).sections).toEqual([]);
+    expect((await s.hooks.preStep!(s.ctx)).sections).toEqual([]);
+    expect(changed(s.task)).toEqual([['b.txt']]);
+    s.task.close();
+  });
+
   it('P69 an unreadable copy status says unknown in the brief and journals nothing', async () => {
     const s = await setup();
     await s.hooks.preStep!(s.ctx);

@@ -164,7 +164,7 @@ async function main() {
       ANTHROPIC_BASE_URL: stub.url,
       ANTHROPIC_AUTH_TOKEN: 'bf-stub',
       ANTHROPIC_API_KEY: 'bf-stub',
-      ANTHROPIC_MODEL: 'claude-sonnet-4-5',
+      ANTHROPIC_MODEL: 'claude-sonnet-5-5',
       DISABLE_AUTOUPDATER: '1',
       // Свежий CLI прячет инструменты MCP за ToolSearch, и в `tools` запроса их
       // нет — стаб не узнавал главный поток и отвечал словом. Загрузка

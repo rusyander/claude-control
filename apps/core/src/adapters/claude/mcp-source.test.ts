@@ -134,4 +134,15 @@ describe('claude mcp source (s10 p8)', () => {
     expect(read.servers).toEqual([]);
     expect(read.unread[0]?.file).toBe(join(dir, '.claude.json'));
   });
+
+  it('F-40: .claude.json with a leading BOM is read as the CLI reads it, its servers carried', () => {
+    const w = world();
+    put(
+      join(w.home, '.claude.json'),
+      String.fromCharCode(0xfeff) + JSON.stringify({ mcpServers: { a: stdio('user-a') } }),
+    );
+    const read = claudeMcpSource({ pin: w.pin, cwd: w.repo });
+    expect(read.unread).toEqual([]);
+    expect(byId(read).a).toMatchObject({ scope: 'user', entry: { command: 'user-a' } });
+  });
 });

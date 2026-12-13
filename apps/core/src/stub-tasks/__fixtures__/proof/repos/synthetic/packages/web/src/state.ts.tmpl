@@ -1,0 +1,42 @@
+import { createIdSource, emptyLedger, postTransfer, type Account, type Ledger, type Transfer } from '@ledgerly/core-lib';
+import type { Locale } from './i18n/index.ts';
+
+export interface AppState {
+  ledger: Ledger;
+  locale: Locale;
+  lastError: string | null;
+}
+
+type Listener = (state: AppState) => void;
+
+/** A tiny store: one state object, synchronous updates, listeners called after each change. */
+export function createState(accounts: readonly Account[], locale: Locale) {
+  const ids = createIdSource('tx');
+  let state: AppState = { ledger: emptyLedger(accounts), locale, lastError: null };
+  const listeners = new Set<Listener>();
+  const emit = () => listeners.forEach((l) => l(state));
+  return {
+    get: () => state,
+    subscribe(listener: Listener): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    transfer(transfer: Transfer): boolean {
+      try {
+        state = { ...state, ledger: postTransfer(state.ledger, transfer, () => ids.next()), lastError: null };
+        emit();
+        return true;
+      } catch (error) {
+        state = { ...state, lastError: (error as Error).message };
+        emit();
+        return false;
+      }
+    },
+    setLocale(next: Locale): void {
+      state = { ...state, locale: next };
+      emit();
+    },
+  };
+}
+
+export type StateStore = ReturnType<typeof createState>;

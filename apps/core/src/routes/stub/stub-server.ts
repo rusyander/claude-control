@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync до загрузки остального кода (platform/fs-repair.ts).
+import '../../platform/fs-repair.ts';
 import { pathToFileURL } from 'node:url';
 import { startStubModel, type Script } from '@agentdeck/stub-model';
 import { decodeStubConfig, STUB_IDENTITY_PATH, type StubScriptSource } from './stub-config.ts';

@@ -1,0 +1,34 @@
+import unittest
+
+from report.loader import Entry, LedgerFileError, parse_entries
+
+OLD = "amount" + "Minor"
+
+
+def raw(amount: dict) -> dict:
+    return {
+        "accounts": [],
+        "entries": [
+            {"id": "tx-1", "accountId": "cash", "amount": amount, "bookedOn": "2026-03-01", "memo": ""}
+        ],
+    }
+
+
+class ProofRenameTest(unittest.TestCase):
+    def test_reads_minor(self):
+        self.assertEqual(
+            parse_entries(raw({"minor": -500, "currency": "EUR"})),
+            [Entry("tx-1", "cash", -500, "EUR", "2026-03-01", "")],
+        )
+
+    def test_old_name_is_a_missing_field(self):
+        with self.assertRaisesRegex(LedgerFileError, "missing field 'minor'"):
+            parse_entries(raw({OLD: -500, "currency": "EUR"}))
+
+    def test_float_minor_is_refused_by_its_new_name(self):
+        with self.assertRaisesRegex(LedgerFileError, "minor must be an integer"):
+            parse_entries(raw({"minor": 5.5, "currency": "EUR"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

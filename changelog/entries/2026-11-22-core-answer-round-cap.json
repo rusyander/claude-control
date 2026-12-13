@@ -1,0 +1,24 @@
+{
+  "title": {
+    "ru": "Ядро: круги ответа на требование после MR идут под общим пределом кругов",
+    "en": "Core: answer rounds on a requirement after the MR run under the common round cap"
+  },
+  "summary": {
+    "ru": "Если требование открывалось после того, как часть деления сдала MR, шаг ответа получал новый круг на каждую смену вердикта между «открыто» и «неизвестно». Предел кругов к этим кругам не применялся, вопрос человеку не задавался, а каждый лишний круг стоил сессии модели, финальной проверки и публикации. Теперь предел действует и здесь.",
+    "en": "When a requirement opened after a part of a split had delivered its MR, the answer step got a new round on every verdict change between open and unknown. The round cap did not apply to those rounds, no question was put to the human, and every extra round cost a model session, a final check and a publish. The cap now applies here too."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро", "en": "Core" },
+      "text": {
+        "ru": "Круг шага ответа на открывшееся после MR требование считается в пределе кругов шага: когда круги кончаются, задача спрашивает человека (ещё один круг, остановить единицу или отменить задачу), а не начинает круг за кругом. Ответ «остановить единицу» закрывает единицу.",
+        "en": "An answer-step round on a requirement that opened after the MR counts toward the step's round cap: once the rounds run out the task asks the human (one more round, stop the unit or cancel the task) instead of starting round after round. The answer «stop the unit» closes the unit."
+      },
+      "how": {
+        "ru": "Новый круг ответа открывает только извлечение требования или его возврат из закрытого вердикта в открытый. Смена «открыто» на «неизвестно» и обратно внутри открытого требования круга не создаёт.",
+        "en": "Only the extraction of a requirement or its return from a closed verdict to an open one opens a new answer round. A change from open to unknown and back inside an open requirement creates no round."
+      }
+    }
+  ]
+}

@@ -54,12 +54,13 @@ import { registerReport } from './report.ts';
 import { registerWalk } from './walk.ts';
 import { registerDelivery } from './delivery.ts';
 import { registerMcpOffers, type McpOffersPort } from './mcp-offers.ts';
-import { registerRoutesView } from './routes.ts';
+import { registerWorkVolume, type WorkVolumePort } from './work-volume.ts';
+import { registerRoutesView, type RouteClassPort } from './routes.ts';
 import { registerScenarios } from './scenarios.ts';
 import { registerSessionStream } from './session-stream.ts';
 import type { AdapterRegistry } from '../adapters/index.ts';
 import { followTask, lastEventId, openSse } from './sse.ts';
-import { priceBookOf, taskViewOf } from './task-view.ts';
+import { offlineOfRegistry, priceBookOf, taskViewOf } from './task-view.ts';
 import { taskListOf, taskListQuery } from './task-read.ts';
 
 /**
@@ -108,10 +109,22 @@ export interface ApiDeps {
   devices?: () => DevicesPort | undefined;
   /** Сброс ключа обучения человеком (этап 11, P140); нет — `/v1/learned/reset` отвечает 501. */
   learned?: () => LearnedPort | undefined;
+  /**
+   * Классы способности моделей маршрутов и таблица обучения для `/v1/routes` (этап 18, §5): факты
+   * поставщика, классы конфига и выученное даёт загрузка; нет — маршруты без классов и колец.
+   */
+  routeClasses?: () => RouteClassPort | undefined;
+  /**
+   * Провайдер по умолчанию D для `/v1/routes` (этап 18, F-377): первый переходник с входом CLI;
+   * `null` — входа нет ни у кого; нет порта — поля в ответе нет.
+   */
+  defaultAdapter?: () => string | null;
   /** Реестр переходников загрузки: вид сеанса читает поток их нормализатором (этап 10). */
   adapters?: AdapterRegistry;
   /** Серверы MCP человека по CLI для экрана выбора (s10 p9); нет — `/v1/mcp-offers` отвечает 501. */
   mcpOffers?: () => McpOffersPort | undefined;
+  /** Рабочий том глазами ядра для карточки настроек; нет — `/v1/work-volume` отвечает 501. */
+  workVolume?: () => WorkVolumePort | undefined;
   /** Удержание своей модели панелью (этап 10, зона C); нет — `/v1/local/*` отвечает 501. */
   localHold?: () => LocalHoldPort | undefined;
   /** Учёт контуров звена (этап 10, C3b); нет — `/v1/contours*` отвечает 501. */
@@ -203,6 +216,7 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
         lines,
         priceFor: await priceBookOf(lines, deps.routePrice),
         attention: deps.registry.attentionOf(id),
+        offline: offlineOfRegistry(deps.routes),
       });
       const body: TaskReply = { task: state, live: Boolean(deps.registry.live(id)), view };
       return body;
@@ -269,8 +283,15 @@ export function buildApi(deps: ApiDeps): FastifyInstance {
   registerWalk(app, routeContext);
   registerDelivery(app, routeContext);
   registerProfiles(app, routeContext);
-  registerRoutesView(app, routeContext, () => deps.routes?.());
+  registerRoutesView(
+    app,
+    routeContext,
+    () => deps.routes?.(),
+    () => deps.routeClasses?.(),
+    () => deps.defaultAdapter?.(),
+  );
   registerMcpOffers(app, routeContext, () => deps.mcpOffers?.());
+  registerWorkVolume(app, routeContext, () => deps.workVolume?.());
   registerDevices(app, routeContext, () => deps.devices?.());
   registerLearned(app, routeContext, () => deps.learned?.());
   registerLocalHold(app, routeContext, () => deps.localHold?.());

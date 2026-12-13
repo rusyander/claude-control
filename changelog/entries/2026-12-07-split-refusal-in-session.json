@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро задач: отказ деления правится в той же сессии плана",
+    "en": "Core tasks: a refused split is fixed in the same plan session"
+  },
+  "summary": {
+    "ru": "Отказ проверки деления раньше останавливал шаг плана, и следующий круг открывал новую сессию с холодным контекстом. Слабая модель тратила на такие отказы круги плана, хотя ошибку могла исправить сразу. Теперь предложенные единицы проверяются тем же судом деления ещё до конца шага, и та же сессия правит предложение.",
+    "en": "A refused split check used to stop the plan step, and the next round opened a new session with a cold context. A weaker model spent plan rounds on refusals it could have fixed at once. Proposed units are now judged by the same split check before the step ends, and the same session fixes the proposal."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Заявление шага плана с единицами проверяется судом деления до конца шага. При отказе модель получает все причины, шаг остаётся в работе, предложение деления в журнал не пишется; на ленте задачи отказ виден строкой «Завершение шага отклонено». Таких отказов в одной сессии не больше трёх, четвёртый останавливает шаг, как и раньше, и следующий круг плана получает причину.",
+        "en": "A plan step claim with units is judged by the split check before the step ends. On a refusal the model gets every reason, the step stays running and no split proposal is written to the journal; the task feed shows the refusal as \"Step completion refused\". At most three such refusals happen in one session; the fourth stops the step as before, and the next plan round gets the reason."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Повтор того же отказанного предложения отклоняется без новой проверки и не тратит отказ: модель получает прежние причины и просьбу изменить единицы. Повторов тоже не больше трёх, дальше шаг останавливается прежним путём.",
+        "en": "Sending the same refused proposal again is refused without a new check and spends no refusal: the model gets the earlier reasons and is asked to change the units. Repeats are capped at three as well; after that the step stops the old way."
+      }
+    }
+  ]
+}

@@ -166,7 +166,8 @@ function conversation(
       read(json) {
         const message = (json.choices as { message: Record<string, unknown> }[])[0]?.message ?? {};
         const calls = message.tool_calls as
-          { function: { name: string; arguments: string } }[] | undefined;
+          | { function: { name: string; arguments: string } }[]
+          | undefined;
         const call = calls?.[0];
         if (call) return { tool: call.function.name, args: JSON.parse(call.function.arguments) };
         return { text: String(message.content ?? '') };
@@ -199,7 +200,8 @@ function conversation(
       const call = output.find((o) => o.type === 'function_call');
       if (call) return { tool: call.name as string, args: JSON.parse(call.arguments as string) };
       const message = output.find((o) => o.type === 'message') as
-        { content: { text?: string }[] } | undefined;
+        | { content: { text?: string }[] }
+        | undefined;
       return { text: (message?.content ?? []).map((c) => c.text ?? '').join('') };
     },
     push(raw) {

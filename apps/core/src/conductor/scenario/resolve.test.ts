@@ -41,7 +41,7 @@ describe('scenario presets and library', () => {
     expect(latestPresets()).toHaveLength(11);
   });
 
-  it('tracker-ticket@2 is lead@1 plus the tracker status step; @1 and @2 stay frozen and latest picks @3', () => {
+  it('tracker-ticket@2 is lead@1 plus the tracker status step; @1 and @2 stay frozen', () => {
     const lead = PRESETS.find((p) => p.id === 'lead' && p.version === 1)!;
     const v1 = PRESETS.find((p) => p.id === 'tracker-ticket' && p.version === 1)!;
     const v2 = PRESETS.find((p) => p.id === 'tracker-ticket' && p.version === 2)!;
@@ -50,7 +50,17 @@ describe('scenario presets and library', () => {
     expect(v2.steps.find((s) => s.id === 'plan')!.onlyFor).toEqual(['M', 'L', 'XL']);
     expect(v1.steps.map((s) => s.id)[0]).toBe('intake');
     expect(v1.presetOf).toBeUndefined();
-    expect(latestPresets().find((p) => p.id === 'tracker-ticket')!.version).toBe(3);
+  });
+
+  it('stage 13: tracker-ticket@4 is lead@2 without the model tracker-status step; @3 stays frozen; latest picks @4', () => {
+    const lead2 = PRESETS.find((p) => p.id === 'lead' && p.version === 2)!;
+    const v3 = PRESETS.find((p) => p.id === 'tracker-ticket' && p.version === 3)!;
+    const v4 = PRESETS.find((p) => p.id === 'tracker-ticket' && p.version === 4)!;
+    expect(v4.presetOf).toEqual({ id: 'lead', version: 2 });
+    expect(v4.steps.map((s) => s.id)).toEqual(lead2.steps.map((s) => s.id));
+    expect(v4.steps.map((s) => s.id)).not.toContain('tracker-status');
+    expect(v3.steps.map((s) => s.id)).toContain('tracker-status');
+    expect(latestPresets().find((p) => p.id === 'tracker-ticket')!.version).toBe(4);
   });
 
   it('stage 12: lead@2 and tracker-ticket@3 add review-cross (max-quality only, cross of review, before fix); lead@1 is frozen', () => {

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { sweepStaleLive } from './vitest.temp-sandbox.ts';
+import { dropGitLocalEnv, GIT_LOCAL_ENV, sweepStaleLive } from './vitest.temp-sandbox.ts';
 
 /** pid процесса, который уже завершился (живым он быть не может). */
 function deadPid(): number {
@@ -92,4 +92,38 @@ describe('live stand base sweep (vitest.temp-sandbox)', () => {
       }
     },
   );
+});
+
+describe('git env scrub (vitest.temp-sandbox)', () => {
+  it('drops every repository-redirecting git variable, any case, keeps the rest and returns what it dropped', () => {
+    const env: NodeJS.ProcessEnv = {
+      GIT_DIR: 'C:/real/.git',
+      git_prefix: 'apps/core/',
+      Git_Work_Tree: 'C:/real',
+      GIT_CEILING_DIRECTORIES: 'C:/tmp',
+      GIT_AUTHOR_NAME: 'x',
+      PATH: 'p',
+    };
+    const dropped = dropGitLocalEnv(env);
+    expect(Object.fromEntries(dropped)).toEqual({
+      GIT_DIR: 'C:/real/.git',
+      git_prefix: 'apps/core/',
+      Git_Work_Tree: 'C:/real',
+    });
+    expect(env).toEqual({ GIT_CEILING_DIRECTORIES: 'C:/tmp', GIT_AUTHOR_NAME: 'x', PATH: 'p' });
+  });
+
+  it('covers every name the installed git reports as repository-local, and the server sandbox carries the same list', () => {
+    const run = spawnSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' });
+    expect(run.status).toBe(0);
+    const live = run.stdout.split(/\r?\n/).filter(Boolean);
+    expect(live.length).toBeGreaterThan(5);
+    expect(live.filter((name) => !(GIT_LOCAL_ENV as readonly string[]).includes(name))).toEqual([]);
+    const server = readFileSync(
+      new URL('../server/vitest.temp-sandbox.ts', import.meta.url),
+      'utf8',
+    );
+    const block = /export const GIT_LOCAL_ENV = \[([^\]]*)\]/.exec(server)?.[1] ?? '';
+    expect([...block.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1])).toEqual([...GIT_LOCAL_ENV]);
+  });
 });

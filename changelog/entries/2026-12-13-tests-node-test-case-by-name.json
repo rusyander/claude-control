@@ -1,0 +1,20 @@
+{
+  "title": {
+    "ru": "Тесты: кейс на файл node:test судится по своему тесту",
+    "en": "Tests: a case on a node:test file is judged by its own test"
+  },
+  "summary": {
+    "ru": "Кейс, привязанный к одному тесту файла node:test, больше не краснеет от чужих тестов и от слов своего имени: проверяется ровно названный тест.",
+    "en": "A case linked to one test of a node:test file no longer goes red because of other tests or because of the words of its own name: exactly the named test is checked."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Тесты", "en": "Tests" },
+      "text": {
+        "ru": "Имя теста у кейса на файл node:test запускатель принимал за аргументы скрипта и судил весь файл целиком, а файл, который перезапускает себя, получал слова имени как маски файлов и падал, хотя все его тесты зелёные. Теперь файл идёт один раз, каждый кейс судится по своему тесту по полному пути «описание > тест», путь описания покрывает все тесты под ним, а имя, которого нет в отчёте, даёт провал «тест не найден». Кейс без имени теста по-прежнему судится по всему файлу.",
+        "en": "The runner took the test name of a case on a node:test file for script arguments and judged the whole file, and a file that restarts itself received the words of the name as file masks and failed although all its tests were green. Now the file runs once, each case is judged by its own test through the full path \"describe > test\", a describe path covers every test under it, and a name absent from the report fails with \"test not found\". A case without a test name is still judged by the whole file."
+      }
+    }
+  ]
+}

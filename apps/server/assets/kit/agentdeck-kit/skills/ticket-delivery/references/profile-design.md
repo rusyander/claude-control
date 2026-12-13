@@ -21,13 +21,14 @@ re-check stays the §1 question of review.md §Design re-check.
 - **§4** BEFORE per existing page; a new page has none, the report says «new».
 - **§5** page by page. The orchestrator alone pulls Figma, once per node, into the cache
   (figma-parity references/figma-access.md). After the first page is built, spawn ONE checker
-  (lane-high, model no weaker than yours) and keep it to the end; send each finished page as a
+  (lane-high, model no weaker than yours — `model: 'opus'` + `[opus: review-bar — <why>]` when you run
+  Opus) and keep it to the end; send each finished page as a
   message and move on without waiting. The checker reads the cache, compares the live page by numbers
   (figma-parity Phases 2–4), writes `.agent/parity/<page>.md`, fixes page-local drift and hands back
   shared-component drift, which you fix between pages. Values 1–2 px off the project scale snap to it
   (spacing 8/12/16, type 14/16, radius in numeric px); larger gaps are ESCALATE, never silent.
 - **§9** markup/style-only diff: the checker's reports ARE the review — `09-review ok "parity
-checker: N pages, 0 open"`. Any behaviour-bearing file → the one §9 `deep-review` over those files.
+  checker: N pages, 0 open"`. Any behaviour-bearing file → the one §9 `deep-review` over those files.
 - **§10 + §7** figma-parity Phase 3 per page (states, hover, focus, the target widths) + one negative
   (error or empty state) per page; AFTER shots in the same walk.
 - **§8** the MR description follows `agentdeck-kit:mr-visual-report`: a «For QA» block on top (where,

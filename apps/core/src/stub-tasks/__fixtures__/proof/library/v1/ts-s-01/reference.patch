@@ -1,0 +1,48 @@
+diff --git a/packages/core-lib/src/currency.ts b/packages/core-lib/src/currency.ts
+index ba065e7..9f6581a 100644
+--- a/packages/core-lib/src/currency.ts
++++ b/packages/core-lib/src/currency.ts
+@@ -1,18 +1,19 @@
+-export type CurrencyCode = 'EUR' | 'USD' | 'RUB' | 'GBP';
++export type CurrencyCode = 'EUR' | 'USD' | 'RUB' | 'GBP' | 'JPY' | 'KRW';
+ 
+ export interface Currency {
+   code: CurrencyCode;
+-  /** Digits after the decimal point: 2 for cents, kopecks and pence. */
++  /** Digits after the decimal point: 2 for cents, kopecks and pence, 0 for yen and won. */
+   minorUnits: number;
+   symbol: string;
+ }
+ 
+-// TODO(proof:currency-zero-minor): support currencies without minor units (JPY, KRW).
+ export const CURRENCIES: Readonly<Record<CurrencyCode, Currency>> = {
+   EUR: { code: 'EUR', minorUnits: 2, symbol: '€' },
+   USD: { code: 'USD', minorUnits: 2, symbol: '$' },
+   RUB: { code: 'RUB', minorUnits: 2, symbol: '₽' },
+   GBP: { code: 'GBP', minorUnits: 2, symbol: '£' },
++  JPY: { code: 'JPY', minorUnits: 0, symbol: '¥' },
++  KRW: { code: 'KRW', minorUnits: 0, symbol: '₩' },
+ };
+ 
+ export function isCurrencyCode(value: string): value is CurrencyCode {
+diff --git a/packages/core-lib/src/money.ts b/packages/core-lib/src/money.ts
+index 6aa42a6..9e84204 100644
+--- a/packages/core-lib/src/money.ts
++++ b/packages/core-lib/src/money.ts
+@@ -42,11 +42,15 @@ export function multiplyMoney(a: Money, factor: number): Money {
+   return money(rounded === 0 ? 0 : rounded, a.currency);
+ }
+ 
+-/** `12345 EUR` → `€123.45`; negative amounts keep the sign in front of the symbol. */
++/**
++ * `12345 EUR` → `€123.45`, `1500 JPY` → `¥1500` (no minor units, no fraction); negative amounts
++ * keep the sign in front of the symbol.
++ */
+ export function formatAmount(m: Money): string {
+   const currency = currencyOf(m.currency);
+   const sign = m.amountMinor < 0 ? '-' : '';
+   const abs = Math.abs(m.amountMinor);
++  if (currency.minorUnits === 0) return `${sign}${currency.symbol}${abs}`;
+   const scale = 10 ** currency.minorUnits;
+   const whole = Math.floor(abs / scale);
+   const fraction = String(abs % scale).padStart(currency.minorUnits, '0');

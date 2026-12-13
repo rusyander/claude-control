@@ -335,7 +335,7 @@ describe('provider-project-routes: проектный уровень прова�
       JSON.stringify(
         {
           $schema: 'https://opencode.ai/config.json',
-          model: 'anthropic/claude-sonnet-4',
+          model: 'anthropic/claude-sonnet-5-5',
           mcp: { probe: { type: 'local', command: ['node', 'x.js'] } },
           permission: { edit: 'deny', deploy: 'ask' },
         },
@@ -389,7 +389,7 @@ describe('provider-project-routes: проектный уровень прова�
     expect(put.statusCode).toBe(200);
 
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-    expect(raw.model).toBe('anthropic/claude-sonnet-4');
+    expect(raw.model).toBe('anthropic/claude-sonnet-5-5');
     expect(raw.mcp).toEqual({ probe: { type: 'local', command: ['node', 'x.js'] } });
     expect(raw.permission).toEqual({
       // `edit` в черновике не было → ключ снят; незнакомый `deploy` сохранён.
@@ -452,7 +452,7 @@ describe('provider-project-routes: проектный уровень прова�
     const id = await boot('codex');
     const file = join(projectDir, '.codex', 'config.toml');
     mkdirSync(join(projectDir, '.codex'), { recursive: true });
-    writeFileSync(file, '# комментарий пользователя\r\nmodel = "o3"\r\n', 'utf8');
+    writeFileSync(file, '# комментарий пользователя\r\nmodel = "gpt-6.1-sol"\r\n', 'utf8');
 
     const post = await app.inject({
       method: 'POST',
@@ -463,7 +463,7 @@ describe('provider-project-routes: проектный уровень прова�
 
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('# комментарий пользователя');
-    expect(text).toContain('model = "o3"');
+    expect(text).toContain('model = "gpt-6.1-sol"');
     expect(text).toContain('[mcp_servers.ctx7]');
     // Стиль переводов строк исходника сохранён (хирургическая правка).
     expect(text).toContain('\r\n');

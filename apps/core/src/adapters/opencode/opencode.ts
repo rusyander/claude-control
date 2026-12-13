@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { capabilityFactsOf } from '@agentdeck/providers/ladder';
 import { opencodeRunFacts } from '@agentdeck/providers/opencode';
 import type { EnvRunChannel } from '@agentdeck/providers/types';
 import type {
@@ -46,7 +47,28 @@ const KEY_HOME = (spec: SessionSpec): string => join(spec.dir, HOME);
 export const OPENCODE_FILES = {
   config: `${HOME}/opencode.json`,
   plugin: `${HOME}/agentdeck-core-hook.mjs`,
+  depsLock: `${HOME}/config/opencode/package-lock.json`,
+  depsDir: `${HOME}/config/opencode/node_modules/.agentdeck`,
 } as const;
+
+/**
+ * opencode 1.18 при старте ставит `@opencode-ai/plugin` в каждый каталог конфигурации (npm, arborist),
+ * а при плагине в конфиге ждёт эту установку до загрузки плагинов. Каталог конфигурации у сеанса
+ * свой и пустой — установка шла КАЖДЫЙ сеанс: на Windows 124 с на тихой машине и больше 240 с под
+ * нагрузкой (гейт 07.12). Установку opencode пропускает, когда `node_modules` уже есть, а
+ * `package-lock.json` называет пакет в `packages[""]` (версию не сверяет; `Npm.install` 1.18.35).
+ * Плагин ядра берёт только встроенные модули node — пакет ему не нужен.
+ */
+export const OPENCODE_DEPS_LOCK = `${JSON.stringify(
+  {
+    name: 'opencode-config',
+    lockfileVersion: 3,
+    requires: true,
+    packages: { '': { dependencies: { '@opencode-ai/plugin': '*' } } },
+  },
+  null,
+  2,
+)}\n`;
 
 export const OPENCODE_CHANNELS: AdapterChannelSummary[] = [
   // Конфиг строкой в окружении сеанса: по документации старше глобального и проектного.
@@ -198,6 +220,8 @@ export function planOpencode(
     files: {
       [OPENCODE_FILES.config]: JSON.stringify(config, null, 2),
       [OPENCODE_FILES.plugin]: opencodePluginSource(spec.coreHook as string),
+      [OPENCODE_FILES.depsLock]: OPENCODE_DEPS_LOCK,
+      [OPENCODE_FILES.depsDir]: '',
     },
     // Схема opencode.ai/config.json: `compaction` — только вкл/выкл, порога, предела ответа
     // инструмента и срока кэша нет.
@@ -238,6 +262,8 @@ export function createOpencodeAdapter(options: RpcAdapterOptions = {}): RpcAdapt
     {
       id: opencodeRunFacts.id,
       caps: OPENCODE_CAPS,
+      // Класс модели CLI по умолчанию (этап 18): ту же запись читает `capabilitiesOf`.
+      capability: capabilityFactsOf(opencodeRunFacts),
       command: opencodeRunFacts.binary.command,
       // Вход opencode — в доме данных человека, сеанс его не читает: маршрута входа нет.
       cliLogin: false,

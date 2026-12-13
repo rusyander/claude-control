@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../journal/__fixtures__/journal-harness.ts';
-import { releaseTmp, releaseTmpSettled } from './resource-release.ts';
+import { releaseTmp, releaseCwdSettled } from './resource-release.ts';
 
 /**
  * Каталог, бывший cwd сессии (задача «ask»): на Windows его держит процесс, чей cwd он есть, —
@@ -45,7 +45,7 @@ describe('снятие временного каталога, бывшего cwd
       const once = releaseTmp(dir);
       expect('leak' in once && once.leak).toMatch(/EBUSY|EPERM/);
       setTimeout(() => holder.kill(), 1_500);
-      const settled = await releaseTmpSettled(dir, 10_000, 100);
+      const settled = await releaseCwdSettled(dir, 10_000, 100);
       expect(settled).toEqual({ verified: `${dir} absent` });
       expect(existsSync(dir)).toBe(false);
     },
@@ -58,7 +58,7 @@ describe('снятие временного каталога, бывшего cwd
       const dir = scratch();
       await holdAsCwd(dir, 60_000);
       const started = Date.now();
-      const settled = await releaseTmpSettled(dir, 600, 100);
+      const settled = await releaseCwdSettled(dir, 600, 100);
       expect('leak' in settled && settled.leak).toMatch(/EBUSY|EPERM/);
       expect(Date.now() - started).toBeLessThan(5_000);
       expect(existsSync(dir)).toBe(true);
@@ -68,7 +68,7 @@ describe('снятие временного каталога, бывшего cwd
 
   it('свободный каталог снимается сразу; отсутствующий — уже снят', async () => {
     const dir = scratch();
-    expect(await releaseTmpSettled(dir, 0)).toEqual({ verified: `${dir} absent` });
-    expect(await releaseTmpSettled(dir, 0)).toEqual({ verified: `${dir} absent` });
+    expect(await releaseCwdSettled(dir, 0)).toEqual({ verified: `${dir} absent` });
+    expect(await releaseCwdSettled(dir, 0)).toEqual({ verified: `${dir} absent` });
   });
 });

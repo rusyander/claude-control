@@ -6,7 +6,7 @@
  * с файловым и процессным вводом-выводом, а его правило зависимостей (`core-io-only-in-platform`)
  * пускает только сюда.
  *
- * Прокладка захвата проверок (03 §Process capture, 04 §Shape, G22). Один файл без зависимостей
+ * Прокладка захвата проверок (03b §Process capture, 04 §Shape, G22). Один файл без зависимостей
  * на три роли, потому что исполняется ВНЕ ядра — в чужих процессах node и в обёртках PATH:
  *
  * 1. `NODE_OPTIONS=--require "<этот файл>"` (дорога `node-preload`): процесс node, чей главный
@@ -345,10 +345,72 @@ function clearHidingFlags(top, env) {
   }
 }
 
-function buildTree(top, indexFile, seedFrom) {
-  const env = { GIT_INDEX_FILE: indexFile };
+/**
+ * Файлы, которые от `add -A` прячут только ЛОКАЛЬНЫЕ исключения (`.git/info/exclude`,
+ * `core.excludesFile`), — добавляются в временный индекс, как у ключа ядра (`addLocallyExcluded` в
+ * `platform/git/tree.ts`): проверка их читает, и личность прогона обязана сдвигаться от их правки.
+ * Потолки, пропуск `node_modules` и пропуск вложенных репозиториев — те же; тест сверяет оба дерева.
+ * Сверх потолка — исключение: дерево `null`, ядро такой файл не примет.
+ */
+const LOCAL_EXCLUDED_CAP = { files: 2000, bytes: 256 * 1024 * 1024 };
+const LOCAL_EXCLUDED_SKIP_DIR = 'node_modules';
+
+function addLocallyExcluded(top, env) {
+  const out = gitSync(
+    top,
+    [
+      '-c',
+      'core.untrackedCache=false',
+      'ls-files',
+      '-z',
+      '--others',
+      '--exclude-per-directory=.gitignore',
+      '--',
+      '.',
+    ],
+    env,
+  ).stdout;
+  const files = out
+    .split('\0')
+    .filter((p) => p !== '' && !p.endsWith('/') && !p.split('/').includes(LOCAL_EXCLUDED_SKIP_DIR));
+  if (files.length === 0) return;
+  if (files.length > LOCAL_EXCLUDED_CAP.files) {
+    throw Object.assign(
+      new Error(`locally excluded files: ${files.length} > ${LOCAL_EXCLUDED_CAP.files}`),
+      { capped: true },
+    );
+  }
+  let bytes = 0;
+  for (const file of files) {
+    // Исчез между перечнем и чтением — размер 0, как в ядре; любая другая ошибка (EACCES) — наружу:
+    // дерево не прочитано (`null`), ядро такой файл не примет, а не примет его за дерево без файла.
+    const stat = fs.statSync(path.join(top, file), { throwIfNoEntry: false });
+    bytes += stat === undefined ? 0 : stat.size;
+  }
+  if (bytes > LOCAL_EXCLUDED_CAP.bytes) {
+    throw Object.assign(
+      new Error(`locally excluded bytes: ${bytes} > ${LOCAL_EXCLUDED_CAP.bytes}`),
+      { capped: true },
+    );
+  }
+  for (let i = 0; i < files.length; i += FLAG_CHUNK) {
+    gitSync(
+      top,
+      ['--literal-pathspecs', 'add', '-f', '--', ...files.slice(i, i + FLAG_CHUNK)],
+      env,
+    );
+  }
+}
+
+function buildTree(top, indexFile, seedFrom, objectEnv) {
+  const env = { ...objectEnv, GIT_INDEX_FILE: indexFile };
   if (seedFrom !== null && fs.existsSync(seedFrom)) {
     fs.copyFileSync(seedFrom, indexFile);
+    // Копия держит mtime настоящего индекса, как у ядра (`git/tree.ts`, `buildTree`): по нему git
+    // узнаёт «гоночные» строки и перечитывает их тело; свежий mtime копии делал такую строку «чистой»
+    // и дерево прокладки расходилось с ключом ядра. Округление вниз — в безопасную сторону.
+    const mtime = Math.floor(fs.statSync(seedFrom).mtimeMs) / 1000;
+    fs.utimesSync(indexFile, mtime, mtime);
     clearHidingFlags(top, env);
   } else {
     const head = gitSync(top, ['rev-parse', '--verify', '--quiet', 'HEAD^{tree}'], {}, [1]);
@@ -359,14 +421,31 @@ function buildTree(top, indexFile, seedFrom) {
     ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', 'add', '-A', '--', '.'],
     env,
   );
+  addLocallyExcluded(top, env);
   const id = gitSync(top, ['write-tree'], env).stdout.trim();
   if (!OID.test(id)) throw new Error('write-tree printed no tree id');
   return id;
 }
 
 /**
+ * Поштучное удаление своего временного каталога, когда `fs.rmSync` его молча оставил: Node
+ * 23.0–24.13 на Windows не удаляет путь с нелатинской буквой (TEMP в профиле с кириллицей).
+ * Починку `@agentdeck/fs-repair` прокладка не ставит: она живёт в чужом процессе проверки, и
+ * подменять его `fs` нельзя. Ссылок внутри нет (индекс git), а `Dirent` ссылки — не каталог.
+ */
+function dropDir(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const child = path.join(dir, entry.name);
+    if (entry.isDirectory()) dropDir(child);
+    else fs.unlinkSync(child);
+  }
+  fs.rmdirSync(dir);
+}
+
+/**
  * Id дерева рабочей копии папки прогона — тем же способом, что `platform/git/tree.ts`
- * (`scratchIndexTree`, временный индекс, настоящий не трогается); тест сверяет оба. Ядро
+ * (`scratchIndexTree(…, true)`: дерево ключа, с файлами под локальными исключениями; временный
+ * индекс, настоящий не трогается); тест сверяет оба. Ядро
  * забирает очередь позже, и ключ оно считает по дереву В МИГ ЗАБОРА: без этой личности прогон
  * красного X лёг бы записью на исправленное Y. `null` — дерево не прочитано (не репозиторий, нет
  * git): такой файл ядро не примет, а не примет за чужое содержимое.
@@ -375,17 +454,32 @@ function worktreeTree(cwd) {
   let dir;
   try {
     const top = gitSync(cwd, ['rev-parse', '--show-toplevel']).stdout.trim();
-    const index = gitSync(top, [
+    const where = gitSync(top, [
       'rev-parse',
       '--path-format=absolute',
       '--git-path',
       'index',
-    ]).stdout.trim();
+      '--git-path',
+      'objects',
+    ]).stdout.split('\n');
+    const index = (where[0] || '').replace(/\r$/, '');
+    const realObjects = (where[1] || '').replace(/\r$/, '');
+    if (!index || !realObjects) return null;
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentdeck-index-'));
+    // Объекты — во временный каталог, настоящее хранилище только на чтение (как в ядре): спрятанный
+    // от git файл не оседает в `.git/objects`.
+    const objects = path.join(dir, 'objects');
+    fs.mkdirSync(objects);
+    const objectEnv = {
+      GIT_OBJECT_DIRECTORY: objects,
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: realObjects,
+    };
     try {
-      return buildTree(top, path.join(dir, 'copy'), index);
-    } catch {
-      return buildTree(top, path.join(dir, 'fresh'), null);
+      return buildTree(top, path.join(dir, 'copy'), index, objectEnv);
+    } catch (error) {
+      // Потолок — ответ, а не сбой копии индекса: повтор с нуля бросил бы то же самое.
+      if (error && error.capped) return null;
+      return buildTree(top, path.join(dir, 'fresh'), null, objectEnv);
     }
   } catch {
     return null;
@@ -393,6 +487,7 @@ function worktreeTree(cwd) {
     if (dir) {
       try {
         fs.rmSync(dir, { recursive: true, force: true });
+        if (fs.existsSync(dir)) dropDir(dir);
       } catch {
         // Временный индекс не снялся — мусор temp, не повод терять итог прогона.
       }
@@ -853,6 +948,8 @@ module.exports = {
   RUNNERS,
   ENV_NAMES,
   SPOOL_CAP,
+  LOCAL_EXCLUDED_CAP,
+  LOCAL_EXCLUDED_SKIP_DIR,
   isCheckRunner,
   envDigest,
   envValues,

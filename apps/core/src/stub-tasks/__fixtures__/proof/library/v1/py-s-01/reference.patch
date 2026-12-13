@@ -1,0 +1,83 @@
+diff --git a/tools/report/README.md b/tools/report/README.md
+index b5e0136..2d3b167 100644
+--- a/tools/report/README.md
++++ b/tools/report/README.md
+@@ -4,5 +4,6 @@ Monthly statement over a CLI ledger file (`ledger.json`). Standard library only.
+ 
+ ```sh
+ python -m report ledger.json --month 2026-03
++python -m report ledger.json --format csv   # account,currency,in,out,net in minor units
+ python -m unittest discover -s tests -t .
+ ```
+diff --git a/tools/report/report/__main__.py b/tools/report/report/__main__.py
+index a90f988..e159cba 100644
+--- a/tools/report/report/__main__.py
++++ b/tools/report/report/__main__.py
+@@ -1,4 +1,4 @@
+-"""``python -m report ledger.json [--month YYYY-MM]``"""
++"""``python -m report ledger.json [--month YYYY-MM] [--format text|csv]``"""
+ 
+ from __future__ import annotations
+ 
+@@ -7,21 +7,28 @@ import sys
+ 
+ from report.aggregate import monthly_totals
+ from report.loader import LedgerFileError, load_entries
+-from report.render import render_text
++from report.render import render_csv, render_text
+ 
+ 
+ def main(argv: list[str] | None = None) -> int:
+     parser = argparse.ArgumentParser(prog="ledgerly-report")
+     parser.add_argument("ledger", help="path to the CLI ledger.json")
+     parser.add_argument("--month", help="YYYY-MM; all months when omitted")
++    parser.add_argument(
++        "--format", choices=("text", "csv"), default="text", help="text table or CSV"
++    )
+     args = parser.parse_args(argv)
+     try:
+         entries = load_entries(args.ledger)
+     except (OSError, LedgerFileError) as error:
+         print(f"ledgerly-report: {error}", file=sys.stderr)
+         return 1
++    rows = monthly_totals(entries, args.month)
++    if args.format == "csv":
++        print(render_csv(rows))
++        return 0
+     title = f"Statement {args.month}" if args.month else "Statement, all months"
+-    print(render_text(monthly_totals(entries, args.month), title))
++    print(render_text(rows, title))
+     return 0
+ 
+ 
+diff --git a/tools/report/report/render.py b/tools/report/report/render.py
+index 5f16e4f..3e73ada 100644
+--- a/tools/report/report/render.py
++++ b/tools/report/report/render.py
+@@ -2,6 +2,8 @@
+ 
+ from __future__ import annotations
+ 
++import csv
++import io
+ from typing import Sequence
+ 
+ from report.aggregate import AccountTotals
+@@ -16,7 +18,16 @@ def format_minor(minor: int, currency: str) -> str:
+     return f"{sign}{SYMBOLS.get(currency, currency + ' ')}{whole}.{fraction:02d}"
+ 
+ 
+-# TODO(proof:report-csv-output): add a CSV renderer next to the text one.
++def render_csv(rows: Sequence[AccountTotals]) -> str:
++    """Header ``account,currency,in,out,net``, amounts as integer minor units, no title line."""
++    out = io.StringIO()
++    writer = csv.writer(out, lineterminator="\n")
++    writer.writerow(("account", "currency", "in", "out", "net"))
++    for r in rows:
++        writer.writerow((r.account_id, r.currency, r.inflow, r.outflow, r.net))
++    return out.getvalue().rstrip("\n")
++
++
+ def render_text(rows: Sequence[AccountTotals], title: str) -> str:
+     header = ("Account", "In", "Out", "Net")
+     body = [

@@ -118,7 +118,8 @@ export function gitSync(projectDir: string, args: string[], timeout = 5_000): st
  * нет» значит отправить человека искать поломку, которой нет.
  */
 export type GitSyncOutcome =
-  { ok: true; stdout: string } | { ok: false; reason: 'timeout' | 'no-git' | 'failed' };
+  | { ok: true; stdout: string }
+  | { ok: false; reason: 'timeout' | 'no-git' | 'failed' };
 
 export function gitSyncOutcome(
   projectDir: string,

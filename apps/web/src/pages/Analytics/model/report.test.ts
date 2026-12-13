@@ -112,11 +112,11 @@ describe('buildModelsCsv', () => {
 
   it('строка модели раскладывается по колонкам, стоимость на месте', () => {
     const csv = buildModelsCsv([
-      model('claude-opus-4-8', { input: 10, output: 5, total: 20, requests: 2 }, 3.5),
+      model('claude-opus-5-5', { input: 10, output: 5, total: 20, requests: 2 }, 3.5),
     ]);
     const [, row] = csv.split('\r\n');
     // model,total,input,output,cacheRead,cacheCreation,requests,estimatedCost
-    expect(row).toBe('claude-opus-4-8,20,10,5,0,0,2,3.5');
+    expect(row).toBe('claude-opus-5-5,20,10,5,0,0,2,3.5');
   });
 
   it('пустой список → только заголовок', () => {
@@ -156,7 +156,7 @@ describe('buildSessionsCsv', () => {
     lastActivity: '2026-07-18T10:00:00.000Z',
     totals: totals({ total: 50, input: 30, output: 20, requests: 2 }),
     estimatedCost: 1.5,
-    models: ['claude-opus-4-8', 'claude-sonnet-4-5'],
+    models: ['claude-opus-5-5', 'claude-sonnet-5-5'],
     isActive: true,
   });
 
@@ -170,10 +170,10 @@ describe('buildSessionsCsv', () => {
     const rows = csv.split('\r\n');
     expect(rows).toHaveLength(2);
     // Модели через "; " внутри одной ячейки — запятой в них нет, столбцы целы.
-    expect(rows[1]).toContain('claude-opus-4-8; claude-sonnet-4-5');
+    expect(rows[1]).toContain('claude-opus-5-5; claude-sonnet-5-5');
     expect(rows[1]!.startsWith('s1,C:/work/proj,Проект,')).toBe(true);
     // У сессии без заголовка и инструментов три последние ячейки пусты, но на месте.
-    expect(rows[1]!.endsWith(',1.5,claude-opus-4-8; claude-sonnet-4-5,true,,,')).toBe(true);
+    expect(rows[1]!.endsWith(',1.5,claude-opus-5-5; claude-sonnet-5-5,true,,,')).toBe(true);
   });
 
   it('заголовок, число вызовов и топ инструментов выгружаются в свои ячейки', () => {
@@ -200,7 +200,7 @@ function analytics(partial: Partial<Analytics> = {}): Analytics {
     to: '2026-07-18',
     overall: totals({ total: 100, requests: 5 }),
     estimatedCost: 5,
-    byModel: [{ model: 'claude-opus-4-8', totals: totals({ total: 100 }), estimatedCost: 5 }],
+    byModel: [{ model: 'claude-opus-5-5', totals: totals({ total: 100 }), estimatedCost: 5 }],
     byDay: [day('2026-07-18', { total: 100, requests: 5 }, 5)],
     byProject: [
       {
@@ -222,7 +222,7 @@ function analytics(partial: Partial<Analytics> = {}): Analytics {
         lastActivity: '2026-07-18T10:00:00.000Z',
         totals: totals({ total: 100 }),
         estimatedCost: 5,
-        models: ['claude-opus-4-8'],
+        models: ['claude-opus-5-5'],
         isActive: false,
       },
     ],

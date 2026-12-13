@@ -74,6 +74,20 @@ duration behind B. Green: B fails `55P03` at its `lock_timeout`, C returns at on
 with a `pg_dump -s` diff; `INSERT … SELECT generate_series` for volume before any timing or `EXPLAIN`.
 Cleanup: `docker rm -f $(docker ps -q --filter label=$L)`.
 
+The clean-head baseline of a polyglot MR, one run per language, each into a `--tests-record` file. Where
+bind mounts do not reach the Docker VM (Windows), feed the tree through stdin, with what the service's
+tests read beside it (`<shared code>`):
+
+```bash
+git -C "$REPO" archive "$HEAD" "$SVC" <shared code> | docker run -i --rm --label $L \
+  -e PYTHONPATH=/tmp/pd -e PIP_INDEX_URL=https://pypi.org/simple -e PIP_TRUSTED_HOST=pypi.org "$SVC_IMAGE" sh -c \
+  "mkdir -p /tmp/r && tar -xf - -C /tmp/r && cd /tmp/r/$SVC && python -m pip install -q --target /tmp/pd pytest pytest-asyncio && python -m pytest -q -p no:cacheprovider"
+```
+
+`$SVC` is the `<service>` directory, `<shared code>` the shared dirs its tests import (shared packages,
+contracts). A service image can bake in its own `PIP_INDEX_URL`, hence the override. `node --test` takes
+a glob, not a directory: `node --test scripts/*.test.mjs`.
+
 ## L3 — the service from a scratch clone, behind a fault proxy
 
 `H=<kit>/tools/review-harness.mjs` — the stand as commands; every container it starts carries the

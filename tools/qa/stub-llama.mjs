@@ -291,7 +291,8 @@ export async function startStubLlama(options = {}) {
  * @param {{ repos?: Record<string, Record<string, Buffer | { data: Buffer, noLfs?: boolean }>>,
  *           release?: { repo: string, tag: string, assets: Record<string, Buffer>, noDigest?: boolean },
  *           cards?: Record<string, unknown>, status?: Record<string, number>, ignoreRange?: boolean,
- *           cutAfter?: number }} spec
+ *           cutAfter?: number, pageSize?: number }} spec — `pageSize` режет дерево репозитория
+ *           на страницы с заголовком `Link`; путь с `/` в `repos` — файл в папке
  */
 export function fakeNet(spec) {
   const requests = [];
@@ -300,19 +301,46 @@ export function fakeNet(spec) {
     requests.push({ url, range: init.headers?.range });
     for (const [prefix, status] of Object.entries(spec.status ?? {}))
       if (url.includes(prefix)) return new Response('', { status });
-    const tree = /^https:\/\/huggingface\.co\/api\/models\/([^/]+\/[^/]+)\/tree\/main$/.exec(url);
+    const tree =
+      /^https:\/\/huggingface\.co\/api\/models\/([^/]+\/[^/]+)\/tree\/main(?:\?([^#]*))?$/.exec(
+        url,
+      );
     if (tree) {
       const files = spec.repos?.[tree[1]];
       if (!files) return new Response('', { status: 404 });
-      return Response.json(
-        Object.entries(files).map(([path, entry]) => {
-          const data = Buffer.isBuffer(entry) ? entry : entry.data;
-          const noLfs = !Buffer.isBuffer(entry) && entry.noLfs;
-          return noLfs
+      const query = new URLSearchParams(tree[2] ?? '');
+      // Как настоящий Hugging Face: без `recursive` — только корень и папки записями.
+      const recursive = query.get('recursive') === 'true';
+      const rows = [];
+      const folders = new Set();
+      for (const [path, entry] of Object.entries(files)) {
+        if (!recursive && path.includes('/')) {
+          const folder = path.slice(0, path.indexOf('/'));
+          if (!folders.has(folder)) {
+            folders.add(folder);
+            rows.push({ type: 'directory', path: folder });
+          }
+          continue;
+        }
+        const data = Buffer.isBuffer(entry) ? entry : entry.data;
+        const noLfs = !Buffer.isBuffer(entry) && entry.noLfs;
+        rows.push(
+          noLfs
             ? { type: 'file', path, size: data.length }
-            : { type: 'file', path, size: 135, lfs: { oid: sha256Of(data), size: data.length } };
-        }),
-      );
+            : { type: 'file', path, size: 135, lfs: { oid: sha256Of(data), size: data.length } },
+        );
+      }
+      // Постраничная выдача: `pageSize` записей и ссылка на следующую в заголовке `Link`.
+      const pageSize = spec.pageSize ?? rows.length;
+      const from = Number(query.get('cursor') ?? 0);
+      const headers = {};
+      if (from + pageSize < rows.length) {
+        const next = new URLSearchParams(query);
+        next.set('cursor', String(from + pageSize));
+        const link = `https://huggingface.co/api/models/${tree[1]}/tree/main?${next}`;
+        headers.link = `<${link}>; rel="next"`;
+      }
+      return Response.json(rows.slice(from, from + pageSize), { headers });
     }
     const card = /^https:\/\/huggingface\.co\/api\/models\/([^/]+\/[^/]+)$/.exec(url);
     if (card) {

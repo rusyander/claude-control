@@ -1,3 +1,5 @@
+// Первым: починка fs.rmSync до загрузки остального кода (lib/fs-repair.ts).
+import './lib/fs-repair.ts';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { ServerContext } from './context.ts';

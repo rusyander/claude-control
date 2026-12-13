@@ -1,0 +1,39 @@
+{
+  "title": {
+    "ru": "Агенты: у помощника, который кончился, ни разу не ответив, модель названа неизвестной",
+    "en": "Agents: a helper that ended without ever replying shows its model as unknown"
+  },
+  "summary": {
+    "ru": "В окне «Агенты» у завершённого или упавшего помощника без единого ответа модель навсегда стояла как «ещё неизвестна», а в подробностях обещалась «после первого ответа». Теперь у такого помощника написано «неизвестна»; у идущего помощника без ответа подпись прежняя. Справка о модели помощника описывает то, что показывает дерево: модель последнего ответа, а до первого ответа — модель из вызова, если вызов её назвал.",
+    "en": "In the «Agents» window a finished or failed helper that never replied kept its model as «not known yet» forever and the details promised it «after the first reply». Such a helper now reads «unknown»; a running helper with no reply keeps the old label. The help on a helper's model describes what the tree shows: the model of the latest reply, and before the first reply the model named in the call, if it named one."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Агенты", "en": "Agents" },
+      "text": {
+        "ru": "Законченный, упавший или снятый помощник без ответа показывает в строке «неизвестна», а в подробностях «неизвестна: ответа не было» вместо обещания, что модель появится.",
+        "en": "A finished, failed or stopped helper with no reply shows «unknown» in its row and «unknown: it never replied» in the details instead of a promise that the model will appear."
+      },
+      "images": ["model-unknown-after-end-before.png", "model-unknown-after-end-after.png"]
+    }
+  ],
+  "images": [
+    {
+      "file": "model-unknown-after-end-before.png",
+      "role": "before",
+      "caption": {
+        "ru": "Было: у упавшего помощника без ответа «ещё неизвестна» и «станет известна после первого ответа»",
+        "en": "Before: a failed helper with no reply shows «not known yet» and «known after the first reply»"
+      }
+    },
+    {
+      "file": "model-unknown-after-end-after.png",
+      "role": "after",
+      "caption": {
+        "ru": "Стало: «неизвестна» в строке и «неизвестна: ответа не было» в подробностях; идущий помощник остался «ещё неизвестна»",
+        "en": "After: «unknown» in the row and «unknown: it never replied» in the details; a running helper keeps «not known yet»"
+      }
+    }
+  ]
+}

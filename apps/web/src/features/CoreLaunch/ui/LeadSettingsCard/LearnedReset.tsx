@@ -9,6 +9,7 @@ import { SelectField } from '@shared/ui/select-field';
 import { Stack } from '@shared/ui/stack';
 import { TextField } from '@shared/ui/text-field';
 import { Typography } from '@shared/ui/typography';
+import { useLearnedRings } from '../../api/learnedRingsApi';
 import { useLearnedReset } from '../../api/leadSettingsApi';
 import { FailureNote } from '../FailureNote/FailureNote';
 import styles from './LeadSettingsCard.module.scss';
@@ -36,6 +37,66 @@ export function learnedKeyOf(draft: KeyDraft): LearnedResetBody['key'] | null {
   };
   const parsed = learnedKeySchema.safeParse(candidate);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Кольца первого прохода по классу модели (этап 18, §5, P201): по строке на (роль, класс) выбранного
+ * проекта — сколько проб из последнего окна прошли с первого раза, по каким рукам они набраны и
+ * сколько раз класс пробы выведен по нынешней таблице, а не записан. Проект не выбран — кольца всех
+ * проектов. Ядро без колец — блока нет; проб нет — так и сказано.
+ */
+function LearnedRings({ project }: { project: string }) {
+  const { t } = useTranslation();
+  const P = 'coreLaunch.lead.learned.rings';
+  const reply = useLearnedRings();
+  if (!reply) return null;
+  const rings = reply.rings.filter((r) => project === '' || r.project === project);
+  if (rings.length === 0)
+    return (
+      <Typography variant="caption" color="muted" as="p" data-learned-rings-empty>
+        {t(`${P}.empty`)}
+      </Typography>
+    );
+  return (
+    <Stack gap="var(--spacing-3xs)" data-learned-rings={rings.length}>
+      <Typography variant="body-sm" weight="medium" as="p">
+        {t(`${P}.heading`)}
+      </Typography>
+      <Typography variant="caption" color="muted" as="p">
+        {t(`${P}.window`, { window: reply.window })}
+      </Typography>
+      <ul className={styles.rings}>
+        {rings.map((r) => (
+          <li
+            key={`${r.project}:${r.role ?? '-'}:${r.capability}`}
+            data-learned-ring={`${r.role ?? '-'}:${r.capability}`}
+          >
+            <Typography variant="caption" as="span">
+              {[
+                ...(project === '' ? [r.project] : []),
+                r.role === null ? t(`${P}.roleAny`) : t(`coreLaunch.lead.role.${r.role}`),
+                t(`coreLaunch.routes.cls.${r.capability}`),
+              ].join(' · ')}
+              {': '}
+              {r.rate === null
+                ? '—'
+                : t(`${P}.passed`, {
+                    passed: r.passed,
+                    samples: r.samples,
+                    pct: Math.round(r.rate * 100),
+                  })}
+            </Typography>
+            <Typography variant="caption" color="muted" as="p">
+              {[
+                t(`${P}.arms`, r.arms),
+                ...(r.inferred > 0 ? [t(`${P}.inferred`, { count: r.inferred })] : []),
+              ].join(' · ')}
+            </Typography>
+          </li>
+        ))}
+      </ul>
+    </Stack>
+  );
 }
 
 /**
@@ -67,6 +128,7 @@ export function LearnedReset({ project }: { project: string }) {
         <Typography variant="caption" color="muted" as="p">
           {t(`${P}.hint`)}
         </Typography>
+        <LearnedRings project={draft.project.trim()} />
         <div className={styles.resetGrid}>
           <TextField
             label={t(`${P}.project`)}

@@ -15,7 +15,10 @@
   the kit state dir) and regenerable caches (`node_modules`, `.vite`, `.vitest`, `.gradle`,
   `__pycache__`, a `coverage` dir holding coverage output) — so probes go to the scratchpad or
   `<repo>/.agent/tmp/`. Own split worktree also: untracked files this session wrote,
-  `checkout <rev> -- <file>`, `restore <file>`.
+  `checkout <rev> -- <file>`, `restore <file>`. Session's own repo outside a split group: `rm`/`git rm`
+  of NAMED paths that lose nothing pass — tracked files/dirs clean against HEAD, files this session
+  wrote, git-ignored build output; untracked hand-made data, dirty files, other repos and CLI config
+  homes still ask.
 - Default flow: changes stay in the working copy and the user decides what gets committed.
 - GitHub/GitLab CLI/API writes (MR/PR, pipelines, issues): say what you are about to do, get a yes,
   each time.

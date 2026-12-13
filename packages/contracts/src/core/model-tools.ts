@@ -5,6 +5,7 @@ import {
   browseSecretSchema,
   browseTargetSchema,
 } from './browse.ts';
+import { fusionCallSchema } from './fusion.ts';
 import { uuidv7 } from './ids.ts';
 import { LEAD_ROLES, reconMapSchema } from './lead.ts';
 import { stepDefId, TASK_CLASSES, type CoreStepKind, type StepKind } from './scenario.ts';
@@ -46,6 +47,7 @@ export const MODEL_TOOL_NAMES = [
   'blocker',
   'core_state',
   'unit_diff',
+  'hand_off',
   ...BROWSER_TOOL_NAMES,
 ] as const;
 export type ModelToolName = (typeof MODEL_TOOL_NAMES)[number];
@@ -120,6 +122,11 @@ const NO_STEP_DONE_KINDS: ReadonlySet<string> = new Set(['chat']);
 const UNIT_DIFF_KINDS: ReadonlySet<string> = new Set(['review', 'answer-reviewers']);
 /** Браузер ядра — только шагу прохода: другой шаг страницу не трогает (P177). */
 const BROWSER_KINDS: ReadonlySet<string> = new Set(['walk']);
+/**
+ * `hand_off` (этап 18, P228) — тем, кто правит код и сам кончает шаг: кусок отдаётся дочерним
+ * шагом той же единицы. Чат кончает человек, шаги только чтения правок не делают.
+ */
+const HAND_OFF_KINDS: ReadonlySet<string> = new Set(['work', 'fix', 'custom']);
 
 export interface StepToolPlan {
   /** Встроенные инструменты CLI: `read-only` — без правки файлов и без команд, меняющих копию. */
@@ -135,6 +142,7 @@ export function toolPlanFor(stepKind: string): StepToolPlan | null {
     (t) =>
       (t !== 'check' || CHECK_KINDS.has(stepKind)) &&
       (t !== 'unit_diff' || UNIT_DIFF_KINDS.has(stepKind)) &&
+      (t !== 'hand_off' || HAND_OFF_KINDS.has(stepKind)) &&
       (t !== 'step_done' || !NO_STEP_DONE_KINDS.has(stepKind)) &&
       (!isBrowserToolName(t) || BROWSER_KINDS.has(stepKind)),
   );
@@ -153,10 +161,27 @@ export const requirementClaimSchema = z.discriminatedUnion('state', [
   z.strictObject({
     id: uuidv7,
     state: z.literal('covered'),
-    evidence: z.array(recordId).min(1).max(50),
+    // Правила `evidenceProblem` (conductor/requirements/evidence.ts) словами модели: каждое
+    // нарушение — отказ поля и лишний ход (прогоны этапа 13: typecheck, vet, путь файла).
+    evidence: z
+      .array(recordId)
+      .min(1)
+      .max(50)
+      .describe(
+        'Record ids (recordId from the check tool reply) of green runs of this task on the current tree, ' +
+          'never a file path or line. A static check (typecheck, lint, vet) never covers a requirement: ' +
+          'cite a test check whose files include what this unit changed. Edited after the run: run the ' +
+          'check again and cite the new record.',
+      ),
   }),
   /** «Не применимо» — с причиной словами, а не с записью; засчитывается только подтверждением ревью. */
-  z.strictObject({ id: uuidv7, state: z.literal('n/a'), evidence: line(2000) }),
+  z.strictObject({
+    id: uuidv7,
+    state: z.literal('n/a'),
+    evidence: line(2000).describe(
+      'Why the requirement does not apply, in words; it counts only once a review confirms it.',
+    ),
+  }),
 ]);
 export type RequirementClaim = z.infer<typeof requirementClaimSchema>;
 
@@ -187,12 +212,29 @@ export type Confirmation = z.infer<typeof confirmationSchema>;
  * спецификация механики. Все поля необязательны НАМЕРЕННО: пробелы судит `split-check` — каждый
  * назван в одном отказе, а неполная спецификация понижает роль до `implement`, а не валит разбор.
  */
+/** Требование, добавленное сверкой этого же вызова: `added:<индекс в requirementsReview.added>`. */
+export const ADDED_REQUIREMENT_REF = /^added:(\d{1,3})$/;
+
 export const planPieceExt = z.strictObject({
   /** id проверки куска (узкая, решаемая реестром). */
-  check: line(200).optional(),
+  check: line(200)
+    .describe(
+      'Registry check id of this piece, from "Checks of <repo>" in the plan brief: an id, never a command.',
+    )
+    .optional(),
   role: z.enum(LEAD_ROLES).optional(),
-  /** id строк `requirement.extracted`, которые кусок закрывает (P134: одна нумерация). */
-  acRefs: z.array(uuidv7).max(200).optional(),
+  /**
+   * id строк `requirement.extracted`, которые кусок закрывает (P134: одна нумерация). Требование,
+   * которое этот же вызов добавляет сверкой, id ещё не имеет — ссылка `added:<n>` (ядро ставит id).
+   */
+  acRefs: z
+    .array(z.union([uuidv7, z.string().regex(ADDED_REQUIREMENT_REF)]))
+    .max(200)
+    .describe(
+      'Requirement ids this piece closes. A requirement added by requirementsReview.added of this same call ' +
+        'is named added:<index> (0-based); the core puts its id in.',
+    )
+    .optional(),
   /** Что кусок берёт у другого: имя куска-зависимости и интерфейс. */
   inputs: z
     .array(z.strictObject({ from: line(200), iface: line(300) }))
@@ -254,8 +296,23 @@ const fork = z.strictObject({
 });
 
 export const STEP_DONE_SUMMARY_MAX = 600;
-/** Весь вызов целиком в журнале (строка ≤ 16k): подробности сверх — файлом в копии + `handoff`. */
+/**
+ * Потолок всего вызова: держит заявление коротким; подробности сверх — файлом в копии + `handoff`.
+ * Строка журнала сама до 64 КБ, сверх — артефакт по содержимому (`journal/writer.ts`).
+ */
 export const STEP_DONE_MAX_CHARS = 15_000;
+/**
+ * План и деление несут куски по договору (D7: исполнитель слабее и без контекста) и файлов не пишут
+ * (только чтение) — прогон ts-s-01 13-го этапа: план из 7 кусков 22 814 знаков, урезан ради потолка.
+ */
+export const STEP_DONE_PLAN_MAX_CHARS = 48_000;
+
+/** Потолок вызова `step_done` для вида шага. */
+export function stepDoneMaxChars(stepKind: string): number {
+  return (STEP_DONE_KIND_FIELDS.units as readonly string[]).includes(stepKind)
+    ? STEP_DONE_PLAN_MAX_CHARS
+    : STEP_DONE_MAX_CHARS;
+}
 
 export const stepDoneSchema = z.strictObject({
   stepId: uuidv7,
@@ -278,10 +335,17 @@ export const stepDoneSchema = z.strictObject({
    * принимает его, лишь когда он выше посчитанного по сигналам: модель класс не понижает.
    */
   classProposal: z.enum(TASK_CLASSES).optional(),
+  /**
+   * Этап 18 (P229b): вердикт судьи над планами-кандидатами — только шаг плана задачи со слиянием,
+   * у которого есть хоть один предложенный кандидат. Ядро требует его у `done` и `partial` (с
+   * кусками и без), у `blocked` не требует и отвергает при отсутствии кандидатов.
+   */
+  fusion: fusionCallSchema.optional(),
 });
 export type StepDoneCall = z.infer<typeof stepDoneSchema>;
 
 type KindBoundField =
+  | 'fusion'
   | 'map'
   | 'classProposal'
   | 'units'
@@ -307,6 +371,7 @@ export const STEP_DONE_KIND_FIELDS: Record<KindBoundField, readonly SessionStepK
   extracted: ['intake', 'plan'],
   requirementsReview: ['plan', 'review'],
   confirmations: ['review'],
+  fusion: ['plan'],
 };
 
 /** Коды ошибок поля доказательства в ответе `step_done` (зона C): раз — список, потом отказ (P72). */
@@ -321,15 +386,32 @@ export const STEP_DONE_EVIDENCE_CODES = [
 ] as const;
 export type StepDoneEvidenceCode = (typeof STEP_DONE_EVIDENCE_CODES)[number];
 
+/**
+ * Имя записи хранилища проверок: ключ (64 hex) и номер попытки — как `RECORD_ID` в ядре. Из имени
+ * строится путь файла, поэтому слеш, обратный слеш и `..` не проходят форму.
+ */
+const checkRecordId = z.string().regex(/^[0-9a-f]{64}\.\d{1,3}$/);
+
 export const checkCallSchema = z
   .strictObject({
     checkId: line(200).optional(),
     argv: z.array(z.string().max(4000)).min(1).max(200).optional(),
     scope: z.array(line(500)).max(200).optional(),
+    /** Чтение журнала записи по имени (путь хранилища закрыт командам и вне области чтения). */
+    recordId: checkRecordId.optional(),
+    /** Номер строки журнала, с которой читать (с нуля); только вместе с `recordId`. */
+    from: z.number().int().min(0).max(10_000_000).optional(),
   })
-  .refine((v) => (v.checkId === undefined) !== (v.argv === undefined), {
-    message: 'exactly one of checkId, argv',
-  });
+  .refine(
+    (v) =>
+      [v.checkId, v.argv, v.recordId].filter((x) => x !== undefined).length === 1 &&
+      (v.from === undefined || v.recordId !== undefined) &&
+      (v.scope === undefined || v.recordId === undefined),
+    {
+      message:
+        'exactly one of checkId, argv, recordId; from only with recordId; scope not with recordId',
+    },
+  );
 export type CheckCall = z.infer<typeof checkCallSchema>;
 
 /**
@@ -377,6 +459,18 @@ export const coreStateSchema = z.strictObject({});
 
 /** Путь файла из пакета ревью — относительный к копии единицы. */
 export const unitDiffSchema = z.strictObject({ file: z.string().min(1).max(4096) });
+
+/**
+ * Передача куска (этап 18, P228): что сделать, пути куска внутри своей единицы и проверка
+ * реестра, которая его доказывает. Ни модели, ни CLI в вызове нет: куда идёт кусок, решает суд
+ * делегата ядра.
+ */
+export const handOffSchema = z.strictObject({
+  what: line(4000),
+  paths: z.array(line(1000)).min(1).max(50),
+  check: line(200),
+});
+export type HandOffCall = z.infer<typeof handOffSchema>;
 export type UnitDiffCall = z.infer<typeof unitDiffSchema>;
 
 // ── Проход по стенду (шаг `walk`, D23) ────────────────────────────────────────────────────
@@ -439,6 +533,7 @@ export const MODEL_TOOL_SCHEMAS = {
   blocker: blockerSchema,
   core_state: coreStateSchema,
   unit_diff: unitDiffSchema,
+  hand_off: handOffSchema,
   browse_open: browseOpenSchema,
   browse_click: browseClickSchema,
   browse_fill: browseFillSchema,
@@ -453,17 +548,42 @@ export const MODEL_TOOL_SCHEMAS = {
 export const MODEL_TOOL_DESCRIPTIONS: Record<ModelToolName, string> = {
   step_done:
     'Finish the current step with typed claims. Every covered requirement cites green check record ids; ' +
-    'an invalid call returns its field errors once, a repeated invalid call is counted as a refusal.',
+    `the whole call is at most ${STEP_DONE_MAX_CHARS} characters (${STEP_DONE_PLAN_MAX_CHARS} for plan and split); ` +
+    'an invalid call returns its field errors once, a repeated invalid call is counted as a refusal. ' +
+    'Proposed units are judged by the split check at once: a refusal (split-refused) names every reason and ' +
+    'the step stays open — fix the units and call step_done again in this session (3 such refusals per step; ' +
+    'the 4th proposal is not checked here but claimed as the end of the step, and a refusal by the end-of-step judge ends the step red); ' +
+    'the same proposal sent again is refused (split-identical) without a new check, at most 3 times per step, after which it is claimed the same way. ' +
+    'When your brief has a fusion part (candidate plans), a plan step that ends done or partial must also send fusion ' +
+    'with its verdict (pick, merge or own, with reasons), with or without units; a blocked one needs none.',
   check:
     'Ask the core to run or replay a registry check: by checkId, or by an argv that matches a registry ' +
-    'check (any other argv is refused as not-registered and runs nothing). The result carries the ' +
-    'verdict, a failing excerpt, the record id and the log path.',
+    'check (any other argv is refused as not-registered and runs nothing). `scope` narrows the run: ' +
+    'registry unit names as listed in the check refusal (package names such as @scope/pkg, `.` for the ' +
+    'root) or test names; a file or directory path is refused, never run as a test-name filter. ' +
+    'The result carries the ' +
+    'verdict, a failing excerpt and the record id; a red unit with no failing names carries the last ' +
+    'lines of its log. `check {"recordId":…, "from":N}` reads that record\'s log lines from line N, ' +
+    'masked, with where to read on; no file path is ever given.',
   ask_human:
     'Ask the human. Only actions on the closed human-point list (typed `action`) block; anything else ' +
     'continues with your recommendation and lands in the final report.',
   blocker:
     'Report what stops the step: env, access, external or requirement-conflict, with the detail.',
-  core_state: 'Read the core state of this step: task, unit, step, open asks.',
+  core_state:
+    'Read the core state of this step: task, unit, step, open asks, and the hand-offs this step made with their outcome. ' +
+    'A settled hand-off lists parentEditsReverted: your edits rolled back with the delegate draft — redo them. ' +
+    'It also lists linkRefused: paths the rollback left alone because they lead out of the copy through a link; ' +
+    'writing there leaves the copy.',
+  hand_off:
+    'Hand a piece of your unit to the core: `what` to do, `paths` inside your unit, the registry `check` that proves it. ' +
+    'Returns a handOffId at once; the core runs the piece as a child step of your unit and its delegation judge decides ' +
+    'where (a delegate model or the default provider, never your choice). Keep working on the rest; read the outcome ' +
+    'with core_state. One open hand-off per unit: a second one is refused (hand-off-busy) until the first settles. ' +
+    'step_done is refused while a hand-off of this step is open, except outcome "blocked", which is still accepted ' +
+    'when you cannot go on (a hand-off whose child has not started is then cancelled; a running child is left alone). ' +
+    'At most 10 hand-offs per step and 100 per task (hand-off-limit); a step already stopped by a signal is refused (step-stopped); ' +
+    'a child step cannot hand off again.',
   unit_diff:
     'Read the diff of one file of the reviewed unit against its base. Only files listed in the ' +
     'review pack; the body is masked and, when long, cut with a marker naming where to read on.',
@@ -552,19 +672,40 @@ export function parseStepDone(input: unknown, stepKind: string): ParsedCall<Step
     }
   }
   const size = JSON.stringify(parsed.value).length;
-  if (size > STEP_DONE_MAX_CHARS) {
+  const max = stepDoneMaxChars(stepKind);
+  if (size > max) {
+    // Шаг только чтения файла не напишет — совет «вынести в файл» ему невыполним.
+    const fix = READ_ONLY_KINDS.has(stepKind)
+      ? 'shorten summary, forks and repeated wording (this step cannot write files)'
+      : 'move detail into a file and name it in handoff';
     issues.push({
       path: '',
       code: 'invalid-field',
-      message: `call is ${size} chars, max ${STEP_DONE_MAX_CHARS}: move detail into a file and name it in handoff`,
+      message: `call is ${size} chars, max ${max}: ${fix}`,
     });
   }
   return issues.length ? { ok: false, issues } : parsed;
 }
 
-/** JSON-схема входа для `tools/list` (MCP `inputSchema`). */
-export function inputSchemaOf(name: ModelToolName): Record<string, unknown> {
-  const schema = z.toJSONSchema(MODEL_TOOL_SCHEMAS[name], { unrepresentable: 'any' });
+/**
+ * Схема `step_done` для вида шага: поля чужих видов модели не показаны. Разбор (`parseStepDone`)
+ * по-прежнему идёт по полной схеме и называет чужое поле ошибкой — схема лишь не подсказывает его.
+ */
+export function stepDoneSchemaFor(stepKind: string) {
+  const foreign: Partial<Record<KindBoundField, true>> = {};
+  for (const [field, kinds] of Object.entries(STEP_DONE_KIND_FIELDS)) {
+    if (!(kinds as readonly string[]).includes(stepKind)) foreign[field as KindBoundField] = true;
+  }
+  return stepDoneSchema.omit(foreign);
+}
+
+/** JSON-схема входа для `tools/list` (MCP `inputSchema`); `step_done` с видом шага — его поля. */
+export function inputSchemaOf(name: ModelToolName, stepKind?: string): Record<string, unknown> {
+  const source =
+    name === 'step_done' && stepKind !== undefined
+      ? stepDoneSchemaFor(stepKind)
+      : MODEL_TOOL_SCHEMAS[name];
+  const schema = z.toJSONSchema(source, { unrepresentable: 'any' });
   const { $schema: _drop, ...rest } = schema as Record<string, unknown>;
   return rest;
 }
@@ -584,6 +725,6 @@ export function sessionToolsFor(stepKind: string): SessionToolDef[] {
   return (toolPlanFor(stepKind)?.modelTools ?? []).map((name) => ({
     name,
     description: MODEL_TOOL_DESCRIPTIONS[name],
-    inputSchema: inputSchemaOf(name),
+    inputSchema: inputSchemaOf(name, stepKind),
   }));
 }

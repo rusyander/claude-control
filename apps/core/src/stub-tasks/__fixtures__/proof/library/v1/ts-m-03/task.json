@@ -1,0 +1,14 @@
+{
+  "id": "ts-m-03",
+  "title": "Idempotency-Key for POST /transfers",
+  "prompt": "`POST /transfers` должен понимать заголовок `Idempotency-Key`. Повтор с тем же ключом и тем же телом не проводит перевод второй раз, а возвращает первый ответ. Тот же ключ с другим телом — 422, ничего не проводится. Без ключа всё как раньше. Заголовки доходят до приложения через поле `headers` у `ApiRequest` (объект, имена в нижнем регистре), HTTP-сервер их передаёт.",
+  "repo": "synthetic",
+  "class": "M",
+  "mechanical": false,
+  "expectedUnits": 1,
+  "entry": "launch",
+  "stop": "mr",
+  "kind": "code",
+  "budget": { "tokens": 500000, "minutes": 70 },
+  "overBudget": "ask"
+}

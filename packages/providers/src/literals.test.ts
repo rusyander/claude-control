@@ -30,8 +30,9 @@ describe('литералы для линта P108', () => {
     expect(CLI_LITERALS.modelFamilyPrefixes).toEqual([
       'gemini-flash',
       'gemini-flash-lite',
-      'gpt-codex',
-      'gpt-codex-spark',
+      'gpt-luna',
+      'gpt-sol',
+      'gpt-terra',
     ]);
     // Алиасы модели — из ступеней фактов (`modelRungs`), руками в линте больше не ведутся.
     expect(CLI_LITERALS.modelAliases).toEqual([
@@ -69,6 +70,33 @@ describe('литералы для линта P108', () => {
     expect([...vars].sort()).toEqual(vars);
   });
 
+  it('класс по умолчанию (этап 18) литералов не добавляет: имён моделей в нём нет', () => {
+    const only: CliRunFacts = {
+      id: 'classonly',
+      name: 'Class only',
+      status: 'experimental',
+      binary: { command: 'classonly', windowsCommand: 'classonly.cmd' },
+      login: 'unknown',
+      vendorApi: { kind: 'none', keyVars: [] },
+      cliRunnable: true,
+      channels: [],
+      defaultCapability: 'strong',
+    };
+    expect(deriveLiterals([only])).toEqual({
+      adapterIds: ['classonly'],
+      vendorNames: [],
+      binaryNames: ['classonly', 'classonly.cmd'],
+      envVarNames: [],
+      modelFamilyPrefixes: [],
+      modelAliases: [],
+    });
+    // Пять CLI с классом по умолчанию не прибавили в реестр ни одного имени модели: список из
+    // первого теста — тот же, что до этапа 18 (литералы моделей — только семейства и алиасы).
+    expect(
+      CLI_LITERALS.modelAliases.filter((a) => /codex|gemini|kimi|goose|opencode/.test(a)),
+    ).toEqual([]);
+  });
+
   it('новый CLI расширяет список сам, без правки линта', () => {
     const extra: CliRunFacts = {
       id: 'newcli',
@@ -91,7 +119,7 @@ describe('литералы для линта P108', () => {
       ],
       modelVendors: ['newvendor'],
       modelLadder: ['new-small'],
-      modelRungs: [{ model: 'newbig', ids: ['newcli-big'] }],
+      modelRungs: [{ model: 'newbig', ids: ['newcli-big'], capability: 'strong' }],
     };
     const literals = deriveLiterals([extra]);
     expect(literals).toEqual({

@@ -25,7 +25,7 @@ describe('provider-plugins-routes: плагины Codex', () => {
   let answer: (args: string[]) => Partial<QwenCliResult>;
 
   const configPath = (): string => join(codexHome, 'config.toml');
-  const CONFIG = `model = "gpt-5"
+  const CONFIG = `model = "gpt-6.1-sol"
 
 [marketplaces.qa-mkt]
 source_type = "local"
@@ -208,14 +208,14 @@ enabled = true
     expect(market.statusCode).toBe(404);
     expect(calls.some((args) => args[0] === 'remove' || args[1] === 'remove')).toBe(false);
 
-    writeFileSync(configPath(), 'model = "gpt-5"\n');
+    writeFileSync(configPath(), 'model = "gpt-6.1-sol"\n');
     const toggle = await app.inject({
       method: 'POST',
       url: '/api/provider-plugins/installed/hello%40qa-mkt/disable',
     });
     expect(toggle.statusCode).toBe(422);
     expect(toggle.json()).toMatchObject({ messageCode: 'codex-plugin-toggle-unrecognized' });
-    expect(readFileSync(configPath(), 'utf8')).toBe('model = "gpt-5"\n');
+    expect(readFileSync(configPath(), 'utf8')).toBe('model = "gpt-6.1-sol"\n');
 
     answer = () => ({ code: 1, stdout: '', stderr: 'Error: plugin `nope` was not found' });
     const failed = await app.inject({

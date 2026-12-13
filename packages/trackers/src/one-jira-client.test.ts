@@ -19,6 +19,7 @@ const COMPOSER = [
   /search\/jql\?/, // облачный поиск
   /[`'"?&]jql=/, // строка запроса поиска
   /function\s+jiraApi\b/, // свой корень Jira
+  /\/rest\/agile\//, // доски Jira Software (P212): тот же клиент, что и REST
 ];
 
 const OWNERS = /^packages\/(trackers|stub-tracker)\//;
@@ -69,8 +70,9 @@ describe('trackers/one-jira-client', () => {
       '  const query = `jql=${encodeURIComponent(jql)}&maxResults=${limit}`;',
       '      ? [`${api}/search/jql?${query}`, `${api}/search?${query}`]',
       "  fetch('https://tracker.example.com/rest/api/2/issue/PROJ-1');",
+      '  const boards = `${site}/rest/agile/1.0/board`;',
     ].join('\n');
-    expect(composerLines('planted.ts', old)).toHaveLength(5);
+    expect(composerLines('planted.ts', old)).toHaveLength(6);
     expect(composerLines('ok.ts', 'const url = `${root}/rest/api/content`; // Confluence')).toEqual(
       [],
     );

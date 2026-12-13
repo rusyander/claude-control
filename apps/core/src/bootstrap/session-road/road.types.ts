@@ -1,6 +1,7 @@
 import type { Fact } from '@agentdeck/contracts/core/facts';
 import type { ProtectedRootFinding } from '@agentdeck/contracts/core/records';
 import type {
+  AbortLike,
   CompatDecision,
   CredentialKind,
   Route,
@@ -57,6 +58,11 @@ export interface RoadStart {
   tools: ToolSet;
   layer: SessionSpec['layer'];
   trust?: SessionSpec['trust'];
+  /**
+   * Сеанс делегата (`tier.delegation.delegated`): аренда не встаёт в очередь за занятым местом
+   * карты своей модели, а отказывает `local_slot_busy` сразу (F-118).
+   */
+  noWait?: boolean;
   /** Пин задачи (PATH, локаль, дом CLI). */
   pin: Record<string, string>;
   /** Каталоги PATH перед путём оболочки входа (данные стенда, node ядра). */
@@ -89,6 +95,11 @@ export interface RoadStart {
     /** Сколько картинок едет с первым словом: CLI без `caps.images` получает отказ до запуска. */
     images?: number;
   };
+  /**
+   * Снятие подготовки сеанса (задача кончилась, ядро останавливается): долгие ожидания маршрута —
+   * слот, запуск сервера, перезагрузка упавшей модели — уходят `RouteAborted`, а не держат цикл.
+   */
+  signal?: AbortLike;
 }
 
 export interface RoadResume {
@@ -119,14 +130,26 @@ export interface Prepared {
   routeKind: RouteKind;
   /** Звенья сеанса (`session.started.hops`); пусто — сеанс идёт прямо по адресу маршрута. */
   hops: { kind: 'dlp' | 'gateway'; port: number }[];
+  /**
+   * Адрес маршрута, к которому привязан CLI (`route.endpoint` при подготовке); в журнал —
+   * `session.started.lease.baseUrl` без запроса. Нет у маршрута без адреса.
+   */
+  boundUrl?: string;
   /** Отпечаток строгого списка MCP шага (`mcpListFor`) — `mcpHash` ключа замера базы (G9). */
   mcpHash?: string;
   /** Подсказка идемпотентности `process-start`: метка дерева сессии. */
   hint: string;
 }
 
+/**
+ * Чей отказ, когда это важно исполнителю: `route-unavailable` — маршрут отказал `route_unavailable`
+ * (среда: модель упала и не загрузилась, памяти мало); `aborted` — подготовку сняли (`signal`).
+ */
+export type RefusalKind = 'route-unavailable' | 'aborted' | 'slot-busy';
+
 export type PrepareOutcome =
-  { ok: true; prepared: Prepared } | { ok: false; reason: string; compat?: CompatDecision };
+  | { ok: true; prepared: Prepared }
+  | { ok: false; reason: string; compat?: CompatDecision; kind?: RefusalKind };
 
 export interface RoadAttach {
   task: LiveTask;

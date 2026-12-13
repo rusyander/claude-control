@@ -11,7 +11,8 @@ import type { StepLike } from '@agentdeck/stub-model';
  * сам сценарий (массив шагов или функция шага).
  */
 export type StubScriptSource =
-  StepLike[] | { module: string; export: string; args?: readonly unknown[] };
+  | StepLike[]
+  | { module: string; export: string; args?: readonly unknown[] };
 
 export interface StubServerConfig {
   port: number;

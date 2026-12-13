@@ -249,6 +249,8 @@ export function useLaunchFlow() {
     fold,
     stream,
     viewState: view?.state ?? null,
+    /** Вид задачи ядра: ожидание окна оценки (этап 13) — `view.windowWait`, карточку рисует страница. */
+    view,
     units,
     dirty,
     setUnits: (next: UnitDraft[]) => {

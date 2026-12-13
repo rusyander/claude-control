@@ -447,10 +447,10 @@ describe('чем ведут прогон', () => {
     void send({ chatId: 'new-1', prompt: 'привет' });
     await flush();
 
-    stream.push({ kind: 'session', sessionId: 's9', model: 'claude-sonnet-5', tools: 0, seq: 1 });
+    stream.push({ kind: 'session', sessionId: 's9', model: 'claude-sonnet-5-5', tools: 0, seq: 1 });
     await flush();
 
-    expect(getRun('new-1').model).toBe('claude-sonnet-5');
+    expect(getRun('new-1').model).toBe('claude-sonnet-5-5');
   });
 });
 

@@ -11,7 +11,8 @@
  * принятая в репозитории форма схемы справки. Общей библиотеки у наборов нет
  * намеренно — набор читается одним файлом.
  *
- * Страница одна. Главное, что она объясняет: наружу ходит ТОЛЬКО сервер панели —
+ * Страниц три: кто кому звонит, Telegram и ядро задач, кто пишет в Telegram.
+ * Главное, что объясняет первая: наружу ходит ТОЛЬКО сервер панели —
  * ни браузер, ни агент: токен лежит в зашифрованном хранилище и в ответ, промпт
  * или конфиг MCP не попадает.
  */
@@ -564,6 +565,164 @@ function rowLink(p, from, to, label, colour) {
   link(p, from, to, label, { colour, exit: [1, 0.3], entry: [0, 0.3] });
 }
 
+// ─── Страница 3: кто пишет в Telegram ──────────────────────────────────────
+
+const p3 = newPage('Кто пишет в Telegram', 'p3');
+heading(
+  p3,
+  60,
+  30,
+  'Кто пишет в Telegram',
+  'Вопрос сессии вне панели идёт одним путём: хук → панель → бот ответов. Свой мост агента спрашивает панель, что она доставляет сама, и уступает; задачи ядра идут через ядро.',
+  1570,
+);
+
+const [wHook] = row(p3, 150, [
+  [
+    'w:hook',
+    0,
+    {
+      pal: C.cli,
+      icon: 'shape=process',
+      iconText: 'хук',
+      title: 'Хук сессии вне панели',
+      lines: [
+        'Терминал и VS Code; его вписывает «Агент на компьютере».',
+        'Вопрос субагента — из его собственной записи.',
+      ],
+    },
+  ],
+  [
+    'w:panel',
+    1,
+    {
+      pal: C.panel,
+      icon: 'shape=hexagon',
+      iconText: 'панель',
+      title: 'Панель',
+      lines: [
+        'Вопрос и разрешение — сразу, каждый своим сообщением.',
+        'Ответ в окне на компьютере сворачивает сообщение за один обход.',
+        'Перезапустилась посреди вопроса — хук регистрирует его заново.',
+      ],
+    },
+  ],
+  [
+    'w:bot',
+    2,
+    {
+      pal: C.note,
+      title: 'Бот ответов',
+      lines: [
+        'Кнопки, «✍️ Свой ответ», итог одной строкой.',
+        'Секреты под маской, пути — до имени файла.',
+      ],
+    },
+  ],
+  [
+    'w:you',
+    3,
+    {
+      pal: C.human,
+      icon: 'shape=card',
+      iconText: 'вы',
+      title: 'Вы в Telegram',
+      lines: ['Засчитывается первый ответ — из Telegram, панели или окна на компьютере.'],
+    },
+  ],
+]);
+
+const W2 = wHook.y + wHook.h + 110;
+row(p3, W2, [
+  [
+    'w:core',
+    0,
+    {
+      pal: C.check,
+      icon: 'shape=hexagon',
+      iconText: 'ядро',
+      title: 'Задачи ядра',
+      lines: ['Хук их пропускает: вопросы и концы ходов идут через ядро и его привязку чата.'],
+    },
+  ],
+  [
+    'w:contract',
+    1,
+    {
+      pal: C.store,
+      icon: 'shape=note;size=14',
+      iconText: 'GET',
+      title: 'GET /api/outside/relay → enabled',
+      lines: [
+        'enabled — вопросы шлёт панель: бот ответов правда слушает; switchedOn — переключатель.',
+        'Ответ из памяти, быстрее 800 мс, которые ждёт мост.',
+        'Без токена и id чата.',
+      ],
+    },
+  ],
+  [
+    'w:bridge',
+    2,
+    {
+      pal: C.cli,
+      icon: 'shape=process',
+      iconText: 'мост',
+      title: 'Свой мост агента',
+      lines: [
+        'Telegram-канал, MCP или свой хук.',
+        'enabled false или нет ответа за 800 мс — шлёт сам.',
+        '«Агент ждёт вас» о ходе вне панели — его заметка; промолчал — пишет панель.',
+      ],
+    },
+  ],
+  [
+    'w:both',
+    3,
+    {
+      pal: C.warn,
+      title: 'Когда пишут оба',
+      lines: [
+        '«Агент ждёт тебя» включено, ответы панели выключены: уведомление от панели и кнопки от моста.',
+      ],
+    },
+  ],
+]);
+
+rowLink(p3, 'w:hook', 'w:panel', 'вопрос', FLOW.fwd);
+rowLink(p3, 'w:panel', 'w:bot', 'сразу', FLOW.fwd);
+rowLink(p3, 'w:bot', 'w:you', 'сообщение', FLOW.fwd);
+link(p3, 'w:hook', 'w:core', 'сессия ядра — мимо', {
+  colour: FLOW.back,
+  dashed: true,
+  exit: [0.5, 1],
+  entry: [0.5, 0],
+});
+link(p3, 'w:panel', 'w:contract', 'что доставляет сама', {
+  colour: FLOW.data,
+  exit: [0.5, 1],
+  entry: [0.5, 0],
+});
+link(p3, 'w:bridge', 'w:contract', 'читает', {
+  colour: FLOW.data,
+  exit: [0, 0.4],
+  entry: [1, 0.4],
+});
+
+routeEdges(p3);
+legend(p3, 60, bottomOf(p3) + 60, [
+  { caption: 'человек и его нажатие', fill: C.human.tint, stroke: C.human.line },
+  { caption: 'агент и его CLI', fill: C.cli.tint, stroke: C.cli.line },
+  { caption: 'сервер панели', fill: C.panel.tint, stroke: C.panel.line },
+  { caption: 'ядро задач', fill: C.check.tint, stroke: C.check.line },
+  { caption: 'ответ панели мосту', fill: C.store.tint, stroke: C.store.line },
+  { caption: 'что уходит наружу', fill: C.note.tint, stroke: C.note.line },
+  { caption: 'границы', fill: C.warn.tint, stroke: C.warn.line },
+  { caption: 'значок — чья это коробка', fill: '#FFFFFF', stroke: C.panel.line },
+  { caption: 'порядок', edgeColour: FLOW.fwd },
+  { caption: 'кто что читает', edgeColour: FLOW.data },
+  { caption: 'мимо', edgeColour: FLOW.back, dashed: true },
+]);
+
 // ─── Вывод ─────────────────────────────────────────────────────────────────
 
 function pageXml(p, width, height) {
@@ -590,7 +749,7 @@ const bounds = (p) => {
   return { w: w + 60, h: h + 60 };
 };
 
-const sized = [p1, p2].map((p) => ({ p, ...bounds(p) }));
+const sized = [p1, p2, p3].map((p) => ({ p, ...bounds(p) }));
 const xml =
   '<mxfile host="app.diagrams.net" version="24.7.7">\n' +
   sized.map(({ p, w, h }) => `${pageXml(p, w, h)}\n`).join('') +

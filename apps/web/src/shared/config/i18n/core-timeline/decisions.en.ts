@@ -80,6 +80,7 @@ export const decisionsEn: DecisionTexts = {
       'run-core-step': 'The core runs the step',
       'post-step': 'Review the step result',
       remind: 'Remind the session',
+      'route-retry': 'Check the route and resume the session',
       'derive-outcome': 'Derive the step outcome',
       'stop-step': 'Stop the step',
       'park-session': 'Park the session',
@@ -92,6 +93,7 @@ export const decisionsEn: DecisionTexts = {
       raise: 'Ask the human',
       'skip-step': 'Skip the step',
       'end-unit': 'End the unit',
+      'settle-hand-off': 'Settle the hand-off',
       'launch-children': 'Launch the next child tasks',
       'finish-task': 'Finish the task',
       'fail-task': 'The task failed',
@@ -118,7 +120,13 @@ export const decisionsEn: DecisionTexts = {
   },
   ownership: {
     label: 'Path ownership',
-    outcomes: { inside: 'Inside owned paths', outside: 'Outside owned paths' },
+    outcomes: {
+      inside: 'Inside owned paths',
+      outside: 'Outside owned paths',
+      consequence: 'Red in a file of a sibling part',
+      'parent-reverted': "Parent edits rolled back with the delegate's draft",
+      'link-refused': "Rollback did not follow a delegate's link out of the copy",
+    },
   },
   safepoint: {
     label: 'Safe point',
@@ -210,6 +218,13 @@ export const decisionsEn: DecisionTexts = {
       M: 'Class M — one unit and review',
       L: 'Class L — several units and integration',
       XL: 'Class XL — child tasks',
+    },
+  },
+  delegate: {
+    label: 'Delegation',
+    outcomes: {
+      delegate: 'Piece handed to a delegate',
+      keep: 'Piece stays on the default provider',
     },
   },
 };

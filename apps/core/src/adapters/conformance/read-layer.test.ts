@@ -26,7 +26,22 @@ describe('adapter read layer — F-87 the CLI layer the judge opens and closes',
         join(HOME, '.claude.json'),
         join(config, '.credentials.json'),
         join(config, 'plugins'),
+        // Зеркало навыков аккаунта, которое CLI переписывает на старте сеанса.
+        join(config, 'skills', 'synced'),
       ],
+      // F-05: навык зеркала не из перечня своей корзины — находка, хотя само зеркало изменчивое.
+      syncedSkills: {
+        root: join(config, 'skills', 'synced'),
+        manifest: 'manifest.json',
+        marker: '.bucket-',
+      },
+      // Модель и усилие человек выбирает в интерфейсе CLI — эти ключи не находка, `env` остаётся защищённым.
+      uiKeys: [
+        { file: join(config, 'settings.json'), keys: ['model', 'effortLevel', 'modelSettings'] },
+      ],
+      transcripts: join(config, 'projects'),
+      // Длинный вывод инструмента CLI сохраняет в `<projects>/<проект>/<id разговора>/tool-results/`.
+      spill: { store: join(config, 'projects'), dir: 'tool-results' },
     });
     const moved = join('/', 'cfg');
     const layer = adapter.readLayer({ HOME, USERPROFILE: HOME, CLAUDE_CONFIG_DIR: moved });
@@ -48,6 +63,8 @@ describe('adapter read layer — F-87 the CLI layer the judge opens and closes',
         'settings.json',
       ].map((f) => join(home, f)),
       volatile: ['oauth_creds.json', 'mcp-oauth-tokens.json'].map((f) => join(home, f)),
+      // F-05/F-06: реестр расширений — не изменчивый (правка существующего видна), а файл первого запуска.
+      firstRun: [join(home, 'extensions', 'extension-enablement.json')],
     });
     const tilde = adapter.readLayer({ HOME, USERPROFILE: HOME, QWEN_HOME: '~/q' });
     expect(tilde.credentials[0]).toBe(join(HOME, 'q', 'oauth_creds.json'));

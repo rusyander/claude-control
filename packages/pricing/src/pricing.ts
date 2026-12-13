@@ -66,7 +66,10 @@ export interface PricingSnapshot {
 }
 
 /** Дата, на которую собрана запасная таблица. */
-const BUILT_IN_AT = '2026-07-19T00:00:00.000Z';
+const BUILT_IN_AT = '2026-11-15T00:00:00.000Z';
+
+/** Граница ступени Haiku 5.5 по размеру одного запроса. */
+const HAIKU_TIER = 100_000;
 
 /**
  * Запасной прайс — снимок официальной таблицы на {@link BUILT_IN_AT}.
@@ -74,8 +77,14 @@ const BUILT_IN_AT = '2026-07-19T00:00:00.000Z';
  * просто по ценам на день сборки.
  */
 export const BUILT_IN_ENTRIES: PricingEntry[] = [
+  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', price: p(8, 40, 0.2, 10) },
+  { id: 'claude-mythos-5-2', label: 'Claude Mythos 5.2', price: p(8, 40, 0.2, 10) },
+  { id: 'claude-fable-5-1', label: 'Claude Fable 5.1', price: p(10, 50, 0.25, 12.5) },
+  { id: 'claude-mythos-5-1', label: 'Claude Mythos 5.1', price: p(10, 50, 0.25, 12.5) },
   { id: 'claude-fable-5', label: 'Claude Fable 5', price: p(10, 50, 1, 12.5) },
   { id: 'claude-mythos-5', label: 'Claude Mythos 5', price: p(10, 50, 1, 12.5) },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', price: p(4, 20, 0.2, 5) },
+  { id: 'claude-opus-5', label: 'Claude Opus 5', price: p(5, 25, 0.5, 6.25) },
   { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', price: p(5, 25, 0.5, 6.25) },
   { id: 'claude-opus-4-7', label: 'Claude Opus 4.7', price: p(5, 25, 0.5, 6.25) },
   { id: 'claude-opus-4-6', label: 'Claude Opus 4.6', price: p(5, 25, 0.5, 6.25) },
@@ -85,21 +94,25 @@ export const BUILT_IN_ENTRIES: PricingEntry[] = [
   // Старое имя `claude-3-opus-…` без своей строки уходило в семейство и считалось
   // по цене нынешнего Opus — втрое дешевле настоящей.
   { id: 'claude-opus-3', label: 'Claude Opus 3', price: p(15, 75, 1.5, 18.75) },
-  {
-    id: 'claude-sonnet-5',
-    label: 'Claude Sonnet 5',
-    price: p(2, 10, 0.2, 2.5),
-    until: '2026-08-31',
-  },
-  {
-    id: 'claude-sonnet-5',
-    label: 'Claude Sonnet 5',
-    price: p(3, 15, 0.3, 3.75),
-    from: '2026-09-01',
-  },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', price: p(2, 10, 0.1, 2.5) },
+  // Объявленный подъём Sonnet 5 до $3/$15 с 01.09.2026 отменён: вводная цена
+  // стала постоянной, поэтому строка одна и без срока.
+  { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', price: p(2, 10, 0.2, 2.5) },
   { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', price: p(3, 15, 0.3, 3.75) },
   { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5', price: p(3, 15, 0.3, 3.75) },
   { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', price: p(3, 15, 0.3, 3.75) },
+  {
+    id: 'claude-haiku-5-5',
+    label: 'Claude Haiku 5.5',
+    price: p(0.1, 0.5, 0.01, 0.125),
+    promptUpTo: HAIKU_TIER,
+  },
+  {
+    id: 'claude-haiku-5-5',
+    label: 'Claude Haiku 5.5',
+    price: p(0.5, 2.5, 0.05, 0.625),
+    promptAbove: HAIKU_TIER,
+  },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', price: p(1, 5, 0.1, 1.25) },
   { id: 'claude-haiku-3-5', label: 'Claude Haiku 3.5', price: p(0.8, 4, 0.08, 1) },
 ];
@@ -126,8 +139,8 @@ const FAMILIES = ['fable', 'mythos', 'opus', 'sonnet', 'haiku'] as const;
 
 /**
  * Имя модели к виду, пригодному для сравнения: нижний регистр, всё лишнее —
- * в дефисы. Так `claude-opus-4-8[1m]` и `claude-opus-4-8-20260101` одинаково
- * приводятся к строке, содержащей `claude-opus-4-8`.
+ * в дефисы. Так `claude-opus-5-5[1m]` и `claude-opus-5-5-20260101` одинаково
+ * приводятся к строке, содержащей `claude-opus-5-5`.
  */
 function normalize(model: string): string {
   return model
@@ -174,26 +187,53 @@ function activeAt(entries: PricingEntry[], at: number): PricingEntry[] {
 }
 
 /**
- * Строка прайса для модели: сначала точная версия, затем — самая свежая модель
- * того же семейства.
+ * Строки прайса, подходящие запросу такого размера. Размер известен — остаются
+ * строки, в границы которых он попадает. Неизвестен (сумма за шаг конвейера,
+ * разница счётчиков) — строки «больше N» отпадают: сумма многих коротких
+ * запросов не делает каждый из них длинным, и дорогая ступень завысила бы счёт.
+ */
+function fitsPrompt(entries: PricingEntry[], promptTokens: number | undefined): PricingEntry[] {
+  return entries.filter((entry) => {
+    if (promptTokens === undefined) return entry.promptAbove === undefined;
+    if (entry.promptUpTo !== undefined && promptTokens > entry.promptUpTo) return false;
+    if (entry.promptAbove !== undefined && promptTokens <= entry.promptAbove) return false;
+    return true;
+  });
+}
+
+/**
+ * Размер ОДНОГО запроса для ступени цены: всё, что ушло модели на вход, —
+ * свежий вход, прочитанный и записанный кэш.
+ */
+export function promptTokensOf(tokens: {
+  input: number;
+  cacheRead: number;
+  cacheCreation: number;
+}): number {
+  return tokens.input + tokens.cacheRead + tokens.cacheCreation;
+}
+
+/**
+ * Строка прайса для модели: сначала точная версия — идентификатор строки входит
+ * в имя целиком ({@link containsId}), затем — самая свежая модель того же семейства.
  *
- * Точную версию ищем от самого длинного идентификатора: `claude-opus-4` —
- * подстрока `claude-opus-4-8`, и при обходе в произвольном порядке Opus 4.8
- * посчитался бы по цене Opus 4 (втрое дороже).
+ * `promptTokens` — размер одного запроса для строк со ступенью
+ * (`promptUpTo`/`promptAbove`); без него берётся базовая ступень.
  */
 export function findEntry(
   model: string,
   entries: PricingEntry[],
   at: number = Date.now(),
+  promptTokens?: number,
 ): PricingEntry | undefined {
   const name = normalize(model);
   if (!name) return undefined;
 
-  const candidates = activeAt(entries, at);
+  const candidates = fitsPrompt(activeAt(entries, at), promptTokens);
 
-  const exact = [...candidates]
-    .sort((a, b) => b.id.length - a.id.length)
-    .find((entry) => name.includes(entry.id) || includesLegacy(name, entry.id));
+  const exact = candidates.find(
+    (entry) => containsId(name, entry.id) || includesLegacy(name, entry.id),
+  );
   if (exact) return exact;
 
   const family = FAMILIES.find((item) => name.includes(item));
@@ -206,7 +246,30 @@ export function findEntry(
 
 function includesLegacy(name: string, id: string): boolean {
   const legacy = legacyId(id);
-  return legacy !== undefined && name.includes(legacy);
+  return legacy !== undefined && containsId(name, legacy);
+}
+
+/**
+ * Идентификатор строки входит в имя модели ЦЕЛИКОМ — как отдельные части через
+ * дефис, а не подстрокой. Простой поиск подстроки отдавал `claude-fable-5[1m]`
+ * (после приведения `claude-fable-5-1m`) строке Fable 5.1, а дату выхода
+ * `claude-fable-5-20260301` — строке Fable 5.2: другие цены у той же модели.
+ *
+ * После идентификатора допустим конец имени или часть, которая не продолжает
+ * номер версии: буквы (`1m` окна контекста, `latest`, `v1`), дата выхода из
+ * восьми цифр или `0` (псевдоним `claude-opus-4-0` = Opus 4). Иные одни цифры —
+ * это следующая часть версии (`-1` у 5.1), и строка не подходит.
+ */
+function containsId(name: string, id: string): boolean {
+  for (let at = name.indexOf(id); at !== -1; at = name.indexOf(id, at + 1)) {
+    if (at > 0 && name[at - 1] !== '-') continue;
+    const rest = name.slice(at + id.length);
+    if (rest === '') return true;
+    if (rest[0] !== '-') continue;
+    const part = rest.slice(1).split('-')[0] ?? '';
+    if (!/^\d+$/.test(part) || part.length === 8 || part === '0') return true;
+  }
+  return false;
 }
 
 export interface PricingLookup {
@@ -225,10 +288,19 @@ export interface PricingLookup {
   /** Прайс, по которому считаем. Пусто — запасная встроенная таблица. */
   entries?: PricingEntry[];
   /**
-   * Момент, на который берётся цена. Важен для исторических данных: у Sonnet 5
-   * до 31.08.2026 действует вводная цена $2/$10, дальше — $3/$15.
+   * Момент, на который берётся цена. Важен для строк со сроком (`from`/`until`):
+   * цена, сменившаяся по расписанию, считается для старой записи по старой
+   * ставке. Так было объявлено для Sonnet 5 (подъём с 01.09.2026, потом
+   * отменён) — механизм остался для следующих таких смен.
    */
   at?: number;
+  /**
+   * Размер ОДНОГО запроса ({@link promptTokensOf}) — для ступенчатых строк
+   * (Haiku 5.5 дороже на запросах больше 100 тыс. токенов). Передаёт только тот,
+   * кто считает один вызов API; сумма за ход или шаг его не передаёт и получает
+   * базовую ступень.
+   */
+  promptTokens?: number;
 }
 
 /**
@@ -244,8 +316,8 @@ export function findPricing(model: string, lookup: PricingLookup = {}): ModelPri
   const name = model.toLowerCase();
 
   // При нескольких подходящих фрагментах побеждает самый длинный (самый точный),
-  // как и в findEntry по id: для overrides {opus, 'claude-opus-4-8'} и модели
-  // claude-opus-4-8 берём цену точного 'claude-opus-4-8', а не общего 'opus'.
+  // как и в findEntry по id: для overrides {opus, 'claude-opus-5-5'} и модели
+  // claude-opus-5-5 берём цену точного 'claude-opus-5-5', а не общего 'opus'.
   // Порядок ключей объекта на выбор не влияет.
   const own = Object.entries(lookup.overrides ?? {})
     .filter(([fragment]) => name.includes(fragment.toLowerCase()))
@@ -256,7 +328,7 @@ export function findPricing(model: string, lookup: PricingLookup = {}): ModelPri
   if (declared) return declared;
 
   const entries = lookup.entries ?? BUILT_IN_ENTRIES;
-  return findEntry(model, entries, lookup.at)?.price;
+  return findEntry(model, entries, lookup.at, lookup.promptTokens)?.price;
 }
 
 /**
@@ -351,4 +423,28 @@ export function estimateCost(
   lookup: PricingLookup = {},
 ): number {
   return costOf(getPricing(model, lookup), tokens);
+}
+
+/** Множитель модели, о которой прайс ничего не знает, — выше Opus 5.5 (4): с запасом вверх. */
+export const UNKNOWN_FACTOR = 5;
+/** Имя модели → множитель: вызовов сотни в минуту, а поиск по прайсу сортирует его. */
+const factors = new Map<string, number>();
+
+/**
+ * Множитель модели в окне подписки — цена входа её ВЕРСИИ за миллион по встроенному прайсу
+ * (Opus 5.5 4, Sonnet 5.5 2, Haiku 5.5 0,1, Fable 5.2 8; прошлые версии — по своим строкам).
+ * Без размера запроса: у ступенчатой строки (Haiku 5.5) — базовая ступень. По версии, не по
+ * семейству: прошлые Opus дороже нынешнего почти вчетверо, и один множитель на семейство
+ * занижал бы старые вызовы. Неизвестная (нет поля, чужое имя) считается с запасом выше Opus:
+ * недооценка опаснее переоценки — сигнал «жжёт» молчал бы. Одна копия на панель (вес окна)
+ * и ядро (взвешенная цена шага): две разошлись бы.
+ */
+export function modelFactor(model: string | null | undefined): number {
+  const name = (model ?? '').toLowerCase();
+  const known = factors.get(name);
+  if (known !== undefined) return known;
+  const factor =
+    (name ? findEntry(name, BUILT_IN_ENTRIES)?.price.input : undefined) ?? UNKNOWN_FACTOR;
+  factors.set(name, factor);
+  return factor;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CopySetupInput } from './copy.types.ts';
 import { decideCopySetup } from './decide.ts';
 import { planInstall } from './install-plan.ts';
+import { installPending } from './journal-view.ts';
 
 /**
  * Остаток копии этапа 4 (G6, G20): цепочки установки без lock-файла менеджера (venv + pip,
@@ -92,5 +93,54 @@ describe('copy rest (G6, G20)', () => {
     expect(d.leftBehind.map((l) => l.why)).toEqual([
       'deferred until the first step that edits the copy (pnpm install)',
     ]);
+  });
+
+  it('a failed install run stays pending even behind a mirror failure; an unread install plan is not pending', () => {
+    const step = {
+      stack: 'js-ts' as const,
+      root: '',
+      command: 'pnpm',
+      args: ['install'],
+      why: 'pnpm-lock.yaml',
+    };
+    const base: CopySetupInput = {
+      mirror: { unknown: 'EBUSY .env.local' },
+      env: { value: [] },
+      plan: { steps: [step], notes: [] },
+      installs: [
+        { step, exit: 1, timedOut: false, ms: 5, logFile: 'install-1.log', tail: 'ENOENT race' },
+      ],
+      reverted: { value: [] },
+      longPaths: { value: 'on' },
+    };
+    const clean: CopySetupInput['mirror'] = {
+      value: { mirrored: [], skipped: [], unlisted: [], built: [], flagsFailed: [] },
+    };
+    // Первым упало зеркало, его хвост и уходит в шаг, — но установка тоже не прошла и ждёт повтора.
+    const masked = decideCopySetup(base);
+    expect(masked.failure?.stage).toBe('mirror');
+    expect(masked.installFailed).toBe(true);
+    expect(installPending(masked)).toBe(true);
+    // План установки не прочитан (профиль): установщик не запускался, повтор этого не исправит.
+    const unread = decideCopySetup({
+      ...base,
+      mirror: clean,
+      plan: { steps: [], notes: [], unread: 'profile: EACCES' },
+      installs: [],
+    });
+    expect(unread.failure).toMatchObject({
+      stage: 'install',
+      tail: 'install plan: profile: EACCES',
+    });
+    expect(unread.installFailed).toBeUndefined();
+    expect(installPending(unread)).toBe(false);
+    // Прошедшая установка — не ждёт.
+    const ok = decideCopySetup({
+      ...base,
+      mirror: clean,
+      installs: [{ ...base.installs[0]!, exit: 0, tail: 'Done' }],
+    });
+    expect(ok.installFailed).toBeUndefined();
+    expect(installPending(ok)).toBe(false);
   });
 });

@@ -63,6 +63,8 @@ describe('project-tests release routes: заметка на языке пане�
       ctx: {
         store: {
           getSettings: () => ({ language, integrations: { jira: { enabled: false } } }),
+          // Закрепления подключений ищутся по привязкам проектов: ни один не привязан.
+          getAllIntegrationLinks: () => ({}),
         },
         location: { paths: { appData } },
       },

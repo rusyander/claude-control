@@ -71,7 +71,7 @@ describe('F3 rule-injector: после сжатия окно правила пр
   mkdirSync(join(copy, '.git'), { recursive: true });
   afterAll(() => rmSync(copy, { recursive: true, force: true }));
   const CHILD = { AGENTDECK_STEP_KIND: 'implement' };
-  const UI = join(copy, 'inst-admin-ui/src/pages/users/CreateRolePage/index.tsx');
+  const UI = join(copy, 'admin-ui/src/pages/users/CreateRolePage/index.tsx');
   const input = { file_path: UI, old_string: 'a', new_string: 'b' };
   const editPre = (session: string, tp: string) =>
     hook(
@@ -191,7 +191,7 @@ describe('F3 rule-injector: после сжатия окно правила пр
 describe('F5 gate-at-end: переписанный вызов гейта — тот же гейт', () => {
   // Вне git — журнала копии нет, судит история сессии; каталог с пакетом, как в большом монорепозитории.
   const repo = mkdtempSync(join(dir, 'reword-'));
-  mkdirSync(join(repo, 'inst-admin-ui'), { recursive: true });
+  mkdirSync(join(repo, 'admin-ui'), { recursive: true });
   const GATE = 'node scripts/check_frontend_tests.mjs > .agent/tmp/deliver-check-tests.log 2>&1';
   const stamp = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
   const call = (name: string, input: object, id: string) => ({
@@ -208,8 +208,8 @@ describe('F5 gate-at-end: переписанный вызов гейта — т�
   const ran = [
     { type: 'user', timestamp: stamp(-120_000), message: { role: 'user', content: 'сделай' } },
     call('Bash', { command: GATE }, 'r1'),
-    done('r1', 'rc=0 OK inst-admin-ui'),
-    call('Edit', { file_path: 'inst-admin-ui/src/a.ts' }, 'e1'),
+    done('r1', 'rc=0 OK admin-ui'),
+    call('Edit', { file_path: 'admin-ui/src/a.ts' }, 'e1'),
     done('e1', 'ok'),
   ];
   const gate = (command: string) =>
@@ -226,7 +226,7 @@ describe('F5 gate-at-end: переписанный вызов гейта — т�
     'timeout 900 node scripts/check_frontend_tests.mjs > .agent/tmp/t2.log 2>&1; echo rc=$?',
     'node "scripts/check_frontend_tests.mjs" > .agent/tmp/t3.log',
     `cd ${repo.split('\\').join('/')} && node scripts/check_frontend_tests.mjs > x.log 2>&1`,
-    'cd inst-admin-ui && node ../scripts/check_frontend_tests.mjs > ../x.log 2>&1',
+    'cd admin-ui && node ../scripts/check_frontend_tests.mjs > ../x.log 2>&1',
   ];
 
   it('10:05–10:48: каждое переписанное написание — «уже прогнан»', () => {
@@ -243,7 +243,7 @@ describe('F5 gate-at-end: переписанный вызов гейта — т�
 
   it('другие аргументы — другой прогон; соседний скрипт гейта — первый прогон', () => {
     expect(
-      reason(gate('node scripts/check_frontend_tests.mjs --only inst-admin-ui > x.log')),
+      reason(gate('node scripts/check_frontend_tests.mjs --only admin-ui > x.log')),
     ).not.toContain('already ran');
     expect(reason(gate('node scripts/check_frontend.mjs > x.log 2>&1'))).not.toContain(
       'already ran',
@@ -256,7 +256,7 @@ describe('F5 gate-at-end: переписанный вызов гейта — т�
       { type: 'user', timestamp: stamp(-120_000), message: { role: 'user', content: 'сделай' } },
       call('Bash', { command: FULL }, 'r2'),
       done('r2', 'rc=0'),
-      call('Edit', { file_path: 'inst-admin-ui/src/a.ts' }, 'e2'),
+      call('Edit', { file_path: 'admin-ui/src/a.ts' }, 'e2'),
       done('e2', 'ok'),
     ]);
     const run = (command: string) =>
@@ -272,7 +272,7 @@ describe('F5 gate-at-end: переписанный вызов гейта — т�
     const same = run(`cd ${repo.split('\\').join('/')} && ${FULL}`);
     expect(decision(same), reason(same)).toBe('deny');
     expect(reason(same)).toContain('already ran');
-    expect(reason(run(`cd inst-admin-ui && ${FULL}`))).not.toContain('already ran');
+    expect(reason(run(`cd admin-ui && ${FULL}`))).not.toContain('already ran');
   });
 });
 

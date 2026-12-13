@@ -1,5 +1,6 @@
 import type { ReconMap } from '@agentdeck/contracts/core/lead';
 import { toolPlanFor } from '@agentdeck/contracts/core/model-tools';
+import { clip } from '../../lib/clip.ts';
 import type { BriefPart } from './brief.types.ts';
 import type {
   FindingRef,
@@ -100,7 +101,7 @@ export function handoffPart(input: HandoffInput): BriefPart | null {
 
 const titleOf = (title: string): string => {
   const first = title.trim().split('\n')[0]?.replace(/\s+/g, ' ').trim() ?? '';
-  return first.length > TITLE_MAX ? `${first.slice(0, TITLE_MAX - 1)}…` : first;
+  return clip(first, TITLE_MAX);
 };
 
 /** Байты текста карты разведки в брифе (корзина `recon` 3k минус заголовок и запас). */
@@ -158,6 +159,7 @@ export function previousAttemptPart(ref: PreviousAttemptRef): BriefPart | null {
   ].join('');
   // Запас — ровно то, что ляжет вокруг причины: «\nWhy: » и многоточие обрезки (3 байта UTF-8).
   const room = PREVIOUS_ATTEMPT_BYTES - bytesOf(head) - bytesOf('\nWhy: …');
+  // Не `clipBytes`: бюджет делится с шапкой и «\nWhy: », а перед «…» срезается хвостовой пробел.
   // Режем по кодовым точкам, а не по единицам UTF-16: срез посреди суррогатной пары оставил бы
   // одинокую половину, и в бриф ушёл бы «�» вместо символа.
   let reason = '';

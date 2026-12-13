@@ -3,8 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { classify, classifyCall, reasonText } from './guard-script.mjs';
+import { createRequire } from 'node:module';
+import { classify, classifyCall, reasonText } from '@agentdeck/contracts/backend-guard-script';
+
+/** Скрипт защиты — файл пакета контрактов: он и классификатор, и хук, который ставится в проект. */
+const SCRIPT = createRequire(import.meta.url).resolve('@agentdeck/contracts/backend-guard-script');
 
 /**
  * Правила защиты бэкенда. Таблица — обе стороны: что обязано спросить и что
@@ -167,7 +170,7 @@ describe('скрипт как хук', () => {
     try {
       mkdirSync(join(root, '.claude', 'hooks'), { recursive: true });
       const script = join(root, '.claude', 'hooks', 'backend-guard.mjs');
-      copyFileSync(fileURLToPath(new URL('./guard-script.mjs', import.meta.url)), script);
+      copyFileSync(SCRIPT, script);
       if (config)
         writeFileSync(join(root, '.claude', 'backend-guard.json'), JSON.stringify(config));
       const result = spawnSync(process.execPath, [script], {
@@ -215,11 +218,11 @@ describe('скрипт как хук', () => {
       status: 0,
       stdout: '',
     });
-    const broken = spawnSync(
-      process.execPath,
-      [fileURLToPath(new URL('./guard-script.mjs', import.meta.url))],
-      { input: 'not json', encoding: 'utf8', timeout: 15_000 },
-    );
+    const broken = spawnSync(process.execPath, [SCRIPT], {
+      input: 'not json',
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
     expect(broken.status).toBe(0);
     expect(broken.stdout).toBe('');
   });

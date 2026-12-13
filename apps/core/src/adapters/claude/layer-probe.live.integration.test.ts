@@ -242,15 +242,18 @@ describe.skipIf(!present)('stage 7 layer probes on the real claude CLI (live)', 
     ]);
   }, 600_000);
 
+  // Навыки и команды метятся ИМЕНЕМ: CLI (2.1.322) ужимает описания навыков до бюджета списка
+  // (1% окна; навыки аккаунта claude.ai съедают его) и оставляет одно имя — метка в описании пропала
+  // бы у доставленного навыка, а отрицательные проверки стали бы зелёными всегда.
   const MARKS = [
     'U_CLAUDEMD_MARK',
     'U_RULE_MARK',
-    'U_SKILL_MARK',
-    'U_CMD_MARK',
+    'u-skill-mark',
+    'u-cmd-mark',
     'U_AGENT_MARK',
     'P_CLAUDEMD_MARK',
     'P_RULE_MARK',
-    'P_SKILL_MARK',
+    'p-skill-mark',
     'P_AGENT_MARK',
   ];
   const plantLayer = (live: LiveRoot, config: string) => {
@@ -260,16 +263,22 @@ describe.skipIf(!present)('stage 7 layer probes on the real claude CLI (live)', 
       `---\nname: ${name}\ndescription: ${mark} agent\nmodel: haiku\n---\nYou are ${mark}\n`;
     put(join(config, 'CLAUDE.md'), 'U_CLAUDEMD_MARK\n');
     put(join(config, 'rules', 'r.md'), 'U_RULE_MARK\n');
-    put(join(config, 'skills', 'uskill', 'SKILL.md'), skill('uskill', 'U_SKILL_MARK'));
+    put(join(config, 'skills', 'u-skill-mark', 'SKILL.md'), skill('u-skill-mark', 'U_SKILL_MARK'));
     put(
-      join(config, 'skills', 'hooked', 'SKILL.md'),
-      '---\nname: hooked\ndescription: HOOKED_SKILL_MARK skill\nhooks:\n  Stop: []\n---\nx\n',
+      join(config, 'skills', 'hooked-skill-mark', 'SKILL.md'),
+      '---\nname: hooked-skill-mark\ndescription: HOOKED_SKILL_MARK skill\nhooks:\n  Stop: []\n---\nx\n',
     );
-    put(join(config, 'commands', 'ucmd.md'), '---\ndescription: U_CMD_MARK command\n---\nbody\n');
+    put(
+      join(config, 'commands', 'u-cmd-mark.md'),
+      '---\ndescription: U_CMD_MARK command\n---\nbody\n',
+    );
     put(join(config, 'agents', 'uagent.md'), agent('uagent', 'U_AGENT_MARK'));
     put(join(live.cwd, 'CLAUDE.md'), 'P_CLAUDEMD_MARK\n');
     put(join(live.cwd, '.claude', 'rules', 'p.md'), 'P_RULE_MARK\n');
-    put(join(live.cwd, '.claude', 'skills', 'pskill', 'SKILL.md'), skill('pskill', 'P_SKILL_MARK'));
+    put(
+      join(live.cwd, '.claude', 'skills', 'p-skill-mark', 'SKILL.md'),
+      skill('p-skill-mark', 'P_SKILL_MARK'),
+    );
     put(join(live.cwd, '.claude', 'agents', 'pagent.md'), agent('pagent', 'P_AGENT_MARK'));
   };
   const seen = (p: Probe) => {
@@ -293,8 +302,10 @@ describe.skipIf(!present)('stage 7 layer probes on the real claude CLI (live)', 
       });
       expect(p.layer).toMatchObject({ asked: mode, ran: mode });
       expect(seen(p)).toEqual(MARKS);
-      expect(p.stub.requests.some((r) => r.raw.includes('HOOKED_SKILL_MARK'))).toBe(false);
-      expect(p.layer.losses).toContain('skill hooked carries its own hooks, not re-supplied');
+      expect(p.stub.requests.some((r) => r.raw.includes('hooked-skill-mark'))).toBe(false);
+      expect(p.layer.losses).toContain(
+        'skill hooked-skill-mark carries its own hooks, not re-supplied',
+      );
       // Хук ядра сработал; отказ хука человека не применён ни в одном режиме.
       expect(p.hooks.some((h) => h.role === 'core')).toBe(true);
       expect(p.ended[0]?.text).toBe('DONE');
@@ -360,8 +371,8 @@ describe.skipIf(!present)('stage 7 layer probes on the real claude CLI (live)', 
     });
     const init = p.events.find((e) => e.type === 'init');
     expect(init?.type === 'init' ? init.tools : []).not.toContain('Skill');
-    expect(seen(p)).not.toEqual(expect.arrayContaining(['U_SKILL_MARK']));
-    expect(seen(p)).not.toEqual(expect.arrayContaining(['U_CMD_MARK']));
+    expect(seen(p)).not.toEqual(expect.arrayContaining(['u-skill-mark']));
+    expect(seen(p)).not.toEqual(expect.arrayContaining(['u-cmd-mark']));
     expect(seen(p)).toEqual(expect.arrayContaining(['U_AGENT_MARK', 'P_AGENT_MARK']));
   }, 600_000);
 

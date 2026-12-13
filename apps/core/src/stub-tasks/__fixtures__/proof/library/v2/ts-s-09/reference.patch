@@ -1,0 +1,26 @@
+diff --git a/README.md b/README.md
+index 1769673..702b425 100644
+--- a/README.md
++++ b/README.md
+@@ -25,4 +25,5 @@ Node 22.6+ (the API and the CLI run TypeScript through `--experimental-strip-typ
+ Go 1.22+, Python 3.10+.
+ 
+ See [docs/architecture.md](docs/architecture.md) for how the pieces fit and
+-[CONTRIBUTING.md](CONTRIBUTING.md) for conventions.
++[CONTRIBUTING.md](CONTRIBUTING.md) for conventions. How the page picks a language:
++[Languages](docs/architecture.md#languages).
+diff --git a/docs/architecture.md b/docs/architecture.md
+index fa63370..180df05 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -15,3 +15,10 @@ ledger.json ── export ──→ services/ledger (Go, balances over HTTP)
+ - **web** renders HTML strings from pure functions (`components/*`) and wires events in `app.ts`.
+ - The Go service and the Python tool read the CLI's `ledger.json` format; its shape is the
+   contract between the TypeScript side and them (`Entry` in `core-lib/src/ledger.ts`).
++
++## Languages
++
++The web page speaks English and Russian. `detectLocale` picks Russian for a browser whose
++language starts with `ru` and English for every other one. Messages live in one catalog per
++language: the [English catalog](../packages/web/src/i18n/en.ts) defines the keys, and the Russian
++catalog holds the same keys with the same placeholders.

@@ -255,7 +255,7 @@ function recursiveGreps(command, cwd) {
 
 /**
  * A glob in the last segment is matched against the real entries: `app/*.json` names files, never a tree
- * (g9 26.10 review: `grep -rn … inst-admin-ui/*.json` was refused as a walk of inst-admin-ui). A glob
+ * (g9 26.10 review: `grep -rn … admin-ui/*.json` was refused as a walk of admin-ui). A glob
  * higher up is cut at the first wildcard — the conservative reading.
  */
 function rootWalks(dir, root) {

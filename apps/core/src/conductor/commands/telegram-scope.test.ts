@@ -28,6 +28,8 @@ function ask(over: Partial<AskEntry>): Record<string, AskEntry> {
     reminders: 0,
     lastReminderAt: null,
     answers: [],
+    spentBy: null,
+    spentCall: null,
     ...over,
   };
   return { [ID]: entry };

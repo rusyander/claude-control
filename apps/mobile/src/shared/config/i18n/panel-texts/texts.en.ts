@@ -247,6 +247,8 @@ export const panelTextsEn: PanelTextDictionary = {
   'journal-core-task': 'Core task',
   'journal-core-report': 'Core task report',
   'journal-core-lead-settings': 'Core lead settings',
+  'journal-core-board': 'Core board',
+  'journal-core-board-prepare': 'Core board selection prepared',
   'journal-core-agents': 'Core agents',
   'journal-env-passport': 'Environment passport',
   'journal-list-plugins': 'List of plugins',

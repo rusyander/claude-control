@@ -1,5 +1,8 @@
 {
   "//": "Reference base tsconfig of the frontend doctrine. Extended from the project tsconfig.json; adapt paths.",
+  "//ts": "Valid for TypeScript 7.0.2 (tsc through the typescript7 alias) and TypeScript 5.9 (the library editors, typescript-eslint and dependency-cruiser load). No baseUrl: TS 7 refuses it; paths below are relative to this file.",
+  "//paths": "paths resolve against the file that declares them: a package tsconfig that extends this one from another directory re-declares paths with its own ./src/... entries.",
+  "//emit": "noEmit + allowImportingTsExtensions: type-check only, and vitest.config.ts imports ./vite.config.ts with its extension. A package that emits (a library build) overrides both.",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -20,14 +23,15 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
 
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@shared/*": ["src/shared/*"],
-      "@entities/*": ["src/entities/*"],
-      "@features/*": ["src/features/*"],
-      "@pages/*": ["src/pages/*"]
+      "@/*": ["./src/*"],
+      "@shared/*": ["./src/shared/*"],
+      "@entities/*": ["./src/entities/*"],
+      "@features/*": ["./src/features/*"],
+      "@pages/*": ["./src/pages/*"]
     }
   }
 }

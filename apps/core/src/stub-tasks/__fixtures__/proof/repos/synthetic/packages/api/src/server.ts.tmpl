@@ -1,0 +1,46 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { createApp, type App } from './app.ts';
+import { readConfig, type ApiConfig } from './config.ts';
+
+async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > limit) throw new Error('body too large');
+    chunks.push(buf);
+  }
+  if (size === 0) return undefined;
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+export function serve(app: App, config: ApiConfig): Server {
+  return createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', `http://${config.host}`);
+    let body: unknown;
+    try {
+      body = await readJson(req, config.bodyLimit);
+    } catch (error) {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: (error as Error).message }));
+      return;
+    }
+    const out = app.handle({
+      method: req.method ?? 'GET',
+      path: url.pathname,
+      query: url.searchParams,
+      body,
+    });
+    res.writeHead(out.status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(out.body));
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const config = readConfig(process.env);
+  serve(createApp(), config).listen(config.port, config.host, () => {
+    console.error(`ledgerly api on http://${config.host}:${config.port}`);
+  });
+}

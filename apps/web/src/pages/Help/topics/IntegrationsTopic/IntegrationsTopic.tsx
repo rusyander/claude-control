@@ -32,6 +32,7 @@ export function IntegrationsTopic() {
           items={[
             { title: tr('whyOne'), text: tr('whyOneText') },
             { title: tr('whyBoth'), text: tr('whyBothText') },
+            { title: tr('whyExtra'), text: tr('whyExtraText') },
             { title: tr('whySecret'), text: tr('whySecretText') },
           ]}
         />
@@ -69,6 +70,10 @@ export function IntegrationsTopic() {
             { name: 'jiraProjectKey', description: tr('fieldProject') },
             { name: 'confluencePageId', description: tr('fieldPage') },
             { name: 'forgeRepo', description: tr('fieldRepo') },
+            {
+              name: 'jiraConnection · confluenceConnection · forgeConnection',
+              description: tr('fieldPin'),
+            },
             { name: 'note', description: tr('fieldNote') },
           ]}
         />

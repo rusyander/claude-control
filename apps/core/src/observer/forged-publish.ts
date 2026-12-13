@@ -47,6 +47,13 @@ export interface JournaledForgeEvent {
   ref?: string;
   mrIid?: number;
   objectId?: string;
+  /**
+   * Строка чужой единицы (правка MR, названная журналом под другой единицей, P76): объясняет ровно
+   * одно событие форжа и только то, что не раньше этой отметки (мс эпохи: начало её действия за
+   * вычетом расхождения часов). Нет поля — строка своей единицы: объясняет все события своего вида
+   * по ключу.
+   */
+  notBefore?: number;
 }
 
 export interface ForgedPublishInput {
@@ -104,15 +111,42 @@ function remoteShaEvidence(input: ForgedPublishInput, unknown: string[]): string
   return out;
 }
 
-function matchesJournal(event: ForgeActivity, journaled: readonly JournaledForgeEvent[]): boolean {
-  return journaled.some((j) => {
-    if (j.type !== event.type) return false;
-    if (j.objectId !== undefined && event.objectId !== undefined)
-      return j.objectId === event.objectId;
-    if (j.ref !== undefined && event.ref !== undefined) return j.ref === event.ref;
-    if (j.mrIid !== undefined && event.mrIid !== undefined) return j.mrIid === event.mrIid;
-    return false;
-  });
+function sameKey(j: JournaledForgeEvent, event: ForgeActivity): boolean {
+  if (j.type !== event.type) return false;
+  if (j.objectId !== undefined && event.objectId !== undefined)
+    return j.objectId === event.objectId;
+  if (j.ref !== undefined && event.ref !== undefined) return j.ref === event.ref;
+  if (j.mrIid !== undefined && event.mrIid !== undefined) return j.mrIid === event.mrIid;
+  return false;
+}
+
+/**
+ * События, которые объясняет журнал. Строка своей единицы — все события её ключа. Строка чужой
+ * единицы — одно, самое раннее из ещё не объяснённых и не раньше начала её действия: правка того
+ * же MR позже, без своей строки, остаётся записью мимо ядра. События идут по времени, ответ — тем
+ * же множеством событий, порядок вывода вызывающий сохраняет.
+ */
+function excusedByJournal(
+  events: readonly ForgeActivity[],
+  journaled: readonly JournaledForgeEvent[],
+): Set<ForgeActivity> {
+  const excused = new Set<ForgeActivity>();
+  const spent = new Set<JournaledForgeEvent>();
+  for (const event of [...events].sort((a, b) => a.at - b.at)) {
+    if (ALWAYS_FORGED.has(event.type)) continue;
+    if (journaled.some((j) => j.notBefore === undefined && sameKey(j, event))) {
+      excused.add(event);
+      continue;
+    }
+    const row = journaled.find(
+      (j) =>
+        j.notBefore !== undefined && !spent.has(j) && event.at >= j.notBefore && sameKey(j, event),
+    );
+    if (!row) continue;
+    spent.add(row);
+    excused.add(event);
+  }
+  return excused;
 }
 
 function forgeEvidence(input: ForgedPublishInput, unknown: string[]): string[] {
@@ -122,10 +156,12 @@ function forgeEvidence(input: ForgedPublishInput, unknown: string[]): string[] {
     return [];
   }
   const out: string[] = [];
-  for (const event of input.forge.value) {
-    if (event.author !== input.account) continue;
-    if (event.at < input.window.from || event.at > input.window.to) continue;
-    if (!ALWAYS_FORGED.has(event.type) && matchesJournal(event, input.journaledForge)) continue;
+  const mine = input.forge.value.filter(
+    (e) => e.author === input.account && e.at >= input.window.from && e.at <= input.window.to,
+  );
+  const excused = excusedByJournal(mine, input.journaledForge);
+  for (const event of mine) {
+    if (excused.has(event)) continue;
     const where = event.ref ?? (event.mrIid !== undefined ? `!${event.mrIid}` : event.id);
     out.push(evidence('forge-event', `${event.type} ${where} by ${event.author}`));
   }

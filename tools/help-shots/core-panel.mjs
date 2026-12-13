@@ -25,6 +25,21 @@ import { chromium } from 'playwright';
 import { startStand, wait } from '../qa/throwaway-stand.mjs';
 import { uuidv7 } from '../qa/core-scenario-stand.mjs';
 import { DEFAULT_MASKS, SHOT_VARIANTS, applyShotLanguage, openScenario } from './kit.mjs';
+import {
+  PIECES,
+  ROUTES,
+  SAVING,
+  configWithMechanicalGrant,
+  configWithOwnModels,
+  leadWithPieces,
+  withDefaultAdapter,
+} from './core-delegation-stubs.mjs';
+import {
+  DETECT,
+  DETECT_WITHOUT_QWEN,
+  ROUTES_WITH_QWEN_LOGIN,
+  leadWithFusion,
+} from './core-fusion-stubs.mjs';
 
 const TOPIC = 'core';
 const TIMELINE_QA = join(import.meta.dirname, '..', 'qa', 'check-core-timeline.mjs');
@@ -40,6 +55,11 @@ const MASKS = [
 const TASK = {
   title: 'README.md: typo',
   request: 'Fix the typo in README.md.',
+};
+/** Требования кадра режима ревью: слово «строгое» рядом с «ревью» на языке варианта. */
+const REVIEW_WORDS_REQUEST = {
+  ru: 'Сделай строгое ревью правки README.md.',
+  en: 'Do a strict review of the README.md change.',
 };
 const LABELS = {
   ru: {
@@ -81,6 +101,36 @@ const ONLY = new Set(
     .filter(Boolean),
 );
 const wanted = (id) => ONLY.size === 0 || ONLY.has(id);
+/**
+ * Кадры сценария, который `eachVariant` открывает целиком: выбор `FRAMES` без них его пропускает.
+ * Новый кадр внутри сценария запуска вносится сюда, иначе `FRAMES=<он>` его не снимет.
+ */
+const SCENARIO_FRAMES = {
+  launch: new Set([
+    '01-form',
+    '02-estimate',
+    '03-roads',
+    '04-rejected',
+    '05-split',
+    '06-launch',
+    '07-review-link',
+    '08-mcp-picks',
+    '09-lead',
+    '10-items',
+    '11-group-estimate',
+    '12-group-launch',
+    '13-review-mode',
+    '14-review-words',
+    '15-plan-floor',
+    '16-routes',
+    '17-delegation-pieces',
+    '18-learned-rings',
+    '19-fusion-switch',
+    '20-fusion-estimate',
+    '21-fusion-verdict',
+    '22-delegation-grants',
+  ]),
+};
 /** `VARIANTS=dark-en[,light-ru]` — вместе с `FRAMES`: доснять пропавшие варианты, не все четыре. */
 const ONLY_VARIANTS = new Set(
   ONLY.size === 0
@@ -95,7 +145,7 @@ const FAULT_STATUS = {
   state: 'fault',
   pid: null,
   restarts: 5,
-  lastExit: { code: 1, signal: null, at: '2026-11-02T09:41:07.000Z' },
+  lastExit: { code: 1, signal: null, at: '2026-11-02T09:41:07.000Z', cause: 'exit', limitMs: null },
   nextRetryAt: null,
   logTail: [
     '[core] boot: reading config.json',
@@ -317,6 +367,19 @@ async function shotArea(scenario, page, id, selector, padding = 16, prepare = as
   await framed(page, id, prepare, async () => {
     const el = page.locator(selector).first();
     await el.waitFor({ timeout: 60_000 });
+    // Карточка оценки с кнопкой «Настроить для этого проекта» ждёт ключ проекта из ленты задач: пока
+    // его нет, кнопка закрыта и рядом стоит пометка ожидания. Кадр с таким состоянием не снимается —
+    // ждём открытую кнопку (в других вариантах ключ приходит раньше съёмки, в этом — позже).
+    await page.waitForFunction(
+      (sel) => {
+        const root = document.querySelector(sel);
+        if (!root) return false;
+        const button = root.querySelector('[data-lead-scope-this]');
+        return !button || !button.disabled;
+      },
+      selector,
+      { timeout: 60_000 },
+    );
     await el.evaluate((node) => node.scrollIntoView({ block: 'center' }));
     await page.mouse.move(2, 2);
     await wait(500);
@@ -333,6 +396,10 @@ async function shotWindow(scenario, page, id, prepare = async () => {}) {
 
 /** Сценарий на вариант: открыть, снять, закрыть — описи разных вариантов не перебивают друг друга. */
 async function eachVariant(page, name, url, body) {
+  // Съёмка по выбору (`FRAMES=01-feed-saving`) без кадров этого сценария не открывает его страницу
+  // по вариантам: «01-fault» и ленту ведёт собственное условие, запуск — этот список (F-428).
+  const own = SCENARIO_FRAMES[name];
+  if (own && ONLY.size > 0 && ![...ONLY].some((id) => own.has(id))) return;
   for (const variant of SHOT_VARIANTS.filter(
     (v) => !ONLY_VARIANTS.size || ONLY_VARIANTS.has(v.key),
   )) {
@@ -363,22 +430,73 @@ try {
   // бы ронять пять раз за десять минут. Стоит до запуска — `FRAMES=01-fault` доходит до него.
   const faultRoutes = [
     ['**/api/core/supervisor', (route) => route.fulfill({ json: FAULT_STATUS })],
+    // Отказ на всё ядро, кроме самого надзора: раздел `/core` начинает не со списка задач, и
+    // заглушка одного `/api/core/tasks` пропускала живой ответ ядра стенда — карточки не было.
     [
-      '**/api/core/tasks**',
+      '**/api/core/**',
       (route) =>
-        route.fulfill({
-          status: 503,
-          json: { code: 'core-fault', messageCode: 'core-fault', detail: 'core exited 5 times' },
-        }),
+        route.request().url().includes('/api/core/supervisor')
+          ? route.fallback()
+          : route.fulfill({
+              status: 503,
+              json: {
+                code: 'core-fault',
+                messageCode: 'core-fault',
+                detail: 'core exited 5 times',
+              },
+            }),
     ],
   ];
   if (wanted('01-fault')) {
     for (const [glob, handler] of faultRoutes) await page.route(glob, handler);
-    await eachVariant(page, 'fault', `${stand.webUrl}/core`, async (scenario) => {
+    await eachVariant(page, 'fault', `${stand.webUrl}/core?view=list`, async (scenario) => {
       await shotArea(scenario, page, '01-fault', '[data-core-refusal="core-fault"]', 24);
     });
     for (const [glob, handler] of faultRoutes) await page.unroute(glob, handler);
   }
+
+  // Чтения для кадров о делегировании кусков (`core-delegation-stubs.mjs`): подменены, пока
+  // `delegationStub.on`, — иначе остальные кадры видели бы выдуманные маршруты и куски.
+  const delegationStub = { on: false, feedTaskId: '' };
+  // Кадр «Кто какие роли несёт»: настоящий ответ ядра плюс записанная «механика» Claude.
+  const grantsStub = { on: false };
+  // Кадры о слиянии планов (`core-fusion-stubs.mjs`): в PATH стенда нет Qwen Code, и строки
+  // планировщиков закрылись бы пометками; `verdict` — повтор оценки после плана.
+  const fusionStub = { on: false, verdict: false };
+  await page.route('**/api/providers/detect', (route) =>
+    fusionStub.on
+      ? route.fulfill({ json: DETECT })
+      : grantsStub.on
+        ? route.fulfill({ json: DETECT_WITHOUT_QWEN })
+        : route.fallback(),
+  );
+  await page.route('**/api/core/routes', async (route) => {
+    if (fusionStub.on) return route.fulfill({ json: ROUTES_WITH_QWEN_LOGIN });
+    if (grantsStub.on) {
+      // Настоящий ответ ядра плюс провайдер по умолчанию: стенд без входа CLI его не назвал бы.
+      const response = await route.fetch();
+      return route.fulfill({ response, json: withDefaultAdapter(await response.json()) });
+    }
+    return delegationStub.on ? route.fulfill({ json: ROUTES }) : route.fallback();
+  });
+  await page.route('**/api/core/config', async (route) => {
+    if (!(delegationStub.on || grantsStub.on) || route.request().method() !== 'GET')
+      return route.fallback();
+    const response = await route.fetch();
+    const view = await response.json();
+    await route.fulfill({
+      response,
+      json: delegationStub.on ? configWithOwnModels(view) : configWithMechanicalGrant(view),
+    });
+  });
+  await page.route('**/api/core/tasks/*', async (route) => {
+    const id = new URL(route.request().url()).pathname.split('/').pop();
+    if (!delegationStub.on || id !== delegationStub.feedTaskId) return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.view) body.view.delegation = { pieces: PIECES, saving: SAVING };
+    await route.fulfill({ response, json: body });
+  });
 
   // Оценка из формы: ответ ядра доходит до браузера настоящим, а маршрут-заглушка ставится за ним
   // вслед — так же быстро, как в QA ленты, до первого шага задачи.
@@ -391,6 +509,10 @@ try {
       langOf.set(body.taskId, sent?.fields?.lang);
       await pinStubRoute(body.taskId);
     }
+    // Кадры о делегировании кусков: у стенда нет плана с кусками, их подставляет подмена.
+    if (delegationStub.on && body.taskId) body.lead = leadWithPieces(body.lead);
+    if (fusionStub.on && body.taskId)
+      body.lead = leadWithFusion(body.lead, sent?.fields?.lang, fusionStub.verdict);
     // Задачи группы ведущего идут шагами разведки и разбора ещё до запуска — каждая только
     // заглушкой, не одна первая.
     const lead = body.group?.taskIds?.[0];
@@ -521,6 +643,68 @@ try {
       await card.locator('[data-lead-save]').waitFor({ timeout: 90_000 });
       await wait(800);
     });
+    // Режим моделей ревью — в «Подробно» той же карточки: три варианта, отмечен ответ ядра.
+    await shotArea(scenario, page, '13-review-mode', '[data-lead-review-mode]', 16, async () => {
+      const card = page.locator('[data-lead-settings]').first();
+      await card.locator('[data-lead-save]').waitFor({ timeout: 90_000 });
+      if ((await card.locator('[data-lead-review-mode]').count()) === 0)
+        await card.locator('[data-lead-advanced]').click();
+      await card.locator('[data-lead-review-mode-option="mixed"]').waitFor({ timeout: 30_000 });
+    });
+    // Модель для шага плана в том же «Подробно»: «Стандартный» отмечен по профилю.
+    await shotArea(scenario, page, '15-plan-floor', '[data-lead-plan-floor]', 16, async () => {
+      const card = page.locator('[data-lead-settings]').first();
+      await card.locator('[data-lead-save]').waitFor({ timeout: 90_000 });
+      if ((await card.locator('[data-lead-plan-floor]').count()) === 0)
+        await card.locator('[data-lead-advanced]').click();
+      await card.locator('[data-lead-plan-floor-option="standard"]').waitFor({ timeout: 30_000 });
+    });
+    // Строки ролей делегирования в «Подробно»: Qwen Code нет в PATH, своей модели в ядре нет, у Claude
+    // записана «механика». Страница открывается заново: настройку читали до подмены.
+    grantsStub.on = true;
+    // Перезагрузка и ожидание формы — только для этого кадра: выбор `FRAMES` без него страницу не трогает (F-429).
+    if (wanted('22-delegation-grants')) {
+      await page.goto(`${stand.webUrl}/core/launch`, { waitUntil: 'domcontentloaded' });
+      await form.waitFor({ timeout: 90_000 });
+      await page.evaluate(() => {
+        window.__coreShotMark = true;
+      });
+    }
+    await shotArea(
+      scenario,
+      page,
+      '22-delegation-grants',
+      '[data-lead-delegation]',
+      16,
+      async () => {
+        const card = page.locator('[data-lead-settings]').first();
+        await card.locator('[data-lead-save]').waitFor({ timeout: 90_000 });
+        if ((await card.locator('[data-lead-delegation-grants]').count()) === 0)
+          await card.locator('[data-lead-advanced]').click();
+        await card.locator('[data-lead-grant="claude-own:mechanical"]:checked').waitFor({
+          timeout: 30_000,
+        });
+      },
+    );
+    grantsStub.on = false;
+    // Слово режима в требованиях: под полем — строка «Ревью: строгое — по слову…», ниже выбор.
+    await shotArea(
+      scenario,
+      page,
+      '14-review-words',
+      '[data-launch-section="form"]',
+      16,
+      async () => {
+        await filled();
+        await form
+          .getByLabel(labels.request, { exact: true })
+          .fill(REVIEW_WORDS_REQUEST[variant.lang]);
+        await page.locator('[data-review-mode-chip="strict"]').waitFor({ timeout: 30_000 });
+      },
+    );
+    // Требования назад: дальше кадры читают задачу TASK.
+    if (wanted('14-review-words'))
+      await form.getByLabel(labels.request, { exact: true }).fill(TASK.request);
     // Несколько пунктов группой со сценарием ведущего — источник читает только он.
     const itemsDraft = async () => {
       await filled();
@@ -555,8 +739,121 @@ try {
         await page.locator('[data-launch-intake]').waitFor({ timeout: 90_000 });
       },
     );
+
+    // Делегирование кусков (этап 18): маршруты с классами, куски в оценке, кольца обучения. Ответы
+    // подменены (`core-delegation-stubs.mjs`), поэтому кадры стоят в конце и открывают страницу
+    // заново: чтения маршрутов и настройки уже ушли настоящими. Метка кадра ставится после
+    // перехода — иначе `framed` принял бы его за перезагрузку чужой правкой.
+    const openStubbed = async () => {
+      delegationStub.on = true;
+      if (await page.evaluate(() => window.__delegationStubbed === true).catch(() => false)) return;
+      await page.goto(`${stand.webUrl}/core/launch`, { waitUntil: 'domcontentloaded' });
+      await form.waitFor({ timeout: 90_000 });
+      await page.evaluate(() => {
+        window.__delegationStubbed = true;
+        window.__coreShotMark = true;
+      });
+    };
+    await shotArea(scenario, page, '16-routes', '[data-launch-section="routes"]', 16, async () => {
+      await openStubbed();
+      const card = page.locator('[data-launch-section="routes"]');
+      await card.locator('[data-class-picker]').first().waitFor({ timeout: 60_000 });
+    });
+    await shotArea(scenario, page, '18-learned-rings', '[data-learned-reset]', 16, async () => {
+      await openStubbed();
+      await page.locator('[data-learned-rings]').waitFor({ timeout: 60_000 });
+    });
+    await shotArea(scenario, page, '17-delegation-pieces', '[data-estimate-lead]', 0, async () => {
+      await openStubbed();
+      if ((await page.locator('[data-delegation-pieces]').count()) > 0) return;
+      await filled();
+      await page.locator('[data-estimate-button]').click();
+      await page.locator('[data-delegation-pieces]').waitFor({ timeout: 90_000 });
+    });
+    delegationStub.on = false;
+
+    // Слияние планов (этап 18, P229): выключатель с планировщиками в «Подробно» и строка оценки.
+    // Страница открывается заново с включённой подменой: детект CLI кэшируется на минуту, и
+    // прежний ответ оставил бы строки закрытыми. Галочки — черновик страницы, настройку кадры не пишут.
+    const openFusion = async () => {
+      fusionStub.on = true;
+      if (await page.evaluate(() => window.__fusionStubbed === true).catch(() => false)) return;
+      await page.goto(`${stand.webUrl}/core/launch`, { waitUntil: 'domcontentloaded' });
+      await form.waitFor({ timeout: 90_000 });
+      await page.evaluate(() => {
+        window.__fusionStubbed = true;
+        window.__coreShotMark = true;
+      });
+    };
+    await shotArea(scenario, page, '19-fusion-switch', '[data-lead-fusion]', 4, async () => {
+      await openFusion();
+      const card = page.locator('[data-lead-settings]').first();
+      await card.locator('[data-lead-save]').waitFor({ timeout: 90_000 });
+      if ((await card.locator('[data-lead-fusion]').count()) === 0)
+        await card.locator('[data-lead-advanced]').click();
+      const sw = card.locator('[data-lead-fusion-switch]');
+      await sw.waitFor({ timeout: 30_000 });
+      if (!(await sw.isChecked())) await sw.check();
+      for (const row of ['claude-own', 'qwen-login']) {
+        const pick = card.locator(`[data-lead-fusion-planner="${row}"]`);
+        await pick.waitFor({ timeout: 30_000 });
+        if (!(await pick.isChecked())) await pick.check();
+      }
+      await wait(600);
+    });
+    const fusionEstimated = async (withVerdict) => {
+      await openFusion();
+      const done = withVerdict ? '[data-estimate-fusion-verdict]' : '[data-estimate-lead-fusion]';
+      if ((await page.locator(done).count()) > 0) return;
+      fusionStub.verdict = withVerdict;
+      if ((await page.locator('[data-estimate-lead-fusion]').count()) === 0) await filled();
+      await page.locator('[data-estimate-button]').click();
+      await page.locator(done).waitFor({ timeout: 90_000 });
+    };
+    await shotArea(scenario, page, '20-fusion-estimate', '[data-estimate-lead]', 0, () =>
+      fusionEstimated(false),
+    );
+    await shotArea(scenario, page, '21-fusion-verdict', '[data-estimate-lead]', 0, () =>
+      fusionEstimated(true),
+    );
+    fusionStub.on = false;
+    fusionStub.verdict = false;
   });
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Экономия окна делегированием в расходе ленты: вид задачи подменён (`core-delegation-stubs.mjs`),
+  // задача — первая из оценок запуска.
+  if (wanted('01-feed-saving')) {
+    if (!taskIds[0]) {
+      // Съёмка по выбору (`FRAMES=01-feed-saving`) кадров запуска не снимала, оценки не было: задачу для
+      // ленты заводит сама оценка из формы, на первом варианте кадров.
+      const variant = SHOT_VARIANTS[0];
+      const labels = LABELS[variant.lang];
+      await toVariant(page, variant, `${stand.webUrl}/core/launch`);
+      const form = page.locator('[data-core-launch-form]');
+      await form.waitFor({ timeout: 90_000 });
+      await form.getByLabel(labels.title, { exact: true }).fill(TASK.title);
+      await form.getByLabel(labels.request, { exact: true }).fill(TASK.request);
+      await form.getByLabel(labels.repo, { exact: true }).fill(repo);
+      await form.getByLabel(labels.scenario, { exact: true }).selectOption('preset:bug-fix');
+      await page.locator('[data-estimate-button]').click();
+      await page.locator('[data-launch-section="roads"]').waitFor({ timeout: 90_000 });
+    }
+    if (!taskIds[0]) throw new Error('кадру ленты нужна задача, созданная оценкой запуска');
+    delegationStub.feedTaskId = taskIds[0];
+    // Подмена включена до перехода на страницу: вид задачи читается при открытии.
+    delegationStub.on = true;
+    await eachVariant(
+      page,
+      'delegation',
+      `${stand.webUrl}/core?id=${taskIds[0]}`,
+      async (scenario) => {
+        await shotArea(scenario, page, '01-feed-saving', '[data-core-budgets]', 16, async () => {
+          await page.locator('[data-core-saving]').waitFor({ timeout: 60_000 });
+        });
+      },
+    );
+    delegationStub.on = false;
+  }
   if (ONLY.size > 0) {
     console.log(`\nFRAMES=${[...ONLY].join(',')}: сценарии после запуска пропущены`);
     throw FRAMES_DONE;
@@ -733,7 +1030,8 @@ try {
       json: { ...body, trustedHops: { count: 0, recordedAt: null } },
     });
   });
-  await eachVariant(page, 'tasks', `${stand.webUrl}/core`, async (scenario) => {
+  // Кадры списка: `/core` по умолчанию открывает доску (этап 12), список — `?view=list`.
+  await eachVariant(page, 'tasks', `${stand.webUrl}/core?view=list`, async (scenario) => {
     await page.locator('[data-core-task-list]').waitFor({ timeout: 60_000 });
     await wait(1000);
     await shotWindow(scenario, page, '01-list');
@@ -767,7 +1065,7 @@ try {
   // ── Ядро остановлено: карточка «не запущено» ──────────────────────────────────────────────
   process.kill(stand.corePid());
   await wait(2000);
-  await eachVariant(page, 'absent', `${stand.webUrl}/core`, async (scenario) => {
+  await eachVariant(page, 'absent', `${stand.webUrl}/core?view=list`, async (scenario) => {
     await shotArea(scenario, page, '01-card', '[data-core-refusal="core-absent"]', 24);
   });
 } catch (error) {

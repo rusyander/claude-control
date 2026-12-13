@@ -9,6 +9,23 @@ import { z } from 'zod';
 export const CORE_SUPERVISOR_STATES = ['starting', 'up', 'restarting', 'fault'] as const;
 export type CoreSupervisorState = (typeof CORE_SUPERVISOR_STATES)[number];
 
+/**
+ * Почему ядро ушло — карточка сбоя называет это словами, а не пустым журналом:
+ * - `exit` — вышло само, код или сигнал известны (от ОС или из `core.exit.json`);
+ * - `vanished` — процесса нет, а итога он не оставил (снят извне, умер без записи);
+ * - `no-sign-of-life` — надзор снял своё ядро: за срок подъёма оно даже не взяло замок дома;
+ * - `boot-timeout` — надзор снял своё ядро: замок взят, но загрузка не кончилась за потолок;
+ * - `launch-failed` — процесс не запустился вовсе.
+ */
+export const CORE_DOWN_CAUSES = [
+  'exit',
+  'vanished',
+  'no-sign-of-life',
+  'boot-timeout',
+  'launch-failed',
+] as const;
+export type CoreDownCause = (typeof CORE_DOWN_CAUSES)[number];
+
 export const coreSupervisorStateSchema = z.strictObject({
   state: z.enum(CORE_SUPERVISOR_STATES),
   pid: z.number().int().positive().nullable(),
@@ -19,6 +36,9 @@ export const coreSupervisorStateSchema = z.strictObject({
       code: z.number().int().nullable(),
       signal: z.string().nullable(),
       at: z.string().min(1),
+      cause: z.enum(CORE_DOWN_CAUSES),
+      /** Срок, за который снятое ядро не успело (`no-sign-of-life`, `boot-timeout`), мс; иначе `null`. */
+      limitMs: z.number().int().positive().nullable(),
     })
     .nullable(),
   nextRetryAt: z.string().nullable(),
@@ -46,6 +66,12 @@ export type CoreProxyCode = (typeof CORE_PROXY_CODES)[number];
  * Windows поднимает ядро не своим ребёнком и кода выхода не видит — карточка сбоя берёт его здесь.
  */
 export const CORE_EXIT_FILE = 'core.exit.json';
+/**
+ * Замок дома ядра `{pid, pidStart, …}` — его ядро берёт первым шагом загрузки, до открытия задач.
+ * Надзор панели по нему видит, что своё ядро уже грузится: долгая загрузка (десяток задач — 10–15 с)
+ * не путается с зависанием до первой строки.
+ */
+export const CORE_HOME_LOCK_FILE = 'core.lock';
 
 /**
  * Код выхода ядра «дом уже занят живым ядром» (`CoreHomeBusy`, `apps/core/src/index.ts`): второе

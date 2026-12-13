@@ -225,6 +225,55 @@ describe('F-87 read scope', () => {
     });
   });
 
+  it("the CLI's saved tool output of this conversation is read; another conversation, the store and a link out are not", () => {
+    // Раскладка Claude Code: `<конфиг>/projects/<папка проекта>/<id разговора>/tool-results/<id>.txt`
+    // — CLI сам кладёт туда длинный вывод и велит модели прочитать файл (этап 13, ts-l-03).
+    const store = join(base, 'config', 'projects');
+    const own = join(store, 'c--work-copy', 'conv-1', 'tool-results');
+    const other = join(store, 'c--work-copy', 'conv-2', 'tool-results');
+    for (const dir of [own, other]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(own, 'b1.txt'), 'x');
+    writeFileSync(join(other, 'b2.txt'), 'x');
+    writeFileSync(join(store, 'c--work-copy', 'conv-1.jsonl'), 'x');
+    symlinkSync(coreHome, join(own, 'home-link'), 'junction');
+    const spill = { store, conversationId: 'conv-1', dir: 'tool-results' };
+    const c = ctx({ ...scope, spill });
+    expect(decidePermit(read(join(own, 'b1.txt')), c)).toMatchObject({
+      allow: true,
+      reason: expect.stringContaining('saved tool output'),
+    });
+    // Без места вывода в области тот же файл — вне копии (отказ до 25.11).
+    expect(decidePermit(read(join(own, 'b1.txt')), ctx(scope))).toMatchObject({
+      code: 'outside-copy',
+    });
+    expect(decidePermit(read(join(other, 'b2.txt')), c)).toMatchObject({ code: 'outside-copy' });
+    expect(
+      decidePermit(read(join(own, '..', '..', 'conv-2', 'tool-results', 'b2.txt')), c),
+    ).toMatchObject({
+      code: 'outside-copy',
+    });
+    // Транскрипт разговора и поиск по всему хранилищу — не вывод инструмента.
+    expect(decidePermit(read(join(store, 'c--work-copy', 'conv-1.jsonl')), c)).toMatchObject({
+      code: 'outside-copy',
+    });
+    expect(decidePermit(read(store, 'Grep'), c)).toMatchObject({ code: 'outside-copy' });
+    // Маска с головой на хранилище перебрала бы все разговоры: судится и голова поиска.
+    expect(decidePermit(read(`${store}/*/conv-1/tool-results/*.txt`, 'Glob'), c)).toMatchObject({
+      code: 'outside-copy',
+    });
+    expect(decidePermit(read(join(own, 'home-link', 'token')), c)).toMatchObject({
+      code: 'platform-path',
+    });
+    if (isWin) {
+      expect(decidePermit(read(join(own, 'b1.txt').toLowerCase()), c)).toMatchObject({
+        allow: true,
+      });
+    }
+    // Каталог вывода, внутри которого лежит путь платформы, не открывается.
+    const pinned = ctx({ ...scope, spill }, { platformPaths: [coreHome, join(own, 'pinned')] });
+    expect(decidePermit(read(join(own, 'b1.txt')), pinned)).toMatchObject({ code: 'outside-copy' });
+  });
+
   it('a platform path inside an allowed root stays closed', () => {
     const c = ctx(scope, { platformPaths: [coreHome, join(toolchain, 'pkg.js')] });
     expect(decidePermit(read(join(toolchain, 'pkg.js')), c)).toMatchObject({

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import type { SettingSource } from '@agentdeck/contracts/core/session-carry';
 import type { InventorySession } from '../adapter.types.ts';
@@ -6,6 +6,7 @@ import { readSource, type Source, type Unread } from '../layer-inventory.ts';
 import {
   claudeConfigDir,
   keyedHooks,
+  readSettingsJson,
   readUserLayer,
   userLayerFiles,
   type HookGroup,
@@ -62,7 +63,8 @@ const isRecord = (value: unknown): value is Json =>
 function readJson(path: string): { value: unknown } | { unread: string } | null {
   if (!existsSync(path)) return null;
   try {
-    return { value: JSON.parse(readFileSync(path, 'utf8')) as unknown };
+    // Файл с BOM CLI применяет (F-10) — для описи он не порча.
+    return { value: readSettingsJson(path) };
   } catch (error) {
     return { unread: (error as Error).message };
   }

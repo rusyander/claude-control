@@ -1,0 +1,28 @@
+{
+  "title": {
+    "ru": "Ядро задач: правка делегата проходит статические проверки до ревью",
+    "en": "Core tasks: a delegate edit passes the static checks before review"
+  },
+  "summary": {
+    "ru": "Ошибку типов, которой не касается ни один тест, лестница проверок делегата раньше не видела: тесты зелёные, мутанты бьют строки, а не типы. Теперь после правки делегата идут статические проверки репозитория по тронутым единицам, и красная возвращает кусок ведущему CLI.",
+    "en": "A type error that no test touches used to slip through the delegate check ladder: tests stay green and mutants hit lines, not types. Static checks of the repository now run over the touched units after a delegate edit, and a red one returns the piece to the lead CLI."
+  },
+  "items": [
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Шаг, отданный делегату, после правки гонит проверки класса «статические» из реестра копии (линт, проверка типов) только по тронутым единицам и их потребителям — тем же входом проверок, что итог. Красная проверка останавливает шаг с выдержкой вывода, и кусок переделывает ведущий CLI в новой сессии, как после любой красной ступени.",
+        "en": "A step handed to a delegate runs the static checks of the copy registry (lint, type check) after the edit, over the touched units and their consumers only, through the same check entry as the final gate. A red check stops the step with an output excerpt, and the lead CLI redoes the piece in a fresh session, as after any red rung."
+      }
+    },
+    {
+      "kind": "improved",
+      "area": { "ru": "Ядро задач", "en": "Core tasks" },
+      "text": {
+        "ru": "Если статических проверок в репозитории нет или проверка не дала вердикта, ступень не пропускается молча: на ленте задачи появляется сигнал «не прогнана» с причиной.",
+        "en": "When the repository has no static checks or a check gives no verdict, the rung is not skipped silently: the task feed shows a \"not run\" signal with the reason."
+      }
+    }
+  ]
+}

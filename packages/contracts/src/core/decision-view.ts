@@ -35,6 +35,7 @@ export const DECISION_OUTCOMES = {
     'run-core-step',
     'post-step',
     'remind',
+    'route-retry',
     'derive-outcome',
     'stop-step',
     'park-session',
@@ -47,6 +48,7 @@ export const DECISION_OUTCOMES = {
     'raise',
     'skip-step',
     'end-unit',
+    'settle-hand-off',
     'launch-children',
     'finish-task',
     'fail-task',
@@ -56,7 +58,7 @@ export const DECISION_OUTCOMES = {
   'human-point': ['blocking', 'non-blocking', 'fork', 'refused'],
   authority: ['allow', 'refuse'],
   permit: ['allow', 'deny'],
-  ownership: ['inside', 'outside'],
+  ownership: ['inside', 'outside', 'consequence', 'parent-reverted', 'link-refused'],
   safepoint: ['safe', 'unsafe'],
   reconcile: ['happened', 'not-happened', 'retry', 'ask'],
   observer: SIGNAL_OUTCOMES,
@@ -77,6 +79,8 @@ export const DECISION_OUTCOMES = {
   'layer-run': ['as-asked', 'lowered'],
   intake: INTAKE_VERDICTS,
   classify: TASK_CLASSES,
+  // Этап 18: `DelegationDecision.verdict` — исход судьи `economy/delegate` (P1).
+  delegate: ['delegate', 'keep'],
 } as const satisfies Record<DecisionClassId, readonly string[]>;
 
 export type DecisionOutcome<C extends DecisionClassId = DecisionClassId> =
@@ -163,6 +167,7 @@ const READ: { [C in DecisionClassId]: (o: Out) => string | undefined } = {
   },
   intake: (o) => str(o, 'verdict'),
   classify: (o) => str(o, 'class'),
+  delegate: (o) => str(o, 'verdict'),
 };
 
 export function isDecisionClass(cls: string): cls is DecisionClassId {

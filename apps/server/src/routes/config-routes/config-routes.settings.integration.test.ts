@@ -435,7 +435,7 @@ describe('config-routes: валидация настроек и импорта',
       name: 'Company · dev',
       baseUrl: 'http://127.0.0.1:5179/company-dev/v1',
       apiKind: 'openai-compat',
-      model: 'gpt-4o',
+      model: 'gpt-6.1-sol',
       writeToken: false,
       ownerPlatformId: 'company-dev',
     };

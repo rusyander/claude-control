@@ -1,0 +1,24 @@
+diff --git a/packages/web/src/i18n/en.ts b/packages/web/src/i18n/en.ts
+index 8f88e83..7ecb6ee 100644
+--- a/packages/web/src/i18n/en.ts
++++ b/packages/web/src/i18n/en.ts
+@@ -8,6 +8,7 @@ export const en = {
+   'transfer.amount': 'Amount',
+   'transfer.memo': 'Memo',
+   'transfer.submit': 'Transfer',
++  'transfer.done': 'Sent {amount} to {to}',
+   'balance.positive': 'in credit',
+   'balance.negative': 'overdrawn',
+ } as const;
+diff --git a/packages/web/src/i18n/ru.ts b/packages/web/src/i18n/ru.ts
+index d42daf1..a19e531 100644
+--- a/packages/web/src/i18n/ru.ts
++++ b/packages/web/src/i18n/ru.ts
+@@ -10,6 +10,7 @@ export const ru: Record<MessageKey, string> = {
+   'transfer.amount': 'Сумма',
+   'transfer.memo': 'Комментарий',
+   'transfer.submit': 'Перевести',
++  'transfer.done': 'Отправлено {amount} на счёт {to}',
+   'balance.positive': 'в плюсе',
+   'balance.negative': 'в минусе',
+ };

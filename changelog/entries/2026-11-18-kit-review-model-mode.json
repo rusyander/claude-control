@@ -1,0 +1,40 @@
+{
+  "title": {
+    "ru": "Ревью из набора панели идёт в режиме моделей ядра: дорожки на Sonnet, близнец и проверяющие на Opus",
+    "en": "Kit reviews follow the core's review model mode: lanes on Sonnet, the twin and provers on Opus"
+  },
+  "summary": {
+    "ru": "Ядро и панель уже выбирают режим моделей ревью (смешанный, строгий, быстрый), а скилл deep-review из набора по-прежнему звал всех помощников на модели сеанса. Теперь набор знает все три режима: смешанный по умолчанию, метка режима из брифа задачи главнее слов в запросе.",
+    "en": "The core and the panel already pick a review model mode (mixed, strict, fast), yet the kit's deep-review skill still ran every helper on the session model. The kit now knows all three modes: mixed by default, and the mode tag in the task brief outranks words in the prompt."
+  },
+  "items": [
+    {
+      "kind": "changed",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Скилл deep-review набора выбирает модели помощников по таблице режимов, той же, что у ядра. Смешанный: дорожки на Sonnet, у дорожки утверждений близнец на Opus, находки 🔴, 🟡 и ❓ проверяют на Opus, 🟢 — на Sonnet. Строгий: всё на Opus. Быстрый: широкий набор дорожек на Sonnet и один агент слияния на Opus.",
+        "en": "The kit's deep-review skill picks helper models from the mode table the core uses. Mixed: lanes on Sonnet, an Opus twin of the claims lane, 🔴, 🟡 and ❓ findings proved on Opus, 🟢 on Sonnet. Strict: everything on Opus. Fast: a breadth set of Sonnet lanes and one Opus merge agent."
+      },
+      "how": {
+        "ru": "Метка `[review-mode …]`, которую ядро пишет в бриф сеанса, главнее слов режима в запросе; без метки режим берётся из слов «strict», «quick» и подобных. Повышенный риск правки сам режим не поднимает, план ревью лишь подсказывает строгий.",
+        "en": "The `[review-mode …]` tag the core writes into the session brief outranks mode words in the prompt; without a tag the mode comes from words such as \"strict\" or \"quick\". A high-risk change does not raise the mode by itself; the review plan only suggests the strict one."
+      }
+    },
+    {
+      "kind": "added",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "`review-plan plan --twin` размечает дорожки моделью Sonnet и добавляет близнеца на Opus к каждой дорожке утверждений с документами или контрактами; `review-plan prompt --twin <дорожка>` пишет бриф одного близнеца.",
+        "en": "`review-plan plan --twin` marks the lanes with the Sonnet model and adds an Opus twin to every claims lane that has docs or contracts; `review-plan prompt --twin <lane>` writes the brief of one twin."
+      }
+    },
+    {
+      "kind": "internal",
+      "area": { "ru": "Набор", "en": "Kit" },
+      "text": {
+        "ru": "Тест сверяет таблицу режимов, шаблон метки и слова режима из текстов набора с таблицей ядра, так что расхождение двух сторон краснеет.",
+        "en": "A test checks the kit's mode table, tag template and mode words against the core's table, so drift between the two sides turns red."
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { xlParentNext, type XlChild } from './xl-wait.ts';
+import { xlParentIdle, xlParentNext, type XlChild } from './xl-wait.ts';
 
 /** Суд родителя XL (Q-2 s11) на таблице: волна по сданным зависимостям, ожидание, итог. */
 
@@ -49,5 +49,25 @@ describe('xlParentNext', () => {
         'child bad refused at creation: no repos; ' +
         'child docs (t-docs) cancelled',
     });
+  });
+});
+
+describe('xlParentIdle (P11 ts-s-01): the parent opens no more sessions', () => {
+  const settled = {
+    lead: { state: 'done' },
+    api: { state: 'closed' },
+    web: { state: 'conditional' },
+  };
+  it('every unit settled, sessions ended → idle', () => {
+    expect(xlParentIdle({ units: settled, sessions: { s1: { state: 'ended' } } })).toBe(true);
+  });
+  it('a session still starting, live or quiet → not idle (its lease is in use)', () => {
+    for (const state of ['starting', 'live', 'quiet'])
+      expect(xlParentIdle({ units: settled, sessions: { s1: { state } } })).toBe(false);
+  });
+  it('a unit still working → not idle (the parent may open another session)', () => {
+    expect(xlParentIdle({ units: { ...settled, x: { state: 'running' } }, sessions: {} })).toBe(
+      false,
+    );
   });
 });

@@ -61,7 +61,8 @@ a non-visual change = no question, text-only.
 Shots chosen → **embedded images, never local paths**: `.agent/screenshots/` is gitignored, so a path
 is worthless to a reviewer. Upload each BEFORE/AFTER file through the forge (an MCP upload tool, else
 `glab`/`gh` or the forge API under the user's own login), paste the returned markdown into
-the body, before and after side by side per change.
+the body, before and after side by side per change. In an AgentDeck core task step the session's
+forge access only reads: list the BEFORE/AFTER files for the publish step; never upload from the session.
 
 A pair is comparable or it is not a pair: same route, viewport, data, theme and locale on both sides —
 anything that differs besides the fix is named under the pair (else the review answer is "before/after shots do not match").

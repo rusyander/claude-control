@@ -15,8 +15,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { builtinKitDir } from './service.ts';
 
 /**
- * Охранники, на которых спотыкались группы разделения 19.10: пустой ответ о пайплайне —
- * не снимок (`pipeline-watch-guard`), запуск правленого скрипта — его проверка
+ * Охранники, на которых спотыкались группы разделения 19.10: чтение пайплайна свободно, отказ
+ * только ожиданию (`pipeline-watch-guard`), запуск правленого скрипта — его проверка
  * (`verify-at-stop`), удаление своей пробы в рабочей копии группы (`destructive-guard`),
  * один ключ длительности на команду при любом её написании и известный долгий гейт (`cmd-duration`).
  * Запуск — через диспетчер событий, как его зовёт hooks.json.
@@ -123,80 +123,89 @@ const pre = (tool_name: string, tool_input: object, records: object[], cwd = dir
   return hook.hookSpecificOutput?.permissionDecisionReason ?? '';
 };
 
-describe('pipeline-watch-guard: пустой ответ — не снимок', () => {
+// 19.11.2026: прежние ограничения «одно чтение за ход» и «повтор идущего пайплайна без push»
+// отказывали в простом просмотре, о котором пользователь просил прямыми словами («посмотри
+// пайплайн 16009»). Чтения свободны; отказ — только ожиданию: цикл со sleep/watch вокруг
+// чтения и инструменты ожидания MCP, пока пользователь сам не попросил ждать.
+describe('pipeline-watch-guard: чтения свободны, ожидание — отказ', () => {
   const LP = 'mcp__gitlab-work__list_pipelines';
-  const first = (body: string, isError = false) => [
+  const MRP = 'mcp__gitlab-work__list_merge_request_pipelines';
+  const LJ = 'mcp__gitlab-work__list_pipeline_jobs';
+  const LOG = 'mcp__gitlab-work__get_pipeline_job_output';
+  const WAIT = 'mcp__gitlab-work__wait_for_pipeline';
+  const target = { project_id: 'g/p', merge_request_iid: '9' };
+  const running = [
     say('PROJ-7, доведи до конца'),
-    use(LP, { project_id: 'g/p', sha: '413f6487b' }, 'p1'),
-    result('p1', body, isError),
+    use(MRP, target, 'r1'),
+    result('r1', '[{"id":"11886","status":"running"}]'),
   ];
 
   it('после [] или ошибки повтор по ref проходит', () => {
+    const first = (body: string, isError = false) => [
+      say('PROJ-7, доведи до конца'),
+      use(LP, { project_id: 'g/p', sha: '413f6487b' }, 'p1'),
+      result('p1', body, isError),
+    ];
     expect(pre(LP, { project_id: 'g/p', ref: 'refs/merge-requests/1/head' }, first('[]'))).toBe('');
     expect(pre(LP, { project_id: 'g/p', ref: 'main' }, first('Error: 400', true))).toBe('');
   });
 
-  it('после ответа с пайплайном второе чтение — отказ', () => {
-    expect(
-      pre(LP, { project_id: 'g/p', ref: 'main' }, first('[{"id":1,"status":"running"}]')),
-    ).toMatch(/already read this turn/);
+  it('второе чтение в том же ходе после снимка «идёт» и тот же вызов ещё раз — проходят', () => {
+    expect(pre(LP, { project_id: 'g/p', ref: 'main' }, running)).toBe('');
+    expect(pre(MRP, target, running)).toBe('');
+    expect(pre('Bash', { command: 'glab ci status' }, running)).toBe('');
   });
 
-  // g3 25.10 12:33 → 12:36: напоминание доставки панели — запись пользователя, счёт хода
-  // обнулялся, и тот же идущий пайплайн читался снова без push между чтениями.
-  it('идущий пайплайн в следующем ходе без push — отказ, после push — проходит', () => {
-    const MRP = 'mcp__gitlab-work__list_merge_request_pipelines';
-    const target = { project_id: 'g/p', merge_request_iid: '9' };
-    const seen = [
-      say('PROJ-7, доведи до конца'),
-      use(MRP, target, 'r1'),
-      result('r1', '[{"id":"11886","status":"running"}]'),
-      say('Сверка доставки: осталось 2 пункта.'),
-    ];
-    expect(pre(MRP, target, seen)).toMatch(/still running earlier/);
-    const pushed = [
-      ...seen,
-      use('Bash', { command: 'git push origin fix/x' }, 'r2'),
-      result('r2', 'ok'),
-      say('дальше'),
-    ];
-    expect(pre(MRP, target, pushed)).toBe('');
-  });
-
-  // g5 25.10 18:49: проверка панели после «готово» написала «pipeline failed: #11893» — чтение
-  // упавших джобов отклонялось как опрос, группа гоняла весь набор тестов вслепую.
-  it('запись пользователя о завершении пайплайна снимает «ещё идёт» только с него', () => {
-    const MRP = 'mcp__gitlab-work__list_merge_request_pipelines';
-    const LJ = 'mcp__gitlab-work__list_pipeline_jobs';
-    const seen = [
-      say('PROJ-7, доведи до конца'),
-      use(MRP, { project_id: 'g/p', merge_request_iid: '9' }, 'f1'),
-      result('f1', '[{"id":"11886","status":"running"}]'),
-    ];
-    const jobs = { project_id: 'g/p', pipeline_id: '11886', scope: 'failed' };
+  // g3 25.10 12:33 → 12:36: тот же идущий пайплайн в следующем ходе без push между чтениями —
+  // прежде отказ «опрос», теперь простое чтение.
+  it('идущий пайплайн в следующем ходе без push читается снова', () => {
+    expect(pre(MRP, target, [...running, say('Сверка доставки: осталось 2 пункта.')])).toBe('');
     expect(
-      pre(LJ, jobs, [...seen, say('The MR pipeline failed: #11886. Failed jobs: test.')]),
+      pre(LJ, { project_id: 'g/p', pipeline_id: '11886' }, [
+        ...running,
+        say('посмотри пайплайн 11886'),
+      ]),
     ).toBe('');
-    expect(pre(LJ, jobs, [...seen, say('The MR pipeline failed: #11899.')])).toMatch(
-      /still running earlier/,
-    );
   });
 
-  // g5 26.10 19:22Z: список упавших джобов пришёл, оба чтения лога джобы 217476 отклонены как
-  // «второе чтение за ход» — причину падения CI группа так и не узнала.
-  it('после завершённого снимка лог упавшей джобы читается, повтор того же вызова — отказ', () => {
-    const LJ = 'mcp__gitlab-work__list_pipeline_jobs';
-    const LOG = 'mcp__gitlab-work__get_pipeline_job_output';
+  // g5 26.10 19:22Z: оба чтения лога джобы 217476 отклонялись — причину падения группа не узнала.
+  it('лог упавшей джобы читается постранично, та же страница ещё раз — тоже', () => {
     const failed = [
       say('PROJ-7, доведи до конца'),
       use(LJ, { project_id: 'g/p', pipeline_id: '11893' }, 'j1'),
       result('j1', '[{"id":"217476","name":"test-frontend","reason":"script_failure"}]'),
     ];
     const log = { project_id: 'g/p', job_id: '217476', offset: 0, limit: 200 };
-    expect(pre(LOG, log, failed)).toBe('');
     const page = [...failed, use(LOG, log, 'j2'), result('j2', 'FAIL src/a.test.tsx')];
     expect(pre(LOG, { ...log, offset: 200 }, page)).toBe('');
-    expect(pre(LOG, log, page)).toMatch(/already read this turn/);
+    expect(pre(LOG, log, page)).toBe('');
+  });
+
+  it('ожидание без просьбы — отказ: цикл вокруг чтения, --watch, инструмент ожидания', () => {
+    const reason = pre(WAIT, { project_id: 'g/p', pipeline_id: '11886' }, running);
+    expect(reason).toMatch(/Waiting for a pipeline is forbidden/);
+    expect(reason).toMatch(/Reading pipelines and jobs is free/);
+    expect(pre('Bash', { command: 'gh run watch 123' }, running)).toMatch(/pipeline-watch/);
+    expect(
+      pre(
+        'Bash',
+        { command: 'sleep 60 && curl -s https://gl.example/api/v4/projects/1/pipelines/4412' },
+        running,
+      ),
+    ).toMatch(/pipeline-watch/);
+    // «посмотри» — чтение, а не просьба ждать.
+    expect(pre(WAIT, { project_id: 'g/p' }, [say('посмотри пайплайн 16009')])).toMatch(
+      /pipeline-watch/,
+    );
+  });
+
+  it('пользователь просит ждать или отследить — ожидание открыто', () => {
+    const loop = { command: 'while glab ci status | grep -q running; do sleep 30; done' };
+    expect(pre('Bash', loop, [say('проверь пайплайн, дождись зелёного')])).toBe('');
+    expect(pre(WAIT, { project_id: 'g/p' }, [say('отследи пайплайн 16009')])).toBe('');
+    expect(pre(WAIT, { project_id: 'g/p' }, [say('не жди пайплайн, заверши')])).toMatch(
+      /pipeline-watch/,
+    );
   });
 });
 
@@ -965,9 +974,136 @@ describe('destructive-guard: проба в рабочей копии групп�
     expect(rm('rm e2e/*.ts')).toMatch(/destructive-guard\(rm\)/);
   });
 
-  it('тот же чистый отслеживаемый файл в основной копии — отказ', () => {
-    expect(pre('Bash', { command: 'rm app.ts' }, [say('дальше')], main)).toMatch(
-      /destructive-guard\(rm\)/,
+  it('в основной копии правленый отслеживаемый файл — отказ без строки группы', () => {
+    writeFileSync(join(main, 'app.ts'), 'changed');
+    try {
+      const reason = pre('Bash', { command: 'rm app.ts' }, [say('дальше')], main);
+      expect(reason).toMatch(/destructive-guard\(rm\)/);
+      expect(reason).not.toMatch(/no human watching/);
+    } finally {
+      writeFileSync(join(main, 'app.ts'), 'x');
+    }
+  });
+});
+
+describe('destructive-guard: удаление в своём репозитории, которое ничего не теряет', () => {
+  const git = (cwd: string, ...args: string[]) =>
+    spawnSync('git', ['-C', cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {
+      encoding: 'utf8',
+    });
+  // Корни — в дереве теста, не в системном temp: temp сам по себе зона агента.
+  const P = join(ROOT, 'own');
+  const O = join(ROOT, 'own-other');
+  const PW = join(ROOT, 'own-wt');
+  const HOME = join(ROOT, 'own-home');
+  const CFG = join(HOME, '.qwen');
+  for (const d of [join(P, 'lib'), join(P, 'test', 'legacy'), join(P, 'test', 'keep'), O, CFG])
+    mkdirSync(d, { recursive: true });
+  for (const r of [P, O, CFG]) git(r, 'init', '-q', '-b', 'main');
+  writeFileSync(join(P, '.gitignore'), 'build/\n.env\ndata/\n');
+  for (const f of [
+    'lib/a.ts',
+    'test/old.test.ts',
+    'test/legacy/x.test.ts',
+    'test/legacy/y.test.ts',
+    'test/keep/k.test.ts',
+  ])
+    writeFileSync(join(P, f), 'x');
+  writeFileSync(join(O, 'o.ts'), 'x');
+  writeFileSync(join(CFG, 'settings.json'), '{}');
+  for (const r of [P, O, CFG]) {
+    git(r, 'add', '-A');
+    git(r, 'commit', '-qm', 'root');
+  }
+  git(P, 'worktree', 'add', '-q', '-b', 'feat/x', PW);
+  mkdirSync(join(P, 'build', 'app'), { recursive: true });
+  mkdirSync(join(P, 'data'), { recursive: true });
+  writeFileSync(join(P, 'build', 'app', 'o.bin'), 'x');
+  writeFileSync(join(P, 'data', 'db.sqlite'), 'x');
+  writeFileSync(join(P, '.env'), 'x');
+  writeFileSync(join(P, 'notes.md'), 'x');
+  writeFileSync(join(P, 'test', 'keep', 'new.test.ts'), 'x');
+  writeFileSync(join(P, 'gen.ts'), 'x');
+  const fwd = (p: string) => p.replace(/\\/g, '/');
+  // Ни слова об удалении в ходе: дверь согласия закрыта, проходит только сам пропуск.
+  const wrote = [say('дальше'), use('Write', { file_path: join(P, 'gen.ts'), content: 'x' })];
+  const at = (command: string, cwd = P) => pre('Bash', { command }, wrote, cwd);
+
+  it('чистые отслеживаемые файлы и папки, свой файл, игнорируемая сборка — без вопроса', () => {
+    expect(at('rm test/old.test.ts')).toBe('');
+    expect(at('git rm -q test/old.test.ts')).toBe('');
+    expect(at('rm -rf test/legacy')).toBe('');
+    expect(at(`rm -f "${fwd(join(P, 'test', 'old.test.ts'))}"`, join(P, 'lib'))).toBe('');
+    expect(at('rm -rf build')).toBe('');
+    expect(at('rm build/app/o.bin')).toBe('');
+    expect(at('rm gen.ts')).toBe('');
+    expect(at('echo x > zz.txt; rm zz.txt')).toBe('');
+    expect(at(`rm "${fwd(join(PW, 'lib', 'a.ts'))}"`)).toBe('');
+  });
+
+  it('свои данные, маска, корень, .git и чужой репозиторий — по-прежнему вопрос', () => {
+    for (const command of [
+      'rm notes.md',
+      'rm -f .env',
+      'rm -rf data',
+      'rm -rf test/keep',
+      'rm test/*.ts',
+      `rm -rf "${fwd(P)}"`,
+      'rm -rf .git',
+      `rm "${fwd(join(O, 'o.ts'))}"`,
+      'rm test/old.test.ts notes.md',
+    ])
+      expect(at(command), command).toMatch(/destructive-guard\(rm\)/);
+    expect(at('rm notes.md')).toMatch(/nothing is lost/);
+  });
+
+  it('правленый или подготовленный к коммиту файл — вопрос; снова чистый — проходит', () => {
+    const a = join(P, 'lib', 'a.ts');
+    writeFileSync(a, 'dirty');
+    expect(at('rm lib/a.ts')).toMatch(/destructive-guard\(rm\)/);
+    expect(at('rm -rf lib')).toMatch(/destructive-guard\(rm\)/);
+    git(P, 'add', 'lib/a.ts');
+    writeFileSync(a, 'x');
+    expect(at('rm lib/a.ts')).toMatch(/destructive-guard\(rm\)/);
+    git(P, 'reset', '-q', '--', 'lib/a.ts');
+    expect(at('rm lib/a.ts')).toBe('');
+  });
+
+  it('домашняя папка настроек CLI под git — вопрос даже для чистого файла', () => {
+    const reason = run(
+      'pre',
+      {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command: 'rm settings.json' },
+        transcript_path: transcript([say('дальше')]),
+        session_id: 'kit-layer-b',
+        cwd: CFG,
+      },
+      { HOME, USERPROFILE: HOME },
     );
+    expect(reason).toMatch(/destructive-guard\(rm\)/);
+  });
+});
+
+describe('destructive-guard: папка прогона живых тестов ядра', () => {
+  const rm = (command: string) => pre('Bash', { command }, [say('дальше')], ROOT);
+
+  it('одна названная папка прогона и путь внутри неё — без вопроса', () => {
+    expect(rm('rm -rf /c/ProgramData/agentdeck-live/vl-8U9Ft1')).toBe('');
+    expect(rm('rm -rf "C:\\ProgramData\\agentdeck-live\\vl-YAdkig"')).toBe('');
+    expect(rm('rm -rf /c/ProgramData/agentdeck-live/vl-x/core-home/tasks')).toBe('');
+  });
+
+  it('корень, маска и папка «-keep» — по-прежнему вопрос', () => {
+    for (const command of [
+      'rm -rf /c/ProgramData/agentdeck-live',
+      'rm -rf /c/ProgramData/agentdeck-live/',
+      'rm -rf /c/ProgramData/agentdeck-live/*',
+      'rm -rf /c/ProgramData/agentdeck-live/vl-*',
+      'rm -rf /c/ProgramData/agentdeck-live/prodwiring-keep',
+      'rm -rf /c/ProgramData/agentdeck-live/prodwiring-keep/home',
+    ])
+      expect(rm(command)).toMatch(/destructive-guard\(rm\)/);
   });
 });

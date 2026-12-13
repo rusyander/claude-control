@@ -1,0 +1,9 @@
+import { formatAmount, type Money } from '@ledgerly/core-lib';
+import { translate, type Locale } from '../i18n/index.ts';
+
+/** `€12.00` with a state class: `badge--positive` / `badge--negative` / `badge--zero`. */
+export function balanceBadge(balance: Money, locale: Locale): string {
+  const state = balance.amountMinor > 0 ? 'positive' : balance.amountMinor < 0 ? 'negative' : 'zero';
+  const title = state === 'zero' ? '' : ` title="${translate(locale, `balance.${state}`)}"`;
+  return `<span class="badge badge--${state}"${title}>${formatAmount(balance)}</span>`;
+}

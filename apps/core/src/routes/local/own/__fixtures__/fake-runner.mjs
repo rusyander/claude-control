@@ -9,7 +9,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startStubModel } from '@agentdeck/stub-model';
 
 const args = process.argv.slice(2);
@@ -35,10 +35,16 @@ if (args[0] === '--orphan') {
   });
 } else {
   const [alias, bytes] = args;
-  const stub = await startStubModel({
-    models: [alias],
-    script: () => ({ text: 'function merge() {}' }),
-  });
+  // FAKE_RUNNER_SCRIPT = JSON `{module, export, args}`: сценарий модели вместо ответа по умолчанию —
+  // плечо P11 прогона доказательства ведёт через маршрутизатор целую задачу (`proofDryScript`).
+  const spec = process.env.FAKE_RUNNER_SCRIPT ? JSON.parse(process.env.FAKE_RUNNER_SCRIPT) : null;
+  const script = spec
+    ? (await import(pathToFileURL(spec.module).href))[spec.export](...(spec.args ?? []))
+    : () => ({ text: 'function merge() {}' });
+  const stub = await startStubModel({ models: [alias], script });
+  // Падение по команде теста (`crashRunner`): код 1, как у упавшего раннера. Ставится до файла
+  // раннера — тест находит раннера по файлу. На Windows сигнала нет, снятие само даёт код 1.
+  if (process.platform !== 'win32') process.on('SIGUSR2', () => process.exit(1));
   writeFileSync(
     join(process.env.FAKE_VRAM_DIR, `${process.pid}.json`),
     JSON.stringify({

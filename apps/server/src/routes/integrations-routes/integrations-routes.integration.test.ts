@@ -415,6 +415,61 @@ describe('integrations-routes: поверхность', () => {
     expect(dropped.json()).toEqual({ project: {}, groups: {} });
   });
 
+  it('pins of a project link name existing connections only (P207): kept when known, 400 with the field when not', async () => {
+    const project = join(dir, 'repo');
+    await connect();
+    await put('/api/integrations/connections/jira/ops', {
+      settings: {
+        label: 'Ops',
+        enabled: true,
+        baseUrl: 'https://ops.example.com',
+        email: '',
+        deployment: 'server',
+      },
+    });
+    await put('/api/integrations/connections/gitlab/gl2', {
+      settings: { label: 'GL2', enabled: true, baseUrl: 'https://gl2.example.com', repo: '' },
+    });
+
+    const saved = await put('/api/integrations/links', {
+      path: project,
+      link: {
+        jiraIssueKey: 'PRJ-1',
+        jiraConnection: 'ops',
+        forgeConnection: 'gl2',
+        confluenceConnection: ' ',
+      },
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({
+      project: { jiraIssueKey: 'PRJ-1', jiraConnection: 'ops', forgeConnection: 'gl2' },
+    });
+    expect(saved.body).not.toContain('confluenceConnection');
+
+    // id чужого вида и несуществующий — отказ, запись не меняется
+    for (const link of [
+      { jiraConnection: 'gl2' },
+      { confluenceConnection: 'ops' },
+      { forgeConnection: 'ghost' },
+    ]) {
+      const refused = await put('/api/integrations/links', { path: project, link });
+      expect(refused.statusCode, JSON.stringify(link)).toBe(400);
+      const field = `link.${Object.keys(link)[0]}`;
+      expect(refused.json()).toMatchObject({
+        code: 'invalid_body',
+        detail: field,
+        messageCode: 'link-connection-unknown',
+      });
+    }
+    const read = await app.inject({
+      method: 'GET',
+      url: `/api/integrations/links?path=${encodeURIComponent(project)}`,
+    });
+    expect(read.json()).toMatchObject({
+      project: { jiraConnection: 'ops', forgeConnection: 'gl2' },
+    });
+  });
+
   it('привязка без каталога — 400 с именем поля', async () => {
     const response = await put('/api/integrations/links', { link: { jiraIssueKey: 'PRJ-1' } });
     expect(response.statusCode).toBe(400);

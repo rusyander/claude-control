@@ -1,0 +1,48 @@
+{
+  "title": {
+    "ru": "Задача из нескольких частей больше не кончается «готово» с открытым требованием",
+    "en": "A multi-part task no longer ends done with an open requirement"
+  },
+  "summary": {
+    "ru": "В задаче с делением на части шаг одной части мог извлечь требование о файлах соседней части. Сама часть такое требование отдавала соседям, а соседи не принимали требование, извлечённое чужим шагом. В итоге его держала только единица интеграции, а её ревью закрывалось по находкам и на открытые требования не смотрело. Задача кончалась «готово», хотя требование не было выполнено. Теперь такое требование держит часть, чей файл оно называет, а ревью интеграции не сдаётся, пока требование, которое судит только оно, остаётся открытым.",
+    "en": "In a task split into parts, a step of one part could extract a requirement about the files of a sibling part. The part gave such a requirement away to its siblings, and the siblings did not take a requirement extracted by another part's step. Only the integration unit held it, and its review closed on findings without looking at open requirements. The task ended done although the requirement was never met. Now such a requirement is held by the part whose file it names, and the integration review does not pass while a requirement only it judges stays open."
+  },
+  "items": [
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Требование, которое шаг части извлёк о файлах только соседних частей, держит каждая соседняя часть, чей путь назван в его тексте. Её публикация получает отказ с номером требования и уходит в правку, а когда круги кончаются, решение остаётся за человеком.",
+        "en": "A requirement a part's step extracted about the files of sibling parts only is held by every sibling part whose path its text names. That part's publishing is refused with the requirement number and goes to a fix, and once the rounds run out the decision is left to a human."
+      },
+      "how": {
+        "ru": "Если текст называет и файл самой части, требование остаётся у неё, как прежде.",
+        "en": "When the text also names a file of the part itself, the requirement stays with that part, as before."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Ревью интеграции краснеет, если требование, которого не держит ни одна рабочая часть, после него осталось открытым: причина называет номер требования и вердикт. Следующий круг ревью может подтвердить, что требование выполнено, или заявить «не применимо» с причиной; по исчерпании кругов задача ждёт решения человека.",
+        "en": "The integration review turns red when a requirement no work part holds is still open after it: the reason names the requirement number and verdict. The next review round can confirm the requirement is met or claim n/a with a reason; once the rounds run out the task waits for a human decision."
+      }
+    },
+    {
+      "kind": "fixed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Часть, которая уже открыла MR, не завершается, пока соседние части ещё работают и могут извлечь требование о её файлах. Если после MR в её зоне осталось открытое требование, часть переходит к ответу: шаг ответа, финальная проверка и повторная публикация с той же проверкой готовности.",
+        "en": "A part that has already opened its MR does not finish while sibling parts are still working and may extract a requirement about its files. When a requirement in its zone is open after the MR, the part moves on to answering: the answer step, the final check and publishing again under the same readiness check."
+      }
+    },
+    {
+      "kind": "changed",
+      "area": { "ru": "Ядро задач", "en": "Task core" },
+      "text": {
+        "ru": "Вопрос «шаг исчерпал круги» называет открытые требования части — номер и текст, не больше пяти, остальные числом.",
+        "en": "The «step used up its rounds» question names the part's open requirements: number and text, five at most, the rest as a count."
+      }
+    }
+  ]
+}

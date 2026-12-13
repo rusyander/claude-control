@@ -9,6 +9,7 @@ import {
   preprocess,
   union,
   enum as zodEnum,
+  type RefinementCtx,
 } from 'zod';
 // Значение, а не тип, и потому ПОДПУТЁМ, а не из барреля: баррель под
 // `--experimental-strip-types` роняет сервер на старте (см. комментарий ниже).
@@ -259,18 +260,71 @@ const remoteAccessSettingsSchema = object({
   notify: boolean(),
 });
 
-const atlassianSite = object({
+/**
+ * Несколько подключений одной системы (P207): `label` и `extra` — как `atlassianSiteSettingsSchema`
+ * / `forgeSiteSettingsSchema` в contracts. Оба НЕОБЯЗАТЕЛЬНЫ: карточка основного подключения
+ * присылает свой объект без них, и `PUT /api/integrations/:id` тогда сохраняет прежние (поле нет —
+ * не «стереть»). Id подключения: формат, уникальность и «не равен виду» — здесь, чтобы снимок с
+ * чужой машины не принёс два подключения с одним ключом.
+ */
+const connectionId = string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'connection id');
+
+const atlassianFields = {
   enabled: boolean(),
   baseUrl: string(),
   email: string(),
   deployment: zodEnum(['', 'cloud', 'server']),
-});
+};
+const forgeFields = { enabled: boolean(), baseUrl: string(), repo: string() };
 
-const forgeSite = object({
-  enabled: boolean(),
-  baseUrl: string(),
-  repo: string(),
-});
+function uniqueIds(kind: string) {
+  return (extra: { id: string }[] | undefined, ctx: RefinementCtx): void => {
+    const seen = new Set<string>([kind]);
+    (extra ?? []).forEach((row, index) => {
+      if (seen.has(row.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['extra', index, 'id'],
+          message: `Подключение «${row.id}» уже есть (или совпадает с видом)`,
+        });
+      seen.add(row.id);
+    });
+  };
+}
+
+function atlassianSite(kind: 'jira' | 'confluence') {
+  return object({
+    ...atlassianFields,
+    label: string().max(100).optional(),
+    extra: array(object({ id: connectionId, label: string().max(100), ...atlassianFields }))
+      .max(10)
+      .optional(),
+  }).superRefine((value, ctx) => uniqueIds(kind)(value.extra, ctx));
+}
+
+function forgeSite(kind: 'gitlab' | 'github') {
+  return object({
+    ...forgeFields,
+    label: string().max(100).optional(),
+    extra: array(object({ id: connectionId, label: string().max(100), ...forgeFields }))
+      .max(10)
+      .optional(),
+  }).superRefine((value, ctx) => uniqueIds(kind)(value.extra, ctx));
+}
+
+/**
+ * Тело `PUT /api/integrations/connections/:kind/:connId` — одно подключение без id (id в пути) и
+ * без `extra`: список дополнительных правится по одному, а не перезаписью всего вида.
+ */
+const atlassianConnection = object({ label: string().max(100), ...atlassianFields });
+const forgeConnection = object({ label: string().max(100), ...forgeFields });
+export const connectionSettingsSchemas = {
+  jira: atlassianConnection,
+  confluence: atlassianConnection,
+  gitlab: forgeConnection,
+  github: forgeConnection,
+} as const;
+export const connectionIdSchema = connectionId;
 
 /**
  * Система тест-кейсов. Включённая обязана быть рабочей. Проверку «чего не
@@ -316,10 +370,10 @@ function tmsSystem(needsUrl: boolean) {
  * «остальные поля стереть» — ровно то, чего форма не имела в виду.
  */
 export const integrationSettingsSchemas = {
-  jira: atlassianSite,
-  confluence: atlassianSite,
-  gitlab: forgeSite,
-  github: forgeSite,
+  jira: atlassianSite('jira'),
+  confluence: atlassianSite('confluence'),
+  gitlab: forgeSite('gitlab'),
+  github: forgeSite('github'),
   telegram: object({
     enabled: boolean(),
     chatId: string(),

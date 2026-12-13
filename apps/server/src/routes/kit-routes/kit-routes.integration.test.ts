@@ -104,6 +104,8 @@ describe('набор панели по настоящему сокету', () =>
     expect(body.items.find((item) => item.id === SKILL)?.conflict).toEqual({
       userPath: join(claudeDir, 'skills', 'read-before-edit', 'SKILL.md'),
       winner: 'user',
+      // Выбора человека ещё нет: берётся его скилл по умолчанию, страница просит выбрать.
+      chosen: false,
       same: false,
     });
     expect(changes).toBe(0);
@@ -164,7 +166,9 @@ describe('набор панели по настоящему сокету', () =>
       winner: 'kit',
     });
     expect(status).toBe(200);
-    expect(body.items.find((item) => item.id === SKILL)?.conflict?.winner).toBe('kit');
+    const conflict = body.items.find((item) => item.id === SKILL)?.conflict;
+    expect(conflict?.winner).toBe('kit');
+    expect(conflict?.chosen).toBe(true);
     expect(changes).toBe(1);
   });
 

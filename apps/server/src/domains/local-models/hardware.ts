@@ -23,11 +23,8 @@ export type RunCommand = (cmd: string, args: string[]) => Promise<string>;
 /** Запуск с пределом времени: зависший драйвер не должен вешать раздел. */
 export const runCommand: RunCommand = (cmd, args) =>
   new Promise((resolve, reject) => {
-    execFile(
-      cmd,
-      args,
-      { timeout: 8000, windowsHide: true, maxBuffer: 1 << 20 },
-      (error, stdout) => (error ? reject(error) : resolve(String(stdout))),
+    execFile(cmd, args, { timeout: 8000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) =>
+      error ? reject(error) : resolve(String(stdout)),
     );
   });
 

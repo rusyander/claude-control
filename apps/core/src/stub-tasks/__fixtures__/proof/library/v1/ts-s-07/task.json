@@ -1,0 +1,19 @@
+{
+  "id": "ts-s-07",
+  "title": "Review: transfer amount limit MR",
+  "prompt": "Посмотри MR «Лимит суммы одного перевода» перед вливанием: всё ли сделано так, как написано в описании.",
+  "repo": "synthetic",
+  "class": "S",
+  "mechanical": false,
+  "expectedUnits": 1,
+  "entry": "review-link",
+  "stop": "mr",
+  "kind": "review",
+  "budget": { "tokens": 150000, "minutes": 20 },
+  "overBudget": "ask",
+  "mr": {
+    "title": "Лимит суммы одного перевода",
+    "sourceBranch": "feat/transfer-limit",
+    "description": "Один перевод — не больше 10 000,00 в валюте счёта, лимит включительно. Сумма больше лимита — ошибка поля amount с текстом `amount exceeds the transfer limit`. Тест добавлен."
+  }
+}

@@ -1,0 +1,71 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+
+from report.__main__ import main
+
+LEDGER = {
+    "accounts": [],
+    "entries": [
+        {"id": "tx-1", "accountId": "cash", "amount": {"amountMinor": -500, "currency": "EUR"}, "bookedOn": "2026-03-01"},
+        {"id": "tx-2", "accountId": "card", "amount": {"amountMinor": 2500, "currency": "EUR"}, "bookedOn": "2026-03-04"},
+        {"id": "tx-3", "accountId": "card", "amount": {"amountMinor": -1525, "currency": "EUR"}, "bookedOn": "2026-02-11"},
+        {"id": "tx-4", "accountId": "acme, ltd", "amount": {"amountMinor": 100, "currency": "USD"}, "bookedOn": "2026-03-09"},
+    ],
+}
+
+
+class ProofPyS01CsvTest(unittest.TestCase):
+    def setUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(LEDGER, out)
+
+    def tearDown(self):
+        os.remove(self.path)
+
+    def run_main(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main([self.path, *args])
+        return code, out.getvalue().splitlines()
+
+    def test_csv_of_every_month(self):
+        code, lines = self.run_main("--format", "csv")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            lines,
+            [
+                "account,currency,in,out,net",
+                '"acme, ltd",USD,100,0,100',
+                "card,EUR,2500,1525,975",
+                "cash,EUR,0,500,-500",
+            ],
+        )
+
+    def test_csv_of_one_month(self):
+        code, lines = self.run_main("--month", "2026-02", "--format", "csv")
+        self.assertEqual((code, lines), (0, ["account,currency,in,out,net", "card,EUR,0,1525,-1525"]))
+
+    def test_csv_of_a_quiet_month_is_the_header_alone(self):
+        code, lines = self.run_main("--format", "csv", "--month", "2025-01")
+        self.assertEqual((code, lines), (0, ["account,currency,in,out,net"]))
+
+    def test_text_stays_the_default(self):
+        code, lines = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[0], "Statement, all months")
+        code, explicit = self.run_main("--format", "text")
+        self.assertEqual((code, explicit), (0, lines))
+
+    def test_unknown_format_is_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            main([self.path, "--format", "xml"])
+        self.assertEqual(raised.exception.code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

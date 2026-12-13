@@ -1,4 +1,7 @@
 import type { ConductorHandle, ConductorWiringDeps, ZoneHooks } from './conductor-wiring.types.ts';
+import { delegationDraftHooks } from './delegation-draft.ts';
+import { delegationStaticHooks } from './delegation-static.ts';
+import { fusionReadOnlyHooks } from './fusion-read-only.ts';
 import { guardHooks } from './guard.ts';
 import { humanHooks } from './human.ts';
 import { integrationHooks } from './integration.ts';
@@ -25,11 +28,22 @@ import { wiringHooks } from './wiring.ts';
  */
 export const ZONE_ORDER: readonly ZoneHooks[] = [
   wiringHooks,
+  // Черновик отвергнутого делегата (этап 18) — сразу за копией: повтор на D начинает с базы единицы.
+  delegationDraftHooks,
   // Ворота интеграции (этап 11, W3-18b) — сразу за копией: конфликт голов краснит шаг раньше
   // финальной проверки, которая без копии не идёт.
   integrationHooks,
   scenarioHooks,
+  // План-кандидат слияния только читает (P229a): его правка копии откатывается, слот — провален,
+  // раньше деления и прочих судов после шага (первый отказ решает, `run/hooks.ts`).
+  fusionReadOnlyHooks,
   splitHooks,
+  // Ступень L3 делегата (этап 18, WP4) — за судом владения и L4 зоны D, до ревью: статические
+  // проверки реестра копии по тронутым единицам. Порядок отступает от спецификации (L3 раньше
+  // L4): здесь дорогой прогон мутантов L4 идёт раньше дешёвой статической проверки L3. `postStep`
+  // останавливается на первом отказе (`conductor/run/hooks.ts`), поэтому L3 — очередь проверок,
+  // ожидание до 30 минут — не идёт на шаге, который L2 или L4 уже отверг (F-199, F-203).
+  delegationStaticHooks,
   requirementsHooks,
   // Ведущий (этап 11, зона F) — после требований: карточка разбора собирается из уже записанных строк.
   leadHooks,
@@ -58,12 +72,42 @@ export function stepInventory(deps: ConductorWiringDeps): ScenarioWiringDeps['us
   };
 }
 
-export function startConductor(deps: ConductorWiringDeps): ConductorHandle {
+/**
+ * Пары «раньше → позже», на которых держится смысл зон: обход крючков `postStep` останавливается на
+ * первом отказе, поэтому зона позже видит только шаги, которых более ранняя не отвергла. L3 делегата
+ * идёт после суда владения и L4 (`splitHooks`) — иначе очередь настоящих проверок до 30 минут
+ * гоняется на шаге, уже отвергнутом (F-33, F-203); суд «план-кандидат только читает» — до деления.
+ * Порядок держит код сборки (`assertZoneOrder`), а не место в массиве, которое молча правится (F-50).
+ */
+export const ZONE_AFTER: readonly (readonly [earlier: ZoneHooks, later: ZoneHooks])[] = [
+  [scenarioHooks, fusionReadOnlyHooks],
+  [fusionReadOnlyHooks, splitHooks],
+  [splitHooks, delegationStaticHooks],
+];
+
+/** Порядок зон нарушает пару из `ZONE_AFTER` (или зоны нет в списке) — сборка дирижёра не идёт. */
+export function assertZoneOrder(order: readonly ZoneHooks[]): void {
+  const broken = ZONE_AFTER.filter(([earlier, later]) => {
+    const a = order.indexOf(earlier);
+    const b = order.indexOf(later);
+    return a === -1 || b === -1 || a > b;
+  });
+  if (broken.length > 0)
+    throw new Error(
+      `conductor zones out of order: ${broken.map(([a, b]) => `${a.name} must come before ${b.name}`).join('; ')}`,
+    );
+}
+
+export function startConductor(
+  deps: ConductorWiringDeps,
+  order: readonly ZoneHooks[] = ZONE_ORDER,
+): ConductorHandle {
+  assertZoneOrder(order);
   const zoneDeps: ScenarioWiringDeps = { userLayerInventory: stepInventory(deps), ...deps };
   // Опись слоя нужна только сценарию; остальные зоны получают сами `deps`: их проводки
   // (`publishWiringFor`, `splitEnvFor`, `reviewLinkWiringFor`) — одна на объект `deps`, и ручка
   // ниже обязана держать ту же, что крючки (иначе `publish-now` двигал бы чужую очередь).
-  const hooks = ZONE_ORDER.map((zone) => (zone === scenarioHooks ? zone(zoneDeps) : zone(deps)));
+  const hooks = order.map((zone) => (zone === scenarioHooks ? zone(zoneDeps) : zone(deps)));
   deps.note('conductor.started', { zones: hooks.length });
   let loops: Loops | null = null;
   return {

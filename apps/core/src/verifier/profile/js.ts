@@ -37,6 +37,8 @@ const CLASS_OF: Record<DetectedCheck['role'], CheckEntry['class']> = {
   test: 'test-runner',
   live: 'live',
   build: 'build',
+  migration: 'migration',
+  contract: 'contract',
 };
 
 const LOCKS: [string, JsPm][] = [

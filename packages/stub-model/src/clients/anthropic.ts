@@ -19,7 +19,8 @@ const EVENTS = new Set([
 ]);
 
 type Block =
-  { type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; json: string };
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; json: string };
 
 const fail = (why: string): never => {
   throw new Error(`anthropic stream: ${why}`);
